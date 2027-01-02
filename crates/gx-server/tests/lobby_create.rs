@@ -24,7 +24,7 @@ fn a_constructed_row_on_a_commander_lobby_starts_a_plain_game() {
     let Some(mut h) = host(false) else {
         return;
     };
-    let line = r#"{"t":"create","v":1,"format":2,"seats":["fixed","fixed","fixed","fixed"]}"#;
+    let line = r#"{"t":"create","v":2,"format":2,"seats":["fixed","fixed","fixed","fixed"]}"#;
     let out = h.create(line);
     assert!(out.is_ok(), "{out:?}");
     assert_eq!(h.games.len(), 1);
@@ -36,7 +36,7 @@ fn a_commander_row_still_seats_the_bot_commanders() {
     let Some(mut h) = host(false) else {
         return;
     };
-    let line = r#"{"t":"create","v":1,"format":0,"seats":["fixed","fixed","fixed","fixed"]}"#;
+    let line = r#"{"t":"create","v":2,"format":0,"seats":["fixed","fixed","fixed","fixed"]}"#;
     assert!(h.create(line).is_ok());
     assert!(h.games.values().all(|g| g.table.is_none()), "it started");
 }
@@ -46,14 +46,14 @@ fn a_table_that_cannot_start_is_not_held() {
     let Some(mut h) = host(true) else {
         return;
     };
-    let line = r#"{"t":"create","v":1,"format":0,"seats":["fixed","fixed","fixed","fixed"]}"#;
+    let line = r#"{"t":"create","v":2,"format":0,"seats":["fixed","fixed","fixed","fixed"]}"#;
     assert!(h.create(line).is_err());
     assert!(h.games.is_empty(), "the failed table was released");
 }
 
 const WAITING: &str =
-    r#"{"t":"create","v":1,"format":0,"seats":["human","fixed","fixed","fixed"]}"#;
-const BOTS: &str = r#"{"t":"create","v":1,"format":0,"seats":["fixed","fixed","fixed","fixed"]}"#;
+    r#"{"t":"create","v":2,"format":0,"seats":["human","fixed","fixed","fixed"]}"#;
+const BOTS: &str = r#"{"t":"create","v":2,"format":0,"seats":["fixed","fixed","fixed","fixed"]}"#;
 
 fn waiting(h: &Host<&'static gx_server::real::RealBook>) -> usize {
     h.games.values().filter(|g| g.table.is_some()).count()
@@ -70,7 +70,7 @@ fn refused_creates_do_not_age_a_waiting_table() {
     h.caps.table = 3;
     assert!(h.create(WAITING).is_ok());
     assert_eq!(waiting(&h), 1, "the table waits for its decks");
-    let bad = r#"{"t":"create","v":1,"format":0,"seats":["human"]}"#;
+    let bad = r#"{"t":"create","v":2,"format":0,"seats":["human"]}"#;
     for _ in 0..300 {
         assert!(h.create(bad).is_err());
     }

@@ -31,7 +31,7 @@ type Set = BTreeSet<usize>;
 
 /// Adds the watches of `row`, of its abilities and of the tokens they make.
 fn collect(row: &Row, table: &mut Vec<Watch>, out: &mut Set) {
-    let own = row.watches.iter().chain(&row.cost_mods.watches);
+    let own = row.watches.iter().chain(&row.cost_mods.watches).chain(&row.enter.watches);
     let abilities = row.abilities.iter().flat_map(|a| &a.watches);
     let triggers = row.triggers.iter().flat_map(|t| &t.watches);
     for w in own.chain(abilities).chain(triggers) {
@@ -112,6 +112,7 @@ fn the_four_decks_with_the_most_watches_fit_in_one_game() {
     );
     let (mut table, mut of) = (Vec::new(), BTreeMap::new());
     for l in cards.iter() {
+        st.next_judged();
         let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
         let levels: Vec<gx_compile::class::ClassBar> = l
             .levels

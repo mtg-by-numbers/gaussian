@@ -1,0 +1,37 @@
+# CR 608.2c, 702.34a: a real sorcery (Oracle id c4d05f64) is cast from the graveyard with one target. One land returns, one token is
+# made, and the card is exiled.
+scenario a-real-sorcery-cast-again-from-the-graveyard-returns-one-land-and-makes-one-token
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag token land graveyard flashback oracle multiplayer
+def "Stand-in Regrowth" oracle c4d05f64-d1bb-4725-81ba-baf737f3066c
+def "Stand-in Wastes" oracle 0222414f-98b5-458a-a0fd-831a66cd8b07
+
+[setup]
+card p1 graveyard "Stand-in Regrowth" as @a
+card p1 graveyard "Stand-in Wastes" as @l1
+card p1 graveyard "Stand-in Wastes" as @l2
+mana p1 {6}{G}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a as flashback target @l1
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l1 battlefield
+tapped @l1
+zone @l2 graveyard
+count p1 battlefield 2
+zone @a exile

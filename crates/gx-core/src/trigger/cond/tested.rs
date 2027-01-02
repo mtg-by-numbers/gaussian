@@ -12,7 +12,9 @@
 //!
 //! Design: [08-triggers.md](../../../../../docs/hld/08-triggers.md).
 
-use gx_prog::filter::{Filter, prop};
+use gx_prog::filter::{
+    Filter, FilterCx, NO_CHOSEN_COLOUR, NO_CHOSEN_PLAYER, NO_CHOSEN_QUALITY, NO_DEFENDING, prop,
+};
 use gx_prog::op::{Arg, Ctx, Instr, Opcode, REGS};
 use gx_prog::spell::{Cond, Spell, tested};
 use gx_state::event::{EmitStore, Event};
@@ -36,7 +38,8 @@ struct Run<'a, 'v> {
     source: u32,
     /// The player the event names, "that player" (CR 603.2).
     player: Option<u32>,
-    ev: &'a Event,
+    /// The event, `None` for a state trigger's state (CR 603.8).
+    ev: Option<&'a Event>,
     regs: [Option<u32>; REGS as usize],
     /// The objects of the running loop, by slot: found once, as it starts.
     members: [u64; WORDS],
@@ -44,7 +47,7 @@ struct Run<'a, 'v> {
 
 /// Whether the condition the routine of `effect` starts with holds for its ability,
 /// controlled by `ctl`, whose source is `source`, right after event `ev`, an attack on the player
-/// `attacked` when the row names that player.
+/// `attacked` when the row names that player; of a state trigger, with no event, now (CR 603.8).
 #[cold]
 #[inline(never)]
 pub(in crate::trigger) fn holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
@@ -52,10 +55,10 @@ pub(in crate::trigger) fn holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Siz
     effect: &Spell<'_>,
     c: &Cond,
     (ctl, source): (u8, u32),
-    (ev, attacked): (&Event, Option<u8>),
+    (ev, attacked): (Option<&Event>, Option<u8>),
 ) -> bool {
     let v = &d.view();
-    let player = attacked.or_else(|| super::event_seat(g, v, Some(ev)));
+    let player = attacked.or_else(|| super::event_seat(g, v, ev));
     let mut run = Run {
         v,
         player: player.map(u32::from),
@@ -134,9 +137,16 @@ impl Run<'_, '_> {
             }
             Opcode::Count => {
                 let f = self.filter(b)?;
-                let cx = super::context(g, self.v, &f, (self.ctl, self.source), Some(self.ev));
+                let cx = super::context(g, self.v, &f, (self.ctl, self.source), self.ev);
                 let n = super::tally(g, self.v, self.prog, &f, &cx, None);
-                self.set(a, Some(n as u32));
+                self.set(a, (!unchosen(&f, &cx)).then_some(n as u32));
+            }
+            Opcode::Test => {
+                let f = self.filter(b)?;
+                let cx = super::context(g, self.v, &f, (self.ctl, self.source), self.ev);
+                let of = (self.source, &f, &cx);
+                let yes = super::obj_matches((&mut *g, self.v, self.prog), of, true);
+                self.set(a, Some(u32::from(yes)));
             }
             Opcode::ForEachObj => {
                 self.find(g, b)?;
@@ -148,6 +158,15 @@ impl Run<'_, '_> {
                 return self.enter(a, first, next, imm(c)?);
             }
             Opcode::Next => return self.again(g, imm(a)?, next),
+            // CR 508.5: `tested::runs` lets no other property of the source be read.
+            Opcode::Get if b == Arg::Ctx(Ctx::Source) => {
+                // Engine point (CR 508.5): wrong, the ability's controller is asked.
+                let s = match gx_state::mutant::on("tested-defender-is-the-controller") {
+                    true => self.ctl,
+                    false => crate::control::combat::defended::defending_of_source(g, self.source),
+                };
+                self.set(a, (s != NO_DEFENDING).then_some(u32::from(s)));
+            }
             Opcode::Get => {
                 let v = self.val(g, b);
                 let x = v.and_then(|v| self.get(g, v, imm(c)?));
@@ -210,8 +229,15 @@ impl Run<'_, '_> {
     /// Finds the objects the filter at `a` passes, for the loop that starts here.
     fn find<G: EmitStore + ?Sized>(&mut self, g: &mut G, a: Arg) -> Option<()> {
         let f = self.filter(a)?;
-        let cx = super::context(g, self.v, &f, (self.ctl, self.source), Some(self.ev));
         let mut found = [0; WORDS];
+        // CR 603.2, 601.2i: the spell whose cast the event is, now on the stack.
+        if f.is_event_group() {
+            let si = ObjRef::from_u32(crate::trigger::subject::subject_of(g, self.ev?, false)).slot;
+            *found.get_mut(usize::from(si) / 64)? = 1 << (si % 64);
+            self.members = found;
+            return Some(());
+        }
+        let cx = super::context(g, self.v, &f, (self.ctl, self.source), self.ev);
         super::each_passing(g, self.v, self.prog, &f, &cx, |si, _| {
             if let Some(w) = found.get_mut(si / 64) {
                 *w |= 1 << (si % 64);
@@ -247,6 +273,9 @@ impl Run<'_, '_> {
         if id == prop::PARTY {
             return party_size::of(g, self.prog, self.v, x);
         }
+        if id == prop::RING_BEARER {
+            return crate::control::combat::require::ring_bearer_of(g, self.v, self.prog, x);
+        }
         if x < SEAT_LIMIT {
             return None;
         }
@@ -254,12 +283,33 @@ impl Run<'_, '_> {
             g.regions().slots,
             ObjRef::from_u32(x),
         )?);
+        // CR 108.3: of an object in any zone.
+        if id == prop::OWNER {
+            return (g.regions().slots.get(si)).map(|s| u32::from(s.owner()));
+        }
         let e = chars::get(self.v, si)?;
+        // Engine point (CR 202.1, 105.2): wrong, the row asks the spell's colour, not its mana cost.
+        if id == prop::PIPS && gx_state::mutant::on("mana-symbols-condition-asks-colour") {
+            return Some(u32::from(arg & chars::colours(&e) != 0));
+        }
         if id == prop::PIPS {
             return Some(chars::devotion::symbols(self.prog, &g.facts(), &e, si, arg));
         }
         each::number(&e, id)
     }
+}
+
+/// Whether `f` asks for what the source chose and it chose nothing, as a permanent that became a
+/// copy of one that chooses (CR 607.5a): a count of that has no value, not none.
+fn unchosen(f: &Filter, cx: &FilterCx) -> bool {
+    // Engine point (CR 607.5a): an undefined choice is counted as a choice nothing passes.
+    f.reads_chosen()
+        && !gx_state::mutant::on("undefined-choice-counts-none")
+        && cx.chosen_type == 0
+        && cx.chosen_colour == NO_CHOSEN_COLOUR
+        && cx.chosen_player == NO_CHOSEN_PLAYER
+        && cx.chosen_card_type == NO_CHOSEN_QUALITY
+        && cx.chosen_parity == NO_CHOSEN_QUALITY
 }
 
 /// An immediate operand.

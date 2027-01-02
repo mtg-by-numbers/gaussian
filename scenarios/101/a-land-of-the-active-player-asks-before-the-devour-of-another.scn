@@ -40,7 +40,7 @@ p2 choose @g
 decision p1 choose
 
 [actions]
-p1 choose 1
+p1 choose done
 
 [expect]
 decision p2 choose

@@ -1,0 +1,67 @@
+# The controller of the creature puts a word between the two words of its name, then another in front of the three.
+# The other creature of that name has another name from then on, and so has the creature that has the same two words in
+# other places.
+scenario a-real-wall-puts-words-into-the-name-of-a-bear
+cites 123.6 123.6b 613.1c
+source cr-rule 123.6
+seats 4
+format commander
+tag sticker oracle multiplayer
+def "Stand-in Sheet A" oracle eb980d94-2860-4fe5-85e0-2757985721f1
+def "Stand-in Wall" oracle 41b05346-8531-4086-96a5-e973aff150cb
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 command "Stand-in Sheet A" as @s
+card p1 battlefield "Stand-in Wall" as @w
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Wall" as @w2
+card p1 battlefield "Stand-in Wall" as @w3
+card p1 battlefield "Stand-in Wall" as @w4
+card p1 battlefield "Stand-in Bear" as @c
+card p1 battlefield "Stand-in Bear" as @d
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}{G}{9}{9}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 activate @w ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @b
+
+[expect]
+name-words @b 2
+same-name @b @c
+
+[actions]
+p1 choose 0
+p1 choose 1
+
+[expect]
+name-words @b 3
+not-same-name @b @c
+stats @b 2 2
+same-name @c @d
+
+[actions]
+p1 activate @w2 ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @b
+p1 choose 1
+p1 choose 0
+
+[expect]
+name-words @b 4
+stickers @b 2

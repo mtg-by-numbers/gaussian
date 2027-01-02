@@ -1,0 +1,56 @@
+# The Sphinx's cost has its player discard three cards with different names. The hand has two Bears, a Shambler and a
+# Drake: once one Bear is picked, the other can't be (CR 118.3). Five cards are drawn.
+scenario a-real-discard-of-cards-with-different-names-leaves-out-a-name-already-picked
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost discard names oracle multiplayer
+def "Test Sphinx" oracle 06d60b71-a9f9-4a7f-ad69-15d760b6e5c3
+def "Test Bear" oracle bb52b3c3-09f0-4506-b7c0-250ab0b91866
+def "Test Shambler" oracle 17ae652c-b1c7-4dde-ae9e-50b9e286776c
+def "Test Drake" oracle 711eea87-0fa3-46e0-a42b-fa5a86455f04
+
+[setup]
+mana p1 {U}{U}{C}
+card p1 battlefield "Test Sphinx" as @s
+card p1 hand "Test Bear" as @a
+card p1 hand "Test Bear" as @a2
+card p1 hand "Test Shambler" as @b
+card p1 hand "Test Drake" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s
+
+[expect]
+offered choose @a
+offered choose @a2
+
+[actions]
+p1 choose @a
+
+[expect]
+not-offered choose @a2
+offered choose @b
+not-offered choose done
+
+[actions]
+p1 choose @c
+p1 choose @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+zone @b graveyard
+zone @c graveyard
+zone @a2 hand
+count p1 hand 6

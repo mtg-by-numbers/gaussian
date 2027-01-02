@@ -1,0 +1,40 @@
+# The spell asks for a discarded card or 3 life beside the life for its mana value, 2. No card is in hand: 5 life pays both, 4
+# does not.
+scenario a-real-spider-asks-for-three-life-of-a-hand-with-no-card
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle
+def "Stand-in Spider" oracle c48cf135-b280-4e9f-a9d9-225104870741
+def "Stand-in Edict" oracle 776341cb-d2ec-423f-9250-92dc8bd8d503
+def "Stand-in Bear" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Stand-in Spider" as @k
+card p1 library "Stand-in Edict" as @a
+card p2 battlefield "Stand-in Bear"
+life p1 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @k p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable-as @a top-limited
+
+[actions]
+p1 op LOSE_LIFE p1 1
+
+[expect]
+not-castable-as @a top-limited

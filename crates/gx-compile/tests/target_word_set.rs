@@ -173,7 +173,8 @@ fn kicked_branch_any_number_keeps_up_to_mask_and_kicked_only() {
 }
 
 /// CR 700.2c, 603.12, 603.3d, 601.2c: modal and reflexive triggers compile
-/// "any number of target" words and still refuse "X target".
+/// "any number of target" words and still refuse "X target"; in a mode, where a word is spread over
+/// the eight places, one that its text lets pass them is refused, not cut short (#4344).
 #[test]
 fn modal_and_reflexive_triggers_any_number_compile_and_x_refuses() {
     let trig = |ann: &str, ins: &str| {
@@ -196,7 +197,8 @@ fn modal_and_reflexive_triggers_any_number_compile_and_x_refuses() {
         trig(&ann, "")
     };
     let row = compile(&modal(r#""AnyNumber""#)).expect("modal trigger");
-    assert_eq!((row.triggers[0].targets.len(), row.triggers[0].up_to), (5, 0x1E1F));
+    // One run of targets, not eight places, in a mode too (CR 601.2c, 603.3d, 700.2c).
+    assert!(row.triggers.iter().any(|t| t.run_word != 0 && t.targets.len() < 8));
     assert!(compile(&modal(r#"{"Exactly":{"kind":"AnnouncedX","args":null}}"#)).is_err());
 
     let refl = |c: &str| {
@@ -209,7 +211,8 @@ fn modal_and_reflexive_triggers_any_number_compile_and_x_refuses() {
         trig(r#"{"modes":null,"targets":[]}"#, &opt)
     };
     let row = compile(&refl(r#""AnyNumber""#)).expect("reflexive trigger");
-    assert_eq!(row.triggers.iter().find(|t| t.targets.len() == 8).unwrap().up_to, 0xFEFF);
+    // One run of targets, not eight places (CR 601.2c, 115.1d).
+    assert!(row.triggers.iter().any(|t| t.run_word != 0 && t.targets.len() < 8));
     assert!(compile(&refl(r#"{"Exactly":{"kind":"AnnouncedX","args":null}}"#)).is_err());
 }
 
@@ -230,8 +233,8 @@ fn a_word_total_cap_compiles_to_a_totals_row() {
     let card = |targets: Vec<Target>, totals| Card {
         types: vec![CardType::Sorcery],
         abilities: vec![gx_ir::ability::Ability::Spell(Body {
+            effects: vec![Effect::Tap(word(targets.len() as u8))],
             targets,
-            effects: vec![Effect::Tap(word(8))],
             totals,
             ..Default::default()
         })],
@@ -243,8 +246,19 @@ fn a_word_total_cap_compiles_to_a_totals_row() {
         [sp::TargetTotal { mask: 0xFF, prop: sp::TotalProp::Power, cap: sp::TotalCap::Fixed(10) }]
     );
     let x = TargetTotal { cap: TotalCap::X, prop: TotalProp::ManaValue, ..cap };
-    let row = layout::compile(&card(spread, vec![x]), &Subtypes::default()).unwrap();
+    let row = layout::compile(&card(spread.clone(), vec![x]), &Subtypes::default()).unwrap();
     assert_eq!(row.totals[0].cap, sp::TotalCap::CastX);
+    // Any number of targets that compare: a ninth legal one would have no place (#4344).
+    let of = |prop, cap, places| {
+        let word = spread[..usize::from(places)].to_vec();
+        let row = TargetTotal { start: 0, places, prop, cap };
+        layout::compile(&card(word, vec![row]), &Subtypes::default()).map(|_| ())
+    };
+    let full = Err("compile:registers".to_owned());
+    assert_eq!(of(TotalProp::Toughness, TotalCap::Alike, 8), full);
+    assert_eq!(of(TotalProp::ManaValue, TotalCap::Apart, 8), full);
+    assert_eq!(of(TotalProp::Name, TotalCap::Apart, 6), Ok(()));
+    assert_eq!(of(TotalProp::Controller, TotalCap::Apart, 8), Ok(()));
     let plain = vec![mk(TargetKind::Object(Zone::Battlefield)); 8];
     assert!(layout::compile(&card(plain, vec![cap]), &Subtypes::default()).is_err());
 }

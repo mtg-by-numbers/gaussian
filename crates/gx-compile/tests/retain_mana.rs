@@ -69,3 +69,21 @@ fn a_rule_for_every_player_says_so() {
     let r = row.player_rules.first().expect("a rule");
     assert_eq!((r.kind, r.n), (kind::RETAIN_MANA | whom::EACH, 3));
 }
+
+/// CR 500.5, 106.4, 119.3: what unspent mana becomes is the same rule with the type past the kept ones, and so is
+/// the life that lost mana costs, past the types.
+#[test]
+fn what_unspent_mana_becomes_or_costs_is_in_the_same_rule() {
+    use gx_ir::rule::Rule;
+    use gx_prog::player_rule::retain::{BECOMES, COSTS_LIFE};
+    let of = |x| {
+        let row = compile(you(), vec![Change::Rule(Box::new(x))]).expect("compiles");
+        let r = row.player_rules.first().expect("a rule");
+        assert_eq!(r.kind, kind::RETAIN_MANA);
+        r.n
+    };
+    assert_eq!(of(Rule::ManaBecomes(None)), BECOMES + 5);
+    assert_eq!(of(Rule::ManaBecomes(Some(Colour::B))), BECOMES + 2);
+    assert_eq!(of(Rule::ManaBecomes(Some(Colour::R))), BECOMES + 3);
+    assert_eq!(of(Rule::ManaCostsLife), COSTS_LIFE);
+}

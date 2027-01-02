@@ -1,0 +1,59 @@
+# acf4d685, cast by p3: p3, p4, p1 and p2 vote in that order. Before p2 votes it is two votes to one; p2 has seen
+# them and makes it a tie, so that both permanents are exiled.
+scenario a-real-vote-starts-with-its-caster-and-the-last-voter-breaks-the-tie
+cites 701.38b
+source cr-rule 701.38b
+seats 4
+format commander
+tag vote oracle multiplayer
+def "Card A" oracle acf4d685-a718-42f7-9a7a-dee069ae8db2
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p3 hand "Card A" as @s
+card p1 battlefield "Card B" as @a
+card p2 battlefield "Card B" as @b
+card p3 battlefield "Card B" as @o
+card p4 battlefield "Card B" as @c
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+mana p3 {1}{W}{W}
+turn p3 main1
+priority p3
+
+[actions]
+p3 cast @s
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+[expect]
+decision p3 choose
+not-offered choose @o
+[actions]
+p3 choose @a
+[expect]
+decision p4 choose
+[actions]
+p4 choose @b
+[expect]
+decision p1 choose
+zone @a battlefield
+[actions]
+p1 choose @b
+[expect]
+decision p2 choose
+zone @b battlefield
+offered choose @a
+offered choose @c
+[actions]
+p2 choose @a
+[expect]
+decision p3 priority
+zone @a exile
+zone @b exile
+zone @c battlefield
+zone @o battlefield

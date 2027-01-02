@@ -1,0 +1,58 @@
+# Oracle id 9a1412db-45ad-46ea-8f12-a85d203113d8: the top six are exiled unseen by the search for the name, so the card of the name
+# among them is not found; the next one goes to the hand and what was revealed before it is exiled. A second spell finds none
+# and exiles the whole library.
+scenario a-real-dig-for-a-chosen-name-exiles-the-library-when-no-card-has-it
+cites 201.2a
+source cr-rule 201.2a
+seats 4
+format commander
+tag names decision oracle
+def "Deep Dig" oracle 9a1412db-45ad-46ea-8f12-a85d203113d8
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 hand "Deep Dig" as @s
+card p1 hand "Deep Dig" as @s2
+card p1 library "Card B" as @early
+card p1 library "Card D" as @d1
+card p1 library "Card D" as @d2
+card p1 library "Card D" as @d3
+card p1 library "Card D" as @d4
+card p1 library "Card D" as @d5
+card p1 library "Card D" as @d6
+card p1 library "Card B" as @found
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose "Card B"
+
+[expect]
+zone @early exile
+zone @d5 exile
+zone @d6 exile
+zone @found hand
+count p1 library 8
+
+[actions]
+p1 cast @s2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose "Card B"
+
+[expect]
+count p1 library 0
+zone @found hand

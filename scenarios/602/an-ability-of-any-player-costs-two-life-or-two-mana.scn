@@ -1,0 +1,69 @@
+# "Pay 2 life or {2}" is paid one way of two (CR 602.2b, 601.2b), and any player may activate it (CR 602.2a). Two of
+# the other players counter p2's two red spells, one with life and one with mana.
+scenario an-ability-of-any-player-costs-two-life-or-two-mana
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Card A" oracle 855e200e-5375-4aac-b1f7-5113162e7e14
+def "Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Spell A" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p2 hand "Spell A" as @s
+card p2 hand "Spell A" as @t
+card p2 battlefield "Land" as @r1
+card p2 battlefield "Land" as @r2
+card p4 battlefield "Land" as @q1
+card p4 battlefield "Land" as @q2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 activate @r1
+p2 cast @s target p1
+p2 pass
+
+[expect]
+decision p3 priority main1
+not-offered activate @a 1
+offered activate @a 0
+
+[actions]
+p3 activate @a ability 0 target @s
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @s graveyard
+life p3 38
+life p1 40
+
+[actions]
+p1 pass
+p2 activate @r2
+p2 cast @t target p1
+p2 pass
+p3 pass
+p4 activate @q1
+p4 activate @q2
+p4 activate @a ability 1 target @t
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @t graveyard
+life p4 40
+pool p4 0
+life p1 40

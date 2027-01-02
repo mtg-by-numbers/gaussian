@@ -1,0 +1,62 @@
+# The alternative cost {2}{U} of the taken card costs {2} more too: five lands pay it, four do not.
+scenario a-real-cleric-has-an-evoke-cost-two-more
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost permission oracle
+def "Stand-in Cleric" oracle 8c4d7cbc-9cfc-4f0a-8844-e458ab806056
+def "Stand-in Seer" oracle 24d0f5e7-0d9e-4b76-900e-a7274e80312d
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Stand-in Cleric" as @c
+card p2 hand "Stand-in Seer" as @a
+mana p1 {W}{W}{W}
+card p2 battlefield "Stand-in Island" as @f1
+card p2 battlefield "Stand-in Island" as @f2
+card p2 battlefield "Stand-in Island" as @f3
+card p2 battlefield "Stand-in Island" as @f4
+card p2 battlefield "Stand-in Island" as @f5
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p1 pass-to p2 main1
+
+[expect]
+castable-as @a held-cost
+
+[actions]
+p2 op TAP @f1
+
+[expect]
+not-castable-as @a held-cost
+
+[actions]
+p2 op UNTAP @f1
+p2 activate @f1
+p2 activate @f2
+p2 activate @f3
+p2 activate @f4
+p2 activate @f5
+p2 cast @a as held-cost
+
+[expect]
+zone @a stack
+pool p2 0

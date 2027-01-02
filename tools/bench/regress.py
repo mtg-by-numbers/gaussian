@@ -2,7 +2,7 @@
 """Refuse an instruction-count regression against the committed bench baseline (docs/hld/14-speed-alloc.md "Regression gate").
 
 The gate step `bench-regress` (tools/gate.sh) runs the gated rows of
-docs/hld/spec/bench-baseline.json on the release profile under Callgrind (the
+docs/hld/spec/bench-baseline.json on the measured profile (run.PROFILE) under Callgrind (the
 `Ir` backend tools/bench/run.py uses), compares each with its baseline, and fails
 when a row is more than its tolerance over it. The gate is one-sided: a row that
 got cheaper passes and needs no baseline edit, so concurrent pull requests never
@@ -317,7 +317,7 @@ def measure_rows(keys):
 
 
 def build():
-    b = subprocess.run(["cargo", "build", "--release", "-q", "-p", "gx-bench", "--bin", "gx-bench"], cwd=ROOT)
+    b = subprocess.run(run.BUILD + ["--bin", "gx-bench"], cwd=ROOT)
     return b.returncode == 0
 
 
@@ -521,7 +521,7 @@ def main(argv=None):
                   "install valgrind to run this step (CI never skips it)")
             return 0
         if not a.no_build and not build():
-            print("bench-regress: FAIL: cargo build --release -p gx-bench --bin gx-bench failed")
+            print(f"bench-regress: FAIL: {' '.join(run.BUILD)} --bin gx-bench failed")
             return 1
         now = measure_rows(gated)
     try:

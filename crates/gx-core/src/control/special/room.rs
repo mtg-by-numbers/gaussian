@@ -22,7 +22,7 @@ use gx_state::zone;
 use gx_view::derive::{Buffer, ViewId};
 
 use super::super::{Ctx, FrameRef, GameStore, StepError};
-use super::{affordable_legs, land};
+use super::{Afford, affordable, land};
 use crate::control::step::id::{MAIN1, MAIN2};
 use crate::legal::{class, code};
 
@@ -138,7 +138,7 @@ fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (slot, door): (u16, u8),
-    pot: &mut Option<crate::mana::Supply>,
+    pot: &mut Option<Afford>,
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
     let (own, ok) = {
@@ -168,7 +168,7 @@ fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if prog.face(card, door + 1).no_cost {
         return Ok(false);
     }
-    affordable_legs(cx, seat, (slot, half.cost, &[]), pot)
+    affordable(cx, (seat, COST_KEY_DOOR.0), (slot, half.cost, &[]), pot)
 }
 
 /// Whether a permanent of status `status` has halves to unlock: a phased-out

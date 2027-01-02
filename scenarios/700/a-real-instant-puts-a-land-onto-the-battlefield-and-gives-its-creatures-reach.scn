@@ -1,0 +1,57 @@
+# The other two modes of the same instant (Oracle id 1943cbb0-2b12-4450-90af-060b8c8627c3): a land card from the hand onto the battlefield, no land
+# play (CR 305.4), and +1/+1 and reach for the caster's creatures. Nobody's life gain is stopped.
+scenario a-real-instant-puts-a-land-onto-the-battlefield-and-gives-its-creatures-reach
+cites 700.2 305.4
+source cr-rule 700.2
+seats 3
+format commander
+tag life oracle multiplayer
+def "Stand-in Order" oracle 1943cbb0-2b12-4450-90af-060b8c8627c3
+def "Quick Balm" oracle 9d5e82d3-79ac-4dbe-80e8-1db6dd6c8767
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Moss Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+
+[setup]
+life p1 20
+life p2 20
+life p3 20
+card p1 hand "Stand-in Order" as @k
+card p1 hand "Plain Forest" as @land
+card p1 hand "Plain Forest" as @drop
+card p1 battlefield "Moss Elf" as @elf
+card p2 battlefield "Moss Elf" as @theirs
+card p2 hand "Quick Balm" as @balm
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+mana p1 {R}{G}
+mana p2 {G}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k mode 2 mode 3
+p1 pass
+p2 pass
+p3 pass
+p1 choose @land
+p1 play @drop
+
+[expect]
+zone @land battlefield
+zone @drop battlefield
+power @elf 2
+toughness @elf 2
+has-keyword @elf reach
+power @theirs 1
+life p2 20
+
+[actions]
+p1 pass
+p2 cast @balm
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+life p2 26

@@ -1,0 +1,50 @@
+# Four seats. A real creature (Oracle id 35ab189a-adc8-48d6-82d2-53eb56a4d5e4)
+# replaces damage rather than preventing it: even after a real spell
+# (cad19ad2) makes damage unpreventable this turn, 3 damage to it is replaced
+# by sacrificing 3 permanents (CR 614.6, 615.12).
+scenario a-real-zombie-replaces-unpreventable-damage-with-sacrificing-permanents
+cites 614.6 615.12
+source cr-rule 614.6
+seats 4
+format commander
+tag replace damage sacrifice oracle multiplayer
+def "Stand-in Zombie" oracle 35ab189a-adc8-48d6-82d2-53eb56a4d5e4
+def "Stand-in Pain" oracle cad19ad2-3ea9-43f5-bb5a-b0793402fab0
+def "Stand-in Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Zombie" as @zomb
+card p1 battlefield "Stand-in Forest" as @f1
+card p1 battlefield "Stand-in Forest" as @f2
+card p1 battlefield "Stand-in Forest" as @f3
+card p2 hand "Stand-in Pain" as @pain
+card p2 hand "Stand-in Spark" as @bolt
+mana p2 {1}{R}{R}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @pain
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @bolt target @zomb
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose @f1 @f2 @f3
+
+[expect]
+decision p2 priority main1
+zone @zomb battlefield
+damage @zomb 0
+zone @f1 graveyard
+zone @f2 graveyard
+zone @f3 graveyard

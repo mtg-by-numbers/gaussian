@@ -1,0 +1,53 @@
+# Four seats. CR 605.4: a real green-white land Aura (Oracle id
+# f1f0eab3-681b-4c2d-b590-555951920880) has a triggered mana ability adding one
+# mana of any color to the enchanted land's controller whenever it is tapped
+# for mana. Attached to p2's Forest, when p2 taps that Forest on p2's turn p2
+# (not p1) chooses the extra color without using the stack, gaining 2 mana to
+# cast a Bear while p1's pool stays 0.
+scenario real-std-aura-enchanted-land-controller-mana-f1f0eab3-a2
+cites 605.4
+source cr-rule 605.4
+seats 4
+format commander
+tag oracle trigger mana-ability aura controller multiplayer
+def "Stand-in Aura" oracle f1f0eab3-681b-4c2d-b590-555951920880
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Stand-in Wood" as @p2w
+card p1 battlefield "Stand-in Aura" as @aura attached @p2w
+card p2 hand "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 activate @p2w
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 3
+
+[expect]
+tapped @p2w
+count p2 stack 0
+pool p2 2
+pool p1 0
+castable @bear
+
+[actions]
+p2 cast @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @bear battlefield
+pool p2 0

@@ -1,0 +1,48 @@
+# 087d2e42 and a second one: p1 has speed 1 and gains 1 life; an opponent then loses life in p1's turn, the
+# speed is 2, and p1 gains 2.
+scenario a-real-enchantment-gives-life-equal-to-a-speed-of-one-then-two
+cites 702.179f 702.179d
+source cr-rule 702.179f
+seats 4
+format commander
+tag player-choice oracle multiplayer
+def "Card A" oracle 087d2e42-c69f-4cd2-b2e3-e0b64ac2893b
+
+[setup]
+card p1 battlefield "Card A" as @e
+card p1 battlefield "Card A" as @f
+mana p1 {4}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41
+zone @e graveyard
+
+[actions]
+p1 op LOSE_LIFE p2 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 43
+life p2 39
+zone @f graveyard

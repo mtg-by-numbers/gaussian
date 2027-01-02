@@ -200,6 +200,10 @@ fn a_ward_of_other_parts_keeps_its_mana_and_its_legs() {
     let one = row(vec![discard(false)]);
     assert_eq!(one.mech.ward, Some([0; 8]));
     assert_eq!(kinds(&one), [(leg::DISCARD, 1)]);
+    // CR 701.9b, 701.68a: a card drawn at random, and counters on a creature of the payer.
+    assert_eq!(kinds(&row(vec![discard(true)])), [(leg::DISCARD_RANDOM, 1)]);
+    let blight = row(vec![CostPart::Blight(2)]);
+    assert_eq!(kinds(&blight), [(gx_prog::spell_legs::BLIGHT, 2)]);
     let creature = row(vec![sacrifice(Filter::Type(CardType::Creature))]);
     assert_eq!(kinds(&creature), [(leg::SACRIFICE, 1)]);
     assert_ne!(creature.ward_legs[0].filter, gx_prog::filter::Filter::ANY);
@@ -211,11 +215,9 @@ fn a_ward_part_the_payment_was_not_played_with_refuses() {
     let st = Subtypes::default();
     let other = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
     for part in [
-        discard(true),
         sacrifice(other),
         CostPart::Tap,
         CostPart::PayEnergy(1),
-        CostPart::Blight(2),
         CostPart::PayLife(Value::Fixed(0)),
     ] {
         let got = compile(&creature_with(vec![ward_of(vec![part.clone()])]), &st);

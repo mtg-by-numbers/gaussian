@@ -1,0 +1,94 @@
+# Four seats. As p1 casts a real creature (0b98ae2a-56ac-485d-b064-a06e1e8d4055) with ripple 4, they reveal four
+# cards and cast the two that have its name, free; the third copy, under them, is not revealed. They put the
+# other two on the bottom in an order they choose (CR 702.60a, 401.4). Each copy cast has a ripple of its own.
+scenario a-real-ripple-casts-both-copies-and-puts-the-others-on-the-bottom-in-order
+cites 702.60a 401.4
+source cr-rule 702.60a
+seats 4
+format commander
+tag keyword trigger cast zone oracle multiplayer
+def "Card S" oracle 0b98ae2a-56ac-485d-b064-a06e1e8d4055
+def "Card L" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card X" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 hand "Card S" as @a
+mana p1 {2}{W}
+card p1 library "Card S" as @c1
+card p1 library "Card L" as @l
+card p1 library "Card S" as @c2
+card p1 library "Card X" as @x
+card p1 library "Card S" as @deep
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+offered choose @c1
+offered choose @c2
+not-offered choose @x
+not-offered choose @l
+not-offered choose @deep
+
+[actions]
+p1 choose @c1
+p1 choose @c2
+
+[expect]
+decision p1 choose
+offered choose @l
+offered choose @x
+
+[actions]
+p1 choose @x
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+library p1 @deep @x @l
+zone @c1 stack
+zone @c2 stack
+count p1 stack 5
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c2 battlefield

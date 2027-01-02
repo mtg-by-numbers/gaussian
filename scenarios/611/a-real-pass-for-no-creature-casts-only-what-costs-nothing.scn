@@ -1,0 +1,28 @@
+# 8dad1fa8 with no creature on p1's side: the Doll of mana value 0 may be cast for nothing, the Ghost of 1 not, though p2 has
+# creatures (CR 601.3, 611.3a). It may be cast for its mana at its own time.
+scenario a-real-pass-for-no-creature-casts-only-what-costs-nothing
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format duel
+tag cast free permission count oracle
+def "Free Pass" oracle 8dad1fa8-3533-4e3c-b9b3-fcd57b20a33d
+def "Small Ghost" oracle 1bbddbd2-9c85-4a1d-87aa-0c2eb2e0fb73
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tin Doll" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+
+[setup]
+card p1 battlefield "Free Pass" as @pass
+card p2 battlefield "Moss Bear" as @x
+card p1 hand "Tin Doll" as @doll
+card p1 hand "Small Ghost" as @g
+mana p1 {U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @doll free
+not-castable-as @g free
+castable @g

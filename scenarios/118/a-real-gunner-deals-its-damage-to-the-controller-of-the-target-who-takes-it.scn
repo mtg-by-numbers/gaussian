@@ -1,0 +1,50 @@
+# Four seats. p1 attacks p3 with two creatures and targets p2's creature. p2 has the damage dealt to them: p2 loses
+# 2, the creature is unhurt and p1 gains 2 by lifelink.
+scenario a-real-gunner-deals-its-damage-to-the-controller-of-the-target-who-takes-it
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag trigger damage oracle multiplayer
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Gunner" oracle 74f4743b-06a9-48e3-9fdf-27a56660ac8e
+
+[setup]
+card p1 battlefield "Stand-in Gunner" as @g
+card p1 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Bear" as @t
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @g p3
+p1 attack @a p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @g quest 2
+decision p2 choose
+
+[actions]
+p2 choose yes
+
+[expect]
+life p2 38
+life p1 42
+zone @t battlefield

@@ -1,0 +1,55 @@
+# CR 613.6, 106.6, 205.3b: the creature of p1 loses its abilities to an enchantment, but its creature cards are Zombies all the same.
+# So a land that makes colored mana for Zombie spells alone pays for the Bear: it is offered, and the cast goes through.
+scenario a-real-giver-of-a-type-that-lost-its-abilities-still-lets-a-land-pay-for-that-type
+cites 205.3b
+source cr-rule 205.3b
+seats 4
+format commander
+tag static layer subtype cast mana oracle multiplayer
+def "Beast Scholar" oracle 84391c32-5bb7-4c36-be50-bbb5f8732156
+def "Stand-in One" oracle ed7bdb3e-5c51-4547-9266-76a791e0b2b0
+def "Empty Claim" oracle 584b15f2-6ae9-413a-8b8d-9244dbea4878
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 hand "Beast Scholar" as @one
+card p1 hand "Stand-in One" as @hush
+card p1 hand "Empty Claim" as @claim
+card p1 hand "Plain Bear" as @held
+card p1 battlefield "Green Wood" as @wood
+mana p1 {W}{U}{B}{R}{G}{2}{W}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Zombie
+p1 cast @hush
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 play @claim
+p1 choose Zombie
+
+[expect]
+castable @held
+
+[actions]
+p1 cast @held
+
+[expect]
+zone @held stack
+subtype @held Zombie
+tapped @claim
+tapped @wood

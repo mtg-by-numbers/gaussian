@@ -4,12 +4,12 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md)
 //! ("Op catalogue") and [05-cast-resolve.md](../../../docs/hld/05-cast-resolve.md).
 //!
-//! `AIRBEND obj, #i`: when `obj` is a permanent on the battlefield, one batch: the
+//! `AIRBEND obj, #i`: when `obj` is a permanent or a spell (CR 405.1), one batch: the
 //! `ZoneMove` to its owner's exile and a `LinkSet` on the new object (the next
 //! incarnation of the slot, as `HIDEAWAY` marks it), which gives its owner
 //! permission `i` of the routine (`Program::permit_made`): cast only, for {2}, while
 //! it stays there. Several permanents (a set, CR 608.2f) are exiled in one batch,
-//! each marked as above. An object that has left the battlefield is a new one or
+//! each marked as above. An object that has left its zone is a new one or
 //! gone, and nothing is exiled or marked (CR 608.2b).
 //!
 //! This file is declared by `route.rs` with `#[path]`, so `super` is `route`
@@ -43,7 +43,12 @@ impl Exec<'_> {
             let Some(s) = rg.slots.get(usize::from(r.slot)) else {
                 return Ok(());
             };
-            if s.incarnation != r.incarnation || s.zone != zone::battlefield(rg.n) {
+            // CR 701.65a, 405.1: a permanent or a spell; a spell is exiled and not countered.
+            let spell = s.zone == zone::stack(rg.n)
+                && s.stack_source == 0
+                // Scoped wrong engine (CR 701.65a): a spell stays on the stack.
+                && !gx_state::mutant::on("airbend-spares-spells");
+            if s.incarnation != r.incarnation || !(spell || s.zone == zone::battlefield(rg.n)) {
                 return Ok(());
             }
             (s.owner(), zone::exile(rg.n))

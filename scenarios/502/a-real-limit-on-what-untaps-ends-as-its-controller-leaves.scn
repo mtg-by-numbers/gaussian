@@ -1,0 +1,50 @@
+# p1 is choosing which land untaps under "players can't untap more than one land during their untap steps" when p2,
+# who controls that artifact, leaves the game and takes it along (CR 800.4a, 502.3). No limit is left, so every
+# land untaps.
+scenario a-real-limit-on-what-untaps-ends-as-its-controller-leaves
+cites 502.3
+source cr-rule 502.3
+seats 4
+format commander
+tag static untap turn choice multiplayer oracle
+def "Stand-in Orb" oracle 1dcbd583-3388-4b34-a7cd-131648aa6abd
+def "Green Field" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p2 battlefield "Stand-in Orb" as @orb
+card p1 battlefield "Green Field" as @one tapped
+card p1 battlefield "Green Field" as @two tapped
+card p3 battlefield "Green Field" as @theirs tapped
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p2 concede
+p1 choose @one
+
+[expect]
+decision p1 choose
+offered choose @two
+not-offered choose done
+
+[actions]
+p1 choose @two
+
+[expect]
+untapped @one
+untapped @two
+tapped @theirs
+decision p1 priority upkeep

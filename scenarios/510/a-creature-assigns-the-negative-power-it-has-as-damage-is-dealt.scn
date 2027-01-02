@@ -1,0 +1,65 @@
+# Card A (Oracle id e0142e7d), a -2/4, attacks. With 7 cards in the graveyard of p1 its ability is activated for a creature: -4/4, it assigns 4
+# (CR 510.1a). While a creature has its team assign damage by toughness instead, it assigns that: 4 with a power of -2 (CR 510.1a, 613).
+scenario a-creature-assigns-the-negative-power-it-has-as-damage-is-dealt
+cites 510.1a 609.4
+source cr-rule 510.1a
+seats 2
+format duel
+tag combat damage power oracle
+def "Card A" oracle e0142e7d-7b0b-4290-a56c-5fa950fdccf8
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "By Toughness" oracle fa2d8440-a44a-44fe-8624-0e8b4be53f44
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Bear" as @b
+card p1 battlefield "Bear" as @c
+card p1 hand "By Toughness" as @t
+card p1 graveyard "Bear" x 6
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @a 0
+
+[actions]
+p1 op DESTROY @c
+
+[expect]
+offered activate @a 0
+
+[actions]
+p1 activate @a ability 0
+p1 choose @b
+p1 pass
+p2 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p1 pass-to p1 main2
+
+[expect]
+zone @b graveyard
+power @a -4
+life p2 16
+
+[actions]
+p1 op MOVE @t battlefield
+p1 pass-to p2 main1
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 attack done
+p1 pass
+p2 pass
+p1 pass-to p1 main2
+
+[expect]
+power @a -2
+life p2 12

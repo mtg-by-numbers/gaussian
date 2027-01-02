@@ -1,0 +1,38 @@
+# Four seats. The only target of a spell cast as an Adventure is gone, so the spell does not resolve (CR 608.2b) and
+# would go to the graveyard; an opponent's permanent exiles it instead (614.1a). Nobody is asked, for what the
+# Adventure does itself is only done as it resolves (716.3d), and its creature may not be cast from exile.
+scenario a-real-adventure-that-does-not-resolve-is-not-on-an-adventure-in-exile
+cites 614.1a
+source cr-rule 614.1a
+seats 4
+format commander
+tag replace faces oracle multiplayer
+def "Stand-in Giant" oracle d6d72f5f-8f5d-4180-b514-f22ff5482902
+def "Stand-in Void" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+def "Stand-in Tycoon" oracle 2ad77eb7-9466-432f-87b4-e80e4b66e143
+
+[setup]
+card p1 hand "Stand-in Giant" as @g
+card p3 battlefield "Stand-in Void" as @v
+mana p1 {1}{R}{2}{R}
+card p2 battlefield "Stand-in Tycoon" as @ox
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g face 1 as inset target @ox
+p1 op EXILE @ox
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g exile
+stack 0
+decision p1 priority main1
+not-castable-face @g 0

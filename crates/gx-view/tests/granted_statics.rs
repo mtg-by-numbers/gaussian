@@ -89,8 +89,8 @@ impl Program for Prog {
             101 | 102 | 107 | 109..=117 => GrantedStatic::new(1, static_cond::NONE),
             103 | 118 => GrantedStatic::new(1, static_cond::DURING_YOUR_TURN),
             104 => GrantedStatic::new(1, static_cond::SOURCE_UNTAPPED),
-            105 => GrantedStatic { parts: 1, cond: static_cond::SOURCE_MATCHES, cond_arg: (0, 0), cond_filter: Some(&FLY_F), cost_mods: &[], player_rules: &[], casting: None },
-            106 => GrantedStatic { parts: 1, cond: static_cond::CONTROLS_AT_LEAST, cond_arg: (CREATURE, 2), cond_filter: None, cost_mods: &[], player_rules: &[], casting: None },
+            105 => GrantedStatic { words: 0, parts: 1, cond: static_cond::SOURCE_MATCHES, cond_arg: (0, 0), cond_filter: Some(&FLY_F), cost_mods: &[], player_rules: &[], casting: None, repl: &[] },
+            106 => GrantedStatic { words: 0, parts: 1, cond: static_cond::CONTROLS_AT_LEAST, cond_arg: (CREATURE, 2), cond_filter: None, cost_mods: &[], player_rules: &[], casting: None, repl: &[] },
             _ => return None,
         })
     }

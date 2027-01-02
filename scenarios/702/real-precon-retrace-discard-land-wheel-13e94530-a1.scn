@@ -1,0 +1,59 @@
+# Four seats. CR 702.81a, 604.6 (ruling 2023-10-13): a real {3}{R} instant with
+# retrace (Oracle id 13e94530-defb-4c9b-9ec7-bb7789ec2630) can be cast from its
+# owner's graveyard by discarding a land card as an additional cost (while a
+# non-retrace instant in the graveyard is not castable). Discarding the land
+# (nonland cards are not offered for retrace) leaves one card in hand; resolving
+# discards that one card, draws one card, and returns the spell to the graveyard.
+scenario real-precon-retrace-discard-land-wheel-13e94530-a1
+cites 702.81a
+source cr-rule 702.81a
+seats 4
+format commander
+tag oracle keyword retrace graveyard discard draw multiplayer
+def "Stand-in Wheel" oracle 13e94530-defb-4c9b-9ec7-bb7789ec2630
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 graveyard "Stand-in Wheel" as @wheel
+card p1 graveyard "Stand-in Bolt" as @bolt
+card p1 hand "Stand-in Peak" as @land
+card p1 hand "Stand-in Bear" as @nonland
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Stand-in Bear" as @d2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}{R}
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @wheel retrace
+not-castable-yard @bolt
+
+[actions]
+p1 cast @wheel as retrace
+
+[expect]
+decision p1 choose
+offered choose @land
+not-offered choose @nonland
+
+[actions]
+p1 choose @land
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @land graveyard
+zone @nonland graveyard
+zone @d1 hand
+zone @d2 library
+count p1 hand 1
+zone @wheel graveyard
+pool p1 0

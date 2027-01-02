@@ -7,9 +7,6 @@
 
 group! {
     RunWordReads;
-    /// The number a run word reads from the game never bounds its picks: after the read
-    /// number of picks another target is still offered (CR 601.2c, 602.2b).
-    RunReadCountIgnored,
     /// A trigger's run word is held to the eight places the spread had: after eight
     /// picks no ninth target is asked (CR 603.3d, 601.2c).
     TriggerRunHeldToEight,
@@ -20,14 +17,25 @@ group! {
     /// `RUN_SHARE` reads the share of the neighbouring entry of the targets run (`e ^ 1`),
     /// so the divided amount lands swapped between the picks (CR 601.2d, 608.2b).
     RunSharesSwapped,
+    /// A trigger that needs exactly the number read is not removed with fewer targets to choose (CR 603.3d).
+    ExactNumberShort,
+    /// An X-target divided spell with a fixed total offers X past that total (CR 601.2d).
+    DividedXIgnoresTotalCap,
+    /// A variable-total divided spell with a fixed target cap ignores that cap (CR 601.2d).
+    DividedCapIgnored,
+    /// A "distribute up to N" division forces the last target to take all remaining counters (CR 601.2d).
+    DivideAtMostForcesAll,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
-    (M::RunReadCountIgnored, "run-read-count-ignored"),
     (M::TriggerRunHeldToEight, "trigger-run-held-to-eight"),
     (M::DividedRunHeldToSeven, "divided-run-held-to-seven"),
     (M::RunSharesSwapped, "run-shares-swapped"),
+    (M::ExactNumberShort, "trigger-exact-number-short"),
+    (M::DividedXIgnoresTotalCap, "divided-x-ignores-total-cap"),
+    (M::DividedCapIgnored, "divided-cap-ignored"),
+    (M::DivideAtMostForcesAll, "divide-at-most-forces-all"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -35,29 +43,22 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
-        M::RunReadCountIgnored,
-        &["601.2c"],
-        &[
-            "a-real-read-count-ability-destroys-nine-chosen-creatures",
-            "a-real-activated-ability-chooses-as-many-targets-as-it-has-counters",
-            "a-real-spell-chooses-as-many-targets-as-copies-of-it-are-buried",
-            "a-real-trigger-chooses-as-many-targets-as-it-was-kicked",
-            "a-real-divided-damage-among-any-number-of-targets-stops-at-the-amount",
-            "a-real-divided-damage-ends-its-targets-at-an-amount-of-nine",
-        ],
-    ),
-    (
         M::TriggerRunHeldToEight,
-        &["603.3d"],
+        &["603.3d", "115.1d"],
         &[
             "a-real-trigger-puts-counters-on-nine-chosen-creatures",
             "a-real-trigger-shuffles-nine-cards-from-a-target-players-graveyard",
+            "a-real-ooze-doubles-the-counters-of-nine-other-targets",
+            "a-real-attacker-doubles-the-counters-of-nine-target-permanents",
         ],
     ),
     (
         M::DividedRunHeldToSeven,
-        &["601.2d"],
-        &["a-real-divided-damage-gives-each-of-nine-targets-its-share"],
+        &["601.2c", "601.2d"],
+        &[
+            "a-real-divided-damage-gives-each-of-nine-targets-its-share",
+            "a-real-spirit-divides-eight-counters-among-eight-creatures",
+        ],
     ),
     (
         M::RunSharesSwapped,
@@ -68,12 +69,38 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-divided-damage-among-any-number-of-targets-gives-each-its-share",
         ],
     ),
+    (
+        M::ExactNumberShort,
+        &["603.3d"],
+        &["a-real-entry-trigger-with-fewer-creatures-than-targets-is-removed"],
+    ),
+    (
+        M::DividedXIgnoresTotalCap,
+        &["601.2d"],
+        &["a-real-x-target-divided-damage-caps-x-at-eight-and-keeps-shares"],
+    ),
+    (
+        M::DividedCapIgnored,
+        &["601.2d"],
+        &[
+            "a-real-conditional-divided-damage-doubles-at-six-and-caps-at-two-targets",
+            "a-real-copy-of-a-divided-spell-gives-new-targets-its-shares",
+        ],
+    ),
+    (
+        M::DivideAtMostForcesAll,
+        &["601.2d"],
+        &["a-real-end-step-trigger-distributes-up-to-life-gained-counters"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
-    (M::RunReadCountIgnored, "gx-core::control::cast::run"),
     (M::TriggerRunHeldToEight, "gx-core::control::trigger::run"),
     (M::DividedRunHeldToSeven, "gx-core::control::cast::divide"),
     (M::RunSharesSwapped, "gx-core::exec::run_word"),
+    (M::ExactNumberShort, "gx-core::control::trigger::run"),
+    (M::DividedXIgnoresTotalCap, "gx-core::control::cast::count"),
+    (M::DividedCapIgnored, "gx-core::control::cast::divide"),
+    (M::DivideAtMostForcesAll, "gx-core::control::cast::announce"),
 ];

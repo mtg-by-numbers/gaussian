@@ -1,0 +1,49 @@
+# CR 611.3c, 508.4: the attack trigger of 8d571129 puts a creature onto the battlefield attacking, and that
+# creature (42226b87) asks first which creature it enters as a copy of. It copies the 2/2, enters as an attacking
+# 2/2 with +1/+0 (0b16a650), and the watcher of other creatures that enter with power 3 or more
+# (13279222) triggers.
+scenario a-real-copy-put-onto-the-attack-has-the-attackers-bonus-as-it-enters
+cites 611.3c 508.4 707.5
+source cr-rule 611.3c
+seats 4
+format commander
+tag combat attack trigger continuous oracle multiplayer
+def "War Boar" oracle 8d571129-9030-47e0-9624-a49fb63e5a1b
+def "Battle Banner" oracle 0b16a650-68b0-44dc-a9e1-15b7966e0b18
+def "Size Watcher" oracle 13279222-422d-4447-9451-2463b0c714c6
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Mirror Shape" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+
+[setup]
+card p1 battlefield "War Boar" as @boar
+card p1 battlefield "Battle Banner" as @banner
+card p1 battlefield "Size Watcher" as @watcher
+card p2 battlefield "Ash Bear" as @bear
+card p1 hand "Mirror Shape" as @copy
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @boar p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @copy
+p1 choose @bear
+p1 choose p4
+
+[expect]
+attacking @copy
+power @copy 3
+stack 1

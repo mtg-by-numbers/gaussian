@@ -172,7 +172,7 @@ expect    := "life" SEAT INT | "count" SEAT ZONE N | "zone" @h ZONE
            | "toughness" @h INT | "loyalty" @h INT | "defense" @h INT
            | "tape-empty"
            | "mode" @h N | "share" @h I N | "library" SEAT @h+
-           | "picked" (@h | "hidden")*
+           | "picked" (@h [N] | "hidden")* | "picked" N+
            | "attacking" @h | "blocking" @h | "blocked" @h | "out-of-combat" @h
            | "banded" @h | "unbanded" @h
            | "castable" @h | "not-castable" @h
@@ -183,6 +183,7 @@ expect    := "life" SEAT INT | "count" SEAT ZONE N | "zone" @h ZONE
            | "deck" SEAT VERDICT
            | ("subtype" | "not-subtype") @h NAME
            | "chosen-type" @h NAME | "chosen-colour" @h COLOUR
+           | "token" @h STR                     names @h, see below
 VERDICT   := legal | size | copies | identity | chosen | commander
 OFFER     := "attack" @h (SEAT | @h) | "block" @h @h | "activate" @h [N]
            | "target" @h | "choose" (SEAT | @h | "done" | NAME)
@@ -192,6 +193,12 @@ ZONE      := library | hand | battlefield | graveyard | stack | exile | command
 STEP      := untap | upkeep | draw | main1 | begin-combat | attackers
            | blockers | damage | end-combat | main2 | end | cleanup
 ```
+
+`token @h "NAME"` names a token an earlier action made: it binds `@h` to the newest token on the
+battlefield that no handle names and that `NAME` describes now, `"P/T"`, `"P/T Subtype"` or
+`"Subtype"` (CR 111.1), and differs where there is none. `await` in `[setup]` needs the token's face
+when the board is set up and refuses without it; this line asks after the fact, so a board whose
+token-making ability is switched off differs on it.
 
 `KIND` is a counter's name as the rules write it (`+1/+1`, `-1/-1`, `stun`), or a name
 the scenario's setup gives to a kind of its own. An `expect` line with any other name
@@ -260,8 +267,13 @@ may target (115.1, 115.5: `not-offered target @h` of the spell itself).
 A `SEAT` after `choose`,
 `choose target` or `offered choose` means that player, however the question numbers its
 answers: a choice of a defender (508.4) lists the attacking player's opponents, so its
-numbers are not the seats. A question whose answers are neither players nor defenders
-refuses the line; the harness never guesses.
+numbers are not the seats. `choose @h` names a planeswalker or battle there. A question
+whose answers are neither players nor defenders refuses the line; the harness never guesses.
+The other way round, a question for a player, an object, a target or a defender refuses `yes`,
+`no` and a bare number, which would pick an answer by its place (`no` is 0, the first player);
+the refusal says which name the number stood for.
+A copy of a spell gets its name from the setup word `await-spell-copy @h @orig` (707.10), as a
+token copy does from `await-copy`.
 `offered amount LO..HI` holds when the amounts the pending choice lists (its
 `CHOOSE | n` entries) are exactly `LO` to `HI`, as a combat damage division's
 ask (510.1c, 702.19b); `offered amount N` and `not-offered amount N` check one
@@ -361,7 +373,8 @@ mode mask is exactly the bits N named; target I's share), and `library SEAT @h..
 the library's top cards are those cards, top first. `picked @h... hidden...` reads
 the open APNAP round at the pending decision as its seat sees it (`gx-view::seat_view::round_picks`):
 a handle for each pick the seat knows, `hidden` for a card 101.4a leaves face down, and no fewer
-or more picks than the round has made (CR 101.4b).
+or more picks than the round has made (CR 101.4b). Where the picks are votes `N` is how many the
+object has, and `picked N...` reads how many votes each word has, in the order of the options (CR 701.38).
 
 Object counter kinds `+1/+1`, `-1/-1`, `loyalty` and `defense` are the ids the
 state-based checks read; a keyword's word (`flying`, `first-strike`) is a
@@ -385,11 +398,10 @@ ability per colour in W U B R G order, each `{T}`: add one mana of that colour,
 so the player chooses the colour by choosing the ability (106.1, 605.1a; 05
 "Mana potential"). `spend-only-subtype "S"` adds one mana ability after them,
 `{T}`: add `{W}`, spend it only to cast a spell of subtype `S` (106.6, 205.3):
-its unit carries the subtype's class, `64 + k` for the subtype's place among
-the scenario's `spend-only-subtype` names, which the engine reads through
-`Program::mana_subtypes`, so it pays a spell of that subtype and never an
-ability; `spend-only-subtype-ability "S"` is the same with the entry flagged
-`MANA_SUB_ABILITY`, so it also pays an ability whose source has subtype `S`. The setup
+its unit carries the class `64 + k` of its row in the program's table
+(`Program::mana_only`, one row for each `spend-only-subtype` name), so it pays a
+spell of that subtype and never an ability; the row of `spend-only-subtype-ability "S"`
+also pays an ability whose source, on the battlefield, has subtype `S`. The setup
 flag `attached @h` attaches the card to a permanent bound on an earlier line
 through an `Attach` event (701.3a); `attached @a @h` holds when the card `@a` is
 now attached to `@h`'s live object, `unattached @a` when it is attached to
@@ -536,6 +548,9 @@ abilities, keyword shorthands, linked abilities): a hand-written def never runs
   judge does for the points of the walk over the sources (`question::ask`). The scoped check
   panics ("engine points are compiled out") rather than pass when it runs in a release build. The groups
   so far: `eng_faces` (the face question of a cast made by a resolving effect) and `eng_backfill` (the commander return that is not recorded, CR 903.9a, and the hone count forced to one, CR 122.1j). A static check (`tools/static/mutant_points.py`, in the gate's static group) requires every `on(..)` site to have its `POINTS` row and a literal name, and a release-binary scan after the bench regression step requires that no point name survives in the measured `gx-bench` binary; `gx-ledger` refuses a point that is compiled out.
+
+Every switch of either kind that a crate reads is named by a wrong engine or by a
+test (`gx-state`'s `wrong_switches`): one that nothing turns on proves nothing.
 
 Template for a compile-time rule: one scenario on a real card by Oracle id, and
 one compile toggle (a one-line wrong branch in `gx-front` or `gx-compile` behind
@@ -969,7 +984,11 @@ Both work on text, token by token: a comment, a quoted string and a `@handle` ar
 the result gets a new scenario name. A scenario is eligible only when it passes unchanged and none of
 these holds: `start game` (the seating and the shuffles depend on the seats); an action `choose` with
 an integer; a `def` with effect code (a quoted string with `ctx.` or `RET`) or a seat word; `op REVEAL`;
-`tape seating`; and, for `pad`, a `count SEAT exile` or a `deck` fact (the card is counted).
+`tape seating` or `tape pick` (the value is a position in a list, and seats are listed by number);
+and, for `pad`, a `count SEAT exile` or a `deck` fact (the card is counted). The test plays a sample,
+the eligible files whose name hashes into one of 128 buckets, so a new scenario moves no other in or out.
+`cargo test -p gx-scenario --test tests -- --ignored every_eligible_scenario_turned` turns all of them,
+once per batch.
 
 A generated case ends in one of three outcomes, never mixed: **pass**; **finding**, an `[expect]` fact
 differs (the engine is wrong, or the relation or template says too much); **misfit**, the case was
@@ -1566,6 +1585,7 @@ accepts either legal form and asserts `tape-empty` rather than a shuffled order.
 
 | `proof-stands` | a permanent that enters tapped or with counters, or whose static abilities change sizes, colours, types or keywords; where a condition decides, once with it and once without | the wrong lowerings below |
 | `proof-keywords` | a permanent, each of its keywords and combat rules in turn on a board where the rules give another result without it | `KeywordsUnread` |
+| `proof-offers` | one ability that changes what a player is offered or how combat damage falls (haste, flying or reach as a block, flash, trample, an aura's target, equip), with the object that must not be offered beside the one that must; checked by switching the ability off | none |
 
 The first two wrong engines finish the object without following its text (an engine point in
 `gx-core::control::resolve`), so a case that passes under one checked only that the card was
@@ -1584,7 +1604,8 @@ verify it ends at cleanup (CR 514.2, 502.3). A keyword counts as shown only if t
 another case for the same card without it; ward, hexproof and landwalk also have a case in which
 they must not matter.
 
-`proof::counts` reports three totals: cards with >=1 ability proved by passing non-blind cases,
+What these counts call proved is a board that passes and claims the ability; no ability is switched
+off, so they do not say a board would notice it missing (**What stays shown** does). `proof::counts` reports three totals: cards with >=1 ability proved by passing non-blind cases,
 cards with every printed ability proved (every clause claimed by a check that can fail), and
 (apart) those with every ability proved where an `if`, `may` or `any of` ran on one side only,
 plus each unclaimed clause's card count. Pull requests run a shape sample (`//crates/gx-scenario:proof`,
@@ -1598,6 +1619,19 @@ writes its scenario to `DIR`. A difference is the engine's, the front end's or t
 mistake: settle it with the rule and the card's text before any of them is changed.
 `GX_ACTED=FILE` makes any run append one line per scenario with what each card in it did
 (`run::engine::acted`), from which coverage is counted.
+
+**What stays shown.** `tests/proof_shown/` holds a file per template with a line per card that
+has a passing board: the first eight characters of its Oracle id and a mask of abilities. Bit `k`
+says that a board claiming the whole of ability `k` fails an expectation when `k` is made to do
+nothing (`run::engine::without`, for tests only): an ability with a body keeps its cost, event and
+targets and loses its effects, so it is still activated; any other is taken out. A refused action
+or a board that cannot be set up counts for nothing. A mask can be 0. The targets `proof_h` to
+`_n` fail
+when a listed card has no passing board or loses a bit; a line goes only by hand. The full run on
+main has `proof_a` to `_p`, where a missing card-data release fails them instead of skipping. To add
+what is new, run them through Cargo with `GX_SHOWN_WRITE` naming the directory:
+`GX_SHOWN_WRITE=$PWD/crates/gx-scenario/tests/proof_shown cargo test -p gx-scenario --test tests --
+--ignored still_shown --test-threads=1`.
 
 ### The payment check
 
@@ -1636,6 +1670,10 @@ up the source's other abilities"): the source only taps, and another of its abil
 there. Not read: a window whose pool pays already, permanents that give others a mana ability, and
 abilities that pick several colours at once.
 
+**Counters.** `28c0fd21+3` on a board is a permanent with three counters. One deal is about abilities whose cost takes
+counters, of any kind, from among creatures or from one, beside mana abilities that take a counter of their own source
+(CR 118.3, 601.2h). The first 150 of it have to find two wrong engines that give one counter to both.
+
 **Paying by hand.** A `pay ...` board begins the play and taps its permanents for mana in the order of
 its line. At the end the play is paid for, or the player says which mana is spent. A tap that leaves too
 little life for the cost is legal (CR 605.3a), but the play could then only be taken back whole (CR 118.3,
@@ -1652,10 +1690,10 @@ right: take its line out, in the change that cured it. Never add a line for a mi
 change itself brings; a line needs an open issue.
 
 **When it runs.** On a pull request that touches the engine: the fixed boards, all known ones and
-1,500 of each deal, about 9,600 different ones, and automatic payment and the window on the first
-500 of each. The packed search ([05](05-cast-resolve.md#packed-rows)) is held against the same
+1,500 of each deal (300 of the one about counters), about 9,900 different ones, and automatic payment and the
+window on the first 500 of each (150 of that one). The packed search ([05](05-cast-resolve.md#packed-rows)) is held against the same
 program there: on the fixed boards, one in eight of the known ones and 150 of each deal, and by hand on
-all (`the_packed_search_on_the_full_deal`). The deals in full (6,000 of each, 36,506 different boards)
+all (`the_packed_search_on_the_full_deal`). The deals in full (6,000 of each, 40,878 different boards)
 are four targets of their own (`payment_truth_a` to `_d`, tagged `manual`), which only the full run
 on main names (`MAIN_ONLY` in `tools/ci/shard.py`). Boards are dealt to them by their number, and
 within a target to its processes when it has a `shard_count` (`TEST_TOTAL_SHARDS`,
@@ -1722,7 +1760,7 @@ count as made. The check is on in builds with debug assertions only.
 | A cited id is not at the pin (a CR update renumbered it) | none | `invalid` at the `cites` line; the pin bump fixes the citation in the same change |
 | A scenario runs past its budget | none | `fail` at the action that crossed it |
 | A scenario runs past 2 s | none | the gate's supervisor kills the process; the scenario counts as `fail` |
-| The tape runs out, or a result's kind does not match | 705.1, 706.1 | the engine refuses the action; `fail` at that line ([03](03-events-journal.md)) |
+| The tape runs out, or a result's kind does not match | 705.1, 706.1 | the engine refuses the action; `fail` at that line, which names the `tape` line that is missing and the number of results ([03](03-events-journal.md)) |
 | Two rule maps home one id | none | a ledger problem and a `check.py` failure |
 | An expectation the engine cannot observe yet | none | `Observed::Unknown`; the run is `dry`, never `pass` |
 | The run ends with a choice open that no `decision` expectation asserts | none | `fail` at line 0 |
@@ -1786,5 +1824,5 @@ count as made. The check is on in builds with debug assertions only.
 
 ![CR ledger status counts: dry engine at the old pin, and with the engine now](img/16-ledger.svg)
 
-With only the dry engine nothing follows (top row). With `CoreEngine` the newest evidence row shows <!--num ledger.follows-->1,894<!--/num--> `follows`, <!--num ledger.partial-->120<!--/num--> `partial`
-and <!--num ledger.not-impl-->518<!--/num--> `not-impl` of <!--num ledger.ids-->3,330<!--/num--> ids (`docs/hld/spec/evidence.json`, commit <!--num row.commit-->409428b27457<!--/num-->, <!--num row.date-->2026-12-26<!--/num-->).
+With only the dry engine nothing follows (top row). With `CoreEngine` the newest evidence row shows <!--num ledger.follows-->2,022<!--/num--> `follows`, <!--num ledger.partial-->112<!--/num--> `partial`
+and <!--num ledger.not-impl-->436<!--/num--> `not-impl` of <!--num ledger.ids-->3,330<!--/num--> ids (`docs/hld/spec/evidence.json`, commit <!--num row.commit-->83b6cba17254<!--/num-->, <!--num row.date-->2026-12-30<!--/num-->).

@@ -12,8 +12,9 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use crate::json::Value;
-use crate::lower::lanes::m1_thisway::{EFFECT, Swap, index, mover, with};
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::lanes::m1_thisway::{EFFECT, Swap, index, with};
+use crate::lower::results::mover;
+use crate::lower::{Refusal, args, kind, shape, try_replace_members};
 use gx_ir::arith::Expr;
 use gx_ir::filter::ObjRef;
 use gx_ir::value::Value as Num;
@@ -45,27 +46,7 @@ fn within(ins: &[Value], j: usize, v: &Value) -> Swap<Value> {
     if let Some(new) = resolve(ins, j, v)? {
         return Ok(Some(new));
     }
-    match v {
-        Value::Obj(m) => {
-            let mut out: Option<Vec<(String, Value)>> = None;
-            for (i, (_, x)) in m.iter().enumerate() {
-                if let Some(new) = within(ins, j, x)? {
-                    out.get_or_insert_with(|| m.clone())[i].1 = new;
-                }
-            }
-            Ok(out.map(Value::Obj))
-        }
-        Value::Arr(xs) => {
-            let mut out: Option<Vec<Value>> = None;
-            for (i, x) in xs.iter().enumerate() {
-                if let Some(new) = within(ins, j, x)? {
-                    out.get_or_insert_with(|| xs.clone())[i] = new;
-                }
-            }
-            Ok(out.map(Value::Arr))
-        }
-        _ => Ok(None),
-    }
+    try_replace_members(v, &mut |_, x| within(ins, j, x))
 }
 
 /// The marked copy of node `n`, read by instruction `j` of `ins`.

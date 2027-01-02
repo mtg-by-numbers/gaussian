@@ -15,12 +15,11 @@
 use gx_prog::filter as pf;
 use gx_state::event::emit::commander;
 use gx_state::store::d01_store_identity_zones::Slot;
-use gx_state::zone::status;
 
 /// Whether `slot` is a commander (CR 903.3): its marker names a commander and
-/// it is neither a token (CR 111.1) nor a copy (CR 903.3a, 707.2).
+/// it is neither a token (CR 111.1) nor a copy (CR 903.3a, 707.2), or it is merged with one (CR 903.3c).
 pub fn is_commander(slot: &Slot) -> bool {
-    commander::index_of(slot.cmdr).is_some() && slot.status & (status::TOKEN | status::COPY) == 0
+    commander::of(slot).is_some()
 }
 
 /// Whether `slot` passes a filter's [`atom::COMMANDER`] atom: [`is_commander`],

@@ -1,0 +1,86 @@
+# Oracle id 615b4189-e800-408b-99e0-71ae7089b937: its player shuffles, then exiles the top card as often as they like, asked
+# before each one. A land, a six and a seven add up to 13, so both spells are cast free (CR 406.1, 608.2g).
+scenario a-real-sorcery-exiles-cards-while-its-player-likes-and-casts-them-at-thirteen
+cites 608.2g 406.1
+source cr-rule 608.2g
+seats 4
+format commander
+tag exile library cast free repeat oracle multiplayer
+def "Deep Dance" oracle 615b4189-e800-408b-99e0-71ae7089b937
+def "Six Drop" oracle 03ad624e-71f6-4f72-8ce0-7700e83458d9
+def "Seven Drop" oracle da67de0f-6b0d-4100-9260-334f8c235c59
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+tape shuffle p1 3 2 1 4 5 6
+card p1 hand "Deep Dance" as @spell
+mana p1 {7}{R}
+card p1 library "Seven Drop" as @seven
+card p1 library "Six Drop" as @six
+card p1 library "Green Land" as @land
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+count p1 library 6
+zone @land library
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @land exile
+zone @six library
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 choose yes
+
+[expect]
+zone @six exile
+zone @seven exile
+count p1 library 3
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+count p1 library 3
+decision p1 choose
+offered choose @six
+offered choose @seven
+not-offered choose @land
+
+[actions]
+p1 choose @six
+p1 choose @seven
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @six battlefield
+zone @seven battlefield
+zone @land exile
+zone @spell graveyard
+count p1 library 3
+count p2 library 5

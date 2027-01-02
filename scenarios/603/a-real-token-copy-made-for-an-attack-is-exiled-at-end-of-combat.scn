@@ -55,7 +55,7 @@ decision p1 choose
 offered choose p3
 
 [actions]
-p1 choose 1
+p1 choose p3
 
 [expect]
 tokens p1 1 creature

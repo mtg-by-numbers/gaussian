@@ -1,0 +1,46 @@
+# An enchantment of p2 (Oracle id e29be33c) triggers for a creature of power 1 or less that attacks a
+# battle: a battle is no player and no planeswalker, so nobody and nothing is dealt damage.
+scenario a-real-permanent-damages-nothing-for-an-attacker-of-a-battle
+cites 506.3
+source cr-rule 506.3
+seats 4
+format commander
+tag combat trigger lki oracle multiplayer
+def "Stand-in Banner" oracle e29be33c-e5b0-428d-a057-b1cd61127557
+def "Stand-in Elf" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Stand-in Hold" oracle 1e5a5a7d-2c34-4e56-96e9-ebcf7745a03c
+
+[setup]
+card p2 battlefield "Stand-in Banner" as @banner
+card p2 battlefield "Stand-in Elf" as @one
+card p1 battlefield "Stand-in Hold" as @hold counter defense 4
+protector @hold p3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+offered attack @one @hold
+not-offered attack @banner p1
+
+[actions]
+p2 attack @one @hold
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+attacking @one
+counter @hold defense 4
+life p1 40
+life p3 40

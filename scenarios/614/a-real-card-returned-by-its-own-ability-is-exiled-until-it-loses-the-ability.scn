@@ -1,0 +1,59 @@
+# A creature card returns itself from its graveyard and gains the ability that it is exiled instead of leaving (CR 113.10,
+# 614.1a). Of two, one loses all abilities until end of turn (CR 613.1f) and dies to the graveyard; the other is put on top of
+# its owner's library, and is exiled.
+scenario a-real-card-returned-by-its-own-ability-is-exiled-until-it-loses-the-ability
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Bog Weaver" oracle 23391456-5dfd-4402-88fa-3b08f5e23864
+def "Bog Hex" oracle 74c4c1e2-c50d-4c8f-889a-0d5674dc6d67
+def "Fern Hollow" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Tide Flat" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+card p1 graveyard "Bog Weaver" as @a
+card p1 graveyard "Bog Weaver" as @b
+card p1 battlefield "Fern Hollow" as @f1
+card p1 battlefield "Fern Hollow" x 15
+card p2 hand "Bog Hex" as @hex
+card p2 battlefield "Tide Flat" x 2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+zone @b battlefield
+tapped @a
+
+[actions]
+p1 pass
+p2 cast @hex target @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 op DESTROY @a
+p2 op MOVE @b library
+
+[expect]
+zone @a graveyard
+zone @b exile

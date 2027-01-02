@@ -1,0 +1,61 @@
+# CR 400.2, 701.20a: a creature enters (4100e486) and p1 reveals the top four cards of their library. The two that share
+# its type go to p1's hand, the others on the bottom in the order p1 names. All players know the two in the hand.
+# The card that was in the hand before is known to p1 alone, the one in the graveyard to all.
+scenario real-cards-revealed-from-the-top-are-known-in-the-hand
+cites 400.2
+source cr-rule 400.2
+seats 4
+format commander
+tag library visibility oracle multiplayer
+def "Imp Leader" oracle 4100e486-0d27-436c-8429-76bc2c1a26ab
+def "Quick Imp" oracle 30997b43-fc13-41d3-8064-1ccc2cb6fd2b
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 hand "Hill Brute" as @h
+card p1 graveyard "Hill Brute" as @g
+card p1 hand "Imp Leader" as @s
+card p1 library "Quick Imp" as @a
+card p1 library "Moss Bear" as @x
+card p1 library "Quick Imp" as @b
+card p1 library "Hill Brute" as @y
+mana p1 {3}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @x
+
+[expect]
+zone @a hand
+zone @b hand
+known @a p1
+known @a p2
+known @a p3
+known @a p4
+known @b p1
+known @b p2
+known @b p3
+known @b p4
+known @h p1
+not-known @h p2
+not-known @h p3
+not-known @h p4
+known @g p1
+known @g p2
+known @g p3
+known @g p4

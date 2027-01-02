@@ -1,0 +1,33 @@
+# The second and third modes (Oracle id 25434ea3) deal X damage each, to a creature and to a planeswalker.
+scenario a-real-spell-deals-x-to-a-creature-and-x-to-a-planeswalker
+cites 107.3a
+source cr-rule 107.3a
+seats 4
+format commander
+tag oracle multiplayer
+def "Stand-in Pick" oracle 25434ea3-bcfa-4dae-a16e-10ab87ce32af
+def "Stand-in Two" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Scholar" oracle 91babc5f-ebeb-4894-8c35-b0f60249cb80
+
+[setup]
+card p1 hand "Stand-in Pick" as @s
+card p3 battlefield "Stand-in Scholar" as @w counter loyalty 6
+card p3 battlefield "Stand-in Two" as @bear
+mana p1 {R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s x 2 mode 1 mode 2 target @bear target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear graveyard
+counter @w loyalty 4

@@ -1,0 +1,70 @@
+# Four seats. CR 702.184a (ruling 2026-10-07): a real {3}{W} Spacecraft artifact
+# with station (Oracle id 12e4e6b6-e684-49df-9373-d1e057664272) taps another
+# untapped creature its controller controls at sorcery speed to put charge
+# counters equal to that creature's power on it. While a spell is on the stack
+# station is not offered (beside an offered land mana ability); once the stack is
+# empty it is offered, offers the untapped 3/3 and not the tapped 2/2, and adds 3
+# charge counters (below 6, so not yet a creature).
+scenario real-precon-spacecraft-station-charge-counters-12e4e6b6-a1
+cites 702.184a
+source cr-rule 702.184a
+seats 4
+format commander
+tag oracle station activated sorcery counter multiplayer
+def "Stand-in Craft" oracle 12e4e6b6-e684-49df-9373-d1e057664272
+def "Stand-in Centaur" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Craft" as @ship
+card p1 battlefield "Stand-in Centaur" as @untapped
+card p1 battlefield "Stand-in Bear" as @already_tapped tapped
+card p1 battlefield "Stand-in Meadow" as @meadow
+card p1 hand "Stand-in Bolt" as @bolt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bolt target p2
+
+[expect]
+offered activate @meadow 0
+not-offered activate @ship 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+tapped @already_tapped
+offered activate @ship 0
+
+[actions]
+p1 activate @ship
+
+[expect]
+decision p1 choose
+offered choose @untapped
+not-offered choose @already_tapped
+
+[actions]
+p1 choose @untapped
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @untapped
+counter @ship charge 3
+not-type @ship creature

@@ -2,12 +2,13 @@
 //! (CR 608.2h, 707.10, 400.7; `lki_spill_kind::SPELL`): the `GroupLki` that
 //! keeps X, the cast flags, the routine, the cast-as mode, the choices and the
 //! targets as the spell last held them, and the pool coming back as it was on
-//! release and on undo. Every emit runs armed with zero allocations.
+//! release and on undo; and that of an activated ability, which keeps the rows
+//! it held too (`lki_spill_kind::ABILITY`). Every emit runs armed with zero allocations.
 
 gx_alloc::install!();
 
 use gx_state::event::emit::{
-    TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, group_lki_cause, lki_row_spell,
+    TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, group_lki_cause, lki_row_ability, lki_row_spell,
     lki_to_bytes, pend, pending_to_bytes, stack_word, trig_put,
 };
 use gx_state::event::{EmitError, Event, EventKind as K, emit, next_batch, open_mark, rollback};
@@ -298,4 +299,240 @@ fn a_copy_of_a_departed_face_down_spell_names_no_card() {
     assert_eq!(c.status & zone::status::FACE_DOWN, 0, "a copy is face up");
     rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
     assert!(*g == before, "the store's bytes are as they were");
+}
+
+/// [`game`] with an activated ability of a source that left (row 4) whose cost paid an object that left
+/// (row 5, or row 4 again) in place of the spell; its event amount is 9.
+fn ability_game(paid_row: u16) -> (Box<St>, Box<Dv>, ObjRef, u32) {
+    let (mut g, d, ability) = game(0);
+    let source = ObjRef { slot: 9, incarnation: 1 }.to_u32();
+    for row in [4u16, 5] {
+        let k = usize::from(row);
+        let old = ObjRef { slot: 5 + row, incarnation: 1 }.to_u32();
+        g.lki[k] = Lki { old, refs: 0, ..Lki::ZERO };
+        zone::set_bit(&mut g.lki_free, k, row != 4 && row != paid_row);
+    }
+    g.lki[4].refs += 1;
+    g.lki[usize::from(paid_row)].refs += 1;
+    let s = &mut g.slots[2];
+    s.stack_source = source;
+    s.cast_flags = gx_state::event::push_ability::ACTIVATED | 5;
+    s.pile = paid_row + 1;
+    s.counters_1 = 9;
+    (g, d, ability, source)
+}
+
+/// Emits `ev` twice, the first time taken back: the store is then as it was, byte for byte.
+fn twice(g: &mut St, d: &mut Dv, ev: Event, p: &[u16]) {
+    let before = Box::new(*g);
+    let armed = gx_alloc::check::arm();
+    let m = open_mark::<Undo, (), St>(g, &()).unwrap();
+    em::<Undo>(g, d, ev, p).unwrap();
+    rollback::<Undo, (), St>(g, d, &mut (), m, &mut [], &[]).unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert!(*g == *before, "{ev:?} taken back leaves the store as it was");
+    em::<NoJournal>(g, d, ev, p).unwrap();
+}
+
+fn pop(obj: ObjRef, batch: u16) -> Event {
+    Event::new(K::PopStack, batch)
+        .with_a(obj.to_u32())
+        .with_cause(zone::Cause::Counter as u8)
+}
+
+fn free(g: &St, row: usize) -> bool {
+    zone::bit(&g.lki_free, row)
+}
+
+/// CR 608.2h, 707.10, D17: an ability that left keeps its source, its amount and the rows it held. They last as
+/// long as the image or a copy made of it, and no longer, whichever goes first.
+#[test]
+fn the_image_of_an_ability_holds_its_rows_and_lets_them_go() {
+    for paid in [5u16, 4] {
+        for copied in [true, false] {
+            let (mut g, mut d, ability, source) = ability_game(paid);
+            let refs = |g: &St| (g.lki[4].refs, g.lki[usize::from(paid)].refs);
+            let one = refs(&g);
+            pend_trigger(&mut g, &mut d, ability);
+            let rec = Lki {
+                old: ability.to_u32(),
+                from: zone::stack(4),
+                ..Lki::ZERO
+            };
+            let mut w = [0u16; TRIG_LKI_WORDS];
+            assert!(bytes_to_words(&lki_to_bytes(&rec), &mut w));
+            let leave = Event::new(K::GroupLki, 9)
+                .with_cause(group_lki_cause::PENDING | group_lki_cause::SPELL)
+                .with_c(0);
+            twice(&mut g, &mut d, leave, &w);
+            assert_eq!(refs(&g), (2 * one.0, 2 * one.1), "the image holds them too");
+            assert_eq!(g.lki_spill_pool.used, 3, "one entry more than a spell's");
+            twice(&mut g, &mut d, pop(ability, 10), &[]);
+            assert_eq!(refs(&g), one);
+            let kept = lki_row_ability(&g.lki[0], &g.lki_spill).expect("an ability");
+            assert_eq!((kept.source, kept.amount, kept.paid), (source, 9, paid + 1));
+
+            let drop = Event::new(K::TriggerPut, 12)
+                .with_cause(trig_put::DROP)
+                .with_c(0);
+            if copied {
+                let slot = ObjRef { slot: 3, incarnation: g.slots[3].incarnation };
+                let ev = Event::new(K::CopyStack, 11)
+                    .with_a(slot.to_u32())
+                    .with_b(ability.to_u32())
+                    .with_seat(1)
+                    .with_cause(gx_state::event::emit::copies::copy_cause::HELD);
+                twice(&mut g, &mut d, ev, &[]);
+                let c = g.slots[3];
+                assert_eq!((c.stack_source, c.pile, c.counters_1), (source, paid + 1, 9));
+                assert_eq!(refs(&g), (2 * one.0, 2 * one.1), "the copy holds them too");
+                twice(&mut g, &mut d, drop, &[]);
+                assert_eq!(refs(&g), one, "the image let them go");
+                let copy = g.obj(3).expect("the copy");
+                twice(&mut g, &mut d, pop(copy, 13), &[]);
+            } else {
+                twice(&mut g, &mut d, drop, &[]);
+            }
+            assert!(free(&g, 0) && free(&g, 4) && free(&g, 5), "no row is left");
+            assert_eq!(g.lki_spill_pool.used, 0, "no entry is left");
+        }
+    }
+}
+
+/// CR 113.7a, 608.2h: the source leaves after its ability did. The image that waits for it takes the row, once,
+/// and lets it go; a second leaving object of another number writes nothing.
+#[test]
+fn the_image_of_an_ability_takes_the_row_of_a_source_that_leaves_later() {
+    let (mut g, mut d, ability) = game(0);
+    let source = g.obj(1).unwrap();
+    let s = &mut g.slots[2];
+    s.stack_source = source.to_u32();
+    s.cast_flags = gx_state::event::push_ability::ACTIVATED;
+    pend_trigger(&mut g, &mut d, ability);
+    depart(&mut g, &mut d, ability, true).unwrap();
+    em::<NoJournal>(&mut g, &mut d, pop(ability, 10), &[]).unwrap();
+    let leave = |old: ObjRef| {
+        let rec = Lki {
+            old: old.to_u32(),
+            from: zone::battlefield(4),
+            to: zone::graveyard(0),
+            ..Lki::ZERO
+        };
+        let mut w = [0u16; TRIG_LKI_WORDS];
+        assert!(bytes_to_words(&lki_to_bytes(&rec), &mut w));
+        w
+    };
+    let ev = Event::new(K::GroupLki, 11)
+        .with_cause(group_lki_cause::PENDING)
+        .with_c(0);
+    let before = Box::new(*g);
+    let other = ObjRef { slot: 1, incarnation: source.incarnation + 1 };
+    em::<NoJournal>(&mut g, &mut d, ev, &leave(other)).unwrap();
+    assert!(*g == *before, "another object is not its source");
+    twice(&mut g, &mut d, ev, &leave(source));
+    let img = lki_row_spell(&g.lki[0], &g.lki_spill).expect("an image");
+    assert_eq!(img.cast_flags & gx_state::event::push_ability::LKI_MASK, 2, "row 1");
+    assert_eq!((g.lki[1].old, g.lki[1].refs), (source.to_u32(), 1));
+    let after = Box::new(*g);
+    em::<NoJournal>(&mut g, &mut d, ev, &leave(source)).unwrap();
+    assert!(*g == *after, "it has the row already");
+    let drop = Event::new(K::TriggerPut, 12)
+        .with_cause(trig_put::DROP)
+        .with_c(0);
+    twice(&mut g, &mut d, drop, &[]);
+    assert!(free(&g, 0) && free(&g, 1), "no row is left");
+    assert_eq!(g.lki_spill_pool.used, 0, "no entry is left");
+}
+
+/// CR 707.10, 608.2h: a spell holding a paid-cost LKI row (`stack_source == 0`, `pile = row + 1`)
+/// keeps that row on its held image when it leaves the stack, gives it to each copy (including
+/// several copies), ignores spell `cast_flags` as an LKI row, restores cleanly on undo (`twice`),
+/// and frees the paid row exactly once when the last holder goes.
+#[test]
+fn the_image_of_a_spell_holds_its_paid_row_across_copies_and_undo() {
+    for copies in [0usize, 1, 2] {
+        let (mut g, mut d, spell) = game(0);
+        let paid: u16 = 5;
+        g.lki_free[0] &= !(1u32 << paid);
+        g.lki[usize::from(paid)] = Lki {
+            old: 0x0001_0007,
+            from: zone::battlefield(4),
+            to: zone::graveyard(0),
+            refs: 1,
+            ..Lki::ZERO
+        };
+        let s = &mut g.slots[2];
+        s.stack_source = 0;
+        s.pile = paid + 1;
+        // Non-zero spell cast_flags (not an LKI row!) must not be treated as a source row.
+        s.cast_flags = 0x0005;
+        pend_trigger(&mut g, &mut d, spell);
+        let rec = Lki {
+            old: spell.to_u32(),
+            from: zone::stack(4),
+            ..Lki::ZERO
+        };
+        let mut w = [0u16; TRIG_LKI_WORDS];
+        assert!(bytes_to_words(&lki_to_bytes(&rec), &mut w));
+        let leave = Event::new(K::GroupLki, 9)
+            .with_cause(group_lki_cause::PENDING | group_lki_cause::SPELL)
+            .with_c(0);
+        twice(&mut g, &mut d, leave, &w);
+        assert_eq!(g.lki[usize::from(paid)].refs, 2, "image holds paid row");
+        let counter = Event::zone_move(
+            10,
+            spell.to_u32(),
+            zone::pack_dest(zone::graveyard(0), zone::Pos::Top),
+            zone::Cause::Counter,
+        );
+        twice(&mut g, &mut d, counter, &[]);
+        assert_eq!(g.lki[usize::from(paid)].refs, 1, "image still holds paid row");
+        let kept = lki_row_ability(&g.lki[0], &g.lki_spill).expect("spell extra entry");
+        assert_eq!((kept.source, kept.paid), (0, paid + 1));
+
+        for k in 0..copies {
+            let slot_idx = 3 + k;
+            let dst = ObjRef {
+                slot: slot_idx as u16,
+                incarnation: g.slots[slot_idx].incarnation,
+            };
+            let ev = Event::new(K::CopyStack, 11 + k as u16)
+                .with_a(dst.to_u32())
+                .with_b(spell.to_u32())
+                .with_seat(1)
+                .with_cause(gx_state::event::emit::copies::copy_cause::HELD);
+            twice(&mut g, &mut d, ev, &[]);
+            assert_eq!(g.slots[slot_idx].stack_source, 0);
+            assert_eq!(g.slots[slot_idx].pile, paid + 1);
+            assert_eq!(g.slots[slot_idx].cast_flags, 0x0005);
+            assert_eq!(
+                g.lki[usize::from(paid)].refs,
+                (2 + k) as u8,
+                "each copy holds paid row"
+            );
+        }
+
+        let drop = Event::new(K::TriggerPut, 20)
+            .with_cause(trig_put::DROP)
+            .with_c(0);
+        twice(&mut g, &mut d, drop, &[]);
+        assert!(free(&g, 0), "held spell image freed");
+        assert_eq!(
+            g.lki[usize::from(paid)].refs,
+            copies as u8,
+            "only live copies still hold paid row"
+        );
+        for k in 0..copies {
+            let copy = g.obj((3 + k) as u16).expect("live copy");
+            let resolve = Event::zone_move(
+                21 + k as u16,
+                copy.to_u32(),
+                zone::pack_dest(zone::graveyard(0), zone::Pos::Top),
+                zone::Cause::Resolve,
+            );
+            twice(&mut g, &mut d, resolve, &[]);
+        }
+        assert!(free(&g, usize::from(paid)), "paid row freed when last holder goes");
+        assert_eq!(g.lki_spill_pool.used, 0, "no spill entry leaked");
+    }
 }

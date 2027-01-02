@@ -1,23 +1,19 @@
 //! `gx-front::lower::lanes::m1p_kw`: the M1P-12a lane's lowering: changeling
-//! and "hexproof from <quality>" (CR 702.73a, 604.3, 205.3m, 702.11d).
+//! and devoid (CR 702.73a, 702.114a, 604.3, 205.3m).
 //!
 //! | Parser shape | IR | CR |
 //! |---|---|---|
 //! | a `Static` of the source alone, `CharacteristicDefining` with the keyword `Changeling` and exactly the one change `AllCreatureTypes` | `Keyword::Changeling` | 702.73a, 604.3, 205.3m |
 //! | a `Static` of the source alone, `CharacteristicDefining` with the keyword `Devoid` and exactly the one change `Colors` `Set` of no colour | `Keyword::Devoid` | 702.114a, 604.3, 105.2c |
-//! | `Keyword` `HexproofFrom` of `Objects` of one quality (a colour, a card type, a subtype...) | `Keyword::HexproofFrom(filter)` | 702.11d |
 //!
 //! Refused by shape (never dropped): a changeling static of any other change
-//! list or mode (`shape:changeling`), a devoid static of any other change list
-//! (`shape:devoid`), and a hexproof quality the filter
-//! lowering cannot take (`engine:protection quality`, the shared quality
-//! lowering's refusal).
+//! list or mode (`shape:changeling`) and a devoid static of any other change list
+//! (`shape:devoid`).
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::super::ability::keyword_node;
-use super::super::mech::qualities;
 use super::super::{cda, statics};
+use super::super::ability::keyword_node;
 use super::super::{args, kind, shape};
 use super::{Answer, Hooks};
 use crate::json::Value;
@@ -25,14 +21,7 @@ use gx_ir::ability::Ability;
 use gx_ir::keyword::Keyword;
 use gx_ir::statics::Scope;
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[
-    "Keyword::Changeling",
-    "Keyword::Devoid",
-    "Keyword::HexproofFrom",
-];
-
-/// This lane's hooks: a changeling static and a hexproof-from keyword.
+/// This lane's hooks: a changeling and a devoid static.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     ..Hooks::NONE
@@ -41,7 +30,6 @@ pub const HOOKS: Hooks = Hooks {
 pub(super) fn ability(a: &Value) -> Answer<Ability> {
     match kind(a)? {
         "Static" => changeling(args(a)).or_else(|| devoid(args(a))),
-        "Keyword" => hexproof_from(args(a)),
         _ => None,
     }
 }
@@ -88,13 +76,4 @@ fn devoid(x: &Value) -> Answer<Ability> {
     } else {
         Err(shape("devoid"))
     })
-}
-
-/// CR 702.11d: hexproof from the objects a quality matches.
-fn hexproof_from(x: &Value) -> Answer<Ability> {
-    let k = keyword_node(x);
-    if kind(k) != Some("HexproofFrom") {
-        return None;
-    }
-    Some(qualities(args(k)).map(|f| Ability::Keyword(Keyword::HexproofFrom(Box::new(f)))))
 }

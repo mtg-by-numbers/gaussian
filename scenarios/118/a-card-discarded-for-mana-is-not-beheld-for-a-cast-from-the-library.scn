@@ -1,0 +1,24 @@
+scenario a-card-discarded-for-mana-is-not-beheld-for-a-cast-from-the-library
+cites 118.3 701.4a
+source cr-rule 118.3
+seats 4
+format commander
+tag oracle
+def "Card 0" oracle 10758aa7-0f64-499f-8010-514e8fc31b7e
+def "Card 1" oracle ba95f24d-42da-48ce-bcf1-1b7c4b3c45b5
+def "Card 2" oracle b63e5518-61f3-4cde-a799-5f3ee6aba70b
+
+[setup]
+card p1 battlefield "Card 0" as @r
+card p1 battlefield "Card 1" as @i
+card p1 library "Card 2" as @a
+card p1 hand "Card 2" as @x
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @a top

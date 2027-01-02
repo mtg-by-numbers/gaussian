@@ -1,0 +1,59 @@
+# A creature with a stun counter whose Aura says that it can't become untapped (CR 614.17c, 122.1d): the untap can't
+# happen, so no counter is removed instead of it, neither by an effect nor in the untap step. The third creature has a
+# counter and no Aura and loses it. When the first Aura has left, the next untap step takes the counter.
+scenario a-real-stun-counter-stays-where-its-creature-cant-become-untapped
+cites 614.17c 122.1d
+source cr-rule 614.17c
+seats 4
+format commander
+tag replace counter untap oracle
+def "Stand-in Bind" oracle 0ecb35b3-5bd1-4467-a4a3-ce468023ced2
+def "Stand-in Ice" oracle 82fa14d8-5019-4e1b-a86c-923d9292b87a
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Stand-in Giant" as @a tapped counter stun 1
+card p1 battlefield "Stand-in Bind" as @bind attached @a
+card p1 battlefield "Stand-in Giant" as @b tapped counter stun 1
+card p1 battlefield "Stand-in Ice" as @ice attached @b
+card p1 battlefield "Stand-in Giant" as @c tapped counter stun 1
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op UNTAP @b
+
+[expect]
+tapped @b
+counter @b stun 1
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p3 upkeep
+p3 pass-to p4 upkeep
+p4 pass-to p1 main1
+
+[expect]
+tapped @a
+counter @a stun 1
+tapped @b
+counter @b stun 1
+tapped @c
+counter @c stun 0
+
+[actions]
+p1 op DESTROY @bind
+p1 pass-to p2 upkeep
+p2 pass-to p3 upkeep
+p3 pass-to p4 upkeep
+p4 pass-to p1 main1
+
+[expect]
+tapped @a
+counter @a stun 0
+counter @b stun 1
+untapped @c

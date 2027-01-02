@@ -1,0 +1,51 @@
+# A legend gives its controller's creatures prowess, itself among them (Oracle id d92725de-ead0-4a6c-83db-55ec3acc7184): a noncreature spell gives
+# each +1/+1 until end of turn and another player's creature nothing. The spell here is the copy of an instant
+# card of lesser mana value, which the legend exiles from a graveyard as it attacks and casts for nothing.
+scenario a-real-legend-gives-prowess-to-each-creature-of-its-controller
+cites 702.108a 613.1f
+source cr-rule 702.108a
+seats 2
+format commander
+tag keyword trigger layers oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Desert Legend" oracle d92725de-ead0-4a6c-83db-55ec3acc7184
+def "Stand-in Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Desert Legend" as @legend
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 graveyard "Stand-in Spark" as @old
+await-copy @c @old
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @legend p2
+p1 attack done
+p1 choose target @old
+p1 pass
+p2 pass
+p1 choose @c
+p1 choose target p2
+
+[expect]
+zone @old exile
+zone @c stack
+events TriggerPend 3
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+stats @bear 3 3
+stats @foe 2 2

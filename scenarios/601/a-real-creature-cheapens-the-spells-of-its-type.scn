@@ -1,0 +1,48 @@
+# A real creature (Oracle id 39882df0) takes {1} off the Goblin spells its controller casts: one for {1}{R} is
+# cast with one red mana, one for {R} still costs it, another creature costs what it says.
+scenario a-real-creature-cheapens-the-spells-of-its-type
+cites 601.2f 118.7a
+source cr-rule 601.2f
+seats 4
+format commander
+tag cost cast static oracle
+def "Stand-in Boss" oracle 39882df0-c20f-469d-94ba-1617224e71a1
+def "Stand-in Pikeman" oracle 50608184-90d3-43d2-a221-deb186c78323
+def "Stand-in Goblin" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Boss" as @c
+card p1 hand "Stand-in Pikeman" as @p
+card p1 hand "Stand-in Goblin" as @g
+card p1 hand "Stand-in Bear" as @b
+card p1 battlefield "Red Peak" as @r
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @p
+castable @g
+not-castable @b
+
+[actions]
+p1 cast @p pay @r
+
+[expect]
+pool p1 0
+not-castable @g
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @p battlefield
+has-keyword @p haste

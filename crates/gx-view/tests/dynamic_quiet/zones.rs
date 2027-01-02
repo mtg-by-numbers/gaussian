@@ -159,6 +159,8 @@ fn every_condition_follows_a_card_through_every_zone() {
         static_cond::YARD_TYPES_AT_LEAST,
         static_cond::YARD_SUBTYPE_AT_LEAST,
         static_cond::HAND_AT_LEAST,
+        static_cond::EXILE_AT_LEAST,
+        static_cond::LIBRARY_AT_LEAST,
         static_cond::TURN_HISTORY,
     ] {
         for n in [1, 1 | NOT] {
@@ -273,7 +275,10 @@ fn a_hand_reading_part_names_what_a_card_leaving_the_hand_can_change() {
         .with_b(u32::from(HOST)));
         kept(&mut w, &p);
         let mut got = Vec::new();
-        let mask = chars::hand_stack_writes(&p, &w.d.view(), &mut |s| got.push(s));
+        let mask = chars::hand_stack_writes(&derive::Source::facts(&*w.g), &p, &w.d.view(), 0, &mut |s| got.push(s));
         assert_eq!((mask, got), (want, slots), "{what}");
+        // CR 109.5: a size that counts its controller's hand stays when another player's card moves.
+        let other = chars::hand_stack_writes(&derive::Source::facts(&*w.g), &p, &w.d.view(), 1, &mut |_| {});
+        assert_eq!(other, if want == CHARS_PT { 0 } else { want }, "{what}, of another player");
     }
 }

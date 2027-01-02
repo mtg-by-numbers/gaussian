@@ -61,7 +61,7 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
     let arg = routine::arg(e.routine);
     if arg < TOKENS_END {
         rows.remove(at);
-        return make_tokens(g, prog, rows, (at, &ev), (e, seat, n));
+        return make_tokens(g, (prog, ch), rows, (at, &ev), (e, seat, n));
     }
     let k = mills(g, rows, (at, &ev), (seat, n, arg - OPP_MILL))?;
     if k == 0 {
@@ -106,13 +106,14 @@ fn mills<G: EmitStore + ?Sized>(
 /// ([`super::rider::join`]).
 fn make_tokens<G: EmitStore + Source + ?Sized>(
     g: &mut G,
-    prog: &dyn Program,
+    (prog, ch): (&dyn Program, &View<'_>),
     rows: &mut Rows<'_>,
     (at, ev): (usize, &Event),
     (e, seat, n): (&ReplEntry, u8, u32),
 ) -> Result<(), ReplError> {
-    let card = slot_of(g, e.source).map_or(0, |si| g.regions().slots.get(si).map_or(0, |s| s.card));
-    let token = prog.repl_token(card, routine::arg(e.routine) - TOKENS);
+    let rider = routine::arg(e.routine) - TOKENS;
+    let token =
+        slot_of(g, e.source).map_or(0, |si| super::rider::token_of(g, prog, ch, (e, si), rider));
     if token == 0 {
         return Ok(());
     }

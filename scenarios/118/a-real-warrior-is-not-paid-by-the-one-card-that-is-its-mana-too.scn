@@ -1,0 +1,29 @@
+# A real creature (Oracle id 9cb7f23f-322d-4a87-b6c6-15b9d446aef3) costs four mana, its player has
+# three and one Elf card in hand, which a permanent of theirs discards for the fourth. The card
+# can't be discarded and exiled: the spell isn't castable.
+scenario a-real-warrior-is-not-paid-by-the-one-card-that-is-its-mana-too
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Evidence Stand-in" oracle 9cb7f23f-322d-4a87-b6c6-15b9d446aef3
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Rot Stand-in" oracle ba95f24d-42da-48ce-bcf1-1b7c4b3c45b5
+
+[setup]
+card p1 hand "Evidence Stand-in" as @spell
+card p1 hand "Small Elf" as @elf
+card p1 battlefield "Rot Stand-in" as @rot
+mana p1 {G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority
+offered activate @rot
+not-castable @spell

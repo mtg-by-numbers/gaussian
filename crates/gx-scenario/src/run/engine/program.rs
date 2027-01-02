@@ -137,6 +137,8 @@ pub struct ScenarioProgram {
     parts: BTreeMap<u16, Part>,
     /// Program filters of `static ... where ...` parts, by key (side table `PART`).
     part_filters: BTreeMap<u32, gx_prog::filter::Filter>,
+    /// What stands beside a def's casting records, by row and record ([`side::key`]; CR 601.3).
+    cast_extra: BTreeMap<u32, side::CastExtra>,
     /// Parts of `effect` words, by (routine, part).
     effects: BTreeMap<(u16, u8), Part>,
     /// Subtype ids by name (`program::words::Ids`).
@@ -156,9 +158,8 @@ pub struct ScenarioProgram {
     flex: bool,
     /// Whether any row adds restricted mana (`Program::has_restricted_mana`).
     restricted: bool,
-    /// The program's restricted-mana spell subtypes in class order
-    /// (`Program::mana_subtypes`): class `64 + k` is `mana_subtypes[k]`.
-    mana_subtypes: Vec<u16>,
+    /// What the restricted mana of class `64 + k` may be spent on, row `k` (`Program::mana_only`).
+    mana_only: Vec<gx_prog::mana_only::Row>,
     typed: mana::Typed, // `Program::chosen_type_mana`
     /// Whether any row has a triggered ability (`Features::triggers`).
     triggers: bool,
@@ -268,9 +269,9 @@ impl ScenarioProgram {
         p.init_name_universe();
         p.flex = mana::flex(&p, mutation);
         p.restricted = mana::restricted(&p, mutation);
-        p.mana_subtypes = mana_subs
+        p.mana_only = mana_subs
             .iter()
-            .map(|(n, a)| mana::entry_word(n, *a, &mut ids))
+            .map(|(n, a)| mana::only_row(n, *a, &mut ids))
             .collect();
         p.ward_costs = ward::intern(&p.rows).map_err(|e| (0, e))?;
         p.ids = ids;
@@ -318,12 +319,10 @@ impl Program for ScenarioProgram {
             .map_or_else(Face::default, |r| r.face)
     }
     fn face_down(&self, profile: u8) -> Face {
-        if profile == gx_view::ce::part::face_down::DISGUISE
-            || (profile == gx_view::ce::part::face_down::CLOAK && !self.no_cloak_ward)
-        {
-            Face::FACE_DOWN_CLOAK
-        } else {
+        if profile == gx_view::ce::part::face_down::CLOAK && self.no_cloak_ward {
             Face::FACE_DOWN
+        } else {
+            Face::of_profile(profile)
         }
     }
     #[rustfmt::skip]
@@ -383,11 +382,27 @@ impl Program for ScenarioProgram {
             .or_else(|| self.effects.get(&(routine, i)).copied())
     }
     fn side_flags(&self) -> u32 {
-        if self.part_filters.is_empty() {
-            0
-        } else {
-            side::flag(side::PART)
-        }
+        let part = match self.part_filters.is_empty() {
+            true => 0,
+            false => side::flag(side::PART),
+        };
+        let extra = match self.cast_extra.is_empty() {
+            true => 0,
+            false => side::flag(side::CAST_EXTRA),
+        };
+        // A def's Aura, its permission to be cast from exile, a zone its scope names, its tests of what is
+        // worn and the ways to pay it gives aren't looked at: the flags only save the question.
+        part | extra
+            | side::flag(side::PLAYER_AURA)
+            | side::flag(side::EXILE_OWN)
+            | side::flag(side::ZONE_SCOPE)
+            | side::flag(side::WORN_KEPT)
+            | side::flag(side::ACTS_ON)
+            | side::flag(side::PAY_GRANT)
+    }
+    fn cast_extra(&self, card: u16, face: u8, record: u8) -> Option<&side::CastExtra> {
+        let row = u16::try_from(self.face_row(card, face)?).ok()?;
+        self.cast_extra.get(&side::key(row, 0, record))
     }
     fn permit_made(&self, _: u16, index: u8) -> Option<u16> {
         Some(index.into())
@@ -443,8 +458,8 @@ impl Program for ScenarioProgram {
     }
     #[rustfmt::skip]
     fn has_restricted_mana(&self) -> bool { self.restricted }
-    fn mana_subtypes(&self) -> &[u16] {
-        &self.mana_subtypes
+    fn mana_only(&self) -> &[gx_prog::mana_only::Row] {
+        &self.mana_only
     }
     fn mana_riders(&self) -> &[gx_prog::mana_rider::Row] {
         mana::riders()
@@ -466,6 +481,13 @@ impl Program for ScenarioProgram {
     }
     fn role_subtype(&self) -> u16 {
         self.ids.get("Role").unwrap_or(0)
+    }
+    fn face_down_subtype(&self, profile: u8) -> u16 {
+        match profile {
+            gx_view::ce::part::face_down::CYBERMAN => self.ids.get("Cyberman").unwrap_or(0),
+            gx_view::ce::part::face_down::FOREST => self.basic_lands[4],
+            _ => 0,
+        }
     }
     fn attachment_subtypes(&self) -> [u16; 2] {
         [
@@ -530,6 +552,8 @@ impl Program for ScenarioProgram {
     #[rustfmt::skip]
     fn has_prevented_trigger(&self) -> bool { self.has.prevented }
     #[rustfmt::skip]
+    fn has_activated_trigger(&self) -> bool { self.has.activated }
+    #[rustfmt::skip]
     fn has_graveyard_triggers(&self) -> bool { self.has.yard_triggers }
     fn trigger_zone(&self, card: u16, face: u8, i: u8) -> u8 {
         let t = self.face_row(card, face).and_then(|r| self.rows.get(r));
@@ -584,6 +608,9 @@ impl Program for ScenarioProgram {
     fn has_play_permits(&self) -> bool {
         self.has.play_permits && self.has_player_rules()
     }
+    fn has_loyalty_grants(&self) -> bool {
+        self.has.loyalty_grants && self.has_player_rules()
+    }
     fn has_retain_mana(&self) -> bool {
         self.has.retain_mana && self.has_player_rules()
     }
@@ -591,6 +618,8 @@ impl Program for ScenarioProgram {
     fn has_mana_spent(&self) -> bool { self.has.mana_spent }
     #[rustfmt::skip]
     fn has_spell_copy(&self) -> bool { self.has.spell_copy }
+    #[rustfmt::skip]
+    fn links_cards(&self) -> bool { self.has.links_cards }
     fn has_source_pick(&self) -> bool {
         self.has.source_pick
     }
@@ -598,7 +627,7 @@ impl Program for ScenarioProgram {
         self.face_at(card, face)
             .map_or(&[], |r| r.player_rules.as_slice())
     }
-    fn cant_be_countered(&self, card: u16, face: u8) -> bool {
+    fn cant_be_countered(&self, card: u16, face: u8) -> Option<&gx_prog::spell::Cond> {
         player_rule::cant_be_countered(self, card, face)
     }
     #[rustfmt::skip]
@@ -636,6 +665,12 @@ impl Program for ScenarioProgram {
         self.face_at(card, face)
             .map_or(&[], |r| r.casting.as_slice())
     }
+    fn added_cost(&self, n: u8) -> Option<(u16, u8, u8)> {
+        let permits = (0..u16::MAX).map_while(|i| self.permit(i));
+        let cards = self.bound.keys().copied();
+        let given = core::iter::empty();
+        gx_prog::casting::added_at(n, permits, cards, |c, f| self.casting(c, f), given)
+    }
     #[rustfmt::skip]
     fn has_entries(&self) -> bool { self.has.entries }
     #[rustfmt::skip]
@@ -664,6 +699,9 @@ impl Program for ScenarioProgram {
     fn turn_entry(&self, card: u16, face: u8) -> Entry { self.face_at(card, face).map_or(Entry::NONE, |r| r.turn_entry) }
     #[rustfmt::skip]
     fn has_entry_grants(&self) -> bool { self.has.entry_grants }
+    fn has_yard_entry_grants(&self) -> bool {
+        self.has.yard_entry_grants
+    }
     fn entry_grants(&self, card: u16, face: u8) -> &[Grant] {
         self.face_at(card, face)
             .map_or(&[], |r| r.grants.as_slice())
@@ -677,6 +715,10 @@ impl Program for ScenarioProgram {
     fn trigger_min_level(&self, card: u16, face: u8, i: u8) -> u8 {
         self.face_at(card, face)
             .map_or(0, |r| r.class_levels.trigger_min(i))
+    }
+    fn record_min_level(&self, card: u16, face: u8, source: u8, i: u8) -> u8 {
+        self.face_at(card, face)
+            .map_or(0, |r| r.class_levels.record_min(source, i))
     }
     fn ability_level_req(&self, routine: u16) -> (u8, u8) {
         cr2_layouts::ability_level_req(self, routine)
@@ -709,6 +751,9 @@ impl Program for ScenarioProgram {
     fn has_trigger_again(&self) -> bool {
         self.has.again
     }
+    fn has_made_trigger_rule(&self) -> bool {
+        self.has.made_again
+    }
     fn trigger_again(&self, card: u16, face: u8, k: u8) -> Option<gx_prog::again::Again> {
         self.face_at(card, face)
             .and_then(|r| r.again.get(usize::from(k)).copied())
@@ -729,6 +774,9 @@ impl Program for ScenarioProgram {
     }
     fn name_count(&self) -> u32 {
         self.name_universe
+    }
+    fn named_face(&self, id: u32) -> Option<Face> {
+        self.rows.iter().map(|r| r.face).find(|f| f.name == id)
     }
     fn has_repl_defs(&self) -> bool {
         self.repl_defs

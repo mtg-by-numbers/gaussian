@@ -1,0 +1,40 @@
+# The exiled creature card has flash, and p1 has the lands and the counters in both turns. In the turn of p2 it is not
+# offered.
+scenario a-real-elf-has-cards-cast-in-its-players-turn-alone
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format duel
+tag cast cost counters exile oracle
+def "Stand-in Elf" oracle 2cabf7a4-17af-45c7-b314-a84f5dc0d070
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Viper" oracle 8957f7c2-040c-4048-9f21-efa7c97682b7
+
+[setup]
+card p1 battlefield "Stand-in Elf" as @elf
+card p1 battlefield "Moss Bear" as @fat tapped counter +1/+1 9
+card p1 battlefield "Stand-in Forest" x 2
+card p1 graveyard "Stand-in Viper" as @viper
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @elf ability 1 target @viper
+p1 choose @fat
+p1 pass
+p2 pass
+
+[expect]
+castable-as @viper held-cost
+
+[actions]
+p1 pass-to p2 main1
+p2 pass
+
+[expect]
+decision p1 priority
+zone @viper exile
+not-castable-as @viper held-cost

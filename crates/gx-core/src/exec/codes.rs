@@ -19,6 +19,9 @@ pub mod zone_code {
     pub const EXILE: u8 = 5;
     /// The command zone.
     pub const COMMAND: u8 = 6;
+    /// The owner's junkyard, a pile in the command zone (CR 718.6a): only the rules entry of
+    /// `gx_view::repl_index::junkyard` names it.
+    pub const JUNKYARD: u8 = 7;
 }
 
 /// Position codes of a `zone` operand's high byte (02 slot table).
@@ -39,10 +42,14 @@ pub mod position {
     /// Bit 5, with [`TOP`] and exile (`MOVE_SET` only): the members are exiled face down
     /// and no player may look at them (CR 406.3).
     pub const FACE_DOWN: u8 = 0x20;
-    /// "Nth from the top" (`MOVE` only): `FROM_TOP | k`, `k` from 1 to
+    /// "Nth from the top" (`MOVE` and `MOVE_SET`): `FROM_TOP | k`, `k` from 1 to
     /// 0x7F the number of cards above it; a library of `k` cards or fewer
     /// takes it on the bottom (CR 401.7).
     pub const FROM_TOP: u8 = 0x80;
+    /// `BENEATH | r` (`MOVE` and `MOVE_SET`): as many cards above it as register `r` holds, 0 for the top.
+    pub const BENEATH: u8 = 0x40;
+    /// The register of [`BENEATH`].
+    pub const REGISTER: u8 = 0x3F;
 }
 
 /// The zone number of zone code `code` for a card owned by `owner`.

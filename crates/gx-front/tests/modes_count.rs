@@ -8,8 +8,10 @@ gx_alloc::install!();
 use gx_front::ir::ability::{Ability, TriggerEvent};
 use gx_front::ir::cost::ManaCost;
 use gx_front::ir::effect::Effect;
+use gx_front::ir::flow::Cond;
+use gx_front::ir::modal::PickBy;
 use gx_front::json::{Value, parse};
-use gx_front::lower::{ability, anyof};
+use gx_front::lower::{ability, anyof, kicker_branch};
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -96,6 +98,40 @@ fn choose_two_spell_lowers() {
     assert_eq!(pick.surcharge, ManaCost::default());
     let firsts: Vec<u8> = pick.modal.modes.iter().map(|(f, _)| *f).collect();
     assert_eq!(firsts, [0, 0, 0, 1]);
+}
+
+/// CR 601.2b, 700.2, 702.33d: a spell of the same modes kicked and not, "choose both" of them when it is kicked,
+/// lowers to one pick with the two counts; kicked modes that say something else refuse.
+#[test]
+fn choose_both_when_kicked_lowers() {
+    let branch = |kicked: &[String]| {
+        let cost = r#"{"parts":[{"Mana":[{"Generic":2}]}]}"#;
+        let plain = [mode(&[], GAIN), mode(&[ARTIFACT], DESTROY_TARGET)];
+        let args = vec![
+            ("keyword".into(), Value::Str("Kicker".into())),
+            ("cost".into(), json(cost)),
+            ("paid".into(), spell_modes(kicked, 2, 2, "null")),
+            ("unpaid".into(), spell_modes(&plain, 1, 1, "null")),
+        ];
+        let a = Value::Obj(vec![
+            ("kind".into(), Value::Str("CostBranch".into())),
+            ("args".into(), Value::Obj(args)),
+        ]);
+        kicker_branch::abilities(&a, true, &[]).expect("a kicker branch")
+    };
+    let lowered = branch(&[mode(&[], GAIN), mode(&[ARTIFACT], DESTROY_TARGET)]);
+    let Ok([Ability::Casting(_), Ability::Spell(b)]) = lowered.as_deref() else {
+        panic!("a kicker and a spell, got {lowered:?}");
+    };
+    let [Effect::ModalPick(pick)] = b.effects.as_slice() else {
+        panic!("expected ModalPick, got {:?}", b.effects);
+    };
+    assert_eq!((b.targets.len(), pick.min, pick.max), (1, 1, 2));
+    let when = pick.when.as_deref().expect("counts by a condition");
+    assert_eq!(when.cond, Cond::Kicked);
+    assert_eq!((when.then, when.otherwise), ((2, 2), (1, 1)));
+    let other = branch(&[mode(&[], DRAW), mode(&[ARTIFACT], DESTROY_TARGET)]);
+    assert_eq!(refusal(other), "shape:modes count");
 }
 
 /// CR 700.2, 702.120a: an escalate spell (`min 1, max 3`, mana surcharge `{G}`)
@@ -229,4 +265,61 @@ fn refusals_match_shape_and_activated_lowers() {
         "origin":"Ordinary"}}}}"#
     ));
     assert!(ability::ability(&act).is_ok());
+}
+
+/// A triggered ability with the modes `m`.
+fn trigger_with(m: &str) -> Value {
+    json(&format!(
+        r#"{{"kind":"Triggered","args":{{"announcement":{{"modes":{m},"targets":[]}},
+        "body":{{"instructions":[]}},
+        "event":{{"Object":{{"event":"Attacks","objects":{{"kind":"SameObject","args":{{"kind":"Source"}}}}}}}},
+        "limits":{{}}}}}}"#
+    ))
+}
+
+/// CR 700.2b, 603.3c: one mode at random and modes that may be declined are a pick decided that
+/// way; two at random, and either of a spell, refuse `shape:modes rules`.
+#[test]
+fn a_trigger_draws_its_mode_or_may_decline() {
+    let opts = vec![mode(&[], GAIN), mode(&[], DRAW), mode(&[], GAIN)];
+    let of = |n: u8, from: &str, to: &str| {
+        let m = modes_obj(&opts, n, n, "null");
+        assert!(m.contains(from), "{m}");
+        m.replace(from, to)
+    };
+    let random = |n| of(n, "\"PlayerChoice\"", "\"Random\"");
+    let may = of(2, "\"Required\"", "\"MayDecline\"");
+    for (m, by, n) in [(random(1), PickBy::Random, 1), (may.clone(), PickBy::MayDecline, 2)] {
+        let Ok(Ability::Triggered { body, .. }) = ability::ability(&trigger_with(&m)) else {
+            panic!("lowers");
+        };
+        let [Effect::ModalPick(p)] = &body.effects[..] else {
+            panic!("{:?}", body.effects);
+        };
+        assert_eq!((p.by, p.min, p.max), (by, n, n));
+    }
+    assert_eq!(refusal(ability::ability(&trigger_with(&random(2)))), "shape:modes rules");
+    for m in [random(1), may] {
+        let spell = json(&format!(
+            r#"{{"kind":"Spell","args":{{"announcement":{{"modes":{m},"targets":[]}},"body":{{"instructions":[]}}}}}}"#
+        ));
+        assert_eq!(refusal(ability::ability(&spell)), "shape:modes rules");
+    }
+}
+
+/// CR 700.2c, 115.3: "each mode must target a different player" is read for modes of one target
+/// player each; object targets, or a mode with no target, refuse `shape:modes rules`.
+#[test]
+fn modes_for_different_players_need_a_player_each() {
+    let player = ARTIFACT
+        .replace(r#"{"Object":{"kind":"Permanent","zones":["Battlefield"]}}"#, r#""Player""#)
+        .replace(r#"{"args":"Artifact","kind":"CardType"}"#, r#"{"kind":"Any"}"#)
+        .replace(r#""players":null"#, r#""players":{"kind":"All"}"#);
+    let of = |a: &[&str], b: &[&str]| {
+        let m = modes_obj(&[mode(a, GAIN), mode(b, DRAW)], 1, 2, "null");
+        ability::ability(&trigger_with(&m.replace("MayShare", "Distinct")))
+    };
+    assert_eq!(refusal(of(&[ARTIFACT], &[ARTIFACT])), "shape:modes rules");
+    assert_eq!(refusal(of(&[&player], &[])), "shape:modes rules");
+    assert!(of(&[&player], &[&player]).is_ok());
 }

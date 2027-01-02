@@ -1,0 +1,44 @@
+# A token that is a copy of p2's creature adds a Soldier to the creature tokens p1 creates, as the creature it
+# copies does for p2 (CR 707.5, 614.1a).
+scenario a-real-token-copy-of-a-creature-that-adds-a-token-adds-one
+cites 707.5 614.1a
+source cr-rule 707.5
+seats 4
+format commander
+tag token replacement copy oracle multiplayer
+def "Maker" oracle 5f04d4b0-2c75-4f2d-97d5-96220b624b17
+def "Twin" oracle 5c80d39e-f3af-4d24-bca0-19f0bd0f5082
+def "Pair" oracle 5b2364d7-a811-4595-a1b4-224c70555ffa
+
+[setup]
+card p2 battlefield "Maker" as @q
+card p1 hand "Twin" as @d
+card p1 hand "Pair" as @r
+mana p1 {W}{W}{W}{U}{U}{R}{R}{B}{B}{G}{G}{C}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @d target @q
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+
+[actions]
+p1 cast @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+tokens p1 4 creature

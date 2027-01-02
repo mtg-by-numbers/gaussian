@@ -1,0 +1,52 @@
+# Four seats. CR 606.4, 606.6: a real blue planeswalker (Oracle id
+# c3dfa1e2-6785-49a0-a194-fb842a8eb63c) has a -X loyalty ability that taps a
+# target artifact or creature and puts X stun counters on it. With 3 loyalty,
+# X up to 3 is offered and 4 is not; choosing X = 3 sends the planeswalker to
+# the graveyard by state-based action before resolution, yet the ability still
+# taps an opponent's artifact and places 3 stun counters on it.
+scenario real-std-walker-minus-x-tap-stun-c3dfa1e2-a2
+cites 606.4 606.6
+source cr-rule 606.4
+seats 4
+format commander
+tag oracle planeswalker loyalty minus-x stun multiplayer
+def "Stand-in Walker" oracle c3dfa1e2-6785-49a0-a194-fb842a8eb63c
+def "Stand-in Bauble" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @pw counter loyalty 3
+card p2 battlefield "Stand-in Bauble" as @art
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @pw ability 2
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 3
+not-offered mode 4
+
+[actions]
+p1 choose 3
+p1 choose target @art
+
+[expect]
+zone @pw graveyard
+count p1 stack 1
+untapped @art
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @art
+counter @art stun 3

@@ -1,0 +1,93 @@
+# At the beginning of each combat, an opponent's too, a creature gives each creature of its controller the keywords that one
+# of them has as the ability resolves (CR 113.10, 608.2h). One with flying has died in response, so that is not given. Hexproof
+# from black and from artifacts, creatures and enchantments are variants of hexproof and are given each (CR 702.11d): neither an
+# artifact nor a black instant of an opponent can target them.
+scenario a-real-creature-gives-its-side-the-keywords-it-has-as-each-combat-begins
+cites 702.11d 608.2h
+source cr-rule 702.11d
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Field Captain" oracle bad76170-c773-4be5-9457-20dc9f745cb4
+def "Deep Prowler" oracle 2dbe384b-71c4-43f9-be35-ba2894021b85
+def "Grave Lord" oracle 3ddde895-12aa-488a-94fb-27a1064bdb72
+def "Cliff Bird" oracle 01f07ab9-3c3e-4fea-9cd6-543a5b7056b8
+def "Small Sneak" oracle 6b59ffa2-5c8b-4549-aa09-2f2a5cabc5af
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Wire Snare" oracle 456f2991-ab64-41bc-9bd1-a1b1e7993ed6
+def "Quick End" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Low Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+autopay
+card p1 battlefield "Field Captain" as @o
+card p1 battlefield "Deep Prowler" as @h
+card p1 battlefield "Grave Lord" as @n
+card p1 battlefield "Cliff Bird" as @r
+card p1 battlefield "Small Sneak" as @s
+card p1 battlefield "Plain Cub" as @a
+card p2 battlefield "Moss Cub" as @theirs
+card p2 battlefield "Moss Cub" as @left
+card p2 battlefield "Wire Snare" as @snare
+card p2 hand "Quick End" as @k
+card p2 hand "Quick End" as @k2
+card p2 battlefield "Low Marsh" x 8
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 cast @k target @r
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @r graveyard
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+has-keyword @a skulk
+has-keyword @o skulk
+not-keyword @a flying
+not-keyword @theirs skulk
+
+[actions]
+p2 cast @k2
+
+[expect]
+offered target @theirs
+not-offered target @a
+not-offered target @o
+not-offered target @n
+
+[actions]
+p2 choose target @theirs
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 activate @snare
+
+[expect]
+offered target @left
+not-offered target @a
+not-offered target @s
+
+[actions]
+p2 choose target @left
+
+[expect]
+stack 1

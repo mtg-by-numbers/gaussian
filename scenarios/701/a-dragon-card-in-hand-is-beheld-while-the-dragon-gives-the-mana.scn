@@ -1,0 +1,39 @@
+# The Dragon on the battlefield is given up for mana; the Dragon card in hand is revealed (CR 701.4a).
+scenario a-dragon-card-in-hand-is-beheld-while-the-dragon-gives-the-mana
+cites 701.4a
+source cr-rule 701.4a
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Stand-in Behold" oracle ea96fe35-88ed-432b-a495-08e787d23d0b
+def "Stand-in Dragon" oracle a621ae15-122a-4e11-bfcf-11dfc09784c0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+card p1 hand "Stand-in Behold" as @s
+card p1 hand "Stand-in Dragon" as @h
+card p1 battlefield "Stand-in Dragon" as @d
+card p1 battlefield "Stand-in Bear" as @own
+card p2 battlefield "Stand-in Bear" as @t
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s kick 1 target @own target @t
+p1 choose @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @d graveyard
+zone @h hand
+damage @t 2
+decision p1 choose

@@ -26,8 +26,6 @@ group! {
     SbaOneAtATime,
     /// A creature's toughness reads at least 1 (CR 704.5f).
     ToughnessFloor,
-    /// No card is a planeswalker: 0 loyalty is ignored (CR 704.5i).
-    NoLoyaltyCheck,
     /// A cast pays nothing: the pool is given back (CR 601.2h).
     FreeCast,
     /// The untap step gives priority (CR 502.4, 500.3).
@@ -82,7 +80,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::SbaSkipped, &["704.5a", "119.6"]),
     (M::SbaOneAtATime, &["704.3"]),
     (M::ToughnessFloor, &["704.5f"]),
-    (M::NoLoyaltyCheck, &["704.5i"]),
     (M::FreeCast, &["601.2h"]),
     (M::PriorityInUntap, &["502.4", "500.3"]),
     (M::PriorityInCleanup, &["514.3"]),
@@ -100,6 +97,10 @@ pub const HOMES: &[(M, &str)] = &[
     // +1/+1 counters are layer 7c's, which `gx-view::derive` walks (613.4c).
     (M::PlusCountersUnread, "gx-view::derive"),
 ];
+
+/// The `gx_state::mutant::on` name a variant turns on beside what this file does: a set that one
+/// op moves leaves in a batch for each object too (603.10a).
+pub const POINTS: &[(M, &str)] = &[(M::BatchSplit, "batch-split")];
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact: other scenarios

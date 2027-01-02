@@ -1,0 +1,74 @@
+# Four seats. CR 602.5: a real land (Oracle id
+# 40760bfa-a423-487c-ba29-043b2d00c736) has a coloured mana ability that may be
+# activated only if the land entered this turn or its controller controls a
+# basic land. A copy already on the battlefield with no basic land cannot use
+# its coloured mana abilities while a second copy played from hand this turn
+# can; once p1 plays a basic land on the next turn, the earlier copy unlocks
+# its coloured mana abilities too.
+scenario real-std-land-entered-or-basic-mana-40760bfa-a1
+cites 602.5
+source cr-rule 602.5
+seats 4
+format commander
+tag oracle activated mana restriction land multiplayer
+def "Stand-in Dual" oracle 40760bfa-a423-487c-ba29-043b2d00c736
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Dual" as @old
+card p1 hand "Stand-in Dual" as @fresh
+card p1 hand "Stand-in Swamp" as @basic
+card p1 hand "Stand-in Bolt" as @bolt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @old 0
+not-offered activate @old 1
+not-offered activate @old 2
+
+[actions]
+p1 play @fresh
+
+[expect]
+offered activate @fresh 1
+offered activate @fresh 2
+not-offered activate @old 1
+
+[actions]
+p1 activate @fresh ability 2
+
+[expect]
+tapped @fresh
+pool p1 1
+castable @bolt
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+not-offered activate @old 1
+
+[actions]
+p1 pass-to p1 main1
+p1 play @basic
+
+[expect]
+offered activate @old 1
+offered activate @old 2
+
+[actions]
+p1 activate @old ability 2
+p1 cast @bolt target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37

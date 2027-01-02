@@ -24,9 +24,10 @@
 use super::super::kw3::beam::with_return;
 use super::super::{Refusal, args, kind, null};
 use crate::json::Value;
+use crate::lower::presented;
 use crate::toggle;
 use gx_ir::ability::{Ability, TriggerEvent};
-use gx_ir::casting::Casting;
+use gx_ir::casting::{AltCost, Casting};
 use gx_ir::effect::{Body, Destination, Effect};
 use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
@@ -40,10 +41,7 @@ pub const NAMES: [&str; 4] = ["Dash", "Blitz", "Warp", "Sneak"];
 /// amount or filter on the node, refuses `engine:mechanic <name>` or that
 /// family's name.
 pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
+    let a = presented(a);
     let x = args(a);
     let name = x.get("mechanic").and_then(Value::str)?;
     if kind(a) != Some("Mechanic") || !NAMES.contains(&name) {
@@ -107,7 +105,7 @@ fn draw() -> Ability {
         body: Body {
             targets: Vec::new(),
             effects: vec![
-                Effect::Intervening(Cond::AltCostPaid),
+                Effect::Intervening(Cond::AltCostPaid(AltCost::Blitz)),
                 Effect::Draw(PlayerSet::One(PlayerRef::You), Num::Fixed(1)),
             ],
             ..Default::default()

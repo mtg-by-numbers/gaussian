@@ -18,8 +18,7 @@
 //! | `Reveal` of `Selected(i)` after a `Search` (`look`) | `Library::RevealFound(i)` |
 //!
 //! Look-take, reveal-until and post-search reveal chains are matched as whole
-//! chains by [`look`]; their 16 kinds stay out of [`KINDS`] so any other
-//! arrangement keeps its refusal kinds.
+//! chains by [`look`]; any other arrangement refuses by its part.
 //!
 //! A `Scry` or `Surveil` of anything but a constant amount of 0 to 6 (the most
 //! the engine's state word holds, `gx-core::exec::library`) for the ability's
@@ -54,42 +53,12 @@ pub(crate) mod until;
 pub(crate) mod zones;
 
 use super::filter::{filter, number, player_ref, player_set, refuse, set as object_set};
-use super::{Refusal, args, empty, kind, null, shape};
+use super::{Refusal, args, empty, field, kind, null, shape};
 use crate::json::Value;
-use gx_ir::effect::{Counter, Destination, Effect};
+use gx_ir::effect::{AttachHost, Counter, Destination, Effect};
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
-use gx_ir::library::{Chosen, Dest, Library};
+use gx_ir::library::{Chosen, Dest, FaceDown, Library, Turned};
 use gx_ir::value::Value as Amount;
-
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "Operation::Search",
-    "Operation::Shuffle",
-    "Operation::Scry",
-    "Operation::Surveil",
-    "MovementDestination::Battlefield",
-    "EntryController::Player",
-    "EntryController::Owner",
-    "ObjectSet::Selected",
-    // Inside a search only: a target's "up to" stays refused
-    // (`ability::count_one`, `shape:cost count`).
-    "Count::UpTo",
-    // Inside a search of up to two basic land cards only ([`pair`]): any other
-    // choice that has a constraint keeps `shape:search constraint`.
-    "SelectionConstraint::CommonProperty",
-    // Inside a search of one choice only (`search_up_to`).
-    "SelectionConstraint::DifferentNames",
-    // "If you search your library this way" ([`zones::searched`]).
-    "Condition::Searched",
-    "DistinctProperty::LandTypes",
-];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "library/16";
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// Whether `a`'s destination is the battlefield.
 fn battlefield(a: &Value) -> bool {
@@ -112,23 +81,26 @@ fn selected(a: &Value) -> Option<Option<u8>> {
 /// Whether `a` is a `Move` of `Take { from: Top, objects: Library }` to
 /// face-up plain `Exile` (CR 401.1, 406.1, 406.2).
 pub(crate) fn is_exile_top(a: &Value) -> bool {
-    exiles_top(a) == Some("FaceUp")
+    exiles_top(a) == Some(false)
 }
 
-/// The visibility of a plain `Move` of the top cards of a library to `Exile`; `None` for
-/// every other move.
-fn exiles_top(a: &Value) -> Option<&str> {
+/// Whether a plain `Move` of the top cards of a library to `Exile` puts them there face down
+/// (CR 406.3); `None` for every other move.
+fn exiles_top(a: &Value) -> Option<bool> {
     let ex = field(a, "destination")
         .get("Exile")
         .filter(|ex| plain(ex))?;
     let top = empty(a.get("qualifiers")) && top_of(field(a, "objects")).is_some();
-    top.then(|| ex.get("visibility").and_then(Value::str))
-        .flatten()
+    match top.then(|| ex.get("visibility").and_then(Value::str))?? {
+        "FaceUp" => Some(false),
+        "FaceDown" => Some(true),
+        _ => None,
+    }
 }
 
 /// The library's owner (a `PlayerSet`) and the count of `Take { from: Top, objects: Zone }`,
 /// the zone being every card of a library (CR 401.1); `None` for every other set.
-fn top_of(v: &Value) -> Option<(&Value, &Value)> {
+pub(super) fn top_of(v: &Value) -> Option<(&Value, &Value)> {
     let t = args(v);
     let z = field(t, "objects");
     let za = args(z);
@@ -141,19 +113,47 @@ fn top_of(v: &Value) -> Option<(&Value, &Value)> {
         .then(|| (field(p, "players"), field(t, "count")))
 }
 
-/// The top cards of one player's library as a set (CR 401.1): whose and how many.
-pub(crate) fn top(v: &Value) -> Result<(PlayerRef, Amount), Refusal> {
-    let Some((players, count)) = top_of(v) else {
+/// The top or bottom cards of one player's library or graveyard, optionally filtered
+/// (CR 401.1, 404.2).
+pub(crate) fn top(v: &Value) -> Result<gx_ir::filter::Top, Refusal> {
+    let t = args(v);
+    let bottom = match field(t, "from").str() {
+        Some("Top") => false,
+        Some("Bottom") => true,
+        _ => return refuse("ObjectSet", v),
+    };
+    let z = field(t, "objects");
+    let za = args(z);
+    if kind(v) != Some("Take")
+        || kind(z) != Some("Zone")
+        || !matches!(field(za, "kind").str(), Some("Card" | "Any"))
+    {
+        return refuse("ObjectSet", v);
+    }
+    let Some(p) = field(za, "scope").get("Players") else {
         return refuse("ObjectSet", v);
     };
-    let n = number(count)?;
+    let zone = match field(p, "zone").str() {
+        Some("Library") => Zone::Library,
+        Some("Graveyard") => Zone::Graveyard,
+        _ => return refuse("ObjectSet", v),
+    };
+    let n = number(field(t, "count"))?;
     if matches!(n, Amount::Fixed(k) if k < 0) {
         return Err(shape("exile top count"));
     }
-    match player_set(players)? {
-        PlayerSet::One(player) => Ok((player, n)),
-        _ => Err(shape("exile top player")),
-    }
+    let player = match player_set(field(p, "players"))? {
+        PlayerSet::One(player) => player,
+        _ => return Err(shape("exile top player")),
+    };
+    let filter = filter(field(za, "filter"))?;
+    Ok(gx_ir::filter::Top {
+        player,
+        n,
+        zone,
+        bottom,
+        filter,
+    })
 }
 
 /// Whether the family takes an operation of kind `kind` with arguments
@@ -535,11 +535,12 @@ fn put_selected(sel: Option<u8>, d: &Value) -> Option<Result<Effect, Refusal>> {
             plain_zone(h, Destination::Hand)?
         } else if let Some(g) = d.get("OwnersGraveyard") {
             plain_zone(g, Destination::Graveyard)?
-        } else if let Some(x) = d.get("Exile").filter(|x| {
-            // Face down, no player may look at it (CR 406.3): that put is not built.
-            x.get("visibility").and_then(Value::str) == Some("FaceUp")
-        }) {
-            plain_zone(x, Destination::Exile)?
+        } else if let Some(x) = d.get("Exile") {
+            match x.get("visibility").and_then(Value::str) {
+                Some("FaceUp") => plain_zone(x, Destination::Exile)?,
+                Some("FaceDown") => plain_zone(x, Destination::ExileFaceDown)?,
+                _ => return Err(String::new()),
+            }
         } else {
             // A destination the family does not put into: today's refusal.
             return Err(String::new());
@@ -605,11 +606,73 @@ enum BfState {
     /// No special arrival state.
     Plain,
     /// Enters tapped and attacking (CR 508.4).
-    Attacking(Option<PlayerRef>),
-    /// Enters transformed: back face up (CR 712.11a).
-    Transformed,
-    /// Enters attached to an object (CR 303.4h, 301.5e).
-    AttachedTo(ObjRef),
+    Attacking(Option<PlayerRef>, bool),
+    /// Enters transformed (CR 712.11a) or flipped (CR 710.2).
+    Turned(Turned),
+    /// Enters attached to an object or a player (CR 303.4h, 301.5e).
+    AttachedTo(AttachHost),
+}
+
+fn attached_state(s: &Value) -> Option<Result<AttachHost, Refusal>> {
+    if let Some(h) = s.get("AttachedTo") {
+        // CR 303.4h: any one object the text names; the program refuses what it cannot resolve.
+        return Some(super::filter::obj_ref(h).map(AttachHost::Object));
+    }
+    if let Some(p) = s.get("AttachedToPlayer") {
+        return Some(player_ref(p).map(AttachHost::Player));
+    }
+    if let Some(f) = s.get("AttachedToChosen") {
+        // CR 608.2d: one of them, chosen as the effect puts it there; no target.
+        return Some(chosen_host(f));
+    }
+    None
+}
+
+/// A `Move` of a non-selected object set onto the battlefield that enters both transformed and
+/// attached (CR 712.11a, 303.4h): lowered as the transformed put followed by `PutAttached` over
+/// `ObjSet::Entering(0)`, compiled by `gx-compile::routine::attach::put_attached_transformed` into
+/// one `PUT_ATTACHED` op with the transformed flag on its seat operand.
+pub(super) fn put_transformed_attached(op: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    if kind(op) != Some("Move") {
+        return None;
+    }
+    let a = args(op);
+    let b = field(a, "destination").get("Battlefield")?;
+    let [x, y] = field(b, "arrival").get("states").and_then(Value::arr)? else {
+        return None;
+    };
+    let host = if x.str() == Some("Transformed") {
+        attached_state(y)?
+    } else if y.str() == Some("Transformed") {
+        attached_state(x)?
+    } else {
+        return None;
+    };
+    Some((|| {
+        let host = host?;
+        let (tapped, counters) = bf_arrival(b)?;
+        if tapped || counters.is_some() {
+            return Err(shape("arrival"));
+        }
+        let from = object_set(field(a, "objects"))?;
+        let (to, controller) = bf_controller(field(b, "controller"), &from)?;
+        if to != Dest::Battlefield {
+            return Err(shape("arrival"));
+        }
+        Ok(vec![
+            Effect::Library(Box::new(Library::Put {
+                from: Chosen::Set(from),
+                to: Dest::BattlefieldTurned(Turned::Transformed),
+                tapped: false,
+                controller,
+            })),
+            Effect::PutAttached {
+                set: ObjSet::Entering(0),
+                controller,
+                host,
+            },
+        ])
+    })())
 }
 
 /// A `Move` of a non-selected object set onto the battlefield (CR 400.6,
@@ -622,19 +685,63 @@ fn bf_state(b: &Value) -> Result<BfState, Refusal> {
     let Some([s]) = states.and_then(Value::arr) else {
         return Err(shape("arrival"));
     };
-    if s.str() == Some("Transformed") {
-        return Ok(BfState::Transformed);
+    match s.str() {
+        Some("Transformed") => return Ok(BfState::Turned(Turned::Transformed)),
+        Some("Flipped") => return Ok(BfState::Turned(Turned::Flipped)),
+        _ => {}
     }
-    if let Some(h) = s.get("AttachedTo") {
-        // CR 303.4h: any one object the text names; the program refuses what it cannot resolve.
-        return super::filter::obj_ref(h).map(BfState::AttachedTo);
+    if let Some(d) = face_down(s) {
+        return Ok(BfState::Turned(Turned::FaceDown(d)));
+    }
+    if let Some(h) = attached_state(s) {
+        return h.map(BfState::AttachedTo);
     }
     let Some(atk) = s.get("Attacking").filter(|v| v.obj().is_some()) else {
         return Err(shape("arrival"));
     };
-    super::token_entry::defender(atk)
-        .map(BfState::Attacking)
+    super::token_entry::defender_or_walker(atk)
+        .map(|(at, walker)| BfState::Attacking(at, walker))
         .map_err(|_| shape("arrival"))
+}
+
+/// "Attached to a creature you control", "attached to that token": the permanents that pass the filter `f`,
+/// or the objects just created or a reflexive trigger's own, of which it is one.
+fn chosen_host(f: &Value) -> Result<AttachHost, Refusal> {
+    let made = (kind(f) == Some("InSet")).then(|| object_set(args(f)));
+    Ok(AttachHost::Among(match made {
+        Some(Ok(set @ (ObjSet::Created(_) | ObjSet::EventGroup))) => set,
+        _ => ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: filter(f)?,
+        },
+    }))
+}
+
+/// The face-down state `s` of an arrival, with what the text says the card is (CR 708.2). `None`: another state,
+/// or a list no profile has.
+fn face_down(s: &Value) -> Option<FaceDown> {
+    if s.str() == Some("FaceDown") {
+        return Some(FaceDown::Plain);
+    }
+    if s.get("FaceDownLand").and_then(Value::str) == Some("Forest") {
+        return Some(FaceDown::Forest);
+    }
+    let d = s.get("FaceDownAs")?;
+    let known = |k: &str| matches!(k, "artifact" | "creature_type" | "power" | "toughness");
+    if d.obj()?
+        .iter()
+        .any(|(k, v)| !known(k) && crate::fields::is_present(v))
+        || !matches!(d.get("artifact"), Some(Value::Bool(true)))
+    {
+        return None;
+    }
+    let size = ["power", "toughness"].map(|k| super::constant(field(d, k)));
+    match (d.get("creature_type").and_then(Value::str), size) {
+        (Some("Cyberman"), [Some(2), Some(2)]) => Some(FaceDown::Cyberman),
+        (None, [Some(5), Some(5)]) if empty(d.get("creature_type")) => Some(FaceDown::Artifact5),
+        _ => None,
+    }
 }
 
 fn put_battlefield_state(
@@ -644,17 +751,18 @@ fn put_battlefield_state(
     counters: Option<(Counter, Amount)>,
 ) -> Result<Effect, Refusal> {
     match state {
-        BfState::Attacking(at) if to == Dest::Battlefield => {
+        BfState::Attacking(at, walker) if to == Dest::Battlefield => {
             Ok(Effect::Library(Box::new(Library::PutAttacking {
                 from: Chosen::Set(from),
                 controller,
                 tapped,
                 counters,
                 at,
+                walker,
             })))
         }
-        BfState::Transformed if counters.is_none() => {
-            // CR 712.11a, 110.2a: enter transformed under the named controller,
+        BfState::Turned(turned) if counters.is_none() => {
+            // CR 712.11a, 710.2, 110.2a: enter transformed or flipped under the named controller,
             // or under each moved card's own owner (`OWNER_EACH`).
             let controller = match to {
                 Dest::Battlefield => controller,
@@ -663,7 +771,7 @@ fn put_battlefield_state(
             };
             Ok(Effect::Library(Box::new(Library::Put {
                 from: Chosen::Set(from),
-                to: Dest::BattlefieldTransformed,
+                to: Dest::BattlefieldTurned(turned),
                 tapped,
                 controller,
             })))
@@ -758,7 +866,7 @@ fn put_battlefield(a: &Value, b: &Value) -> Result<Effect, Refusal> {
 /// A `Move` of `Take { from: Top, objects: Library }` to `Exile`, face down when `down`
 /// (CR 401.1, 406.1, 406.2, 406.3, 608.2c).
 fn exile_top(a: &Value, down: bool) -> Result<Effect, Refusal> {
-    let (player, n) = top(field(a, "objects"))?;
+    let gx_ir::filter::Top { player, n, .. } = top(field(a, "objects"))?;
     // Wrong lowering (scenario mutant, CR 401.1, 406.1): exile from your
     // own library instead of the named player's.
     let player = if crate::toggle::on("exile-top-always-you") {
@@ -790,7 +898,7 @@ fn put(a: &Value) -> Option<Result<Effect, Refusal>> {
     if let Some(b) = d.get("Battlefield") {
         return Some(put_battlefield(a, b));
     }
-    exiles_top(a).map(|how| exile_top(a, how == "FaceDown"))
+    exiles_top(a).map(|face_down| exile_top(a, face_down))
 }
 
 fn plain_zone(a: &Value, z: Destination) -> Result<(Dest, bool, PlayerRef), Refusal> {

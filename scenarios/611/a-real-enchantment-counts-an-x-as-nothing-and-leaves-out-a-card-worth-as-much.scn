@@ -1,0 +1,36 @@
+# CR 611.1, 202.3e: the card of p1 is worth two. A spell with X in its cost is worth one here, so p1 may cast it free, with X as 0. A card
+# worth two is not worth less.
+scenario a-real-enchantment-counts-an-x-as-nothing-and-leaves-out-a-card-worth-as-much
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag trigger exile cast free value oracle multiplayer
+def "Three Piles" oracle 9567d963-4815-466b-a319-6d138b6a0cd2
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Great Blaze" oracle 0596920f-9946-42f4-a03b-24aab67f9f1b
+
+[setup]
+card p1 battlefield "Three Piles" as @s
+card p1 library "Plain Bear" as @own
+card p2 library "Great Blaze" as @x
+card p3 library "Plain Bear" as @same
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 main1
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main1
+
+[expect]
+castable-as @own plotted
+castable-as @x plotted
+not-castable-as @same plotted

@@ -1,0 +1,46 @@
+# A real creature a825bdea-3ea2-46b2-93b9-21586643aab0 taps for {G}, or for two mana of one colour
+# spent only on Mount and Vehicle spells. Its {B}{B} pays a {1}{B} Mount or a {2} Vehicle, not a
+# {1}{B} Rat (CR 106.6).
+scenario a-real-stable-hands-mana-pays-a-mount-or-vehicle-spell-only
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Stablemaster" oracle a825bdea-3ea2-46b2-93b9-21586643aab0
+def "Stand-in Bronco" oracle 165bdc68-1da0-47db-a069-978fc4c04b3f
+def "Stand-in Copter" oracle 49136bdc-bc50-49a2-999a-1ef9c16ea130
+def "Stand-in Rat" oracle 1e775053-ab50-4cf7-8eef-e19a6eb79e1b
+
+[setup]
+card p1 battlefield "Stand-in Stablemaster" as @hand
+card p1 hand "Stand-in Bronco" as @mount
+card p1 hand "Stand-in Copter" as @vehicle
+card p1 hand "Stand-in Rat" as @rat
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @mount
+castable @vehicle
+not-castable @rat
+
+[actions]
+p1 activate @hand ability 3
+
+[expect]
+pool p1 2
+castable @mount
+castable @vehicle
+not-castable @rat
+
+[actions]
+p1 cast @mount
+
+[expect]
+zone @mount stack
+pool p1 0

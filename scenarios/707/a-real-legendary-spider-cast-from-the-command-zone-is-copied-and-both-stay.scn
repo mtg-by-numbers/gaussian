@@ -1,0 +1,63 @@
+# A real enchantment (Oracle id 7ef7d902) copies a spell its controller cast from anywhere but a hand, once each turn. A
+# legendary Spider commander is cast from the command zone: its copy becomes a token (CR 608.3f), and the legend rule
+# (CR 704.5j) does not apply to Spiders its controller has, so both stay. One cast from a hand is not copied.
+scenario a-real-legendary-spider-cast-from-the-command-zone-is-copied-and-both-stay
+cites 707.10 608.3f 707.9a
+source cr-rule 707.10
+seats 4
+format commander
+tag token copy commander oracle multiplayer
+def "Stand-in Verse" oracle 7ef7d902-1f05-40b3-8997-dec197b0b678
+def "Stand-in Spider" oracle 58b771d4-dfaf-4189-a5f6-4bc0fb4c0fa3
+def "Stand-in Walker" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p1 battlefield "Stand-in Verse" as @v
+card p1 hand "Stand-in Walker" as @h
+commander p1 "Stand-in Spider" command as @c
+mana p1 {G}{G}{G}{G}{G}{G}{W}{W}{W}{W}{W}
+await-copy @tok @c
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+zone @c battlefield
+tokens p1 1 creature
+has-keyword @tok haste
+stack 0

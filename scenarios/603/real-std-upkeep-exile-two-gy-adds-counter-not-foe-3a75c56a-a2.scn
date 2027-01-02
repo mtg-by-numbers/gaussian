@@ -1,0 +1,64 @@
+# CR 603.3: a real {3}{U} 2/3 flying ward Bird Wizard (Oracle id
+# 3a75c56a-bdf7-490d-aa41-51d5eb8be46c) triggers at p1's upkeep to optionally
+# exile two cards from p1's graveyard and put a +1/+1 counter on it. Does not
+# trigger on p2's upkeep; on p1's upkeep with three cards in graveyard, exiling
+# two leaves the third in graveyard and grows the Bird Wizard to 3/4. Four
+# seats.
+scenario real-std-upkeep-exile-two-gy-adds-counter-not-foe-3a75c56a-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger upkeep graveyard exile counter
+def "Stand-in Bird" oracle 3a75c56a-bdf7-490d-aa41-51d5eb8be46c
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Bird" as @bird
+card p1 graveyard "Stand-in Wood" as @g1
+card p1 graveyard "Stand-in Wood" as @g2
+card p1 graveyard "Stand-in Wood" as @g3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 upkeep
+priority p2
+
+[expect]
+count p1 stack 0
+
+[actions]
+p2 pass-to p1 upkeep
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @g1
+offered choose @g2
+offered choose @g3
+
+[actions]
+p1 choose @g1
+p1 choose @g2
+
+[expect]
+zone @g1 exile
+zone @g2 exile
+zone @g3 graveyard
+power @bird 3
+toughness @bird 4

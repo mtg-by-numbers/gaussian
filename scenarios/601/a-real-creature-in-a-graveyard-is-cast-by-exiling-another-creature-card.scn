@@ -1,0 +1,53 @@
+# Four seats. A real creature card (Oracle id 4b216b4d-f9cb-4ce2-af70-c91eef3db083, {3}{B}{R}) may be cast from its owner's
+# graveyard by exiling another creature card from there in addition to its other costs (CR 118.8, 601.2h).
+# Alone, or beside a land card, it isn't offered: it can't be exiled for itself. A creature card in
+# another graveyard is none either. When a creature dies, it is offered, and that card is exiled.
+scenario a-real-creature-in-a-graveyard-is-cast-by-exiling-another-creature-card
+cites 601.2h
+source cr-rule 601.2h
+seats 4
+format commander
+tag cast cost exile graveyard oracle multiplayer
+def "Iron Walker" oracle 4b216b4d-f9cb-4ce2-af70-c91eef3db083
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 graveyard "Iron Walker" as @walker
+card p1 graveyard "Filler Card" as @land
+card p2 graveyard "Moss Bear" as @foreign
+card p1 battlefield "Moss Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {R}{R}{R}{R}{B}
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @walker yard-cost
+
+[actions]
+p1 op DESTROY @bear
+
+[expect]
+castable-as @walker yard-cost
+
+[actions]
+p1 cast @walker as yard-cost
+
+[expect]
+decision p1 choose
+offered choose @bear
+not-offered choose @walker
+not-offered choose @land
+
+[actions]
+p1 choose @bear
+
+[expect]
+zone @walker stack
+zone @bear exile
+zone @foreign graveyard
+zone @land graveyard
+pool p1 0

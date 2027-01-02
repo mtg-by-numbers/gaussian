@@ -5,7 +5,9 @@
 //! |---|---|
 //! | a put onto the battlefield, then `Continuous`es over the `ObjSet::Entering` of it | `BATCH_OPEN`; for each object `PUT_ONTO_BATTLEFIELD r, ..` and one `ADD_EFFECT #part, r, #0` for each effect; `BATCH_CLOSE` |
 //! | a put with counters, then `AddCounters` over the `ObjSet::Entering` of it | the same, one `ADD_COUNTERS r, #(id \| ENTERING), #n` for each (CR 122.6) |
+//! | tokens made, then `AddCounters` over the `ObjSet::Entering` of them | the same behind each creation (CR 111.1, 122.6) |
 //! | a put onto the battlefield, then `EntersWhen`s | the same, with `DESIGNATE r, #ENTERS_WHEN, #filter` and `ADD_COUNTERS r, #(id \| ENTERING), n` for each |
+//! | tokens made, then a `Continuous` for a time over them, which may name a seat | the same, `LOAD` of the seat before its `ADD_EFFECT` |
 //! | the same, a `Continuous` under "if it's [this]" of the object the put makes | the same, with `DESIGNATE r, #ENTERS_WHEN, #filter` before its `ADD_EFFECT` |
 //!
 //! The put and the effects are one batch, so what replaces or watches the entry meets the objects
@@ -16,7 +18,7 @@
 //! Design: [05-ops-and-programs.md](../../../../docs/hld/05-ops-and-programs.md).
 
 use gx_ir::continuous::{Continuous, Duration};
-use gx_ir::effect::{Effect, Recipient};
+use gx_ir::effect::{Counter, Effect, Recipient};
 use gx_ir::enter::EntersWhen;
 use gx_ir::filter::{Filter, ObjRef, ObjSet};
 use gx_ir::flow::Cond;
@@ -30,10 +32,11 @@ use crate::filter::Refusal;
 /// What the put before it says of the object it makes.
 #[derive(Clone)]
 pub(super) enum Enters {
-    /// The effect of this part is on it.
-    Has(usize),
-    /// So many counters more, of the kind with this id, are on it (CR 122.6).
-    Counters(u16, i32),
+    /// The effect of this part is on it, for this duration (`ADD_EFFECT`'s code), with the seat its rule
+    /// names loaded before by this line.
+    Has(usize, u16, Option<String>),
+    /// So many counters more, of the kind with this id, are on it: the count operand (CR 122.6).
+    Counters(u16, String),
     /// If it passes a filter as it enters: the `DESIGNATE` id and filter constant, and the counters
     /// (id and count operand) it then has.
     When((u16, String), Vec<(u16, String)>),
@@ -42,17 +45,13 @@ pub(super) enum Enters {
 }
 
 /// The counters `e` puts on the objects a put makes as they enter.
-fn counters(e: &Effect) -> Option<Result<Enters, Refusal>> {
+fn counters(e: &Effect) -> Option<(Counter, &Value)> {
     match e {
         Effect::AddCounters {
             on: ObjSet::Entering(_),
             counter,
             count,
-        } => Some(match count {
-            Value::Fixed(n) => super::counter::of(*counter)
-                .map(|id| Enters::Counters(u16::from(id) | flag::ENTERING, *n)),
-            _ => Err("engine:entering counters number".into()),
-        }),
+        } => Some((*counter, count)),
         _ => None,
     }
 }
@@ -103,7 +102,10 @@ fn when(w: &EntersWhen, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
     }
     let mut counters = Vec::new();
     for (k, n) in &w.counters {
-        counters.push((u16::from(super::counter::of(*k)?), super::amount(n, c, t)?));
+        counters.push((
+            u16::from(super::counter::of(*k, t.st)?),
+            super::amount(n, c, t)?,
+        ));
     }
     let tapped = if w.tapped { ENTERS_WHEN_TAPPED } else { 0 };
     let f = super::filter_ref(c, &w.test, t)?;
@@ -126,8 +128,12 @@ pub(super) fn leave(
             when(w, c, t)?;
             continue;
         }
-        if let Some(x) = counters(e) {
-            t.entering.push(x?);
+        // The number is what it is before the put: what enters is not among the counted (CR 608.2h).
+        if let Some((kind, n)) = counters(e) {
+            let id = u16::from(super::counter::of(kind, t.st)?) | flag::ENTERING;
+            let n = super::amount(n, c, t)?;
+            c.regs = c.regs.max(t.next);
+            t.entering.push(Enters::Counters(id, n));
             continue;
         }
         let Some((x, test)) = over(e) else {
@@ -138,12 +144,15 @@ pub(super) fn leave(
         if part >= crate::effects::MAX_EFFECTS * crate::effects::SLOT {
             return Err("engine:effect count".into());
         }
-        if x.duration != Duration::Indefinite || crate::effects::loads(x)? {
-            return Err("engine:entering effect registers".into());
-        }
         let has = match test {
+            Some(_) if x.duration != Duration::Indefinite || crate::effects::loads(x)? => {
+                return Err("engine:entering effect registers".into());
+            }
             Some(f) => Enters::HasWhen(super::filter_ref(c, f, t)?, part),
-            None => Enters::Has(part),
+            None => {
+                let (dur, seat) = crate::effects::entering(x, c, t)?;
+                Enters::Has(part, dur, seat)
+            }
         };
         t.entering.push(has);
     }
@@ -168,17 +177,20 @@ pub(super) fn with(enter: &[Enters], o: &str, lines: &mut Vec<String>) {
     // What is behind a gate is what follows it, so what every object has goes first.
     let (first, gated): (Vec<_>, Vec<_>) = enter
         .iter()
-        .partition(|e| matches!(e, Enters::Has(_) | Enters::Counters(..)));
-    let has = |part: &usize| format!("ADD_EFFECT #{part}, {dst}, #{}", crate::effects::INDEFINITE);
+        .partition(|e| matches!(e, Enters::Has(..) | Enters::Counters(..)));
+    let has = |part: &usize, dur: &u16| format!("ADD_EFFECT #{part}, {dst}, #{dur}");
     for e in first.into_iter().chain(gated) {
         match e {
-            Enters::Has(part) => lines.push(has(part)),
-            Enters::Counters(id, n) => lines.push(format!("ADD_COUNTERS {dst}, #{id}, #{n}")),
+            Enters::Has(part, dur, seat) => {
+                lines.extend(seat.clone());
+                lines.push(has(part, dur));
+            }
+            Enters::Counters(id, n) => lines.push(format!("ADD_COUNTERS {dst}, #{id}, {n}")),
             Enters::HasWhen(f, part) => {
                 if !crate::toggle::on("entering-if-creature-ignored") {
                     lines.push(format!("DESIGNATE {o}, #{DESIGNATE_ENTERS_WHEN}, {f}"));
                 }
-                lines.push(has(part));
+                lines.push(has(part, &crate::effects::INDEFINITE));
             }
             Enters::When((id, f), counters) => {
                 lines.push(format!("DESIGNATE {o}, #{id}, {f}"));

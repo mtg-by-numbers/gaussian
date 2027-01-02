@@ -1,0 +1,45 @@
+scenario a-real-walker-stops-a-token-creature-it-hurt-from-blocking
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag damage combat oracle multiplayer
+def "Stand-in Walker" oracle 3ec889bc-f4d7-492a-91c3-d3691eb90eac
+def "Stand-in Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+[setup]
+card p1 battlefield "Stand-in Walker" as @walker counter loyalty 7
+card p1 battlefield "Stand-in Howler" as @raider
+card p2 battlefield "Stand-in Howler" as @tok token
+card p2 battlefield "Stand-in Howler" as @plain
+card p2 battlefield "Stand-in Howler" as @free
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+[actions]
+p1 activate @walker ability 2 x 2 target @tok target @plain divide 1 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+damage @tok 1
+damage @plain 1
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @raider p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p2 blockers blockers
+not-offered block @tok @raider
+not-offered block @plain @raider
+offered block @free @raider

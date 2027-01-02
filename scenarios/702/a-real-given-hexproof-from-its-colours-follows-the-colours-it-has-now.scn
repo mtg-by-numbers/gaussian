@@ -1,0 +1,107 @@
+# The colourless creature becomes all colours until end of turn and has hexproof from each of them (Oracle id
+# 096a878e-cff0-430a-90b5-031ecb9bfe1b); the red one becomes blue and has hexproof from blue and no longer from red.
+scenario a-real-given-hexproof-from-its-colours-follows-the-colours-it-has-now
+cites 702.11d
+source cr-rule 702.11d
+seats 3
+format commander
+tag keyword hexproof colour oracle static layers
+def "Hue Warden" oracle 096a878e-cff0-430a-90b5-031ecb9bfe1b
+def "Red Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Kiln Golem" oracle a382165d-d715-4836-b1ce-9e5d8dc56fb4
+def "Tide Tint" oracle 6452b6a6-6235-46a3-a712-a26592450438
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Lift" oracle 31585036-cdc3-47f5-9fc7-913212826f2a
+def "Loft" oracle f7518456-45ed-41d4-bd3c-5aacea28eb35
+def "Doom" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Sap Away" oracle 252330b1-67cf-4d9e-a413-917ba61e731f
+
+[setup]
+autopay
+card p1 battlefield "Hue Warden" as @t
+card p1 battlefield "Red Giant" as @r
+card p1 battlefield "Kiln Golem" as @n
+card p1 hand "Tide Tint" as @tint
+card p2 battlefield "Moss Bear" as @foe
+card p2 hand "Lift" as @s0
+card p2 hand "Loft" as @s1
+card p2 hand "Doom" as @s2
+card p2 hand "Spark" as @s3
+card p2 hand "Sap Away" as @s4
+mana p1 {U}
+mana p2 {W}{U}{B}{B}{B}{R}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @t target @n
+p1 pass
+p2 pass
+p3 pass
+p1 cast @tint target @r
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+
+[actions]
+p2 cast @s0
+
+[expect]
+offered target @foe
+offered target @r
+not-offered target @n
+
+[actions]
+p2 choose target @foe
+
+[actions]
+p2 cast @s1
+
+[expect]
+offered target @foe
+not-offered target @n
+not-offered target @r
+
+[actions]
+p2 choose target @foe
+
+[actions]
+p2 cast @s3
+
+[expect]
+offered target @foe
+offered target @r
+not-offered target @n
+
+[actions]
+p2 choose target @foe
+
+[actions]
+p2 cast @s4
+
+[expect]
+offered target @foe
+offered target @r
+not-offered target @n
+
+[actions]
+p2 choose target @foe
+
+[actions]
+p2 cast @s2
+
+[expect]
+offered target @foe
+offered target @r
+not-offered target @n
+
+[actions]
+p2 choose target @foe
+
+[expect]
+decision p2 priority

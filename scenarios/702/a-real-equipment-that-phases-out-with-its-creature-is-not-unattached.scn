@@ -1,0 +1,33 @@
+# Four seats. A creature phases out with its Equipment (f4350c4e-7e53-4401-b889-14bed27bee9c): the Equipment is still attached
+# to it, and no ability triggers.
+scenario a-real-equipment-that-phases-out-with-its-creature-is-not-unattached
+cites 702.26j
+source cr-rule 702.26j
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Bone" oracle f4350c4e-7e53-4401-b889-14bed27bee9c
+def "Card Rip" oracle 504d5c29-7c37-4c31-8549-2a49eeef74c8
+
+[setup]
+card p1 battlefield "Card Bear" as @w
+card p1 battlefield "Card Bone" attached @w as @e
+card p1 hand "Card Rip" as @k
+mana p1 {U}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0

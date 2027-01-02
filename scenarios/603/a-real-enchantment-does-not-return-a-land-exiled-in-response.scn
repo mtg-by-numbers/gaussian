@@ -1,0 +1,82 @@
+# Four seats. A real enchantment (Oracle id b18e773c-611b-4c18-8b2d-8d3a7e5ddc93) triggers only
+# when a spell or ability an opponent controls puts a land into its controller's graveyard, and
+# follows that card only while it remains in the graveyard (CR 400.7, 400.7e). p1 destroying their
+# own land does not trigger it; when p2 destroys another land and p3 exiles p1's graveyard in
+# response, the trigger resolves and cannot return the exiled land.
+scenario a-real-enchantment-does-not-return-a-land-exiled-in-response
+cites 603.6c 400.7e
+source cr-rule 603.6c
+seats 4
+format commander
+tag trigger graveyard exile oracle multiplayer
+def "Land Returner" oracle b18e773c-611b-4c18-8b2d-8d3a7e5ddc93
+def "Plain Land" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Land Breaker" oracle 6e880df6-fc00-43d2-a9c8-f575f40b78c6
+def "Grave Exiler" oracle 1573f7f9-672c-421a-b1ac-3d0d8aea59ca
+
+[setup]
+card p1 battlefield "Land Returner" as @ret
+card p1 battlefield "Plain Land" as @own_land
+card p1 battlefield "Plain Land" as @opp_land
+card p1 hand "Land Breaker" as @own_break
+card p2 hand "Land Breaker" as @opp_break
+card p2 battlefield "Red Land" as @m1
+card p2 battlefield "Red Land" as @m2
+card p2 battlefield "Red Land" as @m3
+card p3 battlefield "Grave Exiler" as @crypt
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {2}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @own_break target @own_land
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @own_land graveyard
+count p1 stack 0
+
+[actions]
+p1 pass-to p2 main1
+p2 activate @m1
+p2 activate @m2
+p2 activate @m3
+p2 cast @opp_break target @opp_land
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @opp_land graveyard
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 activate @crypt target p1
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @opp_land exile
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @opp_land exile
+count p1 stack 0

@@ -4,7 +4,7 @@
 
 use super::Driver;
 use super::drive::PASSES;
-use crate::dsl::{Arg, Verb};
+use crate::dsl::{Arg, Verb, Zone};
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, Payment, Target};
 
@@ -38,7 +38,13 @@ impl Driver<'_> {
     /// automatic payment waits for them, as it does after a cast ([`Self::begin_pay`]; CR 601.2g).
     pub(super) fn holds_choice_payment(&mut self, at: usize, a: &Act) -> Option<usize> {
         let free = !self.begun && self.pay.is_none();
-        let by = chooser(a).filter(|&by| free && self.next_pays_or_cancels(at, by))?;
+        let chooser = chooser(a).or(match a {
+            // The amount named for an offered payment (CR 107.3, 118.12) is answered before its
+            // payment, as a choice is.
+            Act::Variables { by, .. } => Some(*by),
+            _ => None,
+        });
+        let by = chooser.filter(|&by| free && self.next_pays_or_cancels(at, by))?;
         self.eng.set_autopay(false);
         Some(by)
     }
@@ -51,9 +57,33 @@ impl Driver<'_> {
             return Ok(());
         };
         if !self.next_pays_or_cancels(at, by) && self.mana_window_for(by)? {
+            let cast = self.spell_on_top()?;
             self.pay_auto(at, by)?;
+            // A cost nobody can pay takes the cast back (CR 601.2h, 734.1), and the engine
+            // says nothing of it: the choice that cast it is refused.
+            if let Some(card) = cast
+                && !self.on_stack_or_battlefield(&card)?
+            {
+                return Err(Refusal::illegal("the cost of the cast cannot be paid"));
+            }
         }
         Ok(())
+    }
+
+    /// A handle of the card that is the top spell of the stack.
+    fn spell_on_top(&mut self) -> Result<Option<String>, Refusal> {
+        let read = self.read()?;
+        Ok((read.zones.iter())
+            .find(|z| z.0 == Zone::Stack)
+            .and_then(|z| z.2.first())
+            .filter(|o| !o.stack_ability)
+            .and_then(|o| o.handles.first().cloned()))
+    }
+
+    fn on_stack_or_battlefield(&mut self, handle: &str) -> Result<bool, Refusal> {
+        Ok((self.read()?.zones.iter())
+            .filter(|z| matches!(z.0, Zone::Stack | Zone::Battlefield))
+            .any(|z| z.2.iter().any(|o| o.handles.iter().any(|h| h == handle))))
     }
 
     /// Passes priority while the stack holds a trigger that will pose the
@@ -155,7 +185,7 @@ impl Driver<'_> {
 }
 
 /// The seat that `a` has choose.
-fn chooser(a: &Act) -> Option<usize> {
+pub(super) fn chooser(a: &Act) -> Option<usize> {
     match a {
         Act::Choose { by, .. }
         | Act::ChooseMany { by, .. }
@@ -163,7 +193,8 @@ fn chooser(a: &Act) -> Option<usize> {
         | Act::ChooseNumber { by, .. }
         | Act::ChooseWord { by, .. }
         | Act::ChooseWords { by, .. }
-        | Act::ChooseDivision { by, .. } => Some(*by),
+        | Act::ChooseDivision { by, .. }
+        | Act::ChooseDungeon { by, .. } => Some(*by),
         _ => None,
     }
 }

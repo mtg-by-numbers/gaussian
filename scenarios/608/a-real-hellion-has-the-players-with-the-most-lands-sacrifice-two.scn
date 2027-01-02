@@ -1,0 +1,79 @@
+# e67b8eb2 attacks: p2 and p3 control four lands each, p1 two and p4 three. p2 chooses two, then p3 two, and
+# the four are sacrificed at once.
+scenario a-real-hellion-has-the-players-with-the-most-lands-sacrifice-two
+cites 608.2h 101.4
+source cr-rule 608.2h
+seats 4
+format commander
+tag player-choice oracle multiplayer
+def "Card A" oracle e67b8eb2-7b39-4fdb-9ee2-686d1d781cfa
+def "Card B" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p1 battlefield "Card B" as @l11
+card p1 battlefield "Card B" as @l12
+card p2 battlefield "Card B" as @l21
+card p2 battlefield "Card B" as @l22
+card p2 battlefield "Card B" as @l23
+card p2 battlefield "Card B" as @l24
+card p3 battlefield "Card B" as @l31
+card p3 battlefield "Card B" as @l32
+card p3 battlefield "Card B" as @l33
+card p3 battlefield "Card B" as @l34
+card p4 battlefield "Card B" as @l41
+card p4 battlefield "Card B" as @l42
+card p4 battlefield "Card B" as @l43
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat
+priority p1
+
+[expect]
+has-keyword @s haste
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @l21
+not-offered choose @l31
+
+[actions]
+p2 choose @l21
+p2 choose @l23
+
+[expect]
+zone @l21 battlefield
+decision p3 choose
+offered choose @l31
+
+[actions]
+p3 choose @l32
+p3 choose @l34
+
+[expect]
+zone @l21 graveyard
+zone @l22 battlefield
+zone @l23 graveyard
+zone @l24 battlefield
+zone @l31 battlefield
+zone @l32 graveyard
+zone @l33 battlefield
+zone @l34 graveyard
+zone @l11 battlefield
+zone @l12 battlefield
+zone @l41 battlefield
+zone @l42 battlefield
+zone @l43 battlefield

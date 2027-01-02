@@ -218,13 +218,16 @@ pub fn check(sc: &Scenario, pin: &Pin) -> Vec<Problem> {
         });
     }
     check_attached(sc, &handles, &mut out);
-    let known = |h: &str| handles.contains_key(h);
     let seat_ok = |s: dsl::Seat| s.0 < sc.seats;
     for Lined { line, item } in &sc.steps {
         let line = *line;
+        // `token @h` binds its handle here.
+        if let Step::Expect(Expect::Token(h, _)) = item {
+            define(&mut handles, Some(h), line, &mut out);
+        }
         let (used, seats) = step_refs(item, line, &mut out);
         for h in used {
-            if !known(h) {
+            if !handles.contains_key(h) {
                 out.push(Problem {
                     line,
                     msg: format!("@{h} is not named in [setup]"),
@@ -283,6 +286,7 @@ fn check_setup(sc: &Scenario, handles: &mut BTreeMap<String, u32>, out: &mut Vec
             | Setup::Poison(s, _)
             | Setup::Energy(s, _)
             | Setup::Experience(s, _)
+            | Setup::Tickets(s, _)
             | Setup::SpellsCast(s, _)
             | Setup::LandsPlayed(s, _)
             | Setup::Priority(s, _)
@@ -293,7 +297,10 @@ fn check_setup(sc: &Scenario, handles: &mut BTreeMap<String, u32>, out: &mut Vec
                     // The setup word `await @h ...` names a handle (a token
                     // not yet made); any other lane word only uses one.
                     if let dsl::Arg::Handle(h) = a
-                        && matches!(f.word, "await" | "await-copy" | "await-ability")
+                        && matches!(
+                            f.word,
+                            "await" | "await-copy" | "await-spell-copy" | "await-ability"
+                        )
                         && std::ptr::eq(a, &f.args[0])
                     {
                         define(handles, Some(h), line, out);
@@ -425,6 +432,7 @@ fn expect_uses<'a>(e: &'a Expect, used: &mut Vec<&'a str>, seats: &mut Vec<dsl::
         | Expect::Rad(s, _)
         | Expect::Energy(s, _)
         | Expect::Experience(s, _)
+        | Expect::Tickets(s, _)
         | Expect::Deck(s, _)
         | Expect::Winner(Some(s)) => seats.push(*s),
         Expect::Offered(_, _, args) | Expect::Ext(dsl::ExtFact { args, .. }) => {
@@ -455,7 +463,8 @@ fn expect_uses<'a>(e: &'a Expect, used: &mut Vec<&'a str>, seats: &mut Vec<dsl::
         | Expect::ChosenType(h, _)
         | Expect::ChosenColour(h, _)
         | Expect::ChosenWord(h, _)
-        | Expect::Subtype(h, _, _) => used.push(h),
+        | Expect::Subtype(h, _, _)
+        | Expect::Token(h, _) => used.push(h),
         Expect::AttachedTo(a, h) => {
             used.push(a);
             used.push(h);
@@ -475,7 +484,7 @@ fn expect_uses<'a>(e: &'a Expect, used: &mut Vec<&'a str>, seats: &mut Vec<dsl::
         Expect::Events(..) | Expect::TapeEmpty | Expect::NoDecision | Expect::Winner(None) => {}
         Expect::Picked(ps) => {
             for p in ps {
-                if let dsl::Pick::Card(h) = p {
+                if let dsl::Pick::Card(h, _) = p {
                     used.push(h);
                 }
             }

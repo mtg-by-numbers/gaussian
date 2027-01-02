@@ -33,6 +33,24 @@ pub(super) fn append_meld_results(index: &Index, cards: &mut Vec<Lowered>) {
     }
 }
 
+/// Appends the cards the tokens of `cards` are (CR 111.11), and theirs in turn,
+/// that no def lists. After every other card, so no id moves. One the front end
+/// refuses is left out, and its maker then refuses with the program.
+pub(super) fn append_named_tokens(index: &Index, cards: &mut Vec<Lowered>) {
+    loop {
+        let refs: Vec<&Lowered> = cards.iter().collect();
+        let more: Vec<Lowered> = gx_bench::real::faces::named_elsewhere(&refs)
+            .into_iter()
+            .filter_map(|n| index.id_by_name(n))
+            .filter_map(|id| index.lower_one(id).ok().flatten())
+            .collect();
+        if more.is_empty() {
+            return;
+        }
+        cards.extend(more);
+    }
+}
+
 /// The deck check's facts of every def. A "partner with" ability names its
 /// partner by printed name (CR 702.124j), which a scenario's stand-in def name
 /// does not carry, so the names come from the lowered cards.

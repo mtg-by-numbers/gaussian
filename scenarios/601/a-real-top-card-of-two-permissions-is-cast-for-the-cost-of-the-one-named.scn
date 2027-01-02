@@ -1,0 +1,35 @@
+# Two permanents let p1 cast the green top card, one of them for a nonland permanent more. Each is a way of its own.
+scenario a-real-top-card-of-two-permissions-is-cast-for-the-cost-of-the-one-named
+cites 601.3b
+source cr-rule 601.3b
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Pit" oracle e330412f-46a1-4e7c-8766-f644606049e0
+def "Stand-in Green" oracle 4f890d42-e4f1-4eed-aa6c-718865de8927
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Pit" as @src
+card p1 battlefield "Stand-in Green" as @other
+card p1 library "Stand-in Bear" as @t
+mana p1 {G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @t top
+castable-as @t top-limited
+
+[actions]
+p1 cast @t as top
+
+[expect]
+zone @t stack
+decision p1 priority
+zone @src battlefield
+zone @other battlefield

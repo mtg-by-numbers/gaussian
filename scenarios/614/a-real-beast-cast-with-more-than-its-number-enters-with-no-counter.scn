@@ -1,0 +1,24 @@
+scenario a-real-beast-cast-with-more-than-its-number-enters-with-no-counter
+cites 614.1c 107.3m
+source cr-rule 614.1c
+seats 2
+format duel
+tag entry counters x tapped oracle
+def "Slow Beast" oracle d04bce9a-822b-4a52-8826-b503ef5f5b2e
+
+[setup]
+card p1 hand "Slow Beast" as @e
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e x 7
+p1 pass
+p2 pass
+
+[expect]
+untapped @e
+counter @e stun 0

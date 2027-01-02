@@ -1,0 +1,50 @@
+# CR 603.3, 302.6: a real {4}{W} 5/4 Vehicle (Oracle id
+# 21aaecc7-b9ec-4068-8e47-4dffaa12f102) triggers on entry to create a 1/1
+# colorless flying Thopter artifact creature token and has Crew 1. Entering on
+# p1's turn creates the summoning-sick Thopter token, which can immediately tap
+# to pay Crew 1 and animate the Vehicle into a 5/4 creature. Four seats.
+scenario real-std-etb-thopter-token-immediately-crews-vehicle-21aaecc7-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger enters token vehicle crew
+def "Stand-in Vehicle" oracle 21aaecc7-b9ec-4068-8e47-4dffaa12f102
+
+[setup]
+card p1 hand "Stand-in Vehicle" as @veh
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @veh
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @thop "1/1 Thopter"
+has-keyword @thop flying
+
+[actions]
+p1 activate @veh ability 0
+p1 choose @thop
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @thop
+power @veh 5
+toughness @veh 4

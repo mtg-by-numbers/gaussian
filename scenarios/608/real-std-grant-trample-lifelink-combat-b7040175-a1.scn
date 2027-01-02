@@ -1,0 +1,86 @@
+# Four seats. CR 608.1: a real {2}{G}{W} 4/4 elemental creature (Oracle id
+# b7040175-7411-43a8-9b46-dba1d7c2135d) has a {4}{G}{W} activated ability that
+# gives target creature trample and lifelink until end of turn. Activating it
+# on a 5/1 ally uses the stack (stack 1) and grants both keywords; attacking p2
+# through a 1/1 blocker tramples 4 damage onto p2 and gains p1 5 life via
+# lifelink (triggering its lifegain draw), and both keywords expire by p2's
+# turn.
+scenario real-std-grant-trample-lifelink-combat-b7040175-a1
+cites 608.1
+source cr-rule 608.1
+seats 4
+format commander
+tag oracle standard multiplayer activated trample lifelink combat
+def "Stand-in Plant" oracle b7040175-7411-43a8-9b46-dba1d7c2135d
+def "Stand-in Croc" oracle 028fa430-722d-45aa-b415-3f84076091a9
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+
+[setup]
+card p1 battlefield "Stand-in Plant" as @plant
+card p1 battlefield "Stand-in Croc" as @croc
+card p2 battlefield "Stand-in Elf" as @blk
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{G}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @plant ability 0 target @croc
+
+[expect]
+stack 1
+not-keyword @croc trample
+not-keyword @croc lifelink
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @croc trample
+has-keyword @croc lifelink
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @croc p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @blk @croc
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+zone @blk graveyard
+zone @croc graveyard
+life p2 36
+life p1 45
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+not-keyword @plant trample

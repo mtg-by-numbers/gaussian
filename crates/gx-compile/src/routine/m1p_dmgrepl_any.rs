@@ -6,8 +6,9 @@
 //! player to a permanent meets the same entry again (CR 614.5). "Any
 //! object" with the players restricted is the permanent filter, which no seat
 //! passes. A source that has left is tested from its last-known characteristics
-//! (CR 113.7a, 608.2h, 609.7), which hold no counters, tapped, combat or
-//! attachment state or history of this turn, so a source filter that reads one
+//! (CR 113.7a, 608.2h, 609.7), with its counters, whether it attacked or blocked and
+//! whether it entered this turn; no tapped or attachment state, what blocked it or other
+//! history of this turn, so a source filter that reads one
 //! refuses by name ([`left_source`]), but for combat damage alone, whose source is in the
 //! combat as it is dealt (CR 510.2); recipients are live and fill them all.
 
@@ -52,12 +53,22 @@ pub(crate) fn edit(dk: DamageClass, how: DamageHow) -> Result<ReplDef, Refusal> 
     Ok(match how {
         DamageHow::Times(n) => set(routine::MULTIPLY, u16::from(n)),
         DamageHow::PreventHalfUp => prevent(routine::HALF_UP),
+        DamageHow::PreventHalfDown => prevent(routine::HALF_DOWN),
         DamageHow::PreventAllBut(n) if n > 0 => prevent(routine::ALL_BUT | u16::from(n)),
         DamageHow::Plus(0) | DamageHow::Minus(0) | DamageHow::PreventAllBut(_) => {
             return Err("engine:damage changed by 0".into());
         }
         DamageHow::Plus(n) => set(routine::ADD, u16::from(n)),
         DamageHow::Minus(n) => set(routine::ADD, LESS | u16::from(n)),
+        DamageHow::CantBePrevented => {
+            // Wrong compile (`UnpreventedAsUndealt`): it is the dealing that can't happen.
+            let undealt = crate::toggle::on("unprevented-as-undealt");
+            let what = if undealt { 0 } else { routine::NOT_PREVENTED };
+            ReplDef {
+                class: crate::replace::class::CANT,
+                ..set(routine::NONE, what)
+            }
+        }
         DamageHow::HalfDown => set(routine::MULTIPLY, LESS | 2),
     })
 }
@@ -148,6 +159,7 @@ fn redirect_parts(r: &Repl) -> Result<Parts<'_>, Refusal> {
         To::Controller => p::DAMAGE_TO_CONTROLLER,
         To::AttachedHost => p::DAMAGE_TO_HOST,
         To::SourceController => p::DAMAGE_TO_DEALER,
+        To::HostController => p::DAMAGE_TO_HOST_CONTROLLER,
         To::Target(_) | To::Object(_) => return Err("engine:static redirect to target".into()),
     };
     Ok((
@@ -222,27 +234,30 @@ fn without_another(f: &Filter) -> Filter {
 pub(crate) fn left_source(f: &Filter) -> Result<(), Refusal> {
     let bad = match f {
         Filter::Tapped
-        | Filter::Attacking
-        | Filter::Blocking
         | Filter::Unblocked
         | Filter::HadToAttack
         | Filter::Blocked
+        | Filter::BlockedBy(_)
+        | Filter::BlockingObject(_)
         | Filter::Goaded
+        | Filter::Alone
         | Filter::Designated(_)
         | Filter::AttackingPlayer(_)
         | Filter::AttackingPlayerOrWalker(_)
         | Filter::AttackedControllerThisCombat
-        | Filter::Counters { .. }
         | Filter::DealtDamageToControllerBySource
         | Filter::ConvokedSource
-        | Filter::EnteredThisTurn
         | Filter::WasDealtDamageThisTurn
         | Filter::AttackedThisTurn
+        | Filter::ThisTurn(_)
+        | Filter::CombatHistory(_)
         | Filter::DealtDamageThisTurn
         | Filter::ActivatedThisTurn
         | Filter::ArrivedThisTurn(_)
         | Filter::WasDealtDamageBy(_)
         | Filter::DealtDamageTo(_)
+        | Filter::Crewed(..)
+        | Filter::CrewedBy(..)
         | Filter::AttachedTo(_)
         | Filter::Modified
         | Filter::Equipped
@@ -271,7 +286,10 @@ fn one_row(rows: &[u16]) -> Option<u16> {
     if k >= 0x200 || object & filter::PLAYER_BIT != 0 {
         return None;
     }
-    let player = player.checked_sub(filter::PLAYER_YOU).filter(|p| *p < 4)?;
+    let player = match player {
+        filter::PLAYER_CHOSEN => 3,
+        p => p.checked_sub(filter::PLAYER_YOU).filter(|p| *p < 3)?,
+    };
     Some(filter::UNION_BASE | (player << 10) | (u16::from(program) << 9) | k)
 }
 
@@ -301,6 +319,8 @@ pub(crate) fn recipients(
             PlayerSet::All => filter::PLAYER_ANY,
             PlayerSet::One(PlayerRef::You) => filter::PLAYER_YOU,
             PlayerSet::Opponents(PlayerRef::You) => filter::PLAYER_OPPONENT,
+            // CR 607.2d: the source's choice, which only a printed effect has.
+            PlayerSet::One(PlayerRef::Chosen) => filter::PLAYER_CHOSEN,
             _ => return Err("engine:damage recipients players".into()),
         });
     }

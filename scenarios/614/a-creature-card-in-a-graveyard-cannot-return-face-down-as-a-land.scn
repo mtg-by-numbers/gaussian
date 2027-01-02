@@ -1,0 +1,42 @@
+# Four seats. With 753cb2b2-24ce-484f-a2d0-be6fd2c67ebd keeping creature cards in graveyards from
+# entering (ruling 2019-07-12), 1fa20b05-cc06-4fb7-ae76-677a29e2185a cannot return a dead creature
+# card face down as a land: the card is barred by how it lies in the graveyard, so p1 is not asked
+# and it stays there (CR 101.2, 614.17, 608.2d).
+scenario a-creature-card-in-a-graveyard-cannot-return-face-down-as-a-land
+cites 614.17 101.2
+source cr-rule 614.17
+seats 4
+format commander
+tag oracle multiplayer
+def "Cage" oracle 753cb2b2-24ce-484f-a2d0-be6fd2c67ebd
+def "Stand-in Druid" oracle 1fa20b05-cc06-4fb7-ae76-677a29e2185a
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Kill" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p2 battlefield "Cage"
+card p1 battlefield "Stand-in Druid"
+card p1 battlefield "Moss Bear" as @b
+card p1 hand "Stand-in Kill" as @k
+mana p1 {1}{B}{B}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b graveyard
+decision p1 priority main1

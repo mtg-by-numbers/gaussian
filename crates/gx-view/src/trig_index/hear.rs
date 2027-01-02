@@ -78,7 +78,7 @@ pub(super) fn command_source(
 }
 
 /// Whether some card may have a trigger that works in exile (CR 113.6b): one with suspend (CR 702.62a) or
-/// plot (CR 702.170a), or one on its own discard.
+/// plot (CR 702.170a), one that says so, or one on its own discard.
 pub(super) fn lists_exile(prog: &dyn Program) -> bool {
     prog.has_suspend() || prog.has_plot() || prog.has_graveyard_triggers()
 }

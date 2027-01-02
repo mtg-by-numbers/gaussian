@@ -17,3 +17,11 @@ fn a_copys_new_targets_of_different_players_are_undone_saved_and_loaded() {
         "707/a-copys-second-target-changes-with-a-first-of-the-same-player",
     );
 }
+
+/// The frame remembers that a target was changed (CR 115.7d), at each step of the copy's picks.
+#[test]
+fn a_copys_changed_target_under_a_total_is_undone_saved_and_loaded() {
+    each_action_undone_and_forked(
+        "707/a-real-copy-cannot-keep-a-target-that-breaks-the-total-once-one-changed",
+    );
+}

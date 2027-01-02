@@ -1,0 +1,35 @@
+# A real artifact (Oracle id 0fcd476f-4db8-4293-9388-1678a0043c9e) triggers
+# whenever an artifact enters and offers to untap itself. Only a tapped
+# permanent can be untapped (CR 701.26b), so when it is already untapped as the
+# trigger resolves, no yes-or-no choice is posed (CR 608.2d).
+scenario a-real-optional-untap-is-not-asked-on-an-untapped-permanent
+cites 608.2d
+source cr-rule 608.2d
+seats 2
+format standard
+tag trigger choice oracle
+def "Card A" oracle 0fcd476f-4db8-4293-9388-1678a0043c9e
+
+[setup]
+card p1 battlefield "Card A" as @first
+card p1 hand "Card A" as @second
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {2}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @second
+p1 pass
+p2 pass
+p1 order 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+untapped @first
+untapped @second
+decision p1 priority main1

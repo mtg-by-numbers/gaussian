@@ -33,21 +33,20 @@ pub fn cant_untap(v: &View<'_>, slot: usize) -> bool {
     spare_bit(v, slot, ch_flag::spare::CANT_UNTAP)
 }
 
-/// Whether the object's activated abilities can't be activated (CR 701.35a):
-/// bit 6 of the signature's spare byte.
+/// Whether the object's activated abilities can't be activated (CR 701.35a), those that make mana (`mana`) or the
+/// others: bit 6 of the signature's spare byte, and bit 7 for mana abilities alone (CR 602.5).
 #[inline]
-pub fn cant_activate(v: &View<'_>, slot: usize) -> bool {
-    spare_bit(v, slot, ch_flag::spare::CANT_ACTIVATE)
+pub fn cant_activate(v: &View<'_>, slot: usize, mana: bool) -> bool {
+    use ch_flag::spare;
+    let bits = if mana {
+        spare::NO_MANA
+    } else {
+        spare::CANT_ACTIVATE
+    };
+    spare_bit(v, slot, bits)
 }
 
-/// Whether the object crews Vehicles as though its power were greater (CR 702.122a):
-/// bit 7 of the signature's spare byte.
-#[inline]
-pub fn crew_bonus(v: &View<'_>, slot: usize) -> bool {
-    spare_bit(v, slot, ch_flag::spare::CREW_BONUS)
-}
-
-/// [`cant_activate`] of an entry already read.
+/// Whether none of the activated abilities of an entry already read can be activated (CR 701.35a).
 #[inline]
 pub fn cant_activate_of(e: &ChEntry) -> bool {
     field(sig_of(e), sig::SPARE, 8) as u8 & ch_flag::spare::CANT_ACTIVATE != 0

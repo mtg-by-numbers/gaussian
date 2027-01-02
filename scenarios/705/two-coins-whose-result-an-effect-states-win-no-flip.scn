@@ -1,0 +1,41 @@
+# Both coins of e0efb48b fall tails, and an effect says that p1's coins come up heads: double strike. No
+# player wins a flip that only counts heads, so 502849a6 of p2 draws nothing.
+scenario two-coins-whose-result-an-effect-states-win-no-flip
+cites 705.3
+source cr-rule 705.3
+seats 4
+format commander
+tag coin trigger oracle multiplayer
+def "Card A" oracle e0efb48b-e7e5-4ed0-a7de-c8f72d357319
+def "Card B" oracle 502849a6-8e65-40f3-b348-a41c4f939768
+
+[setup]
+card p1 battlefield "Card A" as @g
+card p1 battlefield "Stub Coin Always Heads"
+card p2 battlefield "Card B" as @k
+tape coin tails
+tape coin tails
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @g p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @g double-strike
+count p2 hand 0
+stack 0
+events Chance 2

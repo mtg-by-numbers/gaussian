@@ -146,6 +146,15 @@ fn a_failing_case_is_written_as_an_ordinary_scenario() {
     std::fs::remove_dir_all(&dir).expect("cleanup");
 }
 
+/// One file in 128, by the FNV-1a hash of its name.
+fn sampled(path: &std::path::Path) -> bool {
+    let name = path.file_name().map_or(&[][..], |n| n.as_encoded_bytes());
+    let hash = name.iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, &b| {
+        (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3)
+    });
+    hash.is_multiple_of(128)
+}
+
 #[test]
 fn forty_eligible_scenarios_pass_under_rotate_and_pad() {
     let root = ledger::root().expect("repo root");
@@ -160,9 +169,9 @@ fn forty_eligible_scenarios_pass_under_rotate_and_pad() {
             ok.push((p, text));
         }
     }
-    let step = (ok.len() / 40).max(1);
     let mut checked = 0;
-    for (p, text) in ok.iter().step_by(step) {
+    // The sample goes by each file's own name, so a new scenario moves no other in or out.
+    for (p, text) in ok.iter().filter(|(p, _)| sampled(p)) {
         if judge(&case(text), &pin, &mut CoreEngine::new()) != Verdict::Pass {
             continue;
         }
@@ -813,4 +822,23 @@ fn each_layer_order_card_wrong_engine_fails_an_expected_fact_shard_a() {
         let misfits = verdicts.iter().filter(|v| matches!(v, Verdict::Misfit(_))).count();
         assert_eq!(misfits, 0, "{wrong:?}: misfits");
     }
+}
+
+/// Every eligible scenario with its seats turned by one, not the sample: run once per batch,
+/// `cargo test -p gx-scenario --test tests -- --ignored every_eligible_scenario_turned`.
+#[test]
+#[ignore = "the closing round of a batch"]
+fn every_eligible_scenario_turned() {
+    let root = ledger::root().expect("repo root");
+    let pin = pin();
+    let passes = |t: &str| judge(&case(t), &pin, &mut CoreEngine::new()) == Verdict::Pass;
+    let failed = run::par_map(&run::files(&root), run::threads(), |p| {
+        let text = std::fs::read_to_string(p).expect("read");
+        let sc = dsl::parse(&text).ok()?;
+        eligible(&sc, &text, Relation::Rotate(1)).ok()?;
+        // A scenario that fails as written is the corpus's to report.
+        (!passes(&rotate(&text, 1)) && passes(&text)).then(|| p.display().to_string())
+    });
+    let failed: Vec<String> = failed.into_iter().flatten().collect();
+    assert!(failed.is_empty(), "differ with the seats turned: {failed:#?}");
 }

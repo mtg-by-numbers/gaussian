@@ -1,0 +1,115 @@
+# Four seats. p1 cast a copy from p2's graveyard and encoded the card. With both triggers on
+# the stack p2 leaves the game and the card goes along; two new tokens are made. One trigger
+# finds no card; the other, of p1's own card, asks.
+scenario a-real-encoded-card-whose-owner-left-the-game-gives-no-cast
+cites 702.99a
+source cr-rule 702.99a
+seats 4
+format commander
+tag keyword cipher copy exile cast combat oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Thief" oracle 839748e7-ccb4-421e-9626-b6d8be9390ab
+def "Stand-in Slice" oracle f4d2eca4-4645-4044-b75f-442cd726cedf
+def "Stand-in Zapper" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Stand-in Two Bodies" oracle 5b2364d7-a811-4595-a1b4-224c70555ffa
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @b
+card p1 hand "Stand-in Thief" as @h
+card p2 graveyard "Stand-in Slice" as @c
+await-copy @y @c
+mana p1 {C}{C}{U}{U}
+card p3 graveyard "Stand-in Zapper" as @sh
+card p1 hand "Stand-in Two Bodies" as @ra
+card p1 battlefield "Stand-in Plains" as @pl0
+card p1 battlefield "Stand-in Plains" as @pl1
+autopay
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c
+p1 choose target p4
+p1 choose @b
+
+[expect]
+zone @h exile
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p4 37
+
+[actions]
+p1 choose @b
+
+[expect]
+zone @c exile
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+stack 2
+
+[actions]
+p2 concede
+p1 cast @ra
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2
+stack 2
+
+[actions]
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+decision p1 priority
+
+[actions]
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose

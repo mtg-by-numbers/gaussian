@@ -1,0 +1,77 @@
+# An artifact is exiled to give a permanent an ability by which its controller does not lose and no opponent of theirs wins (CR
+# 113.10, 101.2). That player has no life left and stays, and an opponent with 50 life does not win at their upkeep (CR 104.2b). The permanent changes
+# control: "you" is its new controller (CR 109.5), so the first player loses and an opponent of the new controller no more.
+scenario a-real-ability-that-a-player-cannot-lose-is-of-who-controls-its-permanent-now
+cites 104.3b 101.2
+source cr-rule 104.3b
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Bright Pages" oracle 046add85-952f-46ac-974a-463d2a7d3fd4
+def "Dark Angel" oracle 06b7987d-c876-4369-9c2d-ce1d35a01097
+def "Stand-in Vow" oracle ffdad8fb-69ee-40d3-b2eb-b0aee0a5becc
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+card p1 battlefield "Bright Pages" as @k
+card p1 battlefield "Dark Angel" as @a
+card p2 battlefield "Stand-in Vow" as @w
+card p3 battlefield "Plain Cub" as @x
+mana p1 {W}{W}{W}
+life p2 60
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @k target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op LOSE_LIFE p1 45
+
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 pass
+
+[expect]
+zone @k exile
+now-counter @a enlightened 1
+life p1 -5
+decision p2 priority main1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+events GameOver 0
+
+[actions]
+p2 op EXCHANGE_CONTROL @a @x
+p2 op LOSE_LIFE p3 45
+p2 pass
+
+[expect]
+lost p1
+life p3 -5

@@ -1,0 +1,53 @@
+# Four seats. The stand-in of Oracle id fa43077b is cast on its controller's
+# turn. It enters with its printed number of loyalty counters (CR 306.5b) and
+# its own static asks as it enters (CR 614.12), setting its card type to
+# creature instead of planeswalker with the static's size, creature kind and
+# hexproof (CR 205.1a, 205.1b). Summoning sickness does not stop its loyalty
+# ability, and a permanent's loyalty ability can be activated once that turn
+# (CR 606.3), so the +1 works and no second loyalty ability is offered.
+scenario stand-in-fa43077b-cast-on-its-turn-enters-with-counters-as-a-creature
+cites 614.12 306.5b 606.3 205.1a
+source cr-rule 614.12
+seats 4
+format commander
+tag static entry loyalty turn oracle
+def "Stand-in fa43077b" oracle fa43077b-5d8b-4fb1-8dda-2a9185e6715e
+
+[setup]
+card p1 hand "Stand-in fa43077b" as @w
+mana p1 {2}{U}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w battlefield
+counter @w loyalty 4
+stats @w 3 4
+has-type @w creature
+not-type @w planeswalker
+subtype @w Ninja
+has-keyword @w hexproof
+
+[actions]
+p1 activate @w ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+emblem p1 1
+counter @w loyalty 5
+not-offered activate @w 1
+not-offered activate @w 2

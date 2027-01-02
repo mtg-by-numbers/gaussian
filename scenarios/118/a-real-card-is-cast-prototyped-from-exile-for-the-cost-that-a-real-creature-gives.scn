@@ -1,0 +1,53 @@
+# A creature exiles the top card of the library, which its player may play this turn. Another one lets them pay {0} rather
+# than the mana cost of a creature spell from exile, once each turn: the card is cast prototyped for it, a 3/2.
+scenario a-real-card-is-cast-prototyped-from-exile-for-the-cost-that-a-real-creature-gives
+cites 118.9
+source cr-rule 118.9
+seats 4
+format commander
+tag costs casting oracle multiplayer
+def "Fast Machine" oracle 19f344ee-031d-4346-9553-c5d32b02df43
+def "Far Scorpion" oracle 79b69b38-c01d-499a-a865-8c1cecf9fae0
+def "Dig Goblin" oracle 9221b29b-9351-4f70-9af4-8b9a33b43138
+def "Cheap Thing" oracle 17dbbca3-ac1c-4d4e-9618-3e66ac3ccd24
+
+[setup]
+card p1 battlefield "Far Scorpion" as @s
+card p1 battlefield "Dig Goblin" as @g
+card p1 battlefield "Cheap Thing" as @x
+card p1 battlefield "Cheap Thing" as @y
+card p1 library "Fast Machine" as @c
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @g ability 0 sacrifice @x sacrifice @y
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c exile
+castable-face @c 1 prototype
+
+[actions]
+p1 cast @c face 1 as prototype
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c battlefield
+power @c 3
+life p3 39

@@ -39,15 +39,17 @@
 pub(crate) mod chosen;
 pub(super) mod dealt;
 pub(super) mod quality;
-pub(super) mod took;
-mod vote;
+pub(in crate::lower) mod secret;
+pub(in crate::lower) mod took;
+pub(super) mod vote;
 pub(super) mod who;
 pub(super) mod willing;
-mod word;
+pub(in crate::lower) mod word;
 
 use super::filter::{and, filter, player_ref};
-use super::lanes::m1_t4::raw;
-use super::{Refusal, args, is_false, kind, shape};
+use super::lanes::m1_thisway::with;
+use super::total_word::raw;
+use super::{Refusal, any_node, args, is_false, kind, replace_nodes, shape};
 use crate::json::Value;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Counter, Effect};
@@ -56,9 +58,6 @@ use gx_ir::flow::Cond;
 use gx_ir::library::Library;
 use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::{Cmp, Value as Num};
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "players/17";
 
 /// The loops of a `ForEachPlayer` `i` over the players of a `Matching` that no single loop asks
 /// each in turn ([`for_each`]): the players are found once, before the first of them acts
@@ -76,11 +75,70 @@ pub(super) fn found_first(i: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
     let plain =
         a.get("starting_with").is_none_or(Value::is_null) && is_false(a.get("in_chosen_direction"));
     let own = |c: &&Value| only_bound(c, n);
-    let Some(c) = (m.get("condition").filter(own)).filter(|_| plain && its(a) && its(m)) else {
+    let one = m.get("condition").and_then(secret::of_one);
+    let Some(c) =
+        (one.as_ref().or(m.get("condition")).filter(own)).filter(|_| plain && its(a) && its(m))
+    else {
         return Some(Err(shape("player set Matching")));
     };
     let body = super::ability::body(a.get("body"), Vec::new()).map(|b| b.effects);
-    Some(body.and_then(|body| kept_loops(body, (outer, n), (false, c), false)))
+    // Those an earlier loop of the body kept are found already ([`took`]).
+    let earlier = kind(c) == Some("KeptPlayer");
+    Some(body.and_then(|body| kept_loops(body, (outer, n), (false, c), earlier)))
+}
+
+/// "Flip a coin for each opponent. For each flip you win ..., for each flip you lose ...": all the
+/// coins are flipped, then the winning flips have their effect and then the losing ones, each
+/// effect for all its players (CR 608.2c, 705.2). Any other effect `e` as it is.
+pub(super) fn flipped_first(e: Effect) -> Vec<Effect> {
+    flips(&e).unwrap_or_else(|| vec![e])
+}
+
+/// The loops of [`flipped_first`].
+fn flips(e: &Effect) -> Option<Vec<Effect>> {
+    let Effect::ForEachPlayer(x) = e else {
+        return None;
+    };
+    let me = PlayerRef::Bound(x.binding);
+    // Wrong lowering (scenario mutant): each flip has its effect before the next one.
+    if crate::toggle::on("each-flip-acts-before-the-next") {
+        return None;
+    }
+    let [
+        Effect::If {
+            cond,
+            then,
+            otherwise,
+        },
+    ] = &x.body[..]
+    else {
+        return None;
+    };
+    let flip = |c: &Cond| matches!(c, Cond::FlipWon | Cond::FlipWonBy(_));
+    if !(flip(cond) || matches!(cond, Cond::Not(c) if flip(c))) {
+        return None;
+    }
+    let each = |cond: Cond, then: &[Effect]| {
+        let when = Effect::If {
+            cond,
+            then: then.to_vec(),
+            otherwise: Vec::new(),
+        };
+        Effect::ForEachPlayer(Box::new(ForEach {
+            body: vec![when],
+            ..(**x).clone()
+        }))
+    };
+    let mut out = vec![each(cond.clone(), &[Effect::KeepPlayer(me)])];
+    for (kept, act) in [
+        (Cond::Kept(me), then),
+        (Cond::Not(Box::new(Cond::Kept(me))), otherwise),
+    ] {
+        if !act.is_empty() {
+            out.push(each(kept, act));
+        }
+    }
+    Some(out)
 }
 
 /// The effect a body instruction `i` of kind `ForEachPlayer` lowers to, or `None` for today's `Instruction::<kind>` refusal (`super::flow::instruction`).
@@ -95,8 +153,16 @@ pub fn player(p: &Value) -> Option<Result<PlayerRef, Refusal>> {
     match kind(p) {
         Some("Bound") => Some(binding(args(p)).map(PlayerRef::Bound)),
         Some("Affected") => Some(Err(shape("affected player"))),
+        // CR 701.30b: the player the controller clashed with, known in the two blocks of the clash alone.
+        Some("ClashOpponent") => Some(Ok(PlayerRef::Bound(gx_ir::effect::CLASHED))),
         // CR 102.1: the active player, read when the instruction is followed.
         Some("Active") => Some(Ok(PlayerRef::ActivePlayer)),
+        // CR 506.2: in the combat phase the active player is the attacking one, whoever is attacked.
+        Some("AttackingPlayer") => Some(Ok(if crate::toggle::on("attacking-player-is-you") {
+            PlayerRef::You
+        } else {
+            PlayerRef::ActivePlayer
+        })),
         // CR 508.3e, 508.1: "that attacking player" of "whenever a player attacks
         // [a player]" is the active player, and the other one, the player attacked, is the
         // one the pending trigger carries.
@@ -125,6 +191,9 @@ pub fn player(p: &Value) -> Option<Result<PlayerRef, Refusal>> {
                 PlayerRef::ActivePlayer
             }))
         }
+        Some("EventSubject") if super::atkdef::reads_turn_player() => {
+            Some(Ok(PlayerRef::ActivePlayer))
+        }
         // CR 109.5, 603.2: damage "to you" names one player more, the one who controls its source;
         // the release writes both the same way, and the engine's event player is the damaged one.
         Some("EventSubject") if super::dmgtrig::to_you() => {
@@ -135,27 +204,32 @@ pub fn player(p: &Value) -> Option<Result<PlayerRef, Refusal>> {
         // target slot; `gx-compile` emits `prop::PLAYER_OR_CONTROLLER` when the
         // target can name a player.
         Some("PlayerOrControllerOf") => Some(player_or_controller(args(p))),
-        // CR 506.2, 508.5: the defending player of the source, read in the
-        // body of the trigger of its own attack (whose stack object keeps
-        // the seat once the source leaves combat); any other object or body
-        // keeps its refusal.
-        Some("DefendingPlayerOf")
-            if kind(args(p)) == Some("Source") && super::evsubj::source_attacks() =>
-        {
-            Some(Ok(PlayerRef::DefendingPlayerOf(ObjRef::Source)))
-        }
-        // CR 506.2, 508.5: the attacker a single-attack trigger fired for.
-        Some("DefendingPlayerOf")
-            if kind(args(p)) == Some("EventSubject") && super::evsubj::attacker_event() =>
-        {
-            Some(Ok(PlayerRef::DefendingPlayerOf(ObjRef::EventSubject)))
-        }
+        // CR 506.2, 508.5.
+        Some("DefendingPlayerOf") => attacker(args(p)).map(|o| Ok(PlayerRef::DefendingPlayerOf(o))),
         // CR 303.4, 701.3a: "enchanted player", the player the source Aura is
         // attached to. Other objects than the source keep their refusal.
         Some("EnchantedBy") if kind(args(p)) == Some("Source") => {
             Some(Ok(PlayerRef::EnchantedBy(ObjRef::Source)))
         }
         _ => None,
+    }
+}
+
+/// The attacking creature `o` whose defending player is read (CR 508.5): the source, in the body of the
+/// trigger of its own attack (whose stack object keeps the seat once the source leaves combat); the one
+/// that a trigger on one attack, or on an attack on players, is about; the one that dealt the damage, in a
+/// body about the creature it was dealt to; or the one that a loop is at, as each has its own (CR 508.5a). `None` for any other
+/// object or body, which keeps its refusal.
+fn attacker(o: &Value) -> Option<ObjRef> {
+    match kind(o) {
+        Some("Source") if super::evsubj::source_attacks() => Some(ObjRef::Source),
+        Some("EventSubject")
+            if super::evsubj::attacker_event() || super::evsubj::batch_attack_players() =>
+        {
+            Some(ObjRef::EventSubject)
+        }
+        Some("Damage") => super::dmgtrig::dealer(args(o)),
+        _ => super::each_object::bound(o),
     }
 }
 
@@ -198,7 +272,7 @@ fn controlled(what: &Value, p: &Value) -> Result<Filter, Refusal> {
 }
 
 /// A loop's binding number.
-fn binding(v: &Value) -> Result<u8, Refusal> {
+pub(super) fn binding(v: &Value) -> Result<u8, Refusal> {
     v.int()
         .and_then(|n| u8::try_from(n).ok())
         .ok_or_else(|| shape("for each binding"))
@@ -236,7 +310,10 @@ fn for_each(a: &Value) -> Result<Effect, Refusal> {
         ),
         // CR 608.2c: "its controller", the players who controlled a moved object.
         None if kind(set) == Some("Matching") => (Seats::All, Some(moved_by(args(set), a)?)),
-        None => (seats(set)?, None),
+        None => match others(set, a)? {
+            Some(only) => (Seats::All, Some(only)),
+            None => (seats(set)?, None),
+        },
     };
     let counts = |c: &Cond| matches!(c, Cond::Compare(Num::Count(_), ..));
     let moved = match &only {
@@ -244,21 +321,13 @@ fn for_each(a: &Value) -> Result<Effect, Refusal> {
         Some(c) => counts(c),
         None => false,
     };
-    let null = |k: &str| a.get(k).is_none_or(Value::is_null);
-    // CR 701.38a: "starting with you" is a set of its own; no other first player is lowered.
-    let seats = match a.get("starting_with").and_then(kind) {
-        None if null("starting_with") => seats,
-        Some("AbilityController") if seats == Seats::All => Seats::AllFromYou,
-        _ => return Err(shape("for each starting player")),
-    };
-    if matches!(a.get("in_chosen_direction"), Some(Value::Bool(true))) {
-        return Err(shape("for each direction"));
-    }
-    let bound = binding(a.get("binding").unwrap_or(&Value::Null))?;
+    let (seats, bound) = in_order(seats, a)?;
     let mut body = super::ability::body(a.get("body"), Vec::new())?.effects;
     if let Some(cond) = only {
         let keeps = |e: &Effect| match cond {
             Cond::AttacksEnchanted(_) => keeps_combat(e),
+            // Who the event's player is changes with nothing.
+            Cond::Not(ref x) if matches!(**x, Cond::SamePlayer(..)) => true,
             _ => keeps_poison(e),
         };
         if !moved && !body.iter().all(keeps) {
@@ -278,6 +347,59 @@ fn for_each(a: &Value) -> Result<Effect, Refusal> {
         seats,
         body,
     })))
+}
+
+/// "Each other player" than the event's player, or "each of that player's opponents" (CR 102.3: in a
+/// free-for-all game every other player), as what is asked of each player of the loop `a`; `None`
+/// for any other `set`.
+fn others(set: &Value, a: &Value) -> Result<Option<Cond>, Refusal> {
+    let of = matches!(kind(set), Some("OpponentsOf" | "OthersThan")).then(|| args(set));
+    let Some(of) = of.filter(|p| kind(p) == Some("EventSubject")) else {
+        return Ok(None);
+    };
+    let me = PlayerRef::Bound(binding(a.get("binding").unwrap_or(&Value::Null))?);
+    Ok(Some(Cond::Not(Box::new(Cond::SamePlayer(
+        me,
+        player_ref(of)?,
+    )))))
+}
+
+/// The seats of the loop `a` over every one of a set, and the number its body names the player by.
+/// `None` for a set only some of whose players the loop visits.
+pub(crate) fn plain_loop(a: &Value) -> Option<(Seats, u8)> {
+    let set = seats(a.get("players")?).ok()?;
+    in_order(set, a).ok()
+}
+
+/// `seats` in the order the loop `a` visits them, and its binding. CR 701.38a: "starting with you" is
+/// a set of its own; no other first player is lowered.
+fn in_order(seats: Seats, a: &Value) -> Result<(Seats, u8), Refusal> {
+    let seats = match a.get("starting_with") {
+        None | Some(Value::Null) => seats,
+        Some(x) if kind(x) == Some("AbilityController") && seats == Seats::All => {
+            match a.get(vote::VOTERS) {
+                Some(_) => Seats::Voters,
+                None => Seats::AllFromYou,
+            }
+        }
+        Some(x)
+            if kind(x) == Some("Seat")
+                && seats == Seats::Opponents
+                && kind(args(x).get("of").unwrap_or(&Value::Null)) == Some("AbilityController")
+                && args(x).get("side").and_then(Value::str) == Some("Next") =>
+        {
+            if crate::toggle::on("starting-seat-is-controller") {
+                Seats::AllFromYou
+            } else {
+                Seats::OpponentsFromYou
+            }
+        }
+        _ => return Err(shape("for each starting player")),
+    };
+    if matches!(a.get("in_chosen_direction"), Some(Value::Bool(true))) {
+        return Err(shape("for each direction"));
+    }
+    Ok((seats, binding(a.get("binding").unwrap_or(&Value::Null))?))
 }
 
 /// The set and the `Matching` of an `Intersection` of one set with one
@@ -347,16 +469,7 @@ fn attacking(m: &Value, a: &Value) -> Option<Cond> {
 
 /// `v` with every member equal to `from` replaced by `to`.
 fn swap(v: &Value, from: &Value, to: &Value) -> Value {
-    match v {
-        _ if v == from => to.clone(),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| swap(x, from, to)).collect()),
-        Value::Obj(kv) => Value::Obj(
-            kv.iter()
-                .map(|(k, x)| (k.clone(), swap(x, from, to)))
-                .collect(),
-        ),
-        _ => v.clone(),
-    }
+    replace_nodes(v, &mut |v| (v == from).then(|| to.clone()))
 }
 
 /// The operations [`by_each`] takes: each is done by one player to that player alone, so its
@@ -445,15 +558,78 @@ pub fn by_each(op: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
     }))
 }
 
+/// "The exiled card's owner" does `op` (of the player who acts): with several cards exiled, each player who
+/// owns one or more of them, once (CR 607.3, 101.4). A loop over the players that asks each whether they own
+/// one. `None` when `who` is anybody else.
+pub(super) fn each_owner(
+    who: &Value,
+    op: impl Fn(Value) -> Value,
+) -> Option<Result<Effect, Refusal>> {
+    let node = |k: &str, args: Value| {
+        Value::Obj(vec![
+            ("kind".into(), Value::Str(k.into())),
+            ("args".into(), args),
+        ])
+    };
+    let owner = Some(raw(who, "args")?)
+        .filter(|o| raw_kind(who) == Some("One") && raw_kind(o) == Some("OwnerOf"))?;
+    let set = super::filter::the_exiled(&node("One", raw(owner, "args")?.clone()))?.clone();
+    let zone = raw(&set, "args")?;
+    let me = node("One", node("Bound", Value::Int(0)));
+    let mine = node(
+        "AllOf",
+        Value::Arr(vec![
+            raw(zone, "filter")?.clone(),
+            node("OwnedBy", me.clone()),
+        ]),
+    );
+    let set = node("Zone", with(zone, "filter", mine));
+    let one = node("Constant", Value::Int(1));
+    let test = Value::Obj(vec![
+        ("comparison".into(), Value::Str("GreaterOrEqual".into())),
+        ("value".into(), one),
+    ]);
+    let condition = Value::Obj(vec![
+        ("left".into(), node("CountObjects", set)),
+        ("test".into(), node("Compare", test)),
+    ]);
+    let instructions = |i: Value| Value::Obj(vec![("instructions".into(), Value::Arr(vec![i]))]);
+    let act = node("Effect", Value::Obj(vec![("operation".into(), op(me))]));
+    let when = Value::Obj(vec![
+        ("condition".into(), node("Compare", condition)),
+        (
+            "otherwise".into(),
+            Value::Obj(vec![("instructions".into(), Value::Arr(Vec::new()))]),
+        ),
+        ("then".into(), instructions(act)),
+    ]);
+    let each = Value::Obj(vec![
+        ("binding".into(), Value::Int(0)),
+        ("body".into(), instructions(node("If", when))),
+        ("in_chosen_direction".into(), Value::Bool(false)),
+        (
+            "players".into(),
+            Value::Obj(vec![("kind".into(), Value::Str("All".into()))]),
+        ),
+        ("starting_with".into(), Value::Null),
+    ]);
+    Some(for_each(&each).inspect(|_| crate::fields::read(who)))
+}
+
 /// The operations [`kept`] takes: each acts for one player of the set and changes nothing the
 /// others' part of it reads.
-const BY_KEPT: [&str; 6] = [
+const BY_KEPT: [&str; 11] = [
+    "CreateContinuousEffect",
     "CreateTokens",
     "DealDamage",
+    "Discard",
     "Draw",
     "GainLife",
     "LoseLife",
     "Mill",
+    "Sacrifice",
+    "ShownTops",
+    "Shuffle",
 ];
 
 /// An operation done by, or to, the players of a `Matching` that is found once, before any of
@@ -461,13 +637,28 @@ const BY_KEPT: [&str; 6] = [
 /// a loop that acts for the kept ones. A `KeptPlayer` condition is a set an earlier loop of
 /// the body kept (`super::players::took`), so only the second loop is written.
 fn kept(op: &Value, name: &str, a: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    if name == "DealDamage"
+        && let Some(r) = damage_union(op, a)
+    {
+        return Some(r);
+    }
     let set = match raw(a, "recipients") {
         Some(to) if name == "DealDamage" && raw_kind(to) == Some("Players") => raw(to, "args")?,
+        // A rule about the players for a time ("they can't gain life"), or about permanents controlled by kept players.
+        _ if name == "CreateContinuousEffect" => raw(raw(a, "affected")?, "Players")
+            .or_else(|| controlled_by_kept(raw(a, "affected")?))?,
         _ => raw(a, "players")?,
     };
-    let n = binding_of(set)?;
-    let (outer, m) = matching_raw(set)?;
-    let mut c = raw(m, "condition")?;
+    let (also, outer, m) = match matching_raw(set) {
+        Some((outer, m)) => (None, outer, m),
+        None => {
+            let (p, o, m) = union_with_matching(set)?;
+            (Some(p), o, m)
+        }
+    };
+    let n = raw(m, "binding")?.int()?;
+    let one = secret::of_one(raw(m, "condition")?);
+    let mut c = one.as_ref().or(raw(m, "condition"))?;
     let not = raw_kind(c) == Some("Not");
     if not {
         c = raw(c, "args")?;
@@ -484,13 +675,14 @@ fn kept(op: &Value, name: &str, a: &Value) -> Option<Result<Vec<Effect>, Refusal
     let one_pass = BY_EACH.contains(&name) && holds(c, "CountCounters");
     let one = swap(op, set, &node("One", node("Bound", Value::Int(n))));
     let still = |x: &Value| name != "CreateTokens" && still(x);
-    let amounts = ["amount", "tokens", "entry", "additional"];
+    let amounts = ["amount", "tokens", "entry", "additional", "choose"];
     if !BY_KEPT.contains(&name)
         || !(earlier || !one_pass && found_first_of(c, n))
         || amounts.iter().filter_map(|k| raw(a, k)).any(|x| {
-            OTHERS
-                .iter()
-                .any(|k| holds(x, k) && !(*k == "AbilityController" && still(x)))
+            !secret::is_settled(x)
+                && OTHERS.iter().any(|k| {
+                    holds(x, k) && !(matches!(*k, "AbilityController" | "EventSubject") && still(x))
+                })
         })
     {
         return None;
@@ -498,10 +690,10 @@ fn kept(op: &Value, name: &str, a: &Value) -> Option<Result<Vec<Effect>, Refusal
     let since = crate::fields::mark();
     Some(
         super::ability::effects_of(&one)
-            .and_then(|act| kept_loops(act, (outer, n), (not, c), earlier))
+            .and_then(|act| kept_loops_with(act, (also, outer, n), (not, c), earlier))
             .inspect(|_| {
                 crate::fields::read_rewritten(since, op, &one);
-                let mine = [raw(m, "binding"), raw(m, "condition")];
+                let mine = [raw(m, "binding"), raw(m, "condition"), also];
                 [Some(set)]
                     .into_iter()
                     .chain(mine)
@@ -511,9 +703,141 @@ fn kept(op: &Value, name: &str, a: &Value) -> Option<Result<Vec<Effect>, Refusal
     )
 }
 
+/// The `ControlledBy(Matching(KeptPlayer))` player set inside an `Objects` continuous effect filter.
+fn controlled_by_kept(affected: &Value) -> Option<&Value> {
+    fn find(v: &Value) -> Option<&Value> {
+        if raw_kind(v) == Some("ControlledBy") {
+            let s = raw(v, "args")?;
+            let (_, m) = matching_raw(s)?;
+            if raw_kind(raw(m, "condition")?) == Some("KeptPlayer") {
+                return Some(s);
+            }
+        }
+        match v {
+            Value::Arr(xs) => xs.iter().find_map(find),
+            Value::Obj(kv) => kv.iter().find_map(|(_, x)| find(x)),
+            _ => None,
+        }
+    }
+    find(raw(affected, "Objects")?)
+}
+
+/// `Union([One(p), Matching(...)])` in either order: the extra player `p`, any outer set, and the `Matching` args.
+fn union_with_matching(set: &Value) -> Option<(&Value, Option<&Value>, &Value)> {
+    let Value::Arr(xs) = raw(set, "args").filter(|_| raw_kind(set) == Some("Union"))? else {
+        return None;
+    };
+    let [a, b] = &xs[..] else { return None };
+    match (raw_kind(a) == Some("One"), raw_kind(b) == Some("One")) {
+        (true, false) => matching_raw(b).map(|(o, m)| (raw(a, "args").unwrap(), o, m)),
+        (false, true) => matching_raw(a).map(|(o, m)| (raw(b, "args").unwrap(), o, m)),
+        _ => None,
+    }
+}
+
+/// `DealDamage` to a `Union` containing one `Players(Matching(...))` arm alongside object arms
+/// (CR 608.2c, 608.2f, 608.2h): the matching players are kept before any damage is dealt, then
+/// all object arms and the kept players are dealt damage in one simultaneous batch.
+fn damage_union(op: &Value, a: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    let to = raw(a, "recipients")?;
+    let Value::Arr(arms) = raw(to, "args").filter(|_| raw_kind(to) == Some("Union"))? else {
+        return None;
+    };
+    if raw_kind(raw(a, "source")?) != Some("Source")
+        || is_false(raw(a, "preventable"))
+        || !raw(a, "rider").is_none_or(Value::is_null)
+    {
+        return None;
+    }
+    let idx = arms.iter().position(|x| {
+        raw_kind(x) == Some("Players") && raw(x, "args").and_then(matching_raw).is_some()
+    })?;
+    let set = raw(&arms[idx], "args")?;
+    let (outer, m) = matching_raw(set)?;
+    let n = raw(m, "binding")?.int()?;
+    let c = raw(m, "condition")?;
+    let rest: Vec<Value> = arms
+        .iter()
+        .enumerate()
+        .filter(|&(j, _)| j != idx)
+        .map(|(_, x)| x.clone())
+        .collect();
+    if rest.is_empty() || !found_first_of(c, n) {
+        return None;
+    }
+    let node = |k: &str, args: Value| {
+        Value::Obj(vec![
+            ("kind".into(), Value::Str(k.into())),
+            ("args".into(), args),
+        ])
+    };
+    let rest_to = if rest.len() == 1 {
+        rest.into_iter().next().unwrap()
+    } else {
+        node("Union", Value::Arr(rest))
+    };
+    let objs_op = swap(op, to, &rest_to);
+    let player_op = swap(
+        op,
+        to,
+        &node("Players", node("One", node("Bound", Value::Int(n)))),
+    );
+    let since = crate::fields::mark();
+    Some(
+        damage_union_effects(&objs_op, &player_op, (outer, n, c)).inspect(|_| {
+            crate::fields::read_rewritten(since, op, &objs_op);
+            crate::fields::read_rewritten(since, op, &player_op);
+            [Some(to), Some(set), raw(m, "binding"), raw(m, "condition")]
+                .into_iter()
+                .flatten()
+                .for_each(crate::fields::read);
+        }),
+    )
+}
+
+/// Lowers [`damage_union`]: keep matching players first, then damage objects and kept players in one batch.
+fn damage_union_effects(
+    objs_op: &Value,
+    player_op: &Value,
+    (outer, n, c): (Option<&Value>, i64, &Value),
+) -> Result<Vec<Effect>, Refusal> {
+    let binding = binding(&Value::Int(n))?;
+    let seats = outer.map_or(Ok(Seats::All), seats)?;
+    let me = PlayerRef::Bound(binding);
+    let keep = Effect::ForEachPlayer(Box::new(ForEach {
+        binding,
+        seats,
+        body: vec![Effect::If {
+            cond: super::flow::condition(c)?,
+            then: vec![Effect::KeepPlayer(me)],
+            otherwise: Vec::new(),
+        }],
+    }));
+    let mut batch_arms = super::ability::effects_of(objs_op)?;
+    let deal_one = super::ability::effects_of(player_op)?;
+    // Wrong lowering (`matching-players-ignored`): damages every player, not only matching ones.
+    let body = if crate::toggle::on("matching-players-ignored") {
+        deal_one
+    } else {
+        vec![Effect::If {
+            cond: Cond::Kept(me),
+            then: deal_one,
+            otherwise: Vec::new(),
+        }]
+    };
+    batch_arms.push(Effect::ForEachPlayer(Box::new(ForEach {
+        binding,
+        seats,
+        body,
+    })));
+    let mut out = vec![keep];
+    out.extend(super::ability::unions::batch(batch_arms));
+    Ok(out)
+}
+
 /// Whether the amount `x` counts permanents only, which none of [`BY_KEPT`] but a token
 /// changes for the next player: it is the same number for each of them.
-fn still(x: &Value) -> bool {
+pub(super) fn still(x: &Value) -> bool {
     holds_word(x, "Permanent") && !["Card", "Spell"].iter().any(|k| holds_word(x, k))
 }
 
@@ -534,6 +858,16 @@ fn kept_loops(
     (not, c): (bool, &Value),
     earlier: bool,
 ) -> Result<Vec<Effect>, Refusal> {
+    kept_loops_with(act, (None, outer, n), (not, c), earlier)
+}
+
+/// [`kept_loops`] with an optional extra player (`also`, from `Union[One(p), Matching(..)]`).
+fn kept_loops_with(
+    act: Vec<Effect>,
+    (also, outer, n): (Option<&Value>, Option<&Value>, i64),
+    (not, c): (bool, &Value),
+    earlier: bool,
+) -> Result<Vec<Effect>, Refusal> {
     let binding = binding(&Value::Int(n))?;
     let seats = outer.map_or(Ok(Seats::All), seats)?;
     let me = PlayerRef::Bound(binding);
@@ -550,14 +884,43 @@ fn kept_loops(
         }))
     };
     let is = |cond: Cond, not: bool| if not { Cond::Not(Box::new(cond)) } else { cond };
-    let found = super::flow::condition(c)?;
-    if earlier {
-        return Ok(vec![each(is(found, not), act)]);
+    let found = is(super::flow::condition(c)?, not);
+    let cond = match also {
+        Some(p) => Cond::Any(vec![Cond::SamePlayer(me, player_ref(p)?), found]),
+        None => found,
+    };
+    // Wrong lowering (`matching-players-ignored`): acts for every player, not only matching ones.
+    if crate::toggle::on("matching-players-ignored") {
+        return Ok(vec![Effect::ForEachPlayer(Box::new(ForEach {
+            binding,
+            seats,
+            body: act,
+        }))]);
+    }
+    // What was chosen is settled with the last answer, or the reveal: nothing the loop does changes who is one of them.
+    if earlier || secret::is_settled_test(c) {
+        let act = if earlier && also.is_some() {
+            shuffle_if_searched(act)
+        } else {
+            act
+        };
+        return Ok(vec![each(cond, act)]);
     }
     Ok(vec![
-        each(is(found, not), vec![Effect::KeepPlayer(me)]),
+        each(cond, vec![Effect::KeepPlayer(me)]),
         each(Cond::Kept(me), act),
     ])
+}
+
+/// Turns a `Shuffle` over `Union(One(You), Kept)` into `ShuffleIfSearched` so a player barred from
+/// searching does not shuffle (CR 101.2, 701.23a, 701.24a).
+fn shuffle_if_searched(mut act: Vec<Effect>) -> Vec<Effect> {
+    if let [Effect::Library(lib)] = act.as_mut_slice()
+        && let gx_ir::library::Library::Shuffle(ps) = **lib
+    {
+        **lib = gx_ir::library::Library::ShuffleIfSearched(ps);
+    }
+    act
 }
 
 /// Whether the condition `c` asks something of the player `n` that one player can be asked, before
@@ -613,12 +976,8 @@ fn binding_of(set: &Value) -> Option<i64> {
 }
 
 /// Whether some node of `v` has the kind `k`, read without a mark.
-fn holds(v: &Value, k: &str) -> bool {
-    match v {
-        Value::Arr(xs) => xs.iter().any(|x| holds(x, k)),
-        Value::Obj(kv) => raw_kind(v) == Some(k) || kv.iter().any(|(_, x)| holds(x, k)),
-        _ => false,
-    }
+pub(super) fn holds(v: &Value, k: &str) -> bool {
+    any_node(v, &|v| raw_kind(v) == Some(k))
 }
 
 /// Whether `e` leaves every creature attacking as it was: life, a draw, a mill,
@@ -669,13 +1028,13 @@ fn moved_by(m: &Value, a: &Value) -> Result<Cond, Refusal> {
 fn keeps_poison(e: &Effect) -> bool {
     match e {
         Effect::GainLife(..) | Effect::LoseLife(..) | Effect::Draw(..) | Effect::Mill(..) => true,
-        Effect::Library(l) => matches!(**l, Library::ExileHeld { .. }),
+        Effect::Library(l) => matches!(**l, Library::ExilePlayable { .. }),
         _ => false,
     }
 }
 
 /// A `PlayerSet` as the seats the engine's loop visits, or its refusal.
-fn seats(v: &Value) -> Result<Seats, Refusal> {
+pub(super) fn seats(v: &Value) -> Result<Seats, Refusal> {
     let you = |p: &Value| kind(p) == Some("AbilityController");
     let each = |v: &Value| -> Result<Vec<Seats>, Refusal> {
         v.arr().unwrap_or(&[]).iter().map(seats).collect()

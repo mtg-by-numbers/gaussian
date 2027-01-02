@@ -2,81 +2,93 @@
 //! permission lets a spell cast from the top of the library carry onto the
 //! permanent it becomes, until end of turn (CR 611.2c, 400.7, 702.10).
 //!
-//! The cast is listed in its own mode ([`super::TOP_GRANT`], operand mode
-//! [`super::TOP`] with face nibble [`FACE`]) when a granting rule passes the
-//! card, so the way the spell was cast, not the permission's later state,
-//! decides: the stack object's `cast_as` is the mark. [`entering`] runs
-//! as such a creature spell resolves into a permanent and emits one `CeAdd`
-//! until end of turn (`dur::END_OF_TURN`, as `trigger::keyword::pt_mod` does)
-//! of the built-in haste routine, scoped to the object the move makes
-//! (CR 400.7), so the effect ends with the turn through the effect clock.
+//! The cast is listed with a face nibble of its own ([`FACE`], and that of the
+//! card's other face in [`super::faces`]) when a granting rule passes the card.
+//! So the way the spell was cast, not the permission's later state, decides. The
+//! cast frame keeps it ([`price::GAINS_HASTE`]) until the card is on the stack;
+//! then the spell gets the mark that mana which gives haste writes
+//! (`mana::rider::gains_haste`), whatever way it is cast, and that mark's one
+//! reader gives the permanent its haste. A copy of the spell has no mark
+//! (CR 707.10: it wasn't cast), and a cast taken back takes the mark with it.
 //!
-//! Cost: one comparison per resolved permanent spell.
+//! Cost: one read of the frame for each cast.
 
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
-use gx_state::store::ObjRef;
-use gx_state::zone::{self, status};
 
-use super::TOP_GRANT;
+use crate::control::cast::price;
 use crate::control::{Ctx, GameStore, StepError};
 
 /// The face nibble of a granting top cast's operand (the printed face is 0).
 pub(in crate::control::cast) const FACE: u8 = 1;
+/// What `begin` leaves in the place of the allowance a cast spends when the
+/// permission grants: it spends none.
+pub(super) const GIVES: u8 = 0x20;
 
-/// Emits the haste effect of the creature spell in slot `si`, object `o`,
-/// moving to `dest`, when it was cast in the granting mode; nothing for any
-/// other spell.
-pub(in crate::control) fn entering<
+/// Takes [`GIVES`] out of `burn` and puts it beside the `price` the frame keeps.
+pub(in crate::control::cast) fn begin(burn: u8, price: u16) -> (u8, u16) {
+    if burn == GIVES {
+        (0, price | price::GAINS_HASTE)
+    } else {
+        (burn, price)
+    }
+}
+
+/// Whether `seat` may cast face `face` of its library's card in `slot` as though it had flash, by a permission that
+/// says so of the spells it covers (CR 601.3e): the question of a cast that names such a permission.
+pub(in crate::control::cast) fn flash<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,
     C: ChanceSource,
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (si, o): (Option<usize>, ObjRef),
-    dest: u8,
-) -> Result<(), StepError> {
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+) -> Result<bool, StepError> {
+    use core::ops::ControlFlow;
+    use gx_prog::player_rule::{kind, permit};
+    use gx_view::derive::{Buffer, ViewId};
     let prog = cx.env.derive.prog;
-    if !prog.has_play_permits() || gx_state::mutant::on("top-haste-ignored") {
-        return Ok(());
-    }
-    let r = cx.g.regions();
-    let Some(s) = si.and_then(|i| r.slots.get(i).copied()) else {
-        return Ok(());
-    };
-    let creature = prog.face(s.card, s.face).types & crate::control::combat::ty::CREATURE != 0;
-    // The wrong engine (scoped point `TopGrantIgnoresMode`) grants it to every
-    // spell cast from the top.
-    let mode = s.cast_as == TOP_GRANT
-        || (s.cast_as == super::TOP && gx_state::mutant::on("top-grant-ignores-mode"));
-    if dest != zone::battlefield(r.n)
-        || !mode
-        || !creature
-        || s.status & (status::TOKEN | status::COPY) != 0
-    {
-        return Ok(());
-    }
-    // Engine point (CR 400.7h): wrong, the grant is dropped when no granting
-    // permission remains on the battlefield as the spell resolves.
-    if gx_state::mutant::on("top-grant-needs-source-live")
-        && !live_grant_source(cx, s.controller())?
-    {
-        return Ok(());
-    }
-    crate::mana::rider::grant_haste(cx, o, s.controller(), false)
+    cx.pull(ViewId::Chars)?;
+    let entry = super::entry_as(cx, seat, (slot, face));
+    let covers = super::each_walk(
+        prog,
+        cx.g,
+        &cx.d.view(),
+        seat,
+        |r| r.kind == kind::PLAY_FROM_TOP && r.n & permit::GRANT_HASTE == 0,
+        |g, s| {
+            let flash = super::each_turn::flashes(prog, s);
+            if flash && super::passes_face(prog, g, seat, (card, face), entry, s) {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
+        },
+    );
+    Ok(covers.is_break())
 }
 
+/// Whether a permission that grants a keyword is still there for `seat`: read by a wrong engine alone.
 #[cold]
 #[inline(never)]
-fn live_grant_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn live_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> Result<bool, StepError> {
+    use core::ops::ControlFlow;
     use gx_prog::player_rule::{kind, permit};
     use gx_view::derive::{Buffer, ViewId};
     cx.pull(ViewId::Chars)?;
-    let p = super::Permits::of(cx.env.derive.prog, cx.g, &cx.d.view(), seat);
-    Ok(p.of_kind(kind::PLAY_FROM_TOP)
-        .any(|r| r.n & permit::GRANT_HASTE != 0))
+    let hit = super::each_walk(
+        cx.env.derive.prog,
+        cx.g,
+        &cx.d.view(),
+        seat,
+        |r| r.kind == kind::PLAY_FROM_TOP && r.n & permit::GRANT_HASTE != 0,
+        |_, _| ControlFlow::Break(()),
+    )
+    .is_break();
+    Ok(hit)
 }

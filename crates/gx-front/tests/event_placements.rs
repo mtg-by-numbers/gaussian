@@ -3,7 +3,8 @@
 //! cited by Oracle id from the release. A trigger whose event names one
 //! object (an attack, a block, a cast, damage with one source) lowers the
 //! condition on "that creature" to `Cond::EventSubjectIs` (CR 603.2,
-//! 608.2h); a turn event names no object and keeps its refusal. Several
+//! 608.2h), and so does one on a step of the player of what the source is
+//! attached to (CR 303.4m, 513.1). Several
 //! placements lower as one batch, one entry each (CR 608.2f, 122.1).
 
 gx_alloc::install!();
@@ -23,8 +24,8 @@ const SUBJECT: [&str; 4] = [
     "5fff2bf4-9e26-4815-9bf6-672ed7e55b96",
     "c9db8f36-2c72-403e-b2b7-7cdfba5feaa4",
 ];
-/// A trigger on a turn event: no object to test.
-const TURN: [&str; 2] = [
+/// A trigger on a step of the enchanted creature's controller, a condition on that creature in the body.
+const STEP: [&str; 2] = [
     "0d3e843e-eeb4-421e-b55d-ceb21f51a080",
     "b6c38a2b-2fe8-4080-80ce-cfa12aaf57f0",
 ];
@@ -102,23 +103,17 @@ fn a_subject_test_lowers_in_a_single_object_trigger() {
     }
 }
 
-/// A turn event names no object: it keeps its refusal.
+/// CR 303.4m, 513.1: "that creature" of such a step is the enchanted one, which the trigger's event names.
 #[test]
-fn a_turn_event_keeps_its_refusal() {
+fn a_step_of_the_enchanted_creatures_controller_names_that_creature() {
     let (cards, verdicts) = release();
-    for id in TURN {
-        assert!(
-            cards.iter().all(|l| l.oracle_id != id),
-            "{id} must not lower"
-        );
-        let v = verdicts
-            .get(id)
-            .unwrap_or_else(|| panic!("{id} has a verdict"));
-        assert!(
-            v.iter()
-                .any(|r| r == "shape:event subject outside a trigger"),
-            "{id}: {v:?}"
-        );
+    for id in STEP {
+        let l = cards
+            .iter()
+            .find(|l| l.oracle_id == id)
+            .unwrap_or_else(|| panic!("{id} lowers: {:?}", verdicts.get(id)));
+        let text = format!("{:?}", l.card.abilities);
+        assert!(text.contains("EventSubjectIs("), "{id}: {text}");
     }
 }
 
@@ -200,6 +195,10 @@ fn the_events_that_name_one_object() {
         E::Cast {
             players: PlayerSet::All,
             spells: Filter::Any,
+        },
+        E::Sacrifices {
+            players: PlayerSet::All,
+            objects: Filter::Any,
         },
         E::OnceEachTurn(Box::new(E::Attacks(Filter::Any))),
         damage(

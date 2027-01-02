@@ -624,7 +624,10 @@ fn delirium_lowers_to_the_yard_type_count() {
     let yard = card_types(YOU, "Graveyard", ANY);
     assert_eq!(
         limits(&compare(&yard, "GreaterOrEqual", 4)).cond,
-        Some(ActCond::YardTypes(4))
+        Some(ActCond::YardTypes {
+            prop: gx_ir::arith::DistinctProp::CardTypes,
+            n: 4,
+        })
     );
     let theirs = r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#;
     let creature = r#"{"args":"Creature","kind":"CardType"}"#;
@@ -839,4 +842,93 @@ fn an_opponent_condition_the_leg_does_not_read_refuses() {
             "{c}"
         );
     }
+}
+
+/// The turn's events `event`, `test` against a constant.
+fn events(event: &str, comparison: &str, n: i32) -> String {
+    format!(
+        r#"{{"kind":"Compare","args":{{"left":{{"kind":"EventHistory","args":{{"event":{event},"measure":"Occurrences","window":"ThisTurn"}}}},"test":{{"kind":"Compare","args":{{"comparison":"{comparison}","value":{{"kind":"Constant","args":{n}}}}}}}}}}}"#
+    )
+}
+
+fn by_you(event: &str, objects: &str) -> String {
+    format!(r#"{{"Player":{{"event":"{event}","objects":{objects},"players":{YOU}}}}}"#)
+}
+
+/// CR 602.5, 500.4: two counts of the turn, one of them enough: an "or" of two conditions, and one count
+/// of either event. That count against more than one asks for their sum, which no leg holds.
+#[test]
+fn one_of_two_counts_of_the_turn_lowers_to_either() {
+    let left = format!(
+        r#"{{"Object":{{"event":"LeavesGraveyard","objects":{{"kind":"InZone","args":{{"Players":{{"zone":"Graveyard","players":{YOU}}}}}}}}}}}"#
+    );
+    let ate = by_you("Sacrifices", r#"{"kind":"Subtype","args":"Food"}"#);
+    let arms = [events(&left, "GreaterOrEqual", 3), events(&ate, "GreaterOrEqual", 1)];
+    let c = limits(&format!(r#"{{"kind":"AnyOf","args":[{}]}}"#, arms.join(","))).cond;
+    let Some(ActCond::Either(a, b)) = c else {
+        panic!("{c:?}");
+    };
+    assert_eq!(limits(&arms[0]).cond, Some(*a));
+    assert_eq!(limits(&arms[1]).cond, Some(*b));
+
+    let (scried, surveiled) = (by_you("Scries", "null"), by_you("Surveils", "null"));
+    let both = format!(r#"{{"AnyOf":[{scried},{surveiled}]}}"#);
+    let c = limits(&events(&both, "Greater", 0)).cond;
+    let Some(ActCond::Either(a, b)) = c else {
+        panic!("{c:?}");
+    };
+    assert_eq!(limits(&events(&scried, "GreaterOrEqual", 1)).cond, Some(*a));
+    assert_eq!(limits(&events(&surveiled, "GreaterOrEqual", 1)).cond, Some(*b));
+    let two = lower(&events(&both, "GreaterOrEqual", 2));
+    assert_eq!(two.err().as_deref(), Some("shape:activation limits"));
+}
+
+/// The lands (`filter`) that `who` controls.
+fn lands_of(who: &str) -> String {
+    format!(
+        r#"{{"kind":"CountObjects","args":{{"kind":"Zone","args":{{"scope":{{"Shared":"Battlefield"}},"kind":"Permanent","filter":{{"kind":"AllOf","args":[{{"kind":"CardType","args":"Land"}},{{"kind":"ControlledBy","args":{{"kind":"One","args":{who}}}}}]}}}}}}}}"#
+    )
+}
+
+/// CR 602.5, 102.1, 109.5: a count of cards asked of every player, and a lead of an opponent.
+#[test]
+fn any_players_hand_and_an_opponents_lead_lower() {
+    let hand = r#"{"kind":"CountObjects","args":{"kind":"Zone","args":{"scope":{"Players":{"zone":"Hand","players":{"kind":"One","args":{"kind":"Bound","args":0}}}},"kind":"Card","filter":{"kind":"Any"}}}}"#;
+    let some = |players: &str, left: &str, cmp: &str, value: &str| {
+        limits(&format!(
+            r#"{{"kind":"ExistsPlayer","args":{{"binding":0,"players":{players},"condition":{{"kind":"Compare","args":{{"left":{left},"test":{{"kind":"Compare","args":{{"comparison":"{cmp}","value":{value}}}}}}}}}}}}}"#
+        ))
+        .cond
+    };
+    let few = ActCond::CardsIn {
+        zone: gx_front::ir::filter::Zone::Hand,
+        n: 2,
+        exact: false,
+    };
+    let one = r#"{"kind":"Constant","args":1}"#;
+    assert_eq!(
+        some(r#"{"kind":"All"}"#, hand, "LessOrEqual", one),
+        Some(ActCond::SomePlayer(Box::new(ActCond::Not(Box::new(few)))))
+    );
+    let you = r#"{"kind":"AbilityController"}"#;
+    let more = format!(
+        r#"{{"kind":"Add","args":[{},{{"kind":"Constant","args":2}}]}}"#,
+        lands_of(you)
+    );
+    let opponents = format!(r#"{{"kind":"OpponentsOf","args":{you}}}"#);
+    let theirs = lands_of(r#"{"kind":"Bound","args":0}"#);
+    assert_eq!(
+        some(&opponents, &theirs, "GreaterOrEqual", &more),
+        Some(ActCond::OpponentLeads {
+            by: 1,
+            filter: Filter::Type(CardType::Land),
+        })
+    );
+}
+
+/// CR 602.5, 309.7.
+#[test]
+fn a_completed_dungeon_lowers() {
+    let c = r#"{"kind":"PlayerState","args":{"player":{"kind":"AbilityController"},"state":"CompletedDungeon"}}"#;
+    assert_eq!(limits(c).cond, Some(ActCond::DungeonCompleted));
 }

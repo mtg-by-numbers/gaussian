@@ -1,0 +1,80 @@
+# Oracle id fe5690d3-547b-4ce9-8e94-77fdc0e9c5c6: the ability is copied above an instant of p2 (mana value 3), with the
+# ability itself below both. p1 casts p2's card for the copy: p2 loses 5 life for that card alone. The instant is p2's
+# spell too, but it was not cast this way, and the ability is no spell (CR 406.1, 112.1).
+scenario a-real-ruler-counts-no-spell-that-was-on-the-stack-before
+cites 608.2g 406.1
+source cr-rule 608.2g
+seats 4
+format commander
+tag exile cast free life copy stack oracle multiplayer
+def "Laughing Ruler" oracle fe5690d3-547b-4ce9-8e94-77fdc0e9c5c6
+def "Stand-in Prodigy" oracle 1091c83a-a4b9-457f-a69a-9a44a7e10759
+def "Plain Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Black Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Laughing Ruler" as @ruler
+card p1 battlefield "Stand-in Prodigy" as @prod
+card p1 battlefield "Green Land" as @g
+card p2 battlefield "Black Land" as @w1
+card p2 battlefield "Black Land" as @w2
+card p2 battlefield "Black Land" as @w3
+card p2 hand "Plain Doom" as @rite
+card p2 graveyard "Grey Howler" as @wolf
+await-ability @end @ruler
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 activate @w1
+p2 activate @w2
+p2 activate @w3
+p2 cast @rite target @ruler
+p2 pass
+p3 pass
+p4 pass
+p1 activate @g
+p1 activate @prod
+
+[expect]
+offered target @end
+
+[actions]
+p1 choose target @end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @rite stack
+stack 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wolf exile
+decision p1 choose
+
+[actions]
+p1 choose @wolf
+
+[expect]
+zone @wolf stack
+zone @rite stack
+stack 3
+life p2 35
+life p1 40
+life p3 40

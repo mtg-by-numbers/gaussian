@@ -63,8 +63,22 @@ pub(super) fn turn_history<G: EmitStore + ?Sized>(
 ) -> bool {
     let test = |n: u32| super::compare(n.min(i32::MAX as u32) as i32, c.cmp, c.value);
     if id & tally::EVENT_SEAT != 0 {
+        let raw = id & !tally::EVENT_SEAT;
         return actor.is_some_and(|s| {
-            crate::exec::tally::read(g, usize::from(s), id & !tally::EVENT_SEAT).is_some_and(test)
+            crate::exec::tally::read(g, usize::from(s), raw).is_some_and(|n| {
+                let is_def = raw >= tally::WATCH_FROM
+                    && prog
+                        .history_watches()
+                        .get(usize::from(raw - tally::WATCH_FROM))
+                        .is_some_and(|w| w.edge == tally::edge::ATTACKED_DEFENDERS);
+                if is_def {
+                    // Engine point (CR 508.1): wrong, attacking any player counts as attacking this one.
+                    let any = gx_state::mutant::on("attacked-defenders-bans-any-attacker");
+                    if any { n != 0 } else { (n >> ctl) & 1 != 0 }
+                } else {
+                    test(n)
+                }
+            })
         });
     }
     if id & tally::ANY_OPPONENT == 0 {

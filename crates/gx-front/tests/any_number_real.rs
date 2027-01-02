@@ -70,8 +70,12 @@ fn real_totaled_cards_lower_with_their_caps() {
             assert!(debug.contains("totals: [TargetTotal"), "{id}: no cap row kept");
         } else if id == MODAL_TOTALED {
             modal += 1;
-            let rs = lower::judge(&schema, f).expect_err("a capped modal word is refused");
-            assert!(rs.iter().any(|r| r == "shape:cost count"), "{id}: {rs:?}");
+            let low = lower::judge(&schema, f).unwrap_or_else(|e| panic!("{id}: {e:?}"));
+            let debug = format!("{:?}", low.card);
+            assert!(
+                debug.contains("totals: [TargetTotal") && debug.contains("RunWord"),
+                "{id}: expected modal totaled run word, got {debug}"
+            );
         }
     }
     assert_eq!((seen, modal), (4, 1), "all five cards are in the release");
@@ -173,7 +177,7 @@ fn real_cast_of_any_number_lowers() {
             let low = lower::judge(&schema, f).unwrap_or_else(|e| panic!("{id}: {e:?}"));
             let s = format!("{:?}", low.card);
             assert!(s.contains("Kept(129, Library(Put { from: Selected(0), to: Zone(Exile)"), "{id}: {s}");
-            assert!(s.contains("PlayCards { set: Moved(129), copies: None, free: true, count: 255"), "{id}: {s}");
+            assert!(s.contains("PlayCards { set: Moved(129), copies: None, free: true, instead: None, by: You, count: 255"), "{id}: {s}");
         }
     }
     assert_eq!(seen, 2, "both cards are in the release");

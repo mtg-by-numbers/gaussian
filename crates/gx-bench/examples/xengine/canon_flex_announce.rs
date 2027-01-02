@@ -11,7 +11,7 @@ use gx_core::legal::operand::{Action, decode};
 use gx_core::marks::routine::COST_KEY;
 use gx_oracle::canon::{act, pack, seat_ref};
 use gx_oracle::trace::ExceptionClass;
-use gx_prog::spell::{FlexPip, GENERIC, Leg, leg};
+use gx_prog::spell::{self, FlexPip, Leg, leg};
 use gx_prog::spell_legs;
 use gx_state::event::EmitStore;
 use gx_state::store::ObjRef;
@@ -216,11 +216,12 @@ impl<P: Program> CanonSession<'_, P> {
         };
         // CR 602.2b, 601.2b: X is announced before hybrid/Phyrexian symbols;
         // while X is pending, leave the ask to the ordinary NUMBER path.
-        let x_count = ab
+        let x_leg = ab
             .costs
             .iter()
             .find(|l| l.kind == leg::X_MANA)
-            .map_or(0u8, |l| u8::try_from(l.n).unwrap_or(u8::MAX));
+            .map_or(0, |l| l.n);
+        let (x_count, x_at) = (spell::x_symbols(x_leg), spell::x_place(x_leg));
         let loyalty_x = ab
             .costs
             .iter()
@@ -231,7 +232,7 @@ impl<P: Program> CanonSession<'_, P> {
         let mut base = ab.cost;
         if x_count > 0 && x_val > 0 {
             let add = u16::from(x_count).saturating_mul(x_val);
-            base[GENERIC] = u8::try_from(u16::from(base[GENERIC]) + add).unwrap_or(u8::MAX);
+            base[x_at] = u8::try_from(u16::from(base[x_at]) + add).unwrap_or(u8::MAX);
         }
         let (pips, len) = leg_pips(ab.costs)?;
         Some(FlexTarget {

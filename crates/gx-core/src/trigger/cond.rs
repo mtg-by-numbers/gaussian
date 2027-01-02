@@ -25,20 +25,22 @@
 //! observe step does before it tests a subject.
 
 mod arms;
+mod caused;
 mod view;
 
 pub(crate) use arms::source_cast_x;
-pub(crate) use view::{holds_view, holds_view_for};
+pub(crate) use view::{caused_view, holds_view, holds_view_for, number_view};
 pub(crate) mod compare;
 mod counter_nth;
 mod damage;
-mod distinct;
+pub(crate) mod distinct;
 mod nth;
 mod some_player;
 mod targets;
 pub(super) mod tested;
 mod turn_count;
 
+use crate::control::combat::require::ring_bearer_cond;
 use gx_prog::filter::{self as pf, FilterCx, cmp};
 use gx_prog::spell::{Cond, cond};
 use gx_state::event::{EmitStore, Event, EventKind as K};
@@ -80,7 +82,7 @@ fn wrong_non_attacker(cursor: u8, st: u16) -> bool {
 }
 
 /// Whether `n cmp value` holds (a `gx_prog::filter::cmp` code).
-pub(super) fn compare(n: i32, c: u8, value: i16) -> bool {
+pub(crate) fn compare(n: i32, c: u8, value: i16) -> bool {
     let v = i32::from(value);
     match c {
         cmp::EQ => n == v,
@@ -94,7 +96,7 @@ pub(super) fn compare(n: i32, c: u8, value: i16) -> bool {
 }
 
 /// Whether `n cmp m` holds for two counts.
-fn compare_counts(n: i32, c: u8, m: i32) -> bool {
+pub(super) fn compare_counts(n: i32, c: u8, m: i32) -> bool {
     match c {
         cmp::EQ => n == m,
         cmp::NE => n != m,
@@ -203,24 +205,39 @@ fn gift_promised<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> bool {
     gx_state::facts::get(crate::facts::of(g, None, source), gx_state::facts::GIFT) != 0
 }
 
-/// Whether the source's spell was cast for its alternative cost (CR 118.9,
+/// Whether the permanent of `e` is being declared as an attacker, or isn't, as `c` asks (CR 508.1f).
+fn being_declared<G: EmitStore + ?Sized>(g: &mut G, e: &Event, c: &Cond) -> bool {
+    crate::control::combat::declared::now(g, e.a) == (c.value != 0)
+}
+
+/// Whether the source's spell was cast for the alternative cost `cost` (CR 118.9,
 /// 702.74a): the facts word's `ALT`, designated as the spell was cast and
 /// carried to the permanent. Engine point: the test always holds.
-fn alt_paid<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> bool {
+fn alt_paid<G: EmitStore + ?Sized>(g: &mut G, source: u32, cost: i16) -> bool {
     gx_state::mutant::on("alt-paid-cond-ignored")
-        || gx_state::facts::get(crate::facts::of(g, None, source), gx_state::facts::ALT) != 0
+        || gx_state::facts::cast_for(crate::facts::of(g, None, source), cost as u64)
 }
 
 /// Whether the source's spell was cast, from the zone `want` names (the zone
 /// code + 1, 0 for any; CR 601.2a, 603.4): the facts word's `ZONE`, designated
 /// as the spell was cast and carried to the permanent; 0 for a copy or an
-/// object put onto the battlefield (CR 707.10, 400.7). Engine point: the test
+/// object put onto the battlefield (CR 707.10, 400.7). A hand is `ctl`'s own. Engine point: the test
 /// holds for an object that was put there too.
-fn cast_from<G: EmitStore + ?Sized>(g: &mut G, source: u32, want: i16) -> bool {
-    let z = gx_state::facts::get(crate::facts::of(g, None, source), gx_state::facts::ZONE);
+fn cast_from<G: EmitStore + ?Sized>(g: &mut G, (source, ctl): (u32, u8), want: i16) -> bool {
+    let by_you = want & cond::CAST_FROM_BY_YOU != 0;
+    let want = want & !cond::CAST_FROM_BY_YOU;
     if gx_state::mutant::on("cast-test-true-when-put") {
         return true;
     }
+    if by_you
+        && gx_state::facts::get(
+            crate::facts::of(g, None, source),
+            gx_state::facts::CAST_BY_OTHER,
+        ) != 0
+    {
+        return false;
+    }
+    let z = crate::facts::cast_from(g, None, source, ctl);
     if want == 0 { z != 0 } else { z == want as u64 }
 }
 
@@ -269,21 +286,31 @@ fn subject_count<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, id: u8) -> i32 {
     i32::try_from(n).unwrap_or(i32::MAX)
 }
 
-/// CR 603.4, 726.2: whether the monarch is one of the players `c` names: the
-/// controller `ctl`, some player, or some opponent of `ctl`; negated by `cmp`
-/// ("if there is no monarch"). Engine points: the test always holds, and the
+/// The bit of designation `id` in a seat's designations. Engine point: every one is the monarch's.
+pub(crate) fn designation_bit(id: u8) -> u8 {
+    if gx_state::mutant::on("designation-read-as-monarch") {
+        return 1 << gx_state::event::designation::MONARCH;
+    }
+    1 << (id & 7)
+}
+
+/// CR 603.4, 726.2, 727.2: whether the monarch, or who has the designation `c`
+/// names, is one of the players `c` names: the controller `ctl`, some player, or
+/// some opponent of `ctl`; negated by `cmp` ("if there is no monarch"). Engine points: the test always holds, and the
 /// controller alone is asked.
 pub(super) fn monarch_row<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, ctl: u8) -> bool {
     use gx_prog::spell::cond::monarch;
-    let bit = 1u8 << gx_state::event::designation::MONARCH;
+    let [who, id] = c.value.to_le_bytes();
+    let who = i16::from(who);
+    let bit = designation_bit(id);
     let mine = usize::from(ctl);
-    let alone = c.value == monarch::YOU || gx_state::mutant::on("monarch-trigger-cond-reads-you");
+    let alone = who == monarch::YOU || gx_state::mutant::on("monarch-trigger-cond-reads-you");
     let mut seats = g.regions().seats.iter().enumerate();
     let is = seats.any(|(s, x)| {
         let asked = if alone {
             s == mine
         } else {
-            c.value == monarch::ANY || s != mine
+            who == monarch::ANY || s != mine
         };
         asked && x.designations & bit != 0
     });
@@ -370,6 +397,19 @@ pub(super) fn tally<G: EmitStore + ?Sized>(
     n
 }
 
+/// The counters of a permanent that a count tests (CR 122.1). Engine point: wrong, none is seen.
+#[inline(always)]
+fn fill_counted(
+    c: &mut pf::Candidate,
+    f: &pf::Filter,
+    spill: &[gx_state::store::d01_store_identity_zones::CounterCell],
+    s: &gx_state::store::d01_store_identity_zones::Slot,
+) {
+    if !gx_state::mutant::on("counted-counters-unread") {
+        chars::fill_counters(c, f, spill, Some(s));
+    }
+}
+
 /// Calls `on` with the slot and the entry of each object [`tally`] counts, in slot order.
 #[inline(always)]
 pub(crate) fn each_passing<G: EmitStore + ?Sized>(
@@ -420,11 +460,16 @@ pub(crate) fn each_passing<G: EmitStore + ?Sized>(
         .to_u32();
         let mut c = chars::candidate(prog, &e, o, f, Some(s));
         crate::facts::fill_turn_history(&mut c, f, &r, si);
+        crate::facts::fill_damage_pair(&mut c, f, &r, cx, o);
         // CR 700.9, 122.1: "modified" reads the object's counters and attachments.
         if f.reads_counters() {
             let st = (&*r.slots, &*r.counter_spill);
-            chars::fill_counters(&mut c, f, r.counter_spill, Some(s));
+            fill_counted(&mut c, f, r.counter_spill, s);
             chars::fill_worn(&mut c, f, (v, prog), st, (si, cx.controller));
+        }
+        // CR 208.4b, 702.51a: a base size, or what its face or an effect gives it.
+        if f.reads_printed() {
+            chars::fill_face(&mut c, f, ((v.chars_spill, &*r.patches), prog), Some(s), &e);
         }
         if f.reads_defender() && f.reads_combat_defender() {
             c.defender = crate::control::combat::defender_code(&r, v, si, cx.controller, f);
@@ -434,47 +479,6 @@ pub(crate) fn each_passing<G: EmitStore + ?Sized>(
             on(si, &e);
         }
     }
-}
-
-/// The first object (lowest slot) passing the filter of [`cond::COUNT`] row
-/// `c` for an ability controlled by `ctl` whose source is `source`: the card a
-/// reveal land's controller shows (CR 701.20a, 614.12), read exactly as the
-/// count of [`holds`] reads its objects. `None` when `c` is no count or no
-/// object passes.
-pub(crate) fn first_match<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
-    g: &mut G,
-    d: &D,
-    prog: &dyn Program,
-    c: &Cond,
-    (ctl, source): (u8, u32),
-) -> Option<u32> {
-    if c.kind != cond::COUNT {
-        return None;
-    }
-    let cx = FilterCx {
-        controller: ctl,
-        source,
-        attached: 0,
-        source_card: 0,
-        protector: crate::chosen::protector_cx(g, &c.filter, source),
-        ..FilterCx::default()
-    };
-    let v = d.view();
-    let r = g.regions();
-    r.slots.iter().enumerate().find_map(|(si, s)| {
-        if s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
-            return None;
-        }
-        let e = chars::get(&v, si)?;
-        let o = ObjRef {
-            slot: si as u16,
-            incarnation: s.incarnation,
-        }
-        .to_u32();
-        let mut cand = chars::candidate(prog, &e, o, &c.filter, Some(s));
-        crate::facts::fill_turn_history(&mut cand, &c.filter, &r, si);
-        pf::test(&c.filter, &cand, &cx).then_some(o)
-    })
 }
 
 /// The number of `ctl`'s opponents still in the game: every other seat whose
@@ -535,6 +539,21 @@ pub(super) fn step_row<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, ctl: u8) -> b
         return crate::control::cast::turn_bound::combat_window_ok(g, ctl, c.value as u8);
     }
     i16::from(g.regions().turn_plan.cursor) == c.value
+}
+
+/// Whether [`cond::FIRST_TURNS`] holds (CR 500.1, 102.1): the turns `ctl` has begun, an extra one
+/// too (CR 500.7) and a skipped one not (CR 614.10), and only while the turn is theirs.
+fn first_turns<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, ctl: u8) -> bool {
+    let r = g.regions();
+    // Engine point (CR 102.1): another player's turn counts by the turns `ctl` has begun.
+    let theirs = r.turn_plan.active == ctl || gx_state::mutant::on("first-turns-on-any-turn");
+    let begun = r
+        .seat_facts
+        .get(usize::from(ctl))
+        .map_or(0, |f| f.turns_taken);
+    // Engine point: the last of them is left out.
+    let last = c.value - i16::from(gx_state::mutant::on("first-turns-end-early"));
+    (theirs && i32::from(begun) <= i32::from(last)) == (c.cmp != cmp::NE)
 }
 
 /// Whether [`cond::ACTIVE`] holds (CR 102.1, 603.4): `value` bit 0 is
@@ -611,7 +630,11 @@ pub(super) fn life<G: EmitStore + ?Sized>(
 /// A source whose slot now holds another object reads no word (CR 400.7), and
 /// a look-back event is matched before the batch is written, so the mark is
 /// still there (CR 603.10a).
-fn chosen_word<G: EmitStore + ?Sized>(g: &mut G, source: u32, value: i16) -> bool {
+pub(super) fn chosen_word<G: EmitStore + ?Sized>(g: &mut G, source: u32, value: i16) -> bool {
+    // Engine point (CR 607.2m): wrong, the abilities of every word function.
+    if gx_state::mutant::on("anchor-ignored") {
+        return true;
+    }
     let si = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(source));
     // Engine point: a token copy's anchored ability reads no anchor, so it
     // functions whatever word the copy chose.
@@ -638,8 +661,9 @@ fn chosen_word<G: EmitStore + ?Sized>(g: &mut G, source: u32, value: i16) -> boo
 fn pair_other<G: EmitStore + ?Sized>(
     (g, v, prog): (&mut G, &gx_view::derive::View<'_>, &dyn Program),
     (c, cx): (&Cond, &FilterCx),
-    e: &Event,
+    e: Option<&Event>,
 ) -> bool {
+    let Some(e) = e else { return false };
     let f = &c.filter;
     // Engine points (CR 509.3a, 702.110b, 603.2): the test is skipped; or it reads
     // the row's own creature.
@@ -742,15 +766,26 @@ fn context<G: EmitStore + ?Sized>(
         protector: crate::chosen::protector_cx(g, f, source),
         // CR 510.2: the seats the source dealt combat damage to, for an atom that asks.
         mark: crate::target::mark_of(g, f, source),
+        origin: crate::filter_cx::asked_by(g, f, (0, source)),
         ..FilterCx::default()
     };
     // CR 607.2: the source's own choice, for an atom that asks for it.
     if f.reads_chosen() {
         crate::chosen::fill_cx(g, &mut cx);
     }
-    // CR 506.2: the player the source attacks, for an atom that asks.
+    // CR 506.2, 508.5: the player the source attacks, or the event's attacker, for an atom that asks.
     if f.reads_defending() {
-        cx.defending = crate::control::combat::defended::defending_of_source(g, source);
+        let of = match ev {
+            // Wrong engine (scenario mutant, CR 508.5): whom the source attacks, not the event's attacker.
+            Some(e)
+                if f.reads_event_defending()
+                    && !gx_state::mutant::on("event-defender-is-the-sources") =>
+            {
+                super::event_object(e)
+            }
+            _ => source,
+        };
+        cx.defending = crate::control::combat::defended::defending_of_source(g, of);
     }
     super::operand::fill(g, v, f, &mut cx); // CR 603.4: the source's own power or toughness
     arms::fill_event(g, v, ev, (f, &mut cx));
@@ -774,7 +809,7 @@ pub(super) fn spell_targets<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     let v = d.view();
     let cx = context(g, &v, &c.filter, (ctl, source), Some(ev));
     let only = c.value & cond::ONLY_TARGET != 0;
-    targets::any(g, &v, prog, (&c.filter, &cx), ev, only, |t| {
+    targets::any(g, &v, prog, (&c.filter, &cx), ev, (only, false), |t| {
         each(t);
         false
     });
@@ -835,9 +870,7 @@ pub(crate) fn holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         cond::COUNT_VS_DEFENDING => count_vs_defending(g, &v, prog, c, &cx),
         // CR 603.4, 122.1: a count against the source's counters of one kind.
         cond::COUNT_VS_COUNTERS => count_vs_counters(g, &v, prog, c, &cx),
-        cond::RING_BEARER => {
-            crate::control::combat::require::ring_bearer_cond(g, &v, prog, source, ctl)
-        }
+        cond::RING_BEARER => ring_bearer_cond(g, &v, prog, (source, ctl), c.value != 0),
         // CR 607.2m, 614.12b: an ability anchored to a word functions only
         // while its object's word choice is that word (CR 607.2f). The mark
         // names the object (CR 400.7), so a source whose slot now holds
@@ -854,17 +887,15 @@ pub(crate) fn holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         // CR 107.3m, 603.4: "if X is 5 or more" on the source's own enters trigger.
         cond::CAST_X => compare(arms::source_cast_x(g, source), c.cmp, c.value),
         // CR 702.74a, 603.4: "if its evoke cost was paid".
-        cond::ALT_PAID => alt_paid(g, source),
+        cond::ALT_PAID => alt_paid(g, source, c.value),
         // CR 601.2a, 603.4: "if you cast it (from your hand)".
-        cond::CAST_FROM => cast_from(g, source, c.value),
+        cond::CAST_FROM => cast_from(g, (source, ctl), c.value) != (c.cmp == cmp::NE),
         // CR 601.2a, 603.2, 108.3: the cast zone `CastCommitted` carries,
         // optional caster-ownership test, and optional negation.
         cond::EVENT_CAST_FROM => ev.is_some_and(|e| arms::event_cast_from(g, e, c, ctl)),
         // CR 509.3a, 509.3d, 702.110b, 603.2: the object of the pair the row's own
         // filter does not read.
-        cond::BLOCK_PAIR_OTHER | cond::EXPLOITED_OTHER => {
-            ev.is_some_and(|e| pair_other((g, &v, prog), (c, &cx), e))
-        }
+        cond::BLOCK_PAIR_OTHER | cond::EXPLOITED_OTHER => pair_other((g, &v, prog), (c, &cx), ev),
         cond::PARTY_SIZE | cond::DEVOTION => own_total(g, &v, prog, c, ctl),
         cond::SUBJECT_HAD_COUNTERS => ev.is_some_and(|e| had_counters(g, e)),
         // CR 603.10a, 603.4: "if it had no +1/+1 counters on it".
@@ -872,6 +903,8 @@ pub(crate) fn holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         cond::KICKED => kicked_row(g, source, c),
         // CR 702.112a, 603.4: the source's own designation when the event occurs.
         cond::RENOWNED => renowned_row(g, source, c),
+        // CR 508.1f, 603.4: "if it isn't being declared as an attacker".
+        cond::DECLARED_ATTACKER => ev.is_some_and(|e| being_declared(g, e, c)),
         cond::TRIBUTE_UNPAID => crate::chosen::tribute_unpaid(g, source), // CR 702.104b
         cond::ECHO => crate::act::echo::due(g, source, ctl),
         cond::OPPONENTS => compare(opponents(g, ctl), c.cmp, c.value),
@@ -885,6 +918,8 @@ pub(crate) fn holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         // CR 500.1, 603.4: the turn plan's cursor names the step now, which
         // is the step the event occurred in (an event is tested as it occurs).
         cond::STEP => step_row(g, c, ctl),
+        cond::FIRST_TURNS => first_turns(g, c, ctl),
+        cond::LATER_DRAW => seen.is_some_and(|s| nth::later_draw(g, c, s)),
         cond::DURING_COMBAT => during_combat(g),
         // CR 603.4, 726.2: "if you're the monarch", the controller's own
         // designation bit when the event occurs (`prop::MONARCH` reads the
@@ -916,10 +951,17 @@ pub(crate) fn holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         // CR 115.9b, 603.2: "a spell that targets ...", when the event occurs.
         cond::SPELL_TARGETS => {
             let only = c.value & cond::ONLY_TARGET != 0;
-            ev.is_some_and(|e| targets::any(g, &v, prog, (&c.filter, &cx), e, only, |_| true))
+            // Engine point (CR 115.9b): a player it targets is not looked at.
+            let player = c.value & cond::OR_A_PLAYER != 0
+                && !gx_state::mutant::on("activated-aims-at-objects-alone");
+            let how = (only, player);
+            ev.is_some_and(|e| targets::any(g, &v, prog, (&c.filter, &cx), e, how, |_| true))
         }
+        // CR 603.2, 608.2: what causes the event, as it occurs.
+        cond::CRAFTING => crate::control::cause::crafting(g, prog, ctl),
+        cond::CAUSED => ev.is_some_and(|e| caused::holds((g, &v, prog), c, (&cx, ctl), e)),
         k if distinct::property(k).is_some() => distinct::holds(g, &v, prog, c, &cx),
         // CR 603.4, 702.105a, 508.3a: seat comparisons and attacked-player tests; unknown kinds are false.
-        _ => compare::holds(g, &v, prog, c, &cx, ctl),
+        _ => compare::holds(g, &v, prog, c, &cx, (ctl, ev)),
     }
 }

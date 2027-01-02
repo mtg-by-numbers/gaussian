@@ -1,0 +1,48 @@
+# A sorcery gives its caster an extra turn and has them lose at the end step of that turn. The end
+# step of the turn it is cast in is another turn's: nothing triggers there. In the extra turn it does.
+scenario a-real-extra-turn-is-lost-at-its-own-end-step
+cites 513.1
+source cr-rule 513.1
+seats 2
+format duel
+tag turn extra trigger delayed oracle
+def "Borrowed Day" oracle 360039a5-1cbd-4ee3-8f94-21b5348e106a
+
+[setup]
+card p1 hand "Borrowed Day" as @s
+mana p1 {R}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p1 pass-to p1 end
+
+[expect]
+stack 0
+life p1 20
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority upkeep
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+lost p1
+winner p2

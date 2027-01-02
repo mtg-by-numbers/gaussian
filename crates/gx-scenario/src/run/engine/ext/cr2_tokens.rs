@@ -22,6 +22,9 @@ use gx_view::derive::Buffer;
 /// order among the waiting handles, never a place to look for the card.
 pub(in crate::run::engine) const AWAITED: u16 = 0;
 
+/// In the slot of a handle that waits: it waits for a copy of a spell, on the stack (CR 707.10).
+const AWAITED_SPELL: u16 = 1 << 15;
+
 fn check(ok: bool, got: String) -> Observed {
     if ok {
         Observed::Holds
@@ -81,16 +84,20 @@ pub(in crate::run::engine) fn rebind<G: Layout>(g: &mut Game<G>) {
         })
         .map(|b| usize::from(b.obj.slot))
         .collect();
-    for (_, h, card) in waiting {
+    for (order, h, card) in waiting {
         let found = {
             // An emblem is no token (CR 114.1) but is made as one is, in the command zone;
             // a melded permanent replaces its halves' slots with the combined card (CR 713).
             let command = zone::command(g.n());
             let r = g.g.regions();
-            // A copy of a card stands in the zone of that card until it is cast (CR 707.12).
-            let copied = |s: &Slot| s.status & status::COPY != 0 && s.zone != zone::stack(r.n);
+            // A copy of a card stands in the zone of that card until it is cast (CR 707.12); a copy of a spell
+            // is asked for by a word of its own.
+            let spell = order & AWAITED_SPELL != 0;
+            let copied =
+                |s: &Slot| s.status & status::COPY != 0 && (s.zone == zone::stack(r.n)) == spell;
             let made = |s: &Slot| {
-                s.status & status::TOKEN != 0 || s.zone == command || s.pile != 0 || copied(s)
+                let token = s.status & status::TOKEN != 0 || s.zone == command || s.pile != 0;
+                (token && !spell) || copied(s)
             };
             // A copy of a face-down object has a profile for its face and names no card (CR 708.2).
             let nameless = |s: &Slot| s.card == 0 && s.face & copy_val::PROFILE != 0;
@@ -342,6 +349,16 @@ pub(in crate::run::engine) fn setup<G: Layout>(g: &mut Game<G>, f: &ExtFact) -> 
                 .ok_or_else(|| refused(format!("await-copy: @{orig} unbound")))?
                 .card;
             await_card(g, h, card);
+            Ok(())
+        }
+        ("await-spell-copy", [Arg::Handle(h), Arg::Handle(orig)]) => {
+            let card = (g.handles.get(orig))
+                .ok_or_else(|| refused(format!("await-spell-copy: @{orig} unbound")))?
+                .card;
+            await_card(g, h, card);
+            if let Some(b) = g.handles.get_mut(h) {
+                b.obj.slot |= AWAITED_SPELL;
+            }
             Ok(())
         }
         ("await-ability", [Arg::Handle(h), Arg::Handle(src)]) => {

@@ -1,0 +1,35 @@
+# The Attraction of another player is exiled. In their own turn they cast it, and it is put into their junkyard,
+# not the one of the player who exiled it.
+scenario a-real-attraction-cast-on-a-later-turn-goes-to-its-owners-junkyard
+cites 718.6 718.6a
+source cr-rule 718.6
+seats 4
+format commander
+tag attraction oracle multiplayer
+def "Stand-in Ride" oracle 2155f3d8-c876-42bc-b546-a476425a4133
+def "Stand-in Release" oracle 49d6a9be-1d10-4ce4-afa3-aa637f39b898
+
+[setup]
+card p2 battlefield "Stand-in Ride" as @a
+card p1 hand "Stand-in Release" as @s
+mana p1 {U}{C}{C}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 cast @s target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+p2 cast @a as plotted
+
+[expect]
+zone @a junkyard
+stack 0
+count p2 graveyard 0

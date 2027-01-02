@@ -1,0 +1,49 @@
+# A token copy enters with its own "enters with a +1/+1 counter" and with the additional one (CR 707.5, 122.6, 614.1c).
+# The original keeps its one counter. Used twice in one turn, by two lands.
+scenario a-real-token-copy-enters-with-the-additional-counter-each-time
+cites 707.5
+source cr-rule 707.5
+seats 4
+format commander
+tag oracle tokens counters
+def "Copy Lake" oracle 3b577179-10d0-43f1-ac17-9dd2d12c965d
+def "Counted Shade" oracle 0f7f841a-1913-4396-9c94-bbd49dfdb9d1
+
+[setup]
+card p1 battlefield "Copy Lake" as @lake
+card p1 battlefield "Copy Lake" as @lake2
+card p1 battlefield "Counted Shade" as @shade counter +1/+1 1
+await-copy @made @shade
+await-copy @more @shade
+mana p1 {G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{U}{U}{U}{U}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @lake ability 1 target @shade
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @made +1/+1 2
+counter @shade +1/+1 1
+zone @lake graveyard
+
+[actions]
+p1 activate @lake2 ability 1 target @shade
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @more +1/+1 2
+counter @made +1/+1 2
+stats @made 2 2
+tokens p1 2 creature

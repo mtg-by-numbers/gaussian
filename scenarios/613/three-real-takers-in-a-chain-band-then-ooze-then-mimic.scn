@@ -1,0 +1,41 @@
+# p1's band (Oracle id 1d8c8c71, A) takes from p1's ooze (Oracle id 93cfa771, B), the ooze from p2's mimic
+# (Oracle id 22f0dbbb, C), which has a +1/+1 counter, and the mimic from p2's other creature (Oracle id 5e961d15).
+# Oldest first A, B, C: A depends on nothing, as B would give nothing now, and is oldest, so A applies first. B waits for C.
+# C applies, then B. A has applied: the band does not get the ping.
+scenario three-real-takers-in-a-chain-band-then-ooze-then-mimic
+cites 613.8a
+source cr-rule 613.8a
+seats 4
+format commander
+tag oracle layers multiplayer
+def "Hired Band" oracle 1d8c8c71-d569-450d-adc1-1a1b9aea0123
+def "Study Ooze" oracle 93cfa771-067f-44ed-9e29-6caf698ee9aa
+def "Toy Mimic" oracle 22f0dbbb-9d8d-42bc-8903-fc0b65e00952
+def "Spark Caller" oracle 5e961d15-5972-4e4b-9385-1cd7cd7c6bbe
+
+[setup]
+card p1 battlefield "Hired Band" as @m
+card p1 battlefield "Study Ooze" as @k
+card p2 battlefield "Toy Mimic" as @v counter +1/+1 1
+card p2 battlefield "Spark Caller" as @q
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @m 0
+not-offered activate @m 1
+
+[actions]
+p1 activate @m ability 0 target @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @m
+not-offered activate @m 1

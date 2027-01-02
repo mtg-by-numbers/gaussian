@@ -24,6 +24,8 @@ group! {
     DepartedTargetStillMatches,
     /// Changing a target judges legality for the changer, not the spell's controller (wrong, CR 115.7a).
     MustChangeJudgesChangersController,
+    /// An ability of a card in a hand is an ability of a permanent (wrong, CR 109.2, 113.7).
+    AbilitySourceZoneIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -47,6 +49,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::MustChangeJudgesChangersController,
         "must-change-judges-changers-controller",
     ),
+    (M::AbilitySourceZoneIgnored, "ability-source-zone-ignored"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -90,6 +93,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["115.7a"],
         &["a-real-target-with-no-other-to-take-its-place-stays"],
     ),
+    (
+        M::AbilitySourceZoneIgnored,
+        &["113.7"],
+        &["a-real-ability-of-a-discarded-card-is-from-no-artifact-or-creature"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -112,5 +120,9 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::MustChangeJudgesChangersController,
         "gx-core::control::cast::must",
+    ),
+    (
+        M::AbilitySourceZoneIgnored,
+        "gx-core::target::ability_source",
     ),
 ];

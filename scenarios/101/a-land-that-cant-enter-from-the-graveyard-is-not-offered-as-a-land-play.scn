@@ -1,0 +1,44 @@
+# Four seats. p1 may play lands from the graveyard, and p2's artifact keeps creature cards there from entering the
+# battlefield. A card that is a land and a creature can't be played from there, for "can't" wins (CR 101.2). The same
+# card in hand and a land in the graveyard that is no creature can. Once the artifact is gone the card can be played.
+scenario a-land-that-cant-enter-from-the-graveyard-is-not-offered-as-a-land-play
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag play zones oracle prohibition
+def "Yard Lens" oracle e4625704-1d52-44e4-804f-2f45644d76ac
+def "Shut Crypt" oracle 753cb2b2-24ce-484f-a2d0-be6fd2c67ebd
+def "Living Grove" oracle e996cd67-739c-40f4-b276-0042acf26c71
+def "Yard Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 battlefield "Yard Lens"
+card p2 battlefield "Shut Crypt" as @ban
+card p1 graveyard "Living Grove" as @grove
+card p1 graveyard "Yard Forest" as @forest
+card p1 hand "Living Grove" as @held
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-playable @grove
+playable @forest
+playable @held
+
+[actions]
+p1 op DESTROY @ban
+
+[expect]
+playable @grove
+
+[actions]
+p1 play @grove
+
+[expect]
+zone @grove battlefield
+lands-played p1 1

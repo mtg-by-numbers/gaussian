@@ -1,0 +1,74 @@
+# Two real adventurer cards (Oracle ids 5783facf-d26e-4aae-a753-b9dc553361c1 and
+# 6df03db9-e4b3-4931-94e3-c582d2b04110) die under their owner's control: each card is in its
+# owner's graveyard and its controller's trigger gives that player permission to cast it as
+# an Adventure (CR 400.3, 716.3).
+scenario a-real-adventure-permission-works-for-both-cards-under-their-owner
+cites 716.1
+source cr-rule 716.1
+seats 4
+format commander
+tag oracle faces cast graveyard trigger multiplayer owner
+def "Stand-in Rider" oracle 5783facf-d26e-4aae-a753-b9dc553361c1
+def "Stand-in Sleuth" oracle 6df03db9-e4b3-4931-94e3-c582d2b04110
+
+[setup]
+card p1 battlefield "Stand-in Rider" as @knight
+card p1 battlefield "Stand-in Sleuth" as @det
+mana p1 {B}{B}{3}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @knight
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @knight graveyard
+castable-face @knight 1 inset
+not-castable-face @knight 0
+
+[actions]
+p1 op DESTROY @det
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @knight graveyard
+zone @det graveyard
+castable-face @knight 1 inset
+not-castable-face @knight 0
+castable-face @det 1 inset
+not-castable-face @det 0
+not-castable-impulse @knight
+not-castable-impulse @det
+
+# Each is cast as its Adventure, one after the other.
+[actions]
+p1 cast @knight face 1 as inset
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @knight exile
+castable-face @det 1 inset
+
+[actions]
+p1 cast @det face 1 as inset
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @det exile

@@ -1,0 +1,60 @@
+# Four seats. A real creature (Oracle id d40e5a76) that attacks triggers if its defending player has two or fewer
+# cards in hand: p3 has two. The same creature attacking p2, who has three, does not trigger (CR 508.5, 603.4),
+# and its controller, who has none, is not asked. The one that attacks a planeswalker of p4 asks p4.
+scenario a-real-attacker-flies-over-a-player-with-two-cards-in-hand
+cites 508.5 603.4
+source cr-rule 508.5
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Stand-in Reaper" oracle d40e5a76-6c9a-47eb-b412-d3056cf36b3f
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Walker" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Stand-in Reaper" as @one
+card p1 battlefield "Stand-in Reaper" as @two
+card p1 battlefield "Stand-in Reaper" as @three
+card p2 hand "Stand-in Bear" x 3
+card p3 hand "Stand-in Bear" x 2
+card p4 hand "Stand-in Bear" x 1
+card p4 battlefield "Stand-in Walker" as @walker counter loyalty 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @one p3
+p1 attack @two p2
+p1 attack @three @walker
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 order 0
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @one flying
+not-keyword @two flying
+has-keyword @three flying

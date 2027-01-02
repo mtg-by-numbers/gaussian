@@ -26,6 +26,9 @@ use gx_view::ce::part::{Face, Program};
 use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
 
+/// A manifested card: a creature card turns up for its mana cost (CR 701.40b).
+const MANIFEST: u8 = gx_view::ce::part::face_down::MANIFEST;
+
 type St = n4::Store;
 type Dv = n4::Derived;
 type J = Full;
@@ -384,6 +387,22 @@ impl World {
         o
     }
 
+    /// `o` is tapped and its owner loses 1 life in the middle of a decision, which is asked again.
+    fn tapped_for_life(&mut self, o: ObjRef) -> Decision {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &self.book, &mut *self.x);
+        let mut cx =
+            Ctx::<J, dyn FullLog, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
+        let seat = cx.g.slots[usize::from(o.slot)].owner();
+        let b = cx.batch().unwrap();
+        cx.emit_with(&Event::lose_life(b, seat, 1, o.to_u32()), &[])
+            .unwrap();
+        cx.emit_with(&Event::tap(b, o.to_u32()), &[]).unwrap();
+        self.g.control.flags &= !gx_state::event::emit::DECISION_PENDING;
+        legal::clear_tag(&mut self.x.legal_tag);
+        self.drive_to(|_, _| true)
+    }
+
     fn legal(&self, dec: &Decision) -> &[u32] {
         &self.x.legal[..usize::from(dec.count)]
     }
@@ -494,7 +513,7 @@ fn a_and_d_turn_face_up_listed_only_when_payable_and_resolves_without_stack() {
 
     // (d) Unpayable cost ({1}{G} with empty pool and no mana sources) is not listed.
     let s0 = w_unpay.first_priority_seat();
-    let c_unpay = w_unpay.put_face_down(COLOSSUS, s0, 0);
+    let c_unpay = w_unpay.put_face_down(COLOSSUS, s0, MANIFEST);
     let dec_unpay = w_unpay.main1_for(s0);
     assert!(
         !w_unpay
@@ -506,7 +525,7 @@ fn a_and_d_turn_face_up_listed_only_when_payable_and_resolves_without_stack() {
     // (a) Payable face-down creature lists as SPECIAL operand(slot, TURN_FACE_UP)
     // and turns face up with no stack object and TurnFaceUp emitted (708.7, 701.40b).
     let seat = w.first_priority_seat();
-    let c = w.put_face_down(COLOSSUS, seat, 0);
+    let c = w.put_face_down(COLOSSUS, seat, MANIFEST);
     let g1 = w.create_in(GROVE, seat, zone::battlefield(4));
     let g2 = w.create_in(GROVE, seat, zone::battlefield(4));
     let dec = w.main1_for(seat);
@@ -543,9 +562,9 @@ fn b_noncreature_and_no_cost_not_listed() {
     let mut w = World::new(11);
     let armed = gx_alloc::check::arm();
     let seat = w.first_priority_seat();
-    let relic = w.put_face_down(RELIC, seat, 0);
-    let spark = w.put_face_down(SPARK, seat, 0);
-    let no_cost = w.put_face_down(NO_COST_BEAST, seat, 0);
+    let relic = w.put_face_down(RELIC, seat, MANIFEST);
+    let spark = w.put_face_down(SPARK, seat, MANIFEST);
+    let no_cost = w.put_face_down(NO_COST_BEAST, seat, MANIFEST);
     let g1 = w.create_in(GROVE, seat, zone::battlefield(4));
     let dec = w.main1_for(seat);
     let dec = w.pick(&dec, code(class::MANA, activate::operand(g1.slot, 0)));
@@ -569,7 +588,7 @@ fn c_legal_with_nonempty_stack_leaves_stack_untouched() {
     let mut w = World::new(12);
     let armed = gx_alloc::check::arm();
     let seat = w.first_priority_seat();
-    let c = w.put_face_down(WISP, seat, 0);
+    let c = w.put_face_down(WISP, seat, MANIFEST);
     let sp = w.create_in(SPARK, seat, zone::hand(usize::from(seat)));
     let g1 = w.create_in(GROVE, seat, zone::battlefield(4));
     let dec = w.main1_for(seat);
@@ -602,7 +621,7 @@ fn e_abandoned_payment_rolls_back_face_down_and_pool() {
     // WISP costs {G}. Seat has one MIRE (taps for {G}, or for {R} at 1 life),
     // one PEAK (taps only for {R}, keeping the window open while stuck), and
     // a GROVE tapped beforehand for {R} so the pool already holds 1 mana.
-    let c = w.put_face_down(WISP, seat, 0);
+    let c = w.put_face_down(WISP, seat, MANIFEST);
     let grove = w.create_in(MIRE, seat, zone::battlefield(4));
     let life = w.g.seats[usize::from(seat)].life;
     let _peak = w.create_in(PEAK, seat, zone::battlefield(4));
@@ -619,9 +638,11 @@ fn e_abandoned_payment_rolls_back_face_down_and_pool() {
     let win = w.pick(&dec, act);
     assert_eq!(win.kind, DecisionKind::Choose);
     assert_eq!(win.seat, seat);
-    // Tap MIRE for {R} (ability 1) so the pool now cannot pay {G}.
+    // MIRE for {R} would lose the payment, and the window lists no such ability (the engine's design); here its
+    // tap and the life happen all the same, and nothing is left that makes {G}.
     let tap_r = code(class::MANA, activate::operand(grove.slot, 1));
-    let stuck = w.pick(&win, tap_r);
+    assert!(!w.legal(&win).contains(&tap_r), "it loses the payment");
+    let stuck = w.tapped_for_life(grove);
     assert_eq!(stuck.kind, DecisionKind::Choose);
     let abandon = code(class::DONE, ABANDON);
     assert!(
@@ -661,7 +682,7 @@ fn f_turn_face_up_trigger_watcher_triggers() {
     let armed = gx_alloc::check::arm();
     let seat = w.first_priority_seat();
     let _watcher = w.create_in(WATCHER, seat, zone::battlefield(4));
-    let c = w.put_face_down(WISP, seat, 0);
+    let c = w.put_face_down(WISP, seat, MANIFEST);
     let g1 = w.create_in(GROVE, seat, zone::battlefield(4));
     let dec = w.main1_for(seat);
     let dec = w.pick(&dec, code(class::MANA, activate::operand(g1.slot, 0)));
@@ -687,9 +708,9 @@ fn g_canonical_legal_order_stays_ascending_by_slot() {
     let armed = gx_alloc::check::arm();
     let seat = w.first_priority_seat();
     // Interleave slots: face-down permanent, land in hand, face-down permanent, land in hand.
-    let fd1 = w.put_face_down(WISP, seat, 0);
+    let fd1 = w.put_face_down(WISP, seat, MANIFEST);
     let land1 = w.create_in(GROVE, seat, zone::hand(usize::from(seat)));
-    let fd2 = w.put_face_down(WISP, seat, 0);
+    let fd2 = w.put_face_down(WISP, seat, MANIFEST);
     let land2 = w.create_in(GROVE, seat, zone::hand(usize::from(seat)));
     let g1 = w.create_in(GROVE, seat, zone::battlefield(4));
     assert!(fd1.slot < land1.slot);

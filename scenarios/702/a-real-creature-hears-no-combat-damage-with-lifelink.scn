@@ -1,0 +1,50 @@
+# Four seats. A real white creature with lifelink (4e6c71e8-aeaf-404e-84c2-c79f2a1cbe4b) deals combat
+# damage: p1 gains 2 life, and no spell caused it. A real creature
+# (fffaa634-42a0-4038-b027-24f28754fec7) of p1 does not trigger.
+scenario a-real-creature-hears-no-combat-damage-with-lifelink
+cites 702.15b
+source cr-rule 702.15b
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card F" oracle fffaa634-42a0-4038-b027-24f28754fec7
+def "Card Knight" oracle 4e6c71e8-aeaf-404e-84c2-c79f2a1cbe4b
+
+[setup]
+card p1 battlefield "Card F" as @f
+card p1 battlefield "Card Knight" as @k
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @k p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+life p1 42
+decision p1 priority
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p1 42
+life p2 38
+stack 0

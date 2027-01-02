@@ -126,7 +126,7 @@ impl<B: MarkOps> Regions<'_, B> {
             .and_then(|sl| triggers::lone_group_word(sl.choice_at));
         let lki = match src {
             Some(x) => self.copy_lki_deltas(x, group)?,
-            None => triggers::LkiDeltas::EMPTY,
+            None => self.held_lki_deltas(&o)?,
         };
         let plan = self.plan_move(si as u16, zone::NONE, stack, Pos::Top)?;
         self.journal_move(&plan, ev.batch)?;
@@ -174,6 +174,9 @@ impl<B: MarkOps> Regions<'_, B> {
         self.copy_lki_save(&lki, o.base, ev.batch)?;
         let r = self.apply_plan(&plan)?;
         self.copy_runs(si, targets, choices, o.image.as_ref());
+        if o.stack_source == 0 {
+            self.uncast_fact(choices);
+        }
         if let Some(run) = group_run {
             self.copy_group_run(si, run, choices.map(|(_, at, _)| at), group_off, lone);
         }
@@ -303,7 +306,7 @@ impl<B: MarkOps> Regions<'_, B> {
             cast_as: s.cast_as,
             cast_x: s.cast_x,
             cast_flags: s.cast_flags,
-            paid: if s.stack_source != 0 { s.pile } else { 0 },
+            paid: s.pile,
             amount: s.counters_1,
             stack_source: s.stack_source,
             stack_ability: s.stack_ability,
@@ -329,6 +332,10 @@ impl<B: MarkOps> Regions<'_, B> {
         let at = core::mem::offset_of!(ChEntry, copy);
         let base = u32::from_le_bytes(l.chars_copy.get(at..at + 4)?.try_into().ok()?);
         let runs = |n: usize| (n != 0).then_some((0, n));
+        // Engine point (CR 113.7a, 608.2h): wrong, the copy of an ability that left has no source.
+        let extra = triggers::lki_row_ability(l, self.lki_spill);
+        let ability =
+            extra.filter(|a| a.source != 0 && !crate::mutant::on("ability-image-without-source"));
         let face = (base >> 16) as u8;
         let o = Original {
             card: base as u16,
@@ -336,9 +343,12 @@ impl<B: MarkOps> Regions<'_, B> {
             cast_as: img.cast_as,
             cast_x: img.cast_x,
             cast_flags: img.cast_flags,
-            paid: 0,
-            amount: 0,
-            stack_source: 0,
+            // Engine point (CR 608.2h): wrong, what the ability or spell's cost paid is not known to its copy.
+            paid: extra
+                .filter(|_| !crate::mutant::on("ability-image-without-paid-object"))
+                .map_or(0, |a| a.paid),
+            amount: ability.map_or(0, |a| a.amount),
+            stack_source: ability.map_or(0, |a| a.source),
             stack_ability: img.routine,
             base,
             targets: runs(img.targets().len()),
@@ -372,10 +382,32 @@ impl<B: MarkOps> Regions<'_, B> {
         if let Some((group_at, true)) = group {
             self.push_group_lki(group_at, &mut deltas, Some(K::CopyStack))?;
         }
+        self.lki_room(&deltas, K::CopyStack)?;
+        Ok(deltas)
+    }
+
+    /// The rows a copy `o` of an ability or spell that left the stack holds, as the original did
+    /// (CR 608.2h, 707.10).
+    fn held_lki_deltas(&self, o: &Original) -> Result<triggers::LkiDeltas, EmitError> {
+        let mut deltas = triggers::LkiDeltas::EMPTY;
+        let mut push = |word: u16| {
+            let row = word & crate::event::push_ability::LKI_MASK;
+            deltas.push(row.checked_sub(1).unwrap_or(triggers::NO_LKI), 1);
+        };
+        push(o.paid);
+        if o.stack_source != 0 {
+            push(o.cast_flags);
+        }
+        self.lki_room(&deltas, K::CopyStack)?;
+        Ok(deltas)
+    }
+
+    /// Whether each row of `deltas` is in use and has room for that many more holders.
+    pub(super) fn lki_room(&self, deltas: &triggers::LkiDeltas, k: K) -> Result<(), EmitError> {
         for &(row, n) in deltas.slice() {
             let l = self
                 .lki_used(usize::from(row))
-                .ok_or(EmitError::BadOperand(K::CopyStack))?;
+                .ok_or(EmitError::BadOperand(k))?;
             if u16::from(l.refs) + u16::from(n) > u16::from(u8::MAX - 1) {
                 return Err(EmitError::Capacity(CapacityExceeded {
                     what: Capacity::CopyRefs,
@@ -384,7 +416,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 }));
             }
         }
-        Ok(deltas)
+        Ok(())
     }
 
     /// Journals the rows [`Self::copy_lki_deltas`] found and the copied
@@ -416,6 +448,18 @@ impl<B: MarkOps> Regions<'_, B> {
                 None,
                 &mut spills,
             );
+        }
+    }
+
+    /// CR 707.10: the copy of a spell was not cast, so nothing was so as it was cast
+    /// ([`stack_word::AS_CAST`]); `choices` is its run. An ability's words are its own. Engine
+    /// point `copy-keeps-what-was-so-as-cast` (wrong): it has the original's answer.
+    fn uncast_fact(&mut self, choices: Option<(usize, usize, usize)>) {
+        let w = choices.and_then(|(_, at, _)| self.choices.get_mut(at));
+        if let Some(w) = w.filter(|w| **w & stack_word::AS_CAST != 0)
+            && !crate::mutant::on("copy-keeps-what-was-so-as-cast")
+        {
+            *w = stack_word::AS_CAST | stack_word::NOT_HELD;
         }
     }
 

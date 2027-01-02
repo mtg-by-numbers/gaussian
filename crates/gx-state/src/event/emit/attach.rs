@@ -92,6 +92,33 @@ pub fn attached_to(slots: &[Slot], host: usize) -> impl Iterator<Item = usize> +
     })
 }
 
+/// Whether what is attached in `s` counts: an attachment that is phased out is treated as though it does
+/// not exist (CR 702.26b).
+#[inline]
+fn counts(s: &Slot) -> bool {
+    // Engine point (CR 702.26b): wrong, it counts.
+    s.status & status::PHASED_OUT == 0 || crate::mutant::on("phased-attachment-counts")
+}
+
+/// [`attached_to`] as the rules see it: the attachments of `host` that are not phased out. Who asks what
+/// is attached to a permanent asks this; `attached_to` itself is for what keeps the links (the folds,
+/// phasing).
+pub fn attachments(slots: &[Slot], host: usize) -> impl Iterator<Item = usize> + '_ {
+    attached_to(slots, host).filter(|&x| slots.get(x).is_some_and(counts))
+}
+
+/// The attachments of players, without the phased-out ones as in [`attachments`]: the slot of each and
+/// its host's seat, over the permanents `field` lists (a player has no chain).
+pub fn player_attachments<'a>(
+    slots: &'a [Slot],
+    field: &'a [u16],
+) -> impl Iterator<Item = (usize, u8)> + 'a {
+    field.iter().filter_map(|&x| {
+        let s = slots.get(usize::from(x)).filter(|s| counts(s))?;
+        host_seat(s.attached).map(|seat| (usize::from(x), seat))
+    })
+}
+
 /// The host slots a change of one slot's `attached` link from `was` to
 /// `now` sets dirty (06 "Incremental behaviour", CR 613.7e): the host it
 /// joins and, when that differs, the one it leaves. A host's `chars` entry

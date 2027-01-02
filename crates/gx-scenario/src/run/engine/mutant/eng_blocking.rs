@@ -14,6 +14,10 @@ group! {
     AttackingAnyPlayer,
     /// "That player" of one creature's attack on a player is its own controller (wrong, CR 508.3a).
     AttackNamesTheAttacker,
+    /// Nothing is kept of the creatures that were blocking an attacker that left (wrong, CR 608.2h).
+    DepartedAttackerForgotten,
+    /// A creature removed from combat after its attacker left was not blocking it (wrong, CR 608.2h).
+    DepartedBlockersReadNow,
 }
 
 /// Engine point names.
@@ -23,6 +27,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::BlockingUnreadInStatics, "blocking-unread-in-statics"),
     (M::AttackingAnyPlayer, "attacking-any-player-is-that-player"),
     (M::AttackNamesTheAttacker, "attack-names-the-attacker"),
+    (M::DepartedAttackerForgotten, "departed-attacker-keeps-no-blockers"),
+    (M::DepartedBlockersReadNow, "departed-attackers-blockers-read-now"),
 ];
 
 /// No rule-wide mutants.
@@ -61,6 +67,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["508.3a"],
         &["a-real-attack-on-one-of-your-opponents-costs-that-player-life"],
     ),
+    (
+        M::DepartedAttackerForgotten,
+        &["608.2h"],
+        &[
+            "a-real-trigger-damages-what-blocked-its-source-as-it-left",
+            "a-real-ability-still-hits-a-blocker-of-its-source-that-left",
+            "a-real-creature-that-dies-with-a-blocker-destroys-the-other-one",
+            "a-real-creature-that-dies-destroys-one-blocker-of-two-attackers",
+            "a-real-creature-that-is-sacrificed-destroys-what-was-blocking-it-then",
+            "a-real-creature-that-dies-in-a-second-combat-destroys-only-its-blocker-then",
+            "a-real-end-of-combat-trigger-destroys-what-blocked-its-source-that-left",
+            "a-real-ability-shrinks-the-blockers-of-its-source-that-left",
+            "a-real-equipment-lets-its-creature-hit-a-blocker-though-it-left",
+        ],
+    ),
+    (
+        M::DepartedBlockersReadNow,
+        &["608.2h"],
+        &["a-real-trigger-damages-what-blocked-its-source-as-it-left", "a-real-creature-that-is-sacrificed-destroys-what-was-blocking-it-then"],
+    ),
 ];
 
 /// Module each engine point breaks.
@@ -70,4 +96,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BlockingUnreadInStatics, "gx-view::chars::attacked"),
     (M::AttackingAnyPlayer, "gx-core::control::combat"),
     (M::AttackNamesTheAttacker, "gx-core::trigger::attack"),
+    (M::DepartedAttackerForgotten, "gx-state::event::emit"),
+    (M::DepartedBlockersReadNow, "gx-core::control::combat"),
 ];

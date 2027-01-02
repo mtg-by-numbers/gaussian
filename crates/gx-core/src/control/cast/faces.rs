@@ -126,8 +126,10 @@ pub(crate) fn options(lay: u8, flags: u8, in_yard: bool) -> [Option<(u8, u8)>; 3
             None,
         ],
         // CR 702.103a: the card, or bestowed (face 1, the bestowed Aura, whose
-        // cost is the bestow cost).
-        layout::BESTOW => [Some((0, cast_as::NORMAL)), Some((1, cast_as::NORMAL)), None],
+        // cost is the bestow cost). CR 702.140a: or for its mutate cost.
+        layout::BESTOW | layout::MUTATE => {
+            [Some((0, cast_as::NORMAL)), Some((1, cast_as::NORMAL)), None]
+        }
         layout::ROOM => room_options(),
         _ => [Some((0, cast_as::NORMAL)), None, None],
     }
@@ -236,6 +238,16 @@ pub(super) fn list_card<
         {
             return false;
         }
+    }
+    // CR 702.162a: More Than Meets the Eye — cast a transforming card converted (back face up)
+    // for its alternative cost from hand or command zone.
+    if CASTING
+        && lay == layout::TRANSFORMING
+        && super::origin::disturb::converted_castable(cx, seat, (slot, card), ok, memo)
+            .unwrap_or(false)
+        && !sink.push(code(class::CAST, arg(slot, 1, cast_as::TRANSFORMED)))
+    {
+        return false;
     }
     true
 }

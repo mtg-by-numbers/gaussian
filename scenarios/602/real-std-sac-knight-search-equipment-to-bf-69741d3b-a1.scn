@@ -1,0 +1,76 @@
+# Four seats. CR 602.2b: a real {1}{W} 1/1 Human Advisor Knight (Oracle id
+# 69741d3b-1259-43f5-897f-6f4c3ca0844b) pays {4}{W}{W} and sacrifices itself
+# to search its controller's library for an Equipment card and put it onto the
+# battlefield. Activated at instant speed on p2's turn, it sacrifices itself
+# upfront, offers only the Equipment card in the library (not a non-Equipment
+# artifact or creature), and puts it directly onto the battlefield.
+scenario real-std-sac-knight-search-equipment-to-bf-69741d3b-a1
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle activated sacrifice search equipment opponent-turn multiplayer
+def "Stand-in Knight" oracle 69741d3b-1259-43f5-897f-6f4c3ca0844b
+def "Stand-in Boots" oracle 63bfb9ca-d9d5-4c17-be39-82eb115bc20c
+def "Stand-in Bauble" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7
+card p1 battlefield "Stand-in Knight" as @knt
+card p1 battlefield "Stand-in Meadow" as @w1
+card p1 battlefield "Stand-in Meadow" as @w2
+card p1 battlefield "Stand-in Meadow" as @w3
+card p1 battlefield "Stand-in Meadow" as @w4
+card p1 battlefield "Stand-in Meadow" as @w5
+card p1 battlefield "Stand-in Meadow" as @w6
+card p1 library "Stand-in Boots" as @eq
+card p1 library "Stand-in Bauble" as @art
+card p1 library "Stand-in Bear" as @cr
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @w1 ability 0
+p1 activate @w2 ability 0
+p1 activate @w3 ability 0
+p1 activate @w4 ability 0
+p1 activate @w5 ability 0
+p1 activate @w6 ability 0
+
+[expect]
+offered activate @knt 0
+
+[actions]
+p1 activate @knt ability 0
+
+[expect]
+zone @knt graveyard
+zone @eq library
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @eq
+not-offered choose @art
+not-offered choose @cr
+offered choose done
+
+[actions]
+p1 choose @eq
+
+[expect]
+zone @eq battlefield

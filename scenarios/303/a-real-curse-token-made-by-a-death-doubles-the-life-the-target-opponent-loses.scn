@@ -1,0 +1,49 @@
+scenario a-real-curse-token-made-by-a-death-doubles-the-life-the-target-opponent-loses
+cites 303.4f
+source cr-rule 303.4f
+seats 4
+format commander
+tag trigger token replace multiplayer oracle
+def "Kind Angel" oracle 7126be80-cebc-4868-b39d-8b215410f575
+
+[setup]
+card p1 battlefield "Kind Angel" as @x
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 op GAIN_LIFE p1 2
+
+[expect]
+life p1 44
+
+[actions]
+p1 op DESTROY @x
+
+[expect]
+not-offered choose p1
+offered choose p2
+
+[actions]
+p1 choose p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 enchantment
+
+[actions]
+p1 op LOSE_LIFE p1 1
+p1 op LOSE_LIFE p2 1
+p1 op LOSE_LIFE p3 1
+
+[expect]
+life p1 43
+life p2 39
+life p3 38

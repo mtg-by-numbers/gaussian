@@ -1,0 +1,28 @@
+# Two black mana for abilities of creatures alone pay for the ability of the cleric twice. It gives as much black
+# mana back, for two life, and that pays for a spell.
+scenario a-real-black-mana-for-creature-abilities-is-changed-for-black-mana-for-a-spell
+cites 106.6 601.2g
+source cr-rule 106.6
+seats 4
+format commander
+tag oracle cost mana
+def "Stand-in Black Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Haste Hero" oracle 700ef9c8-698b-45f7-a1fd-dec74e553224
+def "Stand-in Life Fed Cleric" oracle 695ce90b-a5a2-4d8c-ac05-07f04010603e
+def "Stand-in Three Drop Flyer" oracle 759af941-f6a3-4726-91f2-9b1e4e55ea71
+
+[setup]
+life p1 2
+card p1 battlefield "Stand-in Life Fed Cleric"
+card p1 battlefield "Stand-in Haste Hero"
+card p1 battlefield "Stand-in Black Land"
+card p1 hand "Stand-in Three Drop Flyer" as @s
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @s

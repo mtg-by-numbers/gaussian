@@ -1,0 +1,47 @@
+# The land chose Elf. An Elf cast with its mana is not countered.
+scenario mana-of-a-chosen-type-makes-its-creature-spell-uncounterable
+cites 106.6 101.2
+source cr-rule 106.6
+seats 4
+format commander
+tag mana cast oracle multiplayer
+def "Stand-in Cavern" oracle 89ca686a-7c72-4d8f-9290-e89635624a83
+def "Stand-in Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Stand-in No" oracle 2e712090-2284-4325-8ee8-38cd0e2bedd8
+
+[setup]
+card p1 hand "Stand-in Cavern" as @c
+card p1 hand "Stand-in Elf" as @e
+card p2 hand "Stand-in No" as @no
+mana p2 {U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @c
+p1 choose Elf
+p1 activate @c ability 5
+p1 cast @e
+p1 pass
+p2 cast @no target @e
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @no graveyard
+zone @e stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @e battlefield

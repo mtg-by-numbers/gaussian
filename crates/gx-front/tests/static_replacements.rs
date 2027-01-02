@@ -7,9 +7,20 @@
 
 gx_alloc::install!();
 
-use gx_front::ir::ability::{Ability, Repl};
+use gx_front::ir::ability::{Ability, DamageClass, Repl};
+use gx_front::ir::filter::{Filter, ObjRef};
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability;
+
+/// All combat damage to this is prevented (CR 615.1, 510.2).
+fn no_combat_damage() -> Repl {
+    Repl::PreventDamage {
+        sources: Filter::Any,
+        objects: Filter::SameObject(ObjRef::Source),
+        players: None,
+        kind: DamageClass::Combat,
+    }
+}
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -79,7 +90,7 @@ fn refusal(a: &Value) -> Option<String> {
 fn prevent_combat_damage_to_self_lowers() {
     assert_eq!(
         ability::ability(&prevent_combat()),
-        Ok(Ability::Replacement(Repl::PreventCombatDamageToSelf))
+        Ok(Ability::Replacement(no_combat_damage()))
     );
 }
 
@@ -218,6 +229,12 @@ fn token_doubler_lowers() {
         ability::ability(&tokens(3, "", YOU)),
         Ok(Ability::Replacement(Repl::TokensTimes(3)))
     );
+    // Whoever creates them.
+    assert_eq!(
+        ability::ability(&tokens(2, "", "null")),
+        Ok(Ability::Replacement(Repl::AnyTokensTimes(2)))
+    );
+    assert!(ability::ability(&tokens(1, "", "null")).is_err());
     // A recipe that is not a defined token stays refused.
     assert_eq!(
         refusal(&tokens(1, r#"{"words":"CreatingEffect"}"#, YOU)),
@@ -485,32 +502,28 @@ fn another_number_of_counters_put_on_this_permanent() {
             Ok(Ability::Replacement(Repl::PutCounters(Box::new(
                 PutCounters {
                     kind: None,
-                    objects: gx_front::ir::filter::Filter::SameObject(
+                    objects: Some(gx_front::ir::filter::Filter::SameObject(
                         gx_front::ir::filter::ObjRef::Source
-                    ),
+                    )),
+                    players: None,
+                    by_effect: false,
                     by: Putter::Any,
                     change,
                 }
             ))))
         );
     }
-    let one = pair("Add", 1);
-    for (more, to, want) in [
-        (
-            format!(r#""players":{YOU},"effect_only":false"#),
-            &one,
-            "replaced counters on players",
-        ),
-        (
-            r#""players":null,"effect_only":true"#.into(),
-            &one,
-            "replaced counters of an effect",
-        ),
-        (plain.into(), &pair("Add", 0), "replaced counter number"),
-    ] {
-        let err = format!("{:?}", ability::ability(&put_counters(&more, to)));
-        assert!(err.contains(want), "{err}");
-    }
+    // CR 122.1, 614.16: on a player too, and only those an effect puts.
+    let more = |more: &str| match ability::ability(&put_counters(more, &pair("Add", 1))) {
+        Ok(Ability::Replacement(Repl::PutCounters(p))) => (p.players, p.by_effect),
+        other => panic!("{other:?}"),
+    };
+    let you = gx_front::ir::filter::PlayerSet::One(gx_front::ir::filter::PlayerRef::You);
+    let on_you = format!(r#""players":{YOU},"effect_only":false"#);
+    assert_eq!(more(&on_you), (Some(you), false));
+    assert_eq!(more(r#""players":null,"effect_only":true"#), (None, true));
+    let err = format!("{:?}", ability::ability(&put_counters(plain, &pair("Add", 0))));
+    assert!(err.contains("replaced counter number"), "{err}");
 }
 
 /// A replacement of one event of `players` that is cancelled for `then`.
@@ -592,6 +605,7 @@ fn a_draw_becomes_something_else() {
             players,
             later,
             instead,
+            optional: false,
         };
         assert_eq!(yours(&then), Ok(Ability::Replacement(want)));
     }
@@ -601,8 +615,73 @@ fn a_draw_becomes_something_else() {
         players: PlayerSet::One(PlayerRef::You),
         later: true,
         instead: DrawnInstead::Draw(2),
+        optional: false,
     };
     assert_eq!(ability::ability(&later), Ok(Ability::Replacement(want)));
+}
+
+/// CR 614.6, 701.20b: the top card, revealed in place of your draw, is the one that is moved when it is what was asked
+/// for; a move of anything else than the card revealed keeps the refusal.
+#[test]
+fn a_draw_becomes_a_card_revealed_and_then_moved_or_drawn() {
+    use gx_front::ir::ability::DrawnInstead;
+    let one = r#"{"kind":"Constant","args":1}"#;
+    let top = |zone: &str| {
+        format!(
+            r#"{{"kind":"Take","args":{{"count":{one},"from":"Top","objects":{{"kind":"Zone","args":{{"filter":{ANY},"kind":"Card","scope":{{"Players":{{"players":{YOU},"zone":"{zone}"}}}}}}}}}}}}"#
+        )
+    };
+    let read = |moved: &str| {
+        let show = format!(r#"{{"kind":"Reveal","args":{{"objects":{}}}}}"#, top("Library"));
+        let away = format!(
+            r#"{{"kind":"Move","args":{{"destination":{{"OwnersGraveyard":{{"counters":[],"states":[]}}}},"objects":{moved},"qualifiers":[]}}}}"#
+        );
+        let ask = format!(
+            r#"{{"kind":"If","args":{{"condition":{{"kind":"Compare","args":{{"left":{{"kind":"CountObjects","args":{{"kind":"Matching","args":{{"filter":{{"kind":"CardType","args":"Creature"}},"objects":{{"kind":"Observed","args":0}}}}}}}},"test":{{"kind":"Compare","args":{{"comparison":"GreaterOrEqual","value":{one}}}}}}}}},"then":{{"instructions":[{}]}},"otherwise":{{"instructions":[{}]}}}}}}"#,
+            effect(4294967294, &away),
+            effect(4294967293, &operation("Draw", one, YOU)),
+        );
+        let event = format!(r#"{{"Player":{{"event":"Draw","players":{YOU}}}}}"#);
+        let cancel = effect(4294967295, &modify(r#""Cancel""#));
+        ability::ability(&replacement("Battlefield", &event, &[cancel, effect(0, &show), ask]))
+    };
+    let Ok(Ability::Replacement(Repl::DrawInstead { instead, optional, .. })) = read(&top("Library")) else {
+        panic!("the revealed card is refused")
+    };
+    assert!(matches!(instead, DrawnInstead::Run(_)) && !optional);
+    assert!(read(&top("Exile")).is_err());
+}
+
+/// CR 121.2a, 616.1g: all the cards of one instruction are replaced at once: any number of yours by that many and
+/// one, two or more of an opponent's by a card for each of you. What says neither keeps the refusal.
+#[test]
+fn a_whole_instruction_to_draw_is_replaced_by_a_text() {
+    use gx_front::ir::ability::Replaced;
+    use gx_front::ir::filter::{PlayerRef, PlayerSet};
+    let one = r#"{"kind":"Constant","args":1}"#;
+    let more = format!(r#"{{"kind":"Add","args":[{{"kind":"EventAmount"}},{one}]}}"#);
+    let of = |a: &Value| match ability::ability(a) {
+        Ok(Ability::Replacement(Repl::TextInstead(Replaced::Draws(who, least), _))) => Some((who, least)),
+        _ => None,
+    };
+    let yours = player_event("DrawCards", YOU, &[operation("Draw", &more, YOU)]);
+    assert_eq!(of(&yours), Some((PlayerSet::One(PlayerRef::You), 1)));
+    let player = |cmp: &str| {
+        format!(
+            r#"{{"Measured":{{"amount":{{"kind":"Constant","args":2}},"comparison":"{cmp}","event":{{"Player":{{"event":"DrawCards","players":{OPPONENTS}}}}}}}}}"#
+        )
+    };
+    let both = [
+        effect(0, &modify(r#""Cancel""#)),
+        effect(1, &operation("Draw", one, YOU)),
+        effect(1, &operation("Draw", one, THAT_PLAYER)),
+    ];
+    let measured = |cmp| of(&replacement("Battlefield", &player(cmp), &both));
+    assert_eq!(
+        measured("GreaterOrEqual"),
+        Some((PlayerSet::Opponents(PlayerRef::You), 2))
+    );
+    assert_eq!(measured("LessOrEqual"), None);
 }
 
 /// CR 614.6: an opponent's draw is replaced by what the replacement's controller does; that player
@@ -699,4 +778,114 @@ fn damage_is_changed_by_a_number_the_board_gives() {
     assert_eq!(less(&own), Some((true, BodyAct::PreventSome(BodyNumber::Power))));
     assert_eq!(less(&yours), Some((true, BodyAct::PreventSome(BodyNumber::Creatures))));
     assert_eq!(more(&power(r#"{"kind":"EventSubject"}"#)), None);
+}
+
+/// "If a source would deal N or more damage", or damage to this of N or less (CR 614.1a, 615.1): the
+/// amount a body applies to is in its own field. Damage that is one event for each recipient, or a
+/// comparison no card has, keeps the refusal.
+#[test]
+fn damage_of_so_much_has_the_amount_in_its_body() {
+    use gx_front::ir::shield::{BodyAct, BodyWhen};
+    let read = |event: &str, cmp: &str, n: i64, change: &str| {
+        let event = format!(
+            r#"{{"Measured":{{"event":{event},"comparison":"{cmp}","amount":{{"kind":"Constant","args":{n}}}}}}}"#
+        );
+        match ability::ability(&replacement("Battlefield", &event, &[effect(0, &modify(change))])) {
+            Ok(Ability::Replacement(Repl::DamageBody(b))) => Some((
+                b.when,
+                b.prevents,
+                b.steps.iter().map(|s| (s.act.clone(), s.fixed)).collect::<Vec<_>>(),
+            )),
+            _ => None,
+        }
+    };
+    let own = damage_event("Any", SELF, ANY);
+    let three = r#"{"SetAmount":{"kind":"Constant","args":3}}"#;
+    let all = r#"{"PreventDamage":"All"}"#;
+    assert_eq!(
+        read(&own, "GreaterOrEqual", 4, three),
+        Some((BodyWhen::AtLeast(4), false, vec![(BodyAct::Set, 3)]))
+    );
+    assert_eq!(
+        read(&own, "LessOrEqual", 3, all),
+        Some((BodyWhen::AtMost(3), true, Vec::new()))
+    );
+    assert_eq!(read(&own, "Equal", 3, all), None);
+    let batch = own.replace("SourceRecipient", "Recipient");
+    assert_eq!(read(&batch, "GreaterOrEqual", 4, three), None);
+}
+
+/// "An amount of damage less than its power ... deals damage equal to its power instead" (CR 614.1a): one
+/// number, read twice. Two different numbers, or another comparison, keep the refusal.
+#[test]
+fn damage_below_a_number_becomes_that_number() {
+    use gx_front::ir::shield::{BodyAct, BodyNumber, BodyWhen};
+    let of = |p: &str| {
+        format!(
+            r#"{{"kind":"ObjectProperty","args":{{"object":{{"kind":"Source"}},"property":"{p}","information":"CurrentOrLastKnown"}}}}"#
+        )
+    };
+    let read = |cmp: &str, below: &str, to: &str| {
+        let own = damage_event("Any", SELF, ANY);
+        let event =
+            format!(r#"{{"Measured":{{"event":{own},"comparison":"{cmp}","amount":{below}}}}}"#);
+        let set = modify(&format!(r#"{{"SetAmount":{to}}}"#));
+        match ability::ability(&replacement("Battlefield", &event, &[effect(0, &set)])) {
+            Ok(Ability::Replacement(Repl::DamageBody(b))) => Some((b.when, b.prevents, b.steps[0].act.clone())),
+            _ => None,
+        }
+    };
+    let (power, toughness) = (of("Power"), of("Toughness"));
+    assert_eq!(
+        read("Less", &power, &power),
+        Some((BodyWhen::BelowSet, false, BodyAct::SetTo(BodyNumber::Power)))
+    );
+    assert_eq!(read("Less", &toughness, &power), None);
+    assert_eq!(read("LessOrEqual", &power, &power), None);
+}
+
+/// "You may skip that draw instead" and "you may put a counter on this instead" (CR 614.10, 614.11): a
+/// choice whose last program draws the card is an optional replacement by its first. A choice of an
+/// opponent, or a last program that does something else, keeps the refusal.
+#[test]
+fn a_draw_you_may_replace_is_optional() {
+    use gx_front::ir::ability::DrawnInstead;
+    use gx_front::ir::shield::{BodyAct, BodyOn};
+    let cancel = || effect(0, &modify(r#""Cancel""#));
+    let choose = |actor: &str, first: &[String], last: &[String]| {
+        let program =
+            |i: &[String]| format!(r#"{{"kind":"Program","args":{{"instructions":[{}]}}}}"#, i.join(","));
+        effect(
+            1,
+            &format!(
+                r#"{{"kind":"ChooseAction","args":{{"actor":{actor},"villainous":false,"options":[{},{}]}}}}"#,
+                program(first),
+                program(last)
+            ),
+        )
+    };
+    let event = format!(r#"{{"Player":{{"event":"Draw","players":{YOU}}}}}"#);
+    let read = |body: &[String]| match ability::ability(&replacement("Battlefield", &event, body)) {
+        Ok(Ability::Replacement(Repl::DrawInstead { instead, optional, .. })) => Some((instead, optional)),
+        _ => None,
+    };
+    let one = r#"{"kind":"Constant","args":1}"#;
+    let draw = || effect(2, &operation("Draw", one, YOU));
+    let gain = || effect(2, &operation("GainLife", one, YOU));
+    let keep = [cancel(), draw()];
+    assert_eq!(
+        read(&[choose(YOU, &[cancel()], &keep)]),
+        Some((DrawnInstead::Nothing, true))
+    );
+    let put = effect(
+        3,
+        r#"{"kind":"PutCounters","args":{"placements":[{"amount":{"kind":"Constant","args":1},"kind":{"PowerToughness":[1,1]},"recipients":{"kind":"Objects","args":{"kind":"One","args":{"kind":"Source"}}},"selection":null}]}}"#,
+    );
+    let Some((DrawnInstead::Step(step), true)) = read(&[cancel(), choose(YOU, &[cancel(), put], &keep)]) else {
+        panic!("a counter in place of the draw is not read");
+    };
+    assert!(matches!(step.act, BodyAct::Put(_, BodyOn::Source)));
+    let theirs = r#"{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}"#;
+    assert_eq!(read(&[choose(theirs, &[cancel()], &keep)]), None);
+    assert_eq!(read(&[choose(YOU, &[cancel()], &[cancel(), gain()])]), None);
 }

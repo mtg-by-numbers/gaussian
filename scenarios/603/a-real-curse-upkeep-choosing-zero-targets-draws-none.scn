@@ -1,0 +1,49 @@
+# When the controller of an upkeep Curse chooses zero targets for its any-number player
+# target, no player draws any cards (CR 603.3d, 603.2).
+scenario a-real-curse-upkeep-choosing-zero-targets-draws-none
+cites 603.3d
+source cr-rule 603.3d
+seats 4
+format commander
+tag oracle
+def "Stand-in Watch" oracle 4fd061f2-7269-4eea-bc7c-95a123893efa
+
+[setup]
+card p1 hand "Stand-in Watch" as @c1
+mana p1 {4}{U}
+card p1 library "Filler Card" as @p1a
+card p2 library "Filler Card" as @p2a
+card p3 library "Filler Card" as @p3a
+card p4 library "Filler Card" as @p4a
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose done
+
+[actions]
+p1 choose done
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 hand 0
+count p2 hand 0
+count p3 hand 0
+count p4 hand 0
+decision p2 priority

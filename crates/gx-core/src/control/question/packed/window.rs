@@ -8,7 +8,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "The way out".
 
-use super::log::{self, Units};
+use super::log::{self, Rec, Units};
 use super::steps::{ask_after, ask_next};
 use super::*;
 use crate::payment::board::shifted;
@@ -85,10 +85,56 @@ pub struct Under {
     slot: u16,
     ability: u8,
     fee: Pips,
+    /// Its X, if it has one and that is announced (CR 107.3a).
+    x: Option<u8>,
+}
+
+/// Whether a wrong engine is on but one of the search itself: each other is a wrong count or a wrong judge, whose
+/// scenario needs their answers alone.
+#[inline]
+pub fn stands_down() -> bool {
+    let own = [
+        "mana-ability-x-between-unjudged",
+        "pay-window-lists-what-it-pays-for",
+        "graveyard-parts-share-a-kind",
+        "counters-among-needs-untapped",
+        "search-taps-nothing-for-an-untap-cost",
+        "fees-share-beside-restricted-mana",
+        "cost-group-of-the-graveyard-is-of-now",
+        "cast-from-elsewhere-unasked",
+        "counter-cost-asked-apart",
+        "counter-part-not-asked",
+        "counters-sum-read-once",
+        "pool-with-the-mana-pays-all",
+        "card-given-up-pays-as-the-source",
+        "cost-measures-sizes-of-now",
+        "mana-spending-locked-with-the-total",
+        "mana-pick-asks-the-records-alone",
+        "pay-window-step-taken-after-the-lands",
+        "pay-window-count-ends-unseen",
+        "mana-abilities-begun-in-any-order",
+        "delve-before-the-other-costs",
+        "search-buries-what-is-exiled",
+        "steps-that-an-open-row-sees-are-open",
+        "open-row-sees-no-difference",
+        "judge-any-life-in-doubt",
+        "judge-others-own-size-in-doubt",
+        "judge-life-of-others-unfelt",
+    ];
+    gx_state::mutant::any() && !gx_state::mutant::one_of(&own)
+}
+
+/// The rows of `b` that remove `x` counters, a bit each.
+fn of_x(b: &Board, x: u8) -> u64 {
+    let rows = b.seat.rows().iter().enumerate();
+    let of = rows.filter(|(_, r)| r.uses == x && !r.has(flag::ENERGY) || r.has(flag::OPEN));
+    of.fold(0, |m, (k, _)| m | 1 << k)
 }
 
 /// A payment that waits for an answer.
 pub struct Window {
+    /// The frame whose window it is.
+    f: FrameRef,
     seat: u8,
     of: Of,
     b: Board,
@@ -106,18 +152,16 @@ impl Window {
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         f: FrameRef,
     ) -> Result<Self, Left> {
-        Self::read_under(cx, f, None)
+        Self::read_under(cx, f, Known::default())
     }
 
-    /// [`Self::read`] with what is left of the ability of frame `f` ([`Board::rest`]).
+    /// [`Self::read`] with what is known of the ability of frame `f`.
     fn read_under<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         f: FrameRef,
-        rest: Option<Rest>,
+        mut known: Known,
     ) -> Result<Self, Left> {
-        // A wrong engine is a wrong count or a wrong judge: its scenario needs those.
-        #[cfg(debug_assertions)]
-        if gx_state::mutant::any() {
+        if stands_down() {
             return Err(Left::Skip(Skip::Frame));
         }
         let (mut under, mut n, mut play) = ([Under::default(); BEGUN], 0, f);
@@ -132,7 +176,16 @@ impl Window {
             all.reverse();
         }
         let seat = crate::control::pay::payer(cx, play);
+        let said = |u: &Under| {
+            u.x.map(|x| Said {
+                slot: u.slot,
+                ability: u.ability,
+                x,
+            })
+        };
+        known.said = known.said.or_else(|| under.iter().take(n).find_map(said));
         let mut w = Self {
+            f,
             seat,
             of: Of::Window(play),
             b: Board::NONE,
@@ -142,7 +195,8 @@ impl Window {
             asked: [([0; PLAIN], [0; mana::CELLS], Answer::No); ASKED],
             askeds: 0,
         };
-        fill_under(cx, seat, w.of, (None, rest), &mut w.b)?;
+        let of = (w.of, Announced::default());
+        fill_under(cx, seat, of, (None, known), &mut w.b)?;
         w.begun = begun(cx, under.get(..n).unwrap_or(&[]), &mut w.b)?;
         w.begun.last |= w.b.rest;
         Ok(w)
@@ -196,9 +250,45 @@ impl Window {
         }
     }
 
-    /// Whether some mana ability there costs mana.
+    /// The X of the mana ability of frame `f`, not announced yet, with which the payment around it surely cannot
+    /// be finished: `no` is told each up to `hi` (CR 107.3a, 601.2g, 602.2b).
+    pub fn no_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        f: FrameRef,
+        hi: u8,
+        mut no: impl FnMut(u8),
+    ) -> Option<()> {
+        around(cx, f).ok()??;
+        let mut w = Self::read(cx, f).ok()?;
+        let me = announced(cx, f).ok()?;
+        let mut all = rows_under(cx, (&mut w.b, &mut w.begun), &me).ok()?.all;
+        for x in 0..=hi {
+            let mut rows = all & of_x(&w.b, x);
+            // It has a row of its own only where it is said.
+            if rows == 0 && !gx_state::mutant::on("mana-ability-x-between-unjudged") {
+                let (slot, ability) = (me.slot, me.ability);
+                let said = Some(Said { slot, ability, x });
+                w = Self::read_under(cx, f, Known { said, rest: None }).ok()?;
+                let mine = rows_under(cx, (&mut w.b, &mut w.begun), &me).ok()?;
+                rows = mine.all & of_x(&w.b, x);
+                all = mine.all;
+            }
+            let next = w.begun.next(Some(First { rows, with: 0 }));
+            let told = (rows != 0)
+                .then(|| ask_next(cx, (w.seat, w.of), &w.b, (&next, w.way_out())))
+                .transpose();
+            if told.ok()? == Some(Answer::No) {
+                no(x);
+            }
+        }
+        Some(())
+    }
+
+    /// Whether some mana ability there costs mana and does not take its `{T}`: it can lead back to the same
+    /// window for ever.
     pub fn fees(&self) -> bool {
-        self.b.seat.fees != 0
+        let mut rows = self.b.seat.rows().iter();
+        rows.any(|r| r.fee != 0 && !r.has(flag::TAP))
     }
 
     /// What is under way.
@@ -211,9 +301,9 @@ impl Window {
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         (slot, i): (u16, u8),
     ) -> Result<Answer, Left> {
-        let mut under = self.under.iter().take(self.n);
-        if under.any(|u| u.slot == slot && same_printed(cx, slot, u.ability, i)) {
-            // It is not begun again before it has resolved (CR 605.3c).
+        // Engine point (CR 605.3c): wrong, what is being paid for can pay for itself.
+        let again = !gx_state::mutant::on("pay-window-lists-what-it-pays-for");
+        if again && activate::under_way(cx, self.f, slot)? >> i & 1 != 0 {
             return Ok(Answer::No);
         }
         let (mut b, mut begun, mut under) = (self.b, self.begun, self.under);
@@ -221,6 +311,7 @@ impl Window {
             slot,
             ability: i,
             fee: Pips::default(),
+            x: None,
         };
         let mine = rows_under(cx, (&mut b, &mut begun), &me)?;
         let rows = mine.all;
@@ -263,7 +354,13 @@ impl Window {
         }
         let mut told = self.ask_records(&b, None);
         if told == Answer::Limit(Why::Open) {
-            told = ask_after(cx, (self.seat, self.of), &self.b, (slot, i), self.way_out())?;
+            told = ask_after(
+                cx,
+                (self.seat, self.of),
+                &self.b,
+                Rec::one(slot, i),
+                self.way_out(),
+            )?;
         }
         if let Some(k) = self.asked.get_mut(self.askeds) {
             *k = (now.0, now.1, told);
@@ -298,6 +395,10 @@ impl Window {
             if self.b.help >> k & 1 == 0 || !self.b.seat.can(r, &self.b.state) {
                 continue;
             }
+            let capped = u8::from(y.key == how::CAPPED);
+            if self.b.most < capped {
+                continue;
+            }
             let pips = u16::from(y.mask & !how::BITS) | 1 << GENERIC;
             for g in (0..8).filter(|g| pips >> g & 1 != 0) {
                 let mut b = self.b;
@@ -305,6 +406,7 @@ impl Window {
                     continue;
                 };
                 *n -= 1;
+                b.most -= capped;
                 b.state.tapped |= bit(r.obj);
                 // One that helped to pay is not given up after that (CR 601.2h).
                 b.keep |= bit(r.obj) & b.seat.field;
@@ -428,9 +530,15 @@ fn announced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let ability = want.trailing_zeros() as u8;
         want &= want - 1;
         let ab = activate::ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, ability);
-        if ab.is_some_and(|ab| ab.effect.routine == routine) {
+        if let Some(ab) = ab.filter(|ab| ab.effect.routine == routine) {
             let fee = cx.read_plan(at).saturating_pips();
-            return Ok(Under { slot, ability, fee });
+            let x = activate::x_said(cx, f, &ab);
+            return Ok(Under {
+                slot,
+                ability,
+                fee,
+                x,
+            });
         }
     }
     // Its source has left, or does not have it any more.
@@ -461,23 +569,6 @@ pub(super) fn begun<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     Ok(out)
 }
 
-/// Whether abilities `a` and `b` of `slot` are halves of one printed ability
-/// (`Program::mana_with_prev`, CR 605.3c).
-fn same_printed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    slot: u16,
-    a: u8,
-    b: u8,
-) -> bool {
-    let (lo, hi) = (a.min(b), a.max(b));
-    let prog = cx.env.derive.prog;
-    lo == hi
-        || (lo..hi).all(|k| {
-            activate::ability_of(cx.g, &*cx.d, prog, slot, k + 1)
-                .is_some_and(|ab| prog.mana_with_prev(ab.effect.routine))
-        })
-}
-
 /// The rows of one ability, a bit each.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Rows {
@@ -496,6 +587,9 @@ pub(super) fn rows_under<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     u: &Under,
 ) -> Result<Rows, Left> {
     let mut out = rows_of(cx, (&mut *b, &mut *begun), (u.slot, u.ability))?;
+    if let Some(x) = u.x {
+        out.all &= of_x(b, x);
+    }
     let mut mine = b.seat.rows().iter().enumerate();
     if !mine.any(|(k, r)| out.all >> k & 1 != 0 && r.cell != 0) {
         return Ok(out);
@@ -542,7 +636,7 @@ fn rows_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let y = b.seat.adds(&r).copied().unwrap_or_default();
         let types = y.mask & !how::BITS;
         if r.ability <= i
-            && let Some(t) = shared_type(cx, (b.seat.seat, slot), (r.ability, i), types)?
+            && let Some(t) = shared_type(cx, (b.seat.seat, slot, r.uses), (r.ability, i), types)?
         {
             let (at, again) = split_row((b, begun), (k, r, y, i, t))?;
             if again {
@@ -551,7 +645,7 @@ fn rows_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             out.all |= 1 << at;
         } else if r.ability == i {
             out.all |= 1 << k;
-        } else if b.seat.fees != 0 && same_printed(cx, slot, r.ability, i) {
+        } else if b.seat.fees != 0 && activate::same_printed(cx, slot, r.ability, i) {
             out.beside |= 1 << k;
         }
     }
@@ -561,7 +655,7 @@ fn rows_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// The type `i` owns in a shared row, or `None` when `r` is not shared or `i` is past its types.
 fn shared_type<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (seat, slot): (u8, u16),
+    (seat, slot, x): (u8, u16, u8),
     (ra, i): (u8, u8),
     types: u8,
 ) -> Result<Option<u8>, StepError> {
@@ -578,8 +672,11 @@ fn shared_type<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         },
     };
     let one = |cx: &mut Ctx<'_, '_, J, L, G, C>, idx, t| -> Result<bool, StepError> {
-        let y = activate::question::adds(cx, (seat, slot), idx, true)?;
-        Ok(y.is_some_and(|y| lone(&y) == Some(t)))
+        // What a row takes from its cell is its X, if it has one (CR 107.3a).
+        let was = core::mem::replace(&mut cx.cost_x, x.into());
+        let y = activate::question::adds(cx, (seat, slot), idx, true);
+        cx.cost_x = was;
+        Ok(y?.is_some_and(|y| lone(&y) == Some(t)))
     };
     Ok((one(cx, ra, first)? && one(cx, ra + 1, second)?).then_some(nth))
 }

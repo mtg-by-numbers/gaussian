@@ -1,0 +1,77 @@
+# Four seats. CR 605.3b, 117.1d: a real colorless land (Oracle id
+# a8c70dab-1e27-4a9c-bd2d-910d5720d02d) taps and pays 1 life without using the
+# stack to add one mana of any color spendable only to cast an instant or
+# sorcery spell. Tapping under p1 for {U} (ability 2) costs 1 life (to 39) and
+# makes a {U} instant castable while a {U} creature stays uncastable; on p2's
+# turn p2 taps a second copy for {R} (ability 4, to 39 life) to cast a {R}
+# instant at p3.
+scenario real-std-land-pay-life-instant-sorcery-mana-a8c70dab-a1
+cites 605.3b 117.1d
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle standard multiplayer land mana-ability pay-life restricted
+def "Stand-in Tower" oracle a8c70dab-1e27-4a9c-bd2d-910d5720d02d
+def "Stand-in Cantrip" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Stand-in Sleuth" oracle 87ccb151-a948-4e5a-878b-0d46c921a2b7
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Tower" as @t1
+card p1 hand "Stand-in Cantrip" as @inst
+card p1 hand "Stand-in Sleuth" as @crea
+card p2 battlefield "Stand-in Tower" as @t2
+card p2 hand "Stand-in Bolt" as @bolt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @t1 2
+
+[actions]
+p1 activate @t1 ability 2
+
+[expect]
+tapped @t1
+life p1 39
+count p1 stack 0
+pool p1 1
+castable @inst
+not-castable @crea
+not-offered activate @t1 2
+
+[actions]
+p1 cast @inst
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass-to p2 main1
+p2 activate @t2 ability 4
+
+[expect]
+tapped @t2
+life p2 39
+count p2 stack 0
+pool p2 1
+castable @bolt
+
+[actions]
+p2 cast @bolt target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p3 37
+pool p2 0

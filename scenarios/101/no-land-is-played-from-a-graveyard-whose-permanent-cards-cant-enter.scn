@@ -1,0 +1,35 @@
+# Four seats. p1 may play lands from the graveyard, and no permanent card there can enter the battlefield: no land is
+# offered from there (CR 101.2). The turn's land comes from the hand.
+scenario no-land-is-played-from-a-graveyard-whose-permanent-cards-cant-enter
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag play zones oracle prohibition
+def "Yard Lens" oracle e4625704-1d52-44e4-804f-2f45644d76ac
+def "Sealed Tomb" oracle 7866ab01-22f3-4d87-bdb0-c0ae0e91ffc9
+def "Yard Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 battlefield "Yard Lens"
+card p2 battlefield "Sealed Tomb"
+card p1 graveyard "Yard Forest" as @forest
+card p1 hand "Yard Forest" as @held
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-playable @forest
+playable @held
+
+[actions]
+p1 play @held
+
+[expect]
+zone @held battlefield
+zone @forest graveyard
+lands-played p1 1

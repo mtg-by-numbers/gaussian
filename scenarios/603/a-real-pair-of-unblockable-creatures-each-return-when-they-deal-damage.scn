@@ -1,0 +1,73 @@
+# Two planeswalkers (Oracle id 781162c4-9c0f-436c-b9a5-214e60e009e4), which the legend rule spares here, each
+# make a creature unblockable. Two delayed triggers wait at once, and each returns its own creature to its
+# owner's hand when that one deals damage. A third attacker stays (CR 603.7c).
+scenario a-real-pair-of-unblockable-creatures-each-return-when-they-deal-damage
+cites 603.7c
+source cr-rule 603.7c
+seats 3
+format commander
+tag delayed damage hand planeswalker oracle multiplayer
+def "Card A" oracle 781162c4-9c0f-436c-b9a5-214e60e009e4
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Elder Bear" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+def "Two Names" oracle 7c9c3060-ca9d-4868-84c6-2a95b0fa8885
+
+[setup]
+card p1 battlefield "Two Names" as @g
+card p1 battlefield "Card A" as @s counter loyalty 4
+card p1 battlefield "Card A" as @t counter loyalty 4
+card p1 battlefield "Bear" as @a
+card p1 battlefield "Elder Bear" as @b
+card p1 battlefield "Bear" as @o
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 0 target @a
+p1 pass
+p2 pass
+p3 pass
+p1 activate @t ability 0 target @b
+p1 pass
+p2 pass
+p3 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p1 attack @a p2
+p1 attack @b p3
+p1 attack @o p2
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+life p3 37
+decision p1 trigger-order
+
+[actions]
+p1 choose ordered-ordinals 1 2
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @a hand
+zone @b hand
+zone @o battlefield
+stack 0

@@ -16,3 +16,15 @@ fn what_a_token_enters_as_a_copy_of_is_undone_saved_and_loaded() {
         each_action_undone_and_forked(name);
     }
 }
+
+/// Three players on a layout of four seats: the zones of the staged batch go by the layout (CR 400.1).
+#[test]
+fn a_token_that_asks_in_a_game_of_three_players_is_undone_saved_and_loaded() {
+    for name in [
+        "614/a-real-token-asks-as-it-enters-in-a-game-of-three-players",
+        "614/a-real-land-is-untapped-beside-the-dragon-its-player-controls-in-a-game-of-three-players",
+        "702/a-creature-that-left-with-its-owner-is-not-devoured-in-a-game-of-three-players",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}

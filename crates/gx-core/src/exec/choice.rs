@@ -32,6 +32,7 @@ use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::store::d04_control_stack::FrameChoose;
 use gx_state::zone::{self, status};
 use gx_view::derive::{Buffer, Source, ViewId};
 
@@ -39,14 +40,21 @@ use super::{Exec, ExecError, Regs, Routine, SEAT_LIMIT, derive_err, live};
 use crate::control::choose::{ALL_SEATS, APNAP, kind};
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
 
-mod counter_kind;
+pub(crate) mod counter_kind;
 mod library;
+pub(crate) use forbidden::{leave_out, sift};
 pub(in crate::exec) use library::posed_instr;
-pub(crate) use library::posed_source;
+pub(crate) use library::{posed_choice, posed_filter, set_filled, set_source};
+mod barred;
 mod forbidden;
+pub(crate) use forbidden::own_pick_later;
 mod gone;
 mod name;
 mod objs;
+pub(crate) use objs::{
+    Pose, hand_bounds, mixed_bounds, mixed_flag, mixed_owner_mode, obj_bounds, pose_mixed,
+    pose_object,
+};
 pub mod option;
 mod random;
 mod random_among;
@@ -74,7 +82,11 @@ impl Exec<'_> {
         let lib = seat
             .filter(|&s| (s as usize) < r.n)
             .map(|s| zone::library(s as usize));
-        lib.is_some_and(|z| zone::segment(r.order, r.zones, r.index, z).is_empty())
+        lib.is_some_and(|z| {
+            zone::cards(r.order, r.zones, r.index, r.slots, (z, r.n))
+                .next()
+                .is_none()
+        })
     }
 
     /// Runs `TEST` or `CHOOSE_MAY`.
@@ -122,7 +134,8 @@ impl Exec<'_> {
                     }
                     return Ok(());
                 };
-                let seat = Self::seat(g, s, pc, op)?;
+                // Bits 28 to 31 say where the picks of the players before are ([`tell_earlier`]).
+                let seat = Self::seat(g, s & 0x0FFF_FFFF, pc, op)?;
                 // Engine point (CR 121.3, 121.3a): wrong, a draw from an empty
                 // library is not offered.
                 if gx_state::mutant::on("empty-draw-not-offered")
@@ -130,12 +143,13 @@ impl Exec<'_> {
                 {
                     return Ok(());
                 }
-                // CR 118.12, 119.7, 121.3, 122.5, 608.2d, 701.14b, 701.26a, 702.58a: skip posing
+                // CR 118.12, 119.7, 121.3, 122.5, 608.2d, 701.14b, 702.58a: skip posing
                 // a `may` choice when its guarded action cannot happen.
-                if self.skip_impossible_move_counters(g, routine, a, pc)
+                if self.skip_impossible_move_counters(g, d, routine, a, pc)
+                    || self.skip_barred_put(g, d, routine, a, pc)
                     || self.skip_impossible_fight(g, d, routine, a, pc)
-                    || self.skip_tap_of_gone(g, routine, a, pc)
                     || self.skip_stopped(g, d, routine, a, pc)
+                    || self.skip_barred_search(g, d, routine, a, seat, pc)?
                 {
                     return Ok(());
                 }
@@ -148,7 +162,7 @@ impl Exec<'_> {
                     reg,
                 });
             }
-            Opcode::ChooseValue => self.choose_value_step(g, routine, ins, pc)?,
+            Opcode::ChooseValue => self.choose_value_step(g, d, routine, ins, pc)?,
             other => return Err(ExecError::Unsupported(other)),
         }
         Ok(())
@@ -190,13 +204,13 @@ impl Exec<'_> {
         // CR 608.2d, 609.3). `max == 0` clears `reg` and skips without
         // suspending.
         if from_hand {
-            let (seat_raw, min, max, mode) = choose_hand::unpack(s);
+            let (seat_raw, _, max, _) = choose_hand::unpack(s);
             let seat = Self::seat(g, u32::from(seat_raw), pc, op)?;
             if max == 0 {
                 self.clear_set::<J, L, G>(g, d, log, reg, pc)?;
                 return Ok(());
             }
-            let min = min.min(max);
+            let (min, max, mode) = objs::hand_bounds(s);
             // CR 700.3, 608.2d: a pile, or a pick, is of the register's objects,
             // in any zone; the pick replaces the register (`choose/set.rs`).
             if mode == choose_hand::PILE || mode == choose_hand::AMONG {
@@ -235,10 +249,7 @@ impl Exec<'_> {
         // `DONE` offered immediately so the chooser may decline: CR 608.2d).
         // A chooser with fewer candidates than `min` picks all it can
         // (CR 701.21a, 101.3, 101.4).
-        let word = (s >> 8) as u8;
-        let upto = word & 0x80 != 0;
-        let n = (word & 0x7F).max(1);
-        let min = if upto { 0 } else { n };
+        let (min, max) = objs::obj_bounds(s);
         let s = one_seat(s & 0xFF);
         // `ALL_SEATS`: every live seat chooses, the active seat
         // first (CR 101.4); else the one seat named.
@@ -262,7 +273,7 @@ impl Exec<'_> {
             kind: kind::OBJECT | if all { APNAP } else { 0 },
             seat,
             min,
-            max: n,
+            max,
             reg,
         })
     }
@@ -340,18 +351,16 @@ impl Exec<'_> {
         crate::filter_cx::regs::fill(&mut cx, f, &self.regs.r, self.regs.dead);
         // CR 608.2b, 115.3: the targets the resolving object holds.
         crate::filter_cx::targets::fill_resolving(g, d, f, &mut cx, self.stack_obj);
-        if let Some(si) = live(g, o) {
-            if g.regions()
-                .slots
-                .get(si)
-                .is_none_or(|s| s.status & status::PHASED_OUT != 0)
-            {
+        if let Some(si) = self.here(g, o) {
+            let slot = g.regions().slots.get(si);
+            if slot.is_none_or(|s| s.status & status::PHASED_OUT != 0) {
                 return Ok(false);
             }
             self.work
                 .derive
                 .pull(&*g, d, ViewId::Chars)
                 .map_err(derive_err(pc))?;
+            self.blocked_known(g, f, pc)?; // CR 608.2h
             let prog = self.work.derive.prog;
             let v = d.view();
             return Ok(gx_view::chars::get(&v, si).is_some_and(|e| {
@@ -370,9 +379,10 @@ impl Exec<'_> {
                 // CR 700.9: the attachment state of the live object.
                 let st = (&*r.slots, &*r.counter_spill);
                 gx_view::chars::fill_worn(&mut c, f, (&v, prog), st, (si, cx.controller));
-                gx_view::chars::fill_printed(&mut c, f, prog, r.slots.get(si)); // CR 702.29b
-                gx_view::chars::fill_family(&mut c, f, v.chars_spill, prog, &e); // CR 702.51a
+                gx_view::chars::fill_printed(&mut c, f, prog, r.patches, r.slots.get(si)); // CR 702.29b
+                gx_view::chars::fill_family(&mut c, f, (v.chars_spill, &*r.patches), prog, &e); // CR 702.51a
                 crate::trigger::suspend::fill_given(&mut c, f, &r, si); // CR 702.62a
+                crate::filter_cx::shared::fill(&mut c, f, g, (&v, prog), (si, &cx)); // CR 109.3
                 pf::test(f, &c, &cx)
             }));
         }
@@ -393,14 +403,17 @@ impl Exec<'_> {
         self.fill_lki_host(g, d, (&mut c, f), (o, cx.controller), pc)?;
         crate::facts::fill_turn_history_obj(&mut c, f, g, self.group, o);
         crate::facts::fill_damage_pair(&mut c, f, &g.regions(), &cx, o);
+        // CR 700.9, 608.2h: what was attached to it, and its counters, as it left.
+        c.worn |= crate::act::lki::kept_worn(&e);
         // CR 702.51a: a departed member has the face it had.
-        gx_view::chars::fill_family(&mut c, f, &[], prog, &e);
+        gx_view::chars::fill_family(&mut c, f, (&[][..], &*g.regions().patches), prog, &e);
+        crate::filter_cx::shared::fill_departed(&mut c, f, g, (&d.view(), prog), (&e, &cx)); // CR 109.3
         Ok(pf::test(f, &c, &cx))
     }
 
     /// CR 301.5, 303.4, 608.2h: the host a departed object last had, read as that
     /// permanent is now—or as it last existed if it also left—for a filter that
-    /// tests the host's characteristics.
+    /// tests the host's characteristics; and whom the object was attacking as it left.
     fn fill_lki_host<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -412,6 +425,7 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
+        self.fill_departed_attack(g, (c, f), (o, you));
         if !f.reads_host() {
             return Ok(());
         }
@@ -521,6 +535,11 @@ pub(crate) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         ExecError::Choose { kind: k, .. } if k & 0x0f == kind::OPTION => {
             option::option_resolve(cx, f, e, regs, kept, last)
         }
+        // CR 614.17b: what can't be sacrificed leaves the set before anybody picks from it.
+        ExecError::Sift { pc, reg } => {
+            crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
+            forbidden::sift(cx, f, reg)
+        }
         // CR 707.10d, 707.10e: whether the object is a legal target for the copy.
         ExecError::Legal { .. } => {
             crate::control::resolve::copy_legal::answer(cx, f, e, regs, kept)
@@ -560,6 +579,38 @@ pub(crate) fn activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         }
         _ => Err(exec_error(e, pc)),
     }
+}
+
+/// Notes on the `Choose` frame at `frame` where the players before this one left their picks or votes, for a
+/// `CHOOSE_HAND`, `CHOOSE_OBJ`, `CHOOSE_MAY` or `CHOOSE_VALUE` at `last` of frame `f` that says so (CR 101.4b;
+/// `gx_view::seat_view::round_picks` and `word_votes` read it).
+fn tell_earlier<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (f, last): (FrameRef, u16),
+    frame: u16,
+    regs: &Regs,
+) -> Result<(), StepError> {
+    let set = match library::posed_instr(cx, f, last).map(|i| (i.op, i.args)) {
+        Some((Opcode::ChooseHand | Opcode::ChooseObj, [_, _, Arg::Reg(k)]))
+        | Some((Opcode::ChooseMay, [_, Arg::Reg(k), _])) => {
+            choose_hand::earlier(regs.r.get(usize::from(k)).copied().unwrap_or(0))
+        }
+        Some((Opcode::ChooseValue, [_, Arg::Imm(i), _]))
+            if i & gx_prog::op::choose_option::MULTI == 0 =>
+        {
+            (i >> gx_prog::op::OPTION_VOTES) as u8
+        }
+        _ => 0,
+    };
+    // Engine point (CR 101.4b): wrong, a player isn't told what was picked before in a loop over the players.
+    if set == 0 || gx_state::mutant::on("loop-picks-untold") {
+        return Ok(());
+    }
+    cx.set(
+        usize::from(frame) + core::mem::offset_of!(FrameChoose, earlier),
+        1,
+        u64::from(set),
+    )
 }
 
 // ---------------------------------------------------------------- flow
@@ -628,7 +679,10 @@ fn flow_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         dest: f.at,
         reg,
     };
-    crate::control::choose::push(cx, &spec)?;
+    let frame = crate::control::choose::push(cx, &spec)?;
+    if kind == crate::control::choose::kind::FLOW {
+        tell_earlier(cx, (f, last), frame, regs)?;
+    }
     Ok(Flow::Continue)
 }
 

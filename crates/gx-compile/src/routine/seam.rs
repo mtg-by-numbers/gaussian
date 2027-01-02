@@ -8,7 +8,7 @@ use gx_ir::effect::Effect;
 
 mod amass;
 mod explore;
-mod gain_control;
+pub(super) mod gain_control;
 mod owners;
 
 /// Compile one of the planned effects through its own module.
@@ -32,7 +32,6 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             upto,
             tapped,
         } => put_from_hand::line(filter, *upto, *tapped, c, t),
-        Effect::CreateTokensTapped(k) => tokens::line_tapped(k, c, t),
         Effect::CreateTokensSized(k, (p, n)) => tokens::line_sized(k, (p, n), c, t),
         Effect::ReturnAfter { objects, until } => super::until::returned(objects, *until, t),
         Effect::BecomeMonarch(p) => {
@@ -48,7 +47,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             t.lines.push(format!("DESIGNATE {s}, #{id}, #0"));
             Ok(())
         }
-        Effect::KeepPlayer(p) => super::players::kept::add(p, t),
+        Effect::KeepPlayer(p) => super::players::kept::add(p, c, t),
         // CR 701.49a: the engine moves the marker or starts a dungeon (`exec::venture`);
         // the quality is 0 until a venture names its dungeon (CR 701.49d).
         Effect::Venture(p) => {
@@ -57,14 +56,16 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             Ok(())
         }
         // CR 508.7, 118.12 (seam M1Z-3): built by M1Z-8 and M1Z-9.
-        Effect::ReselectAttack(o) => m1z_8::line(*o, c, t),
+        Effect::ReselectAttack(o, may) => m1z_8::line(*o, *may, c, t),
         Effect::TapAnyNumber { set, bind } => m1z_9::line(set, *bind, c, t),
         // SB-CTYPE (CR 608.2d, 205.3m): cards chunk 13.
-        Effect::ChooseCreatureType => super::choose_type::line(t),
+        Effect::ChooseCreatureType(except) => super::choose_type::line(except.as_deref(), t),
+        Effect::ChooseCardName(who, of) => super::choose_type::name(*who, *of, t),
+        Effect::Secret(x) => super::secret::line(*x, c, t),
         // RS-701-44 (CR 701.44a, 701.44c): rules sub-orch run 37.
         Effect::Explore(o) => explore::line(*o, c, t),
         // RS-701-47 (CR 701.47a): rules sub-orch run 37.
-        Effect::Amass { n, .. } => amass::line(n, c, t),
+        Effect::Amass { who, n, .. } => amass::line(who, n, c, t),
         // CR 613.1b (#2913): each player gains control of what they own.
         Effect::OwnersGainControl(f) => owners::line(f, c, t),
         // CR 613.1b, 608.2c (#4578): a player gains control of a permanent; if they do, `then`.
@@ -73,16 +74,4 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         Effect::KeywordAct(a) => super::keyword_act::line(a, c, t),
         _ => Err("engine:not a planned effect".into()),
     }
-}
-
-/// The refusal for an effect whose seam has landed but whose lane has not built
-/// it yet, refused by name.
-pub(super) fn unbuilt(e: &Effect) -> crate::filter::Refusal {
-    match e {
-        Effect::Prepare(_) | Effect::Unprepare(_) => "engine:prepare",
-        // CR 701.21a (seam M1L-21b): built by M1L-21b.
-        Effect::SacrificeN { .. } => "engine:sacrifice n not built",
-        _ => "compile:unbuilt",
-    }
-    .into()
 }

@@ -1,0 +1,59 @@
+# A real creature (Oracle id 5446c92f) gives all other Zombies an ability for {B} that regenerates them: one
+# lives through a damage spell, tapped. An opponent's Zombie has the ability as well, the creature itself has
+# not.
+scenario a-real-zombie-gives-the-others-regeneration
+cites 613.1f
+source cr-rule 613.1f
+seats 4
+format commander
+tag grant activate regenerate multiplayer oracle
+def "Stand-in Master" oracle 5446c92f-ff22-4e9b-a2f6-e64c8560c1e0
+def "Stand-in Zombie" oracle fea95888-e16a-4209-9cd4-623f7f4d2f67
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Black Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Master" as @m
+card p1 battlefield "Stand-in Zombie" as @z
+card p2 battlefield "Stand-in Zombie" as @o
+card p2 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Black Fen" as @s
+card p1 battlefield "Black Fen" as @w
+card p1 hand "Stand-in Bolt" as @k
+card p1 battlefield "Red Peak" as @r
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @z 0
+not-offered activate @m
+
+[actions]
+p1 activate @w
+p1 activate @z ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @r
+p1 cast @k target @z
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @z battlefield
+tapped @z
+
+[actions]
+p1 pass
+
+[expect]
+offered activate @o 0

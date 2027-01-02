@@ -1,0 +1,24 @@
+# CR 601.2f: an ability of one generic and one coloured mana, less two but not under one: the coloured one is enough.
+scenario a-real-ability-cost-floor-counts-the-white-mana-8de3eabe
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag oracle activate cost reduce floor
+def "Stand-in Reducer" oracle 8de3eabe-9a8f-4865-beef-a4888c081d39
+def "Stand-in Pump" oracle 00bcfbaf-cd31-4688-973e-4238749051b7
+
+[setup]
+card p1 battlefield "Stand-in Reducer" as @r
+card p1 battlefield "Stand-in Pump" as @pump
+mana p1 {W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority main1
+offered activate @pump 0

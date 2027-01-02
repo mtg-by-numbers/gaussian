@@ -64,9 +64,9 @@ const GRAVE: Dest = Dest::Zone(Destination::Graveyard);
 const HAND: Dest = Dest::Zone(Destination::Hand);
 const BOTTOM: Dest = Dest::Zone(Destination::LibraryBottom);
 
-/// CR 701.20a: each opponent reveals until a land, every revealed card (the
-/// land too) to its owner's graveyard in one batch: the found card stays in
-/// `s1`, and the library read is the loop's seat.
+/// CR 101.4, 701.20a: each opponent reveals until a land, then all opponents'
+/// revealed cards (the land too) move to their owners' graveyards in one
+/// `MOVE_SET`, one event however many they are.
 #[test]
 fn each_opponent_reveals_until_a_land_all_to_the_graveyard() {
     let b = Body {
@@ -83,10 +83,11 @@ fn each_opponent_reveals_until_a_land_all_to_the_graveyard() {
         }))],
         ..Default::default()
     };
-    let text = "FOR_EACH_SEAT r0, #1, #13; SET_OP s1, s1, #0; LOAD r1, #256; \
-        MUL r1, r1, #256; ADD r1, r1, #1; TAKE_TOP s0, r0, r1; \
-        FOR_EACH_IN r2, s0, #11; REVEAL r2, #255; SET_ADD s1, r2, #0; \
-        TEST r3, #0, r2; JUMP_IF_NOT r3, #4; MOVE_SET s1, #3, #0; NEXT #0; RET";
+    let text = "SET_OP s0, s0, #0; FOR_EACH_SEAT r0, #1, #12; LOAD r1, #256; \
+        MUL r1, r1, #256; ADD r1, r1, #1; TAKE_TOP s1, r0, r1; \
+        FOR_EACH_IN r2, s1, #11; REVEAL r2, #255; TEST r3, #0, r2; \
+        SET_ADD s0, r2, #0; JUMP_IF_NOT r3, #4; NEXT #1; \
+        MOVE_SET s0, #4099, #0; RET";
     assert_eq!(ops_of(&b), want(text));
 }
 
@@ -101,7 +102,7 @@ const DISCOVER: &str = "SET_OP s1, s1, #0; LOAD r2, #0; LOAD r0, #256; MUL r0, r
 
 /// CR 701.57a, 118.9, 601.2: every card taken is exiled; the found card may be
 /// cast without paying its mana cost (mana value at most the limit), else goes
-/// to the hand; the rest go from exile to the bottom in a random order.
+/// to the hand; the rest go from exile to the bottom in a random order. The act and its number are recorded last.
 #[test]
 fn discover_exiles_every_card_casts_free_else_hand_and_bottoms_the_rest() {
     let b = body(vec![reveal(
@@ -110,7 +111,10 @@ fn discover_exiles_every_card_casts_free_else_hand_and_bottoms_the_rest() {
         Rest::Bottom,
         Some(Value::Fixed(5)),
     )]);
-    let text = format!("{DISCOVER}; MOVE_SET s1, #1024, #0; RET");
+    let text = format!(
+        "{DISCOVER}; MOVE_SET s1, #1024, #1024; LOAD r3, #5; MUL r3, r3, #256; ADD r3, r3, #24; \
+         DESIGNATE ctx.controller, #35, r3; RET"
+    );
     assert_eq!(ops_of(&b), want(&text));
 }
 
@@ -136,7 +140,7 @@ fn cascade_casts_under_a_computed_cap_else_bottoms_the_found_card_too() {
         LOAD r4, #0; LOAD r2, #256; MUL r2, r2, #256; ADD r2, r2, #1; \
         TAKE_TOP s0, ctx.controller, r2; FOR_EACH_IN r3, s0, #17; TEST r4, #0, r3; \
         MOVE r3, #5, #0; SET_ADD s1, r3, #0; JUMP_IF_NOT r4, #8; GET r4, r3, #3; \
-        SET_ADD s0, r3, #0; CAST s0, #3, r1; MOVE_SET s1, #1024, #0; RET";
+        SET_ADD s0, r3, #0; CAST s0, #3, r1; MOVE_SET s1, #1024, #1024; RET";
     assert_eq!(ops_of(&b), want(text));
 }
 
@@ -170,7 +174,8 @@ fn discover_of_a_computed_number_reads_it_once_and_clamps_it() {
         TAKE_TOP s0, ctx.controller, r2; FOR_EACH_IN r3, s0, #19; TEST r4, #0, r3; \
         MOVE r3, #5, #0; SET_ADD s1, r3, #0; JUMP_IF_NOT r4, #8; SET_ADD s1, r3, #1; \
         GET r4, r3, #3; SET_ADD s0, r3, #0; CAST s0, #3, r1; MOVE r3, #1, #0; \
-        MOVE_SET s1, #1024, #0; RET";
+        MOVE_SET s1, #1024, #1024; MUL r5, r1, #256; ADD r5, r5, #24; \
+        DESIGNATE ctx.controller, #35, r5; RET";
     assert_eq!(ops, want(text));
 }
 
@@ -219,7 +224,8 @@ fn the_found_cards_mana_value_reads_the_kept_register() {
     )]);
     b.effects.push(Effect::GainLife(you, found.clone()));
     let text = format!(
-        "{DISCOVER}; MOVE_SET s1, #1024, #0; SUB r3, #10, r2; MAX r3, r3, #0; \
+        "{DISCOVER}; MOVE_SET s1, #1024, #1024; LOAD r3, #5; MUL r3, r3, #256; ADD r3, r3, #24; \
+         DESIGNATE ctx.controller, #35, r3; SUB r3, #10, r2; MAX r3, r3, #0; \
          GAIN_LIFE ctx.controller, r3; RET"
     );
     assert_eq!(ops_of(&b), want(&text));
@@ -242,7 +248,7 @@ fn the_found_card_to_hand_and_the_rest_to_the_graveyard() {
     let text = "SET_OP s1, s1, #0; LOAD r0, #256; MUL r0, r0, #256; ADD r0, r0, #1; \
         TAKE_TOP s0, ctx.controller, r0; FOR_EACH_IN r1, s0, #12; REVEAL r1, #255; \
         SET_ADD s1, r1, #0; TEST r2, #0, r1; JUMP_IF_NOT r2, #3; SET_ADD s1, r1, #1; \
-        MOVE r1, #1, #0; MOVE_SET s1, #3, #0; RET";
+        MOVE r1, #1, #1024; MOVE_SET s1, #3, #0; RET";
     assert_eq!(ops_of(&b), want(text));
 }
 
@@ -258,7 +264,7 @@ fn the_found_card_onto_the_battlefield_for_you() {
     let text = "SET_OP s1, s1, #0; LOAD r0, #256; MUL r0, r0, #256; ADD r0, r0, #1; \
         TAKE_TOP s0, ctx.controller, r0; FOR_EACH_IN r1, s0, #12; REVEAL r1, #255; \
         SET_ADD s1, r1, #0; TEST r2, #0, r1; JUMP_IF_NOT r2, #3; SET_ADD s1, r1, #1; \
-        PUT_ONTO_BATTLEFIELD r1, ctx.controller, #0; MOVE_SET s1, #1024, #0; RET";
+        PUT_ONTO_BATTLEFIELD r1, ctx.controller, #0; MOVE_SET s1, #1024, #1024; RET";
     assert_eq!(ops_of(&b), want(text));
 }
 
@@ -302,12 +308,13 @@ fn the_rest_are_exiled_after_the_found_card_is_put() {
     let text = "SET_OP s1, s1, #0; LOAD r0, #256; MUL r0, r0, #256; ADD r0, r0, #1; \
         TAKE_TOP s0, ctx.controller, r0; FOR_EACH_IN r1, s0, #12; REVEAL r1, #255; \
         SET_ADD s1, r1, #0; TEST r2, #0, r1; JUMP_IF_NOT r2, #3; SET_ADD s1, r1, #1; \
-        MOVE r1, #1, #0; MOVE_SET s1, #5, #0; RET";
+        MOVE r1, #1, #1024; MOVE_SET s1, #5, #0; RET";
     assert_eq!(ops_of(&b), want(text));
 }
 
 /// CR 401.4, 608.2h: every revealed card to the bottom in the order the player
 /// picks, one at a time, and the found card's mana value kept for a later read.
+/// One card alone goes there seen by all (bit 10 of the move, CR 401.2).
 #[test]
 fn the_bottom_in_a_picked_order_keeps_the_found_cards_mana_value() {
     let mut b = body(vec![reveal(PlayerRef::You, BOTTOM, Rest::BottomChosen, None)]);
@@ -318,12 +325,13 @@ fn the_bottom_in_a_picked_order_keeps_the_found_cards_mana_value() {
     let text = "SET_OP s1, s1, #0; LOAD r2, #0; LOAD r0, #256; MUL r0, r0, #256; ADD r0, r0, #1; \
         TAKE_TOP s0, ctx.controller, r0; FOR_EACH_IN r1, s0, #12; REVEAL r1, #255; \
         SET_ADD s1, r1, #0; TEST r2, #0, r1; JUMP_IF_NOT r2, #4; GET r2, r1, #3; \
-        COUNT_SET r3, s1, #0; LE r3, r3, #1; JUMP_IF r3, #30; LOAD r4, #33025; \
-        SEARCH r4, #10, ctx.controller; COUNT_SET r3, s0, #0; JUMP_IF_NOT r3, #30; \
-        SET_OP s1, s0, #3; MOVE_SET s0, #256, #0; BATCH_OPEN; FOR_EACH_IN r3, s0, #25; \
-        LOOK_AT r3, ctx.controller; NEXT #22; BATCH_CLOSE; COUNT_SET r3, s1, #0; LE r3, r3, #1; \
-        JUMP_IF r3, #30; JUMP #16; MOVE_SET s1, #256, #0; BATCH_OPEN; FOR_EACH_IN r3, s1, #35; \
-        LOOK_AT r3, ctx.controller; NEXT #32; BATCH_CLOSE; GAIN_LIFE ctx.controller, r2; RET";
+        COUNT_SET r3, s1, #0; LE r3, r3, #1; JUMP_IF_NOT r3, #17; \
+        MOVE_SET s1, #256, #1024; JUMP #38; LOAD r4, #33025; \
+        SEARCH r4, #10, ctx.controller; COUNT_SET r3, s0, #0; JUMP_IF_NOT r3, #32; \
+        SET_OP s1, s0, #3; MOVE_SET s0, #256, #0; BATCH_OPEN; FOR_EACH_IN r3, s0, #27; \
+        LOOK_AT r3, ctx.controller; NEXT #24; BATCH_CLOSE; COUNT_SET r3, s1, #0; LE r3, r3, #1; \
+        JUMP_IF r3, #32; JUMP #18; MOVE_SET s1, #256, #0; BATCH_OPEN; FOR_EACH_IN r3, s1, #37; \
+        LOOK_AT r3, ctx.controller; NEXT #34; BATCH_CLOSE; GAIN_LIFE ctx.controller, r2; RET";
     assert_eq!(ops_of(&b), want(text));
 }
 

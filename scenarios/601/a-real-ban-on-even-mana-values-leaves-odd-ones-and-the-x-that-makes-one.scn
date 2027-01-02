@@ -1,0 +1,69 @@
+# Oracle id 70ac902e-1eb5-4f83-a5a6-00ac89cfe50f: no opponent of its controller casts a spell with an even mana value. A spell with X is odd or even by
+# the X chosen (CR 202.3e, 601.3a); a mana value of 0 is even.
+scenario a-real-ban-on-even-mana-values-leaves-odd-ones-and-the-x-that-makes-one
+cites 601.3 601.3a 202.3e
+source cr-rule 601.3a
+seats 4
+format commander
+tag static oracle multiplayer cast prohibition x
+def "Stand-in Winnower" oracle 70ac902e-1eb5-4f83-a5a6-00ac89cfe50f
+def "Stand-in Strike" oracle f34b9bc4-7bfe-47fd-ba23-4eeeb46026eb
+def "Stand-in Shock" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Stand-in Blaze" oracle 0596920f-9946-42f4-a03b-24aab67f9f1b
+def "Stand-in Endless" oracle 7a51780a-fa28-4ee0-94c7-4330800ca9cb
+
+[setup]
+card p1 battlefield "Stand-in Winnower" as @w
+card p1 hand "Stand-in Strike" as @mine
+card p2 hand "Stand-in Strike" as @two
+card p2 hand "Stand-in Shock" as @one
+card p2 hand "Stand-in Blaze" as @x
+card p2 hand "Stand-in Endless" as @e
+mana p1 {1}{R}
+mana p2 {4}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[expect]
+not-offered cast @two
+offered cast @one
+offered cast @x
+offered cast @e
+
+[actions]
+p2 cast @e
+
+[expect]
+decision p2 choose
+not-offered amount 0
+offered amount 1
+not-offered amount 2
+offered amount 3
+
+[actions]
+p2 choose 1
+
+[expect]
+mana-value @e 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered cast @mine
+
+[actions]
+p1 pass
+p2 cast @x
+
+[expect]
+decision p2 choose
+offered amount 0
+not-offered amount 1
+offered amount 2

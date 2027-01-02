@@ -1,0 +1,67 @@
+# A creature's ability gives the next creature spell of the turn cascade: a card in the graveyard that hears spells
+# with cascade triggers on it (CR 702.85a, 113.10), and not on the creature spell after that.
+scenario the-next-creature-spell-that-a-real-creature-gives-cascade-is-one-with-cascade
+cites 702.85a
+source cr-rule 702.85a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Foul Piper" oracle 6bd38092-7788-4bb6-9447-16c56e11e603
+def "Dawn Bird" oracle a98cc4d0-a322-4142-aee0-83f39b137616
+def "Red Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Fern Hollow" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 battlefield "Foul Piper" as @g
+card p1 battlefield "Plain Cub" as @food
+card p1 battlefield "Red Ridge" x 8
+card p1 battlefield "Fern Hollow" x 2
+card p1 graveyard "Dawn Bird" as @ph
+card p1 hand "Red Giant" as @first
+card p1 hand "Plain Cub" as @second
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @g ability 0
+p1 choose @food
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @first
+
+[expect]
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ph hand
+
+[actions]
+p1 cast @second
+
+[expect]
+stack 1

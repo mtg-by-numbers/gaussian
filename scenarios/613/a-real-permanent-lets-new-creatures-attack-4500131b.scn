@@ -1,0 +1,53 @@
+# A real permanent (Oracle id 4500131b) gives haste to every creature: one cast in the turn attacks at once
+# and deals its damage.
+scenario a-real-permanent-lets-new-creatures-attack-4500131b
+cites 613.1f
+source cr-rule 613.1f
+seats 4
+format commander
+tag grant keyword combat multiplayer oracle
+def "Stand-in Source" oracle 4500131b-7417-4f30-a1b0-97d51b2e6458
+def "Stand-in Walker" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+card p1 hand "Stand-in Walker" as @a
+card p2 battlefield "Stand-in Walker" as @o
+card p2 battlefield "Stand-in Bear" as @b
+mana p1 {C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @a haste
+has-keyword @o haste
+has-keyword @b haste
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p3
+
+[expect]
+attacking @a
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+life p3 39

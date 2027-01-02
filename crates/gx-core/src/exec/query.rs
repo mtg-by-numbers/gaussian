@@ -10,6 +10,7 @@
 //! Cost: none; it runs only for these ops. Each reads one or two `chars`
 //! entries (or the targets run of one stack object) and writes one register.
 
+use crate::marks::link::LINK_ORIGIN;
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::op::{Arg, Ctx, Opcode};
 use gx_prog::table::name::shares;
@@ -21,6 +22,7 @@ use gx_state::zone::{self, status};
 use gx_view::ce::part::{layer, zone_bit};
 use gx_view::derive::{Buffer, Source, ViewId};
 
+use super::super::obj_ops::{has_not_left, live_existing};
 use super::super::{Exec, ExecError, SEAT_LIMIT, derive_err, live};
 use super::At;
 
@@ -142,7 +144,7 @@ impl Exec<'_> {
         g: &mut G,
         o: u32,
     ) -> Option<([u32; RUN], usize)> {
-        let (_, img) = crate::act::held_spell(g, self.group?, o)?;
+        let (_, img) = crate::act::held_spell(g, self.group, o)?;
         let mut out = [0u32; RUN];
         let mut n = 0;
         let was = img.targets().iter();
@@ -243,7 +245,7 @@ impl Exec<'_> {
             let Some(&s) = g.regions().slots.get(si) else {
                 break;
             };
-            if s.zone == zone::NONE {
+            if s.zone == zone::NONE || zone::no_card(&s, g.regions().n) {
                 continue;
             }
             let o = ObjRef {
@@ -368,9 +370,10 @@ impl Exec<'_> {
             (si, cx.controller),
         );
         let prog = self.work.derive.prog;
-        gx_view::chars::fill_printed(&mut c, f, prog, r.slots.get(si)); // CR 702.29b
-        gx_view::chars::fill_family(&mut c, f, d.view().chars_spill, prog, e); // CR 702.51a
+        gx_view::chars::fill_printed(&mut c, f, prog, r.patches, r.slots.get(si)); // CR 702.29b
+        gx_view::chars::fill_family(&mut c, f, (d.view().chars_spill, &*r.patches), prog, e); // CR 702.51a
         crate::trigger::suspend::fill_given(&mut c, f, &r, si); // CR 702.62a
+        crate::filter_cx::shared::fill(&mut c, f, g, (&d.view(), prog), (si, &cx)); // CR 109.3
         pf::test(f, &c, &cx)
     }
 
@@ -416,6 +419,11 @@ impl Exec<'_> {
             Event::new(kind, 0).with_a(o).with_b(mask)
         };
         self.stage(ev, pc)?;
+        // The link that the `DELAY` after it takes back is read by nothing else.
+        if op == Opcode::Link && Self::imm(b) != u16::from(gx_prog::delayed::LINK) {
+            let origin = self.origin(g);
+            self.stage_origin(o, (LINK_ORIGIN, origin), pc)?;
+        }
         // Engine point (CR 701.20b): wrong, a revealed card leaves its zone
         // for exile.
         if op == Opcode::Reveal && gx_state::mutant::on("reveal-moves-card") {
@@ -439,6 +447,7 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         self.pull_chars(g, d, pc)?;
+        self.blocked_known(g, f, pc)?; // CR 608.2h
         let mut names = [0u32; 32];
         let mut n = 0usize;
         let mut all = true;
@@ -475,6 +484,7 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         self.pull_chars(g, d, pc)?;
+        self.blocked_known(g, f, pc)?; // CR 608.2h
         let prog = self.work.derive.prog;
         let bad = ExecError::Operand { pc, op };
         let pf::values::Asked { prop, other, set } =
@@ -521,6 +531,34 @@ impl Exec<'_> {
             seen.add(prog, &e, every).ok_or(bad)?;
         }
         Ok(seen.number())
+    }
+
+    /// `BASE_PT`: the base power (index 0) or toughness (1) of the object `x`, of none that is gone or phased
+    /// out (CR 208.4b, 702.26b); index 2 asks whether it has not left, as one that phased out has not (CR
+    /// 610.3a, 702.26d).
+    fn base_pt<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        (a, x, which): (Arg, Option<u32>, u16),
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        if which == gx_prog::op::BASE_PT_HAS_NOT_LEFT {
+            let there = x.is_some_and(|o| has_not_left(g, o));
+            self.query_set(a, there.then_some(false));
+            return Ok(());
+        }
+        match x.and_then(|o| live_existing(g, o)) {
+            Some(si) => {
+                let (p, t) = self.base_size(g, d, si, pc)?;
+                self.set(a, if which == 0 { p } else { t } as i32 as u32);
+            }
+            None => self.query_set(a, None),
+        }
+        Ok(())
     }
 
     /// Runs one of the query ops, LINK, NOTE, REVEAL, LOOK_AT (CR 113.6, 603.4, 701.20).
@@ -590,14 +628,8 @@ impl Exec<'_> {
                 let n = self.count_distinct(g, d, &f, c, (pc, op))?;
                 self.set(a, n);
             }
-            // CR 208.4b: the base power (index 0) or toughness (1) of the object.
-            Opcode::BasePt => match x.and_then(|o| live(g, o)) {
-                Some(si) => {
-                    let (p, t) = self.base_size(g, d, si, pc)?;
-                    self.set(a, if Self::imm(c) == 0 { p } else { t } as i32 as u32);
-                }
-                None => self.query_set(a, None),
-            },
+            // CR 208.4b, 610.3a: the base size of the object, or whether it has not left.
+            Opcode::BasePt => self.base_pt(g, d, (a, x, Self::imm(c)), pc)?,
             // CR 115.9a: how many times targets were chosen.
             Opcode::TargetCount => match x.and_then(|o| self.query_targets(g, o)) {
                 Some((_, n)) => self.set(a, n as u32),
@@ -615,6 +647,7 @@ impl Exec<'_> {
                 if n > 0 {
                     self.pull_chars(g, d, pc)?;
                 }
+                self.blocked_known(g, &f, pc)?; // CR 608.2h
                 let mut hits = 0;
                 for &t in ts.iter().take(n) {
                     hits += usize::from(self.query_passes(g, d, &f, t));

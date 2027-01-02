@@ -1,0 +1,47 @@
+# A token copy of a nonlegendary double-faced enchantment whose back face is
+# up is on that back face, with its back-face values; it is not a Saga, so no
+# lore counters are chosen for it (CR 707.2, 715.2b).
+scenario a-real-token-copy-of-a-double-faced-back-face-stays-on-that-face
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle token copy
+def "Stand-in 54ca5904" oracle 54ca5904-9099-497a-9684-101656025487
+def "Stand-in Back" oracle 096fbb51-be73-4edc-a051-770a12c09005
+
+[setup]
+card p1 battlefield "Stand-in 54ca5904" as @c back-face counter lore 0
+card p1 battlefield "Stand-in Back" as @t back-face
+await-copy @tok @t
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @c lore 1
+
+[expect]
+decision p1 choose
+offered target @t
+
+[actions]
+p1 choose target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 enchantment
+zone @tok battlefield
+back-face-up @tok
+power @tok 5
+toughness @tok 5
+has-keyword @tok vigilance
+counter @tok lore 0
+decision p1 priority
+count p1 stack 0

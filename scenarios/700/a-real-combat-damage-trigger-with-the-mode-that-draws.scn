@@ -1,0 +1,48 @@
+# Oracle id 8859a692-d107-4de2-9110-4681fc2761c7: its first mode has its controller draw a card and lose 1 life (CR 700.2b).
+scenario a-real-combat-damage-trigger-with-the-mode-that-draws
+cites 700.2b
+source cr-rule 700.2b
+seats 4
+format commander
+tag oracle trigger combat target multiplayer
+def "Card A" oracle 8859a692-d107-4de2-9110-4681fc2761c7
+def "Card O" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+def "Card R" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+
+[setup]
+card p1 battlefield "Card A" as @d
+card p2 battlefield "Card R" as @x counter charge 5 counter age 1
+card p1 library "Card O" x 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @d p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+life p1 39
+stack 0
+counter @x charge 5

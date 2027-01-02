@@ -152,7 +152,7 @@ fn pays_some<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     gx_state::mutant::on("life-spent-on-mana-that-cannot-pay")
         || (mana::admits(admit, k)
             && (wants(usize::from(unit::ty(k)))
-                || (wants(GENERIC) && unit::attr(k) & unit::GENERIC != 0)))
+                || (wants(GENERIC) && unit::generic(unit::attr(k)))))
 }
 
 /// The card and face whose abilities the permanent in `slot` has (as
@@ -171,8 +171,13 @@ fn face_of<G: GameStore, D: Buffer + ?Sized>(
 /// Whether ability `ab` of `slot` is one the set `lost` bars: a sacrifice of
 /// a source a chosen cost leg needs, or a `{T}` of one a tap leg needs (its
 /// other abilities still count).
-pub(super) fn lost_ab(lost: Option<&Lost>, slot: u16, ab: &Ability<'_>) -> bool {
-    lost.is_some_and(|l| bar::lost_bars(l, slot, ab))
+pub(super) fn lost_ab<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    lost: Option<&Lost>,
+    slot: u16,
+    ab: &Ability<'_>,
+) -> bool {
+    lost.is_some_and(|l| bar::lost_bars(cx, l, slot, ab))
 }
 
 /// One source's share of `potential` when the program has flexible
@@ -284,7 +289,7 @@ fn scan_source_memo<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
         // CR 605.1a: a granted mana ability is one too, past the printed.
-        let Some((ab, own)) = past.ability_in_own(&*cx.d, prog, at, (slot, i, want != 0)) else {
+        let Some((ab, own)) = past.ability_in_own(cx, at, (slot, i, want != 0)) else {
             track.drop_out();
             break;
         };
@@ -308,7 +313,7 @@ fn scan_source_memo<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         while extra != 0 {
             let i = extra.trailing_zeros() as u8;
             extra &= extra - 1;
-            if let Some((ab, own)) = past.ability_in_own(&*cx.d, prog, at, (slot, i, extra != 0)) {
+            if let Some((ab, own)) = past.ability_in_own(cx, at, (slot, i, extra != 0)) {
                 sc.take(
                     cx,
                     (seat, slot, i),
@@ -778,7 +783,7 @@ pub(super) fn has_legged_free<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     while want != 0 {
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
-        let Some(ab) = past.get(&*cx.d, prog, at, (slot, i, want != 0)) else {
+        let Some(ab) = past.get(cx, at, (slot, i, want != 0)) else {
             break;
         };
         // Any legged free mana ability, or a layer-4 intrinsic basic-land mana
@@ -793,6 +798,8 @@ pub(super) fn has_legged_free<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         }
         if super::coupled::shaped(&ab) || super::coupled::pooled(&ab) {
             super::coupled::note(cx, slot, 1 << u8::from(!ab.tap));
+        } else if ab.mana && (super::super::xcost::announces(&ab) || super::each::counts(&ab)) {
+            super::coupled::uncounted(cx, slot, &ab);
         }
     }
     false

@@ -1,0 +1,57 @@
+# Four seats. The graveyard half of a real card (Oracle id c2c66419-c2ca-4259-afc6-eaec6d3bb897): each
+# opponent chooses a creature they control, and the caster gains control of all of them. The second
+# seat has two to choose from, the third one, the fourth none; the caster's own is not offered.
+scenario the-caster-gains-the-creature-each-opponent-chose
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag oracle choice multiplayer control cast
+def "Wane and Beckon" oracle c2c66419-c2ca-4259-afc6-eaec6d3bb897
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Ogre" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 graveyard "Wane and Beckon" as @t
+mana p1 {U}{U}{C}{C}{C}{C}{C}
+card p1 battlefield "Moss Bear" as @own
+card p2 battlefield "Moss Bear" as @a1
+card p2 battlefield "Hill Ogre" as @a2
+card p3 battlefield "Hill Ogre" as @b1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @t face 2 as aftermath
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @a1
+offered choose @a2
+not-offered choose @own
+not-offered choose @b1
+
+[actions]
+p2 choose @a1
+
+[expect]
+decision p3 choose
+controller @a1 p2
+
+[actions]
+p3 choose @b1
+
+[expect]
+controller @a1 p1
+controller @a2 p2
+controller @b1 p1
+controller @own p1
+zone @t exile

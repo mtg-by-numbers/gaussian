@@ -1,0 +1,37 @@
+# A real creature (Oracle id 81674138) taps and pays 3 life for a coin flip: won, its controller gains 6.
+scenario a-real-creature-pays-life-for-a-won-flip
+cites 705.2
+source cr-rule 705.2
+seats 4
+format commander
+tag activate coin cost life oracle
+def "Stand-in Source" oracle 81674138-08d0-4126-9e6d-27f6e7dd2403
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+tape coin heads
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @x 0
+
+[actions]
+p1 activate @x ability 0
+
+[expect]
+life p1 37
+tapped @x
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 43

@@ -31,6 +31,10 @@
 //!   opponent" for every player): the same `Damage` tree with `recipients:
 //!   Players(..)`.
 //!
+//! - Whether a candidate permanent has dealt damage at all, or combat damage, since it is the object
+//!   it is (CR 400.7), lowers to [`Filter::HasDealtDamage`]: the `Damage` tree of "dealt damage this
+//!   turn", of `kind` `Any` or `Combat`, in the window `ThisGame`.
+//!
 //! - Whether counters were put on the object this turn (CR 122.6), by "you", by an opponent or by
 //!   anyone, of any kind or +1/+1 counters only, lowers to [`Filter::CountersPut`]: `Counters {
 //!   by, change: Put, kind, objects: SameObject(..) }`, `ThisTurn`, `>= 1`, alone by its
@@ -43,11 +47,23 @@
 
 use super::super::dmgtrig::by_hit;
 use super::super::filter::{player_set, relation_of};
-use super::{at, history};
+use super::{at, history as event_history};
 use crate::json::Value;
 use crate::lower::lanes::Answer;
+use crate::lower::players::dealt::at_least_one;
 use crate::lower::{Refusal, args, kind, shape};
-use gx_ir::filter::{Filter, ObjRef, PlayerSet, Relation};
+use gx_ir::cost::PowerTap;
+use gx_ir::filter::{Arrival, CombatHistory, Filter, ObjRef, PlayerSet, Relation, Zone};
+
+/// The keys of a `Damage` event.
+const DAMAGE: [&str; 6] = [
+    "grouping",
+    "kind",
+    "recipients",
+    "source_kind",
+    "sources",
+    "subject",
+];
 
 /// Exact object key check: refuses unexpected schema fields rather than
 /// ignoring them.
@@ -143,17 +159,7 @@ fn attacked_this_turn(o: &Value) -> Result<(Filter, bool), String> {
 ///   SameObject(Candidate)`, `recipients: Any` → [`Filter::DealtDamageThisTurn`]
 ///   (CR 120.2a, 120.3).
 fn damage_this_turn(d: &Value) -> Result<(Filter, bool), String> {
-    if !keys(
-        d,
-        &[
-            "grouping",
-            "kind",
-            "recipients",
-            "source_kind",
-            "sources",
-            "subject",
-        ],
-    ) {
+    if !keys(d, &DAMAGE) {
         return Err(shape("history event"));
     }
     if !by_hit(d, false) {
@@ -173,6 +179,26 @@ fn damage_this_turn(d: &Value) -> Result<(Filter, bool), String> {
         Some("Source") => dealt_by_candidate(src_kind, sources, rec),
         _ => Err(shape("history event")),
     }
+}
+
+/// "It has dealt damage" or "combat damage" (CR 120.2a, 510.2), to anything and in any turn: the
+/// tree of [`dealt_by_candidate`] with no turn named.
+fn damage_ever(d: &Value) -> Result<(Filter, bool), String> {
+    let combat = match at(d, "kind").str() {
+        Some("Any") => false,
+        Some("Combat") => true,
+        _ => return Err(shape("history event")),
+    };
+    let fits = keys(d, &DAMAGE)
+        && by_hit(d, false)
+        && at(d, "subject").str() == Some("Source")
+        && at(d, "source_kind").str() == Some("Permanent")
+        && same_candidate(at(d, "sources"))
+        && at(d, "recipients").str() == Some("Any");
+    if !fits {
+        return Err(shape("history event"));
+    }
+    Ok((Filter::HasDealtDamage { combat }, false))
 }
 
 /// `subject: Recipient`, `recipients: Objects(SameObject(Candidate))`: the
@@ -311,6 +337,111 @@ fn counters_put(ev: &Value, who: &str) -> Result<Filter, Refusal> {
     Ok(Filter::CountersPut { by, plus_one })
 }
 
+/// `Pair { event: Crews | Saddles, objects, others }` (CR 702.122c, 702.171c): the first was
+/// tapped to crew or saddle the second. One of the two is the candidate, the other the ability's
+/// source or, for what was crewed, the event's object.
+fn crewed(p: &Value) -> Result<(Filter, bool), Refusal> {
+    let (by, of) = (at(p, "objects"), at(p, "others"));
+    let how = match at(p, "event").str() {
+        Some("Crews") => PowerTap::Crew,
+        Some("Saddles") => PowerTap::Saddle,
+        _ => return Err(shape("history event")),
+    };
+    let f = match () {
+        () if !keys(p, &["event", "objects", "others"]) => return Err(shape("history event")),
+        () if same_candidate(by) && (same(of, "Source") || own_dealer(of)) => {
+            Filter::Crewed(how, ObjRef::Source)
+        }
+        () if same_candidate(by) && same(of, "EventSubject") => {
+            Filter::Crewed(how, ObjRef::EventSubject)
+        }
+        () if same(by, "Source") && same_candidate(of) => Filter::CrewedBy(how, ObjRef::Source),
+        () => return Err(shape("history event")),
+    };
+    Ok((f, false))
+}
+
+/// Whether `v` is the same object as the dealer of the damage a trigger heard, and that is the
+/// ability's own source (CR 603.2).
+fn own_dealer(v: &Value) -> bool {
+    kind(v) == Some("SameObject")
+        && matches!(super::super::filter::obj_ref(args(v)), Ok(ObjRef::Source))
+}
+
+/// What the candidate did in combat (CR 508.1, 509.1g, 509.1h): "blocked", "was blocked", with one object or
+/// any, and "attacked this combat". `None` for any other event `ev`.
+fn combat_history(ev: &Value, this_combat: bool) -> Option<Result<CombatHistory, Refusal>> {
+    let (one, pair) = (ev.get("Object"), ev.get("Pair"));
+    let e = one.or(pair)?;
+    let did = match at(e, "event").str()? {
+        "Attacks" if this_combat && one.is_some() && keys(e, &["event", "objects"]) => {
+            CombatHistory::ATTACKED
+        }
+        "Blocks" => CombatHistory::BLOCKED,
+        "BecomesBlocked" if one.is_some() => CombatHistory::WAS_BLOCKED,
+        "BecomesBlockedBy" if pair.is_some() => CombatHistory::WAS_BLOCKED,
+        _ => return None,
+    };
+    let read = || {
+        let refuse = || shape("combat history with");
+        let (mine, theirs) = (at(e, "objects"), at(e, "others"));
+        let (did, with) = if pair.is_none() {
+            (keys(e, &["event", "objects"]) && same_candidate(mine)).then_some((did, None))
+        } else if !keys(e, &["event", "objects", "others"]) {
+            None
+        } else if same_candidate(mine) {
+            Some((did, Some(theirs)))
+        } else if same_candidate(theirs) {
+            // "This creature blocked it": the candidate is the other of the two.
+            Some((
+                did ^ (CombatHistory::BLOCKED | CombatHistory::WAS_BLOCKED),
+                Some(mine),
+            ))
+        } else {
+            None
+        }
+        .ok_or_else(refuse)?;
+        let with = match with {
+            None => None,
+            Some(o) if kind(o) == Some("SameObject") => {
+                Some(super::super::filter::obj_ref(args(o))?)
+            }
+            Some(_) => return Err(shape("combat history with a kind")),
+        };
+        Ok(CombatHistory {
+            did,
+            this_combat,
+            with,
+        })
+    };
+    Some(read())
+}
+
+/// `any` of these filters: what a creature did in combat, with the same one and in the same time, is one
+/// question (CR 509.1g, 509.1h: "blocked or was blocked").
+pub(in crate::lower) fn any_of(any: Vec<Filter>) -> Filter {
+    let mut all = None;
+    for f in &any {
+        all = match (all, f) {
+            (None, Filter::CombatHistory(x)) => Some(*x),
+            (Some(a), Filter::CombatHistory(x))
+                if (a.this_combat, a.with) == (x.this_combat, x.with) =>
+            {
+                Some(CombatHistory {
+                    did: a.did | x.did,
+                    ..a
+                })
+            }
+            _ => return Filter::AnyOf(any),
+        };
+    }
+    // Wrong lowering (CR 509.1h): only the first of them is asked.
+    if crate::toggle::on("blocked-or-was-blocked-reads-one") {
+        return any.into_iter().next().unwrap_or(Filter::Any);
+    }
+    all.map_or(Filter::AnyOf(any), Filter::CombatHistory)
+}
+
 /// Whether the history `h` counts counters put on objects.
 fn counts_puts(h: &Value) -> bool {
     let ev = at(h, "event");
@@ -334,23 +465,12 @@ fn put_this_turn(h: &Value, who: &str) -> Result<Filter, Refusal> {
 /// The counters put this turn on the ability's source, a history `left` tested by `t`; `None` for
 /// any other history.
 pub(super) fn source(left: &Value, t: &Value) -> Answer<Filter> {
-    let h = history(left).filter(|h| counts_puts(h))?;
+    let h = event_history(left).filter(|h| counts_puts(h))?;
     let on = |o: &Value| same(o, "Source");
     let ev = at(h, "event");
     let c = at(ev.get("Batch").map_or(ev, |b| at(b, "event")), "Counters");
     on(at(c, "objects"))
         .then(|| put_this_turn(h, "Source").and_then(|f| at_least_one(t).map(|()| f)))
-}
-
-/// "At least one": `Compare { comparison GreaterOrEqual, value Constant 1 }`.
-fn at_least_one(t: &Value) -> Result<(), String> {
-    let a = args(t);
-    let one = kind(at(a, "value")) == Some("Constant") && args(at(a, "value")).int() == Some(1);
-    if kind(t) == Some("Compare") && at(a, "comparison").str() == Some("GreaterOrEqual") && one {
-        Ok(())
-    } else {
-        Err(shape("history compare"))
-    }
 }
 
 /// The filter the whole tree of `Condition`'s argument `c` says.
@@ -379,6 +499,11 @@ fn check(c: &Value) -> Result<Filter, Refusal> {
     let ev = at(h, "event");
     let one = |k: &str| ev.get(k).filter(|_| keys(ev, &[k]));
     let (base, flip) = match at(h, "window").str() {
+        window @ Some("ThisTurn" | "ThisCombat")
+            if let Some(f) = combat_history(ev, window == Some("ThisCombat")) =>
+        {
+            (Filter::CombatHistory(f?), false)
+        }
         Some("ThisCombat") if !neg => {
             attack(ev)?;
             (Filter::AttackedControllerThisCombat, false)
@@ -387,8 +512,9 @@ fn check(c: &Value) -> Result<Filter, Refusal> {
             (Some(z), ..) => entered_this_turn(z)?,
             (_, Some(d), _) => damage_this_turn(d)?,
             (.., Some(o)) => attacked_this_turn(o)?,
-            _ => return Err(shape("history event")),
+            _ => crewed(one("Pair").ok_or_else(|| shape("history event"))?)?,
         },
+        Some("ThisGame") => damage_ever(one("Damage").ok_or_else(|| shape("history event"))?)?,
         _ => return Err(shape("history window")),
     };
     at_least_one(at(args(inner), "test"))?;
@@ -462,9 +588,127 @@ pub(in crate::lower) fn candidate(c: &Value) -> Result<Filter, Refusal> {
                 form(at(h, "event"), word("window"), word("measure"))
             }
         },
-        Some("ManaSpent") => "mana spent",
+        Some("ManaSpent") => match super::super::arith::was_mana_spent(args(inner)) {
+            Some(f) if kind(c) == Some("Not") => return Ok(Filter::Not(Box::new(f))),
+            Some(f) => return Ok(f),
+            None => "mana spent",
+        },
         Some("CountManaSymbols") => "other",
         _ => return Err("ObjectFilter::Condition".into()),
     };
     Err(shape(&format!("candidate {named}")))
+}
+
+/// An `ObjectFilter::History` atom `v` ("was activated this turn", CR 700.10; "was put into a
+/// graveyard this turn / this combat", CR 404.1, 506.1; "enlisted a creature this combat",
+/// CR 702.154c; "convoked it", CR 702.51c; "attacked during its controller's / your last turn",
+/// CR 508.1), or an `ObjectFilter::ArrivedThisTurn` atom ([`arrived`]).
+pub(in crate::lower) fn history(v: &Value) -> Option<Filter> {
+    let a = args(v);
+    if kind(v) == Some("ArrivedThisTurn") {
+        return arrived(a);
+    }
+    if !keys(a, &["event", "window"]) {
+        return None;
+    }
+    let ev = a.get("event")?;
+    if ev.str() == Some("Attacked")
+        && let Some(whose) = a.get("window").and_then(|w| w.get("LastTurnOf"))
+    {
+        return last_attack(whose);
+    }
+    match a.get("window").and_then(Value::str)? {
+        "ThisTurn" => history_this_turn(ev),
+        "ThisCombat" => history_this_combat(ev),
+        "ThisGame" => history_this_game(ev),
+        _ => None,
+    }
+}
+
+/// `ObjectFilter::History` in the window `ThisTurn`.
+fn history_this_turn(ev: &Value) -> Option<Filter> {
+    match ev.str() {
+        Some("AbilityActivated") => return Some(Filter::ActivatedThisTurn),
+        Some("DiedOrPutFromBattlefield") => {
+            return Some(Filter::ArrivedThisTurn(Arrival::From(Zone::Battlefield)));
+        }
+        Some("PutIntoGraveyard") => return Some(Filter::ArrivedThisTurn(Arrival::Anywhere)),
+        Some("Milled") => return Some(Filter::ArrivedThisTurn(Arrival::Milled)),
+        // CR 702.29a: a card is cycled by discarding it.
+        Some("Discarded" | "CycledOrDiscarded") => {
+            return Some(Filter::ArrivedThisTurn(Arrival::Discarded));
+        }
+        _ => {}
+    }
+    // CR 120.3, 603.10a: dealt damage by this object.
+    if keys(ev, &["DamagedBy"])
+        && ev
+            .get("DamagedBy")
+            .is_some_and(|by| kind(by) == Some("Source"))
+    {
+        return Some(Filter::WasDealtDamageBy(ObjRef::Source));
+    }
+    None
+}
+
+/// `ObjectFilter::History` in the window `ThisCombat`: enlisted a creature (CR 702.154c) or put
+/// into a graveyard this combat (CR 404.1, 506.1).
+fn history_this_combat(ev: &Value) -> Option<Filter> {
+    let did = match ev.str() {
+        Some("PutIntoGraveyard") => CombatHistory::PUT_IN_YARD,
+        None if enlisted_creature(ev) => CombatHistory::ENLISTED,
+        _ => return None,
+    };
+    Some(Filter::CombatHistory(CombatHistory {
+        did,
+        this_combat: true,
+        with: None,
+    }))
+}
+
+/// Whether `ev` is `{ Enlisted: CardType("Creature") }` with no extra fields (CR 702.154c).
+fn enlisted_creature(ev: &Value) -> bool {
+    keys(ev, &["Enlisted"])
+        && ev.get("Enlisted").is_some_and(|c| {
+            keys(c, &["kind", "args"])
+                && kind(c) == Some("CardType")
+                && args(c).str() == Some("Creature")
+        })
+}
+
+/// `ObjectFilter::History` in the window `ThisGame`: convoked this spell (CR 702.51c).
+fn history_this_game(ev: &Value) -> Option<Filter> {
+    if !keys(ev, &["Convoked"]) {
+        return None;
+    }
+    let who = ev.get("Convoked")?;
+    let is_src = match kind(who) {
+        Some("Source") => true,
+        Some("EventSubject") => super::super::evsubj::self_enter(),
+        _ => false,
+    };
+    is_src.then_some(Filter::ConvokedSource)
+}
+
+/// "It attacked during its controller's last turn", or during yours (CR 508.1).
+fn last_attack(whose: &Value) -> Option<Filter> {
+    let yours = match kind(whose)? {
+        "AbilityController" => true,
+        "ControllerOf" if kind(args(whose)) == Some("Candidate") => false,
+        _ => return None,
+    };
+    Some(Filter::AttackedLastTurn { yours })
+}
+
+/// "Put into a graveyard from the battlefield / from a library / from anywhere
+/// this turn" (CR 400.7, 404.1, 500.4): any other `from` is `None`, the
+/// arrival code (`gx_state::facts::arrived`) folding the other zones together.
+fn arrived(a: &Value) -> Option<Filter> {
+    let from = a.get("from")?;
+    match from.str() {
+        _ if from.is_null() => Some(Filter::ArrivedThisTurn(Arrival::Anywhere)),
+        Some("Battlefield") => Some(Filter::ArrivedThisTurn(Arrival::From(Zone::Battlefield))),
+        Some("Library") => Some(Filter::ArrivedThisTurn(Arrival::From(Zone::Library))),
+        _ => None,
+    }
 }

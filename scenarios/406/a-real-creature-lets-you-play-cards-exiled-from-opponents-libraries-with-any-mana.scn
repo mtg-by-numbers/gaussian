@@ -1,0 +1,91 @@
+# Four seats. A real creature (Oracle id 60f3857d-2dcd-427e-aa0f-e2028bbc5acc)
+# exiles the top card of each opponent's library when it attacks, and whenever
+# a spell or ability you control causes one or more cards to be exiled from an
+# opponent's library, lets you play those cards until the end of your next turn
+# spending mana of any type (CR 601.3, 611.2a). On p1's next turn p1 casts p2's
+# green creature with red mana and plays p3's land; after p1's next turn ends,
+# p4's instant is no longer castable.
+scenario a-real-creature-lets-you-play-cards-exiled-from-opponents-libraries-with-any-mana
+cites 406.1
+source cr-rule 406.1
+seats 4
+format commander
+tag trigger exile play-permission oracle multiplayer
+def "Stand-in Jester" oracle 60f3857d-2dcd-427e-aa0f-e2028bbc5acc
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Jester" as @jes
+card p1 battlefield "Stand-in Ridge" as @r1
+card p1 battlefield "Stand-in Ridge" as @r2
+card p2 library "Stand-in Bear" as @opp_cr
+card p2 library "Filler Card" x 8
+card p3 library "Stand-in Ridge" as @opp_land
+card p3 library "Filler Card" x 8
+card p4 library "Stand-in Bolt" as @opp_inst
+card p4 library "Filler Card" x 8
+card p1 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @jes p2
+# Resolve the attack trigger (exiles top of p2, p3, p4 libraries).
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Resolve the second trigger (grants play permission until end of p1's next turn).
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @opp_cr exile
+zone @opp_land exile
+zone @opp_inst exile
+
+[actions]
+# Advance around the table to p1's next main1.
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+# Permission still holds on p1's next turn, and red mana can cast p2's green creature.
+castable-as @opp_cr held-any
+playable @opp_land
+
+[actions]
+p1 activate @r1
+p1 activate @r2
+p1 cast @opp_cr as held-any
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 play @opp_land
+# Advance past p1's next turn to p2's turn: permission has expired for @opp_inst.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @opp_cr battlefield
+zone @opp_land battlefield
+not-castable-as @opp_inst held-any

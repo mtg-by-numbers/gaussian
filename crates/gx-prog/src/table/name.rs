@@ -26,9 +26,22 @@ pub const fn both(a: u16, b: u16) -> u32 {
     a as u32 | (b as u32) << 16
 }
 
+/// The high bits of a word that is no name of a card but one made by stickers (CR 123.6b;
+/// [`crate::sticker::joined`]). No name id reaches them: a program refuses more names than that.
+pub const MADE: u32 = 0xF000_0000;
+
+/// Whether the word `names` is one made name ([`MADE`]).
+#[inline]
+pub const fn is_made(names: u32) -> bool {
+    names >= MADE
+}
+
 /// The names in the word `names`, 0 for none.
 #[inline]
 pub const fn each(names: u32) -> [u32; 2] {
+    if is_made(names) {
+        return [names, 0];
+    }
     [names & 0xFFFF, names >> 16]
 }
 
@@ -52,7 +65,8 @@ const fn one_of(a: u32, b: u32) -> bool {
 /// the order in which its objects are asked.
 #[inline]
 pub const fn stays(held: u32, other: u32, first: bool) -> bool {
-    let (held, other) = (held >> 16 != 0, other >> 16 != 0);
+    let ([_, held], [_, other]) = (each(held), each(other));
+    let (held, other) = (held != 0, other != 0);
     if held == other { first } else { other }
 }
 

@@ -1,0 +1,41 @@
+# A chosen name is that of one half of a split card with fuse. That half can't be cast and neither
+# can both together, for the fused spell has both names (CR 709.4a, 702.102c). The other half can.
+scenario a-real-ban-on-one-half-of-a-split-card-leaves-the-other-half
+cites 601.3 607.2
+source cr-rule 601.3
+seats 4
+format commander
+tag cast prohibition oracle multiplayer
+def "Stand-in Mage" oracle a5d02339-9f6d-486e-87d8-5ec2274cf680
+def "Stand-in Split" oracle 043370fd-9cfe-47ce-8019-e915cee1ae95
+def "Stand-in Cleric" oracle f3fad295-1af2-4ecc-8546-b121ad6be27b
+
+[setup]
+card p1 hand "Stand-in Mage" as @mage
+card p1 hand "Stand-in Split" as @split
+card p2 graveyard "Stand-in Cleric"
+mana p1 {W}{U}{U}{B}{B}{R}{4}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @split face 1 cast-as 1
+offered cast @split face 2 cast-as 1
+offered cast @split face 0 cast-as 2
+
+[actions]
+p1 cast @mage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+
+[expect]
+not-offered cast @split face 1 cast-as 1
+offered cast @split face 2 cast-as 1
+not-offered cast @split face 0 cast-as 2

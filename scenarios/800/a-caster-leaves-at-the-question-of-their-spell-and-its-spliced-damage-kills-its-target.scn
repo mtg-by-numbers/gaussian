@@ -41,5 +41,11 @@ p1 concede
 
 [expect]
 lost p1
+decision p2 choose
+
+[actions]
+p2 choose 0
+
+[expect]
 decision p2 priority main1
 zone @prey graveyard

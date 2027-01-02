@@ -1,0 +1,32 @@
+# The second cast of a commander costs {2} more: 2 storage counters of a land are one mana too few (CR 903.8, 601.2f).
+scenario a-real-land-with-one-counter-less-pays-no-tax-of-a-commander
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost mana counters oracle multiplayer
+def "Stand-in Goat" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+def "Stand-in Hold" oracle 4a6625bd-3dd2-45f1-8dc9-034c833fa90c
+
+[setup]
+commander p1 "Stand-in Goat" as @r
+card p1 battlefield "Stand-in Hold" as @l counter storage 2
+mana p1 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op MOVE @r command
+
+[expect]
+zone @r command
+not-castable @r

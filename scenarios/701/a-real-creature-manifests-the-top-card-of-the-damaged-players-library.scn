@@ -1,0 +1,59 @@
+# A creature deals combat damage to a player. Its controller makes a token and manifests the top card of the
+# damaged player's library: it is a face-down 2/2 creature under the controller of that trigger, who alone may
+# look at it, though another player owns it (CR 701.40a, 110.2a).
+scenario a-real-creature-manifests-the-top-card-of-the-damaged-players-library
+cites 701.40a
+source cr-rule 701.40a
+seats 4
+format commander
+tag move choice oracle multiplayer
+def "Night Coil" oracle 6d9ab641-ba99-4b27-a84e-8c2ae57a2fc1
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Night Coil" as @s
+card p1 library "Bear" as @mine
+card p2 library "Giant" as @top
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 35
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top battlefield
+face-down @top
+stats @top 2 2
+controller @top p1
+known-to @top p1
+hidden-from @top p2
+zone @mine library
+count p1 battlefield 3
+count p2 battlefield 0

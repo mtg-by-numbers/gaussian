@@ -1,0 +1,77 @@
+# A real creature (Oracle id 0f4d513e) taps and exiles a creature card of its controller's graveyard, mana
+# value 2, to discover 2: the {3}{R} card is passed over and the {1}{G} one is cast free. In another's turn it
+# cannot.
+scenario a-real-creature-discovers-by-an-exiled-creatures-value
+cites 701.57a
+source cr-rule 701.57a
+seats 4
+format commander
+tag activate cost exile graveyard library cast oracle
+def "Stand-in Source" oracle 0f4d513e-100d-4cbb-b919-09249cef5fad
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+card p2 battlefield "Stand-in Source" as @y
+card p2 graveyard "Stand-in Bear"
+card p1 graveyard "Stand-in Bear" as @g
+card p1 graveyard "Stand-in Bolt" as @n
+card p1 library "Stand-in Giant" as @t
+card p1 library "Stand-in Bear" as @u
+tape pick 1 0
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @x 0
+
+[actions]
+p1 activate @x ability 0
+
+[expect]
+offered choose @g
+not-offered choose @n
+
+[actions]
+p1 choose @g
+
+[expect]
+zone @g exile
+tapped @x
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t exile
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @u stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @u battlefield
+zone @t library
+
+[actions]
+p1 pass
+
+[expect]
+not-offered activate @y

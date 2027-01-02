@@ -10,12 +10,16 @@ group! {
     AltCostXChangesNoTarget,
     /// A mode is offered by the targets it has at X = 0 (wrong, CR 601.2b, 202.3e).
     ModeJudgedAtXZero,
+    /// A mode whose target reads X is offered if any X finds one, payable or not, and X is announced without
+    /// it (wrong, CR 700.2a, 601.2b).
+    ModeTargetXAlone,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::AltCostXChangesNoTarget, "alt-cost-x-changes-no-target"),
     (M::ModeJudgedAtXZero, "mode-judged-at-x-zero"),
+    (M::ModeTargetXAlone, "mode-target-x-alone"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -40,10 +44,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "modes-that-find-their-targets-only-at-different-x-are-not-chosen-together",
         ],
     ),
+    (
+        M::ModeTargetXAlone,
+        &["700.2a"],
+        &[
+            "a-real-order-offers-its-return-only-at-an-x-its-caster-can-pay",
+            "a-real-order-announces-only-an-x-that-serves-its-return",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::AltCostXChangesNoTarget, "gx-core::control::cast::candidates"),
     (M::ModeJudgedAtXZero, "gx-core::control::cast::modes"),
+    (M::ModeTargetXAlone, "gx-core::control::cast::candidates"),
 ];

@@ -1,0 +1,62 @@
+# Four seats. Two creatures whose morph cost holds X are turned face up (CR 702.37e). The first
+# (40e5c7fe-4d7a-41c0-8b90-ea0b46a01c9d, {X}{X}{R}) paid X = 2 and creates two tokens, not four. The second
+# (c99e4768-192c-49bf-8f51-c204a2248326, {X}{B}{B}) paid X = 1 and gives every creature -1/-1. A third, turned up by an
+# effect, has X = 0 and creates nothing.
+scenario a-real-morph-cost-with-x-gives-its-x-to-the-turned-face-up-ability
+cites 702.37e
+source cr-rule 702.37e
+seats 4
+format commander
+tag trigger oracle token
+def "Stand-in Horn" oracle 40e5c7fe-4d7a-41c0-8b90-ea0b46a01c9d
+def "Stand-in Bane" oracle c99e4768-192c-49bf-8f51-c204a2248326
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Horn" as @h face-down
+card p1 battlefield "Stand-in Horn" as @h2 face-down
+card p1 battlefield "Stand-in Bane" as @n face-down
+card p2 battlefield "Stand-in Bear" as @b
+mana p1 {R}{C}{C}{C}{C}{B}{B}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @h up
+p1 choose 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2 creature
+pool p1 3
+
+[actions]
+p1 op TURN_FACE_UP @h2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-up @h2
+tokens p1 2 creature
+
+[actions]
+p1 play @n up
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+stats @b 1 1
+tokens p1 0 creature

@@ -1,0 +1,76 @@
+# Four seats. Each of two spells exiles a card, beside a face-down card of p1's in exile that
+# neither says a word about. Both exiled cards may be played this turn, the face-down one may
+# not.
+scenario a-real-look-spell-cast-twice-lets-both-exiled-cards-be-played
+cites 400.7j
+source cr-rule 400.7j
+seats 4
+format commander
+tag look exile library cast oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Iterate" oracle c7aecca5-2f67-4245-ab2d-e723d8b23a67
+
+[setup]
+card p1 hand "Stand-in Iterate" as @c
+card p1 hand "Stand-in Iterate" as @d
+card p1 exile "Stand-in Bolt" as @h face-down
+card p1 library "Stand-in Bolt" as @a
+card p1 library "Stand-in Forest" as @l
+card p1 library "Stand-in Bear" as @b
+card p1 library "Stand-in Bear" as @e
+card p1 library "Stand-in Bolt" as @f
+card p1 library "Stand-in Island" as @i
+mana p1 {U}{U}{R}{R}{R}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b
+p1 choose @l
+
+[expect]
+zone @a exile
+
+[actions]
+p1 cast @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @e
+p1 choose @i
+
+[expect]
+zone @f exile
+castable-impulse @a
+castable-impulse @f
+not-castable-impulse @h
+
+[actions]
+p1 cast @a as impulse target p2
+p1 cast @f as impulse target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+life p3 37
+zone @h exile

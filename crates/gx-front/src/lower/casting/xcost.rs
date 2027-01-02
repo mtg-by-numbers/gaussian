@@ -1,7 +1,7 @@
 //! `gx-front::lower::casting::xcost`: the parts of a spell's additional cost
 //! that pay the X announced with the spell, though no mana symbol shows it
-//! (CR 107.3a, 601.2b): "discard X cards" ([`CostPart::DiscardX`]) and "exile X
-//! cards from your graveyard" ([`CostPart::ExileX`]).
+//! (CR 107.3a, 601.2b): "discard X cards" ([`CostPart::Announced`]) and "exile X
+//! cards from your graveyard".
 //!
 //! Only an `AdditionalCost` reads them: the shared cost lowering
 //! (`ability::cost_part`) keeps its refusals, so an activated ability's "discard
@@ -12,8 +12,9 @@
 
 use crate::json::Value;
 use crate::lower::filter::{filter, set};
-use crate::lower::{Refusal, empty, kind, shape};
+use crate::lower::{Refusal, empty, field, kind, shape};
 use gx_ir::cost::{Cost, CostPart};
+use gx_ir::effect::Destination;
 use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Zone};
 
 /// The cost `c`, its parts lowered with this module's first and the shared
@@ -26,10 +27,6 @@ pub(super) fn cost(c: &Value) -> Result<Cost, Refusal> {
             .map(|p| part(p).unwrap_or_else(|| crate::lower::ability::cost_part(p)))
             .collect::<Result<_, _>>()?,
     })
-}
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
 }
 
 fn is_x(c: &Value) -> bool {
@@ -47,9 +44,19 @@ fn part(p: &Value) -> Option<Result<CostPart, Refusal>> {
         "Discard"
             if is_x(field(a, "count")) && !matches!(a.get("random"), Some(Value::Bool(true))) =>
         {
-            Some(filter(field(a, "filter")).map(|filter| CostPart::DiscardX { filter }))
+            Some(filter(field(a, "filter")).map(|filter| {
+                CostPart::times_x(CostPart::Discard {
+                    count: 1,
+                    filter,
+                    random: false,
+                })
+            }))
         }
         "Move" => exile_x(a),
+        // CR 701.68a, 107.3a.
+        "Keyword" if field(a, "action").str() == Some("Blight") && is_x(field(a, "amount")) => {
+            Some(Ok(CostPart::times_x(CostPart::Blight(1))))
+        }
         _ => None,
     }
 }
@@ -74,7 +81,13 @@ fn exile_x(a: &Value) -> Option<Result<CostPart, Refusal>> {
             zone: Zone::Graveyard,
             players,
             ..
-        } if *players == Some(PlayerSet::One(PlayerRef::You)) => Ok(CostPart::ExileX { set }),
+        } if *players == Some(PlayerSet::One(PlayerRef::You)) => {
+            Ok(CostPart::times_x(CostPart::Move {
+                set,
+                count: 1,
+                to: Destination::Exile,
+            }))
+        }
         _ => Err(shape("additional cost parts")),
     }))
 }

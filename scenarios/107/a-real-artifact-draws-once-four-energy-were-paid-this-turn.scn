@@ -1,0 +1,56 @@
+# CR 107.14, 122.1, 602.5b: each energy paid counts, two payments of two are four. What another player paid does not, and the next turn starts again.
+scenario a-real-artifact-draws-once-four-energy-were-paid-this-turn
+cites 107.14
+source cr-rule 107.14
+seats 4
+format commander
+tag energy cost activated oracle multiplayer
+def "Maker" oracle 6a618c4a-e604-4dce-a078-755fd35ac5d9
+def "Cub" oracle d2e78392-096a-4bd0-be19-9c54dfb8451f
+
+[setup]
+card p1 battlefield "Maker" as @maker
+card p1 battlefield "Cub" as @cub
+card p2 battlefield "Cub" as @theirs
+energy p1 6
+energy p2 4
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass
+p2 activate @theirs
+p2 activate @theirs
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @cub
+
+[expect]
+not-offered activate @maker
+
+[actions]
+p1 activate @cub
+
+[expect]
+offered activate @maker
+energy p1 2
+
+[actions]
+p1 activate @maker
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1

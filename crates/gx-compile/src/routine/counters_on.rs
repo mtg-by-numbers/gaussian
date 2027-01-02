@@ -6,6 +6,7 @@
 //! | `AddCounters { on: One(o), counter: k, count: CountersOn(Some(k), o) }` | `COUNT_COUNTERS d, o, #k`, `ADD_COUNTERS o, #k, d`: as many again, counted as it resolves; an object that left has none and gets none | 701.10e |
 //! | `AddCounters { on, counter: EachKind, count: CountersOn(None, o) }`, `o` the source or the event's object | `ADD_COUNTERS x, #0x400, o`: as many of each kind as `o` has, or had as it left | 122.8, 608.2h |
 //! | `CountersOn(Some(k), Target(i))`, the body's lone target, read before any op that can move an object | `COUNT_COUNTERS d, ri, #k` | 122.1, 608.2b |
+//! | the same of the target that deals the damage the count is of, beside other targets | as above ([`of_dealer`]) | 120.3, 608.2b |
 //! | `CountersOn(Some(PlusOne), Source)` in a trigger | `ctx.event_n`, as `SubjectCountersLki(PlusOne)`: only the source's own leaves-the-battlefield row compiles it (`routine::counters_lki`) | 603.10a, 608.2h |
 //!
 //! A lone target the body moves is counted before its first effect
@@ -23,13 +24,17 @@
 
 use super::{Compiled, Refusal, Text, counter, counter_test, each_obj, guards};
 
+#[path = "picked_counters.rs"]
+mod numbers;
 #[path = "picked_counter.rs"]
 mod picked;
+#[path = "shared_counters.rs"]
+pub(super) mod shared;
 #[path = "counters_whole.rs"]
-mod whole;
+pub(super) mod whole;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Counter, Effect};
-use gx_ir::filter::{ObjRef, ObjSet};
+use gx_ir::filter::{Colour, Filter, ObjRef, ObjSet, Zone};
 use gx_ir::value::Value;
 
 /// The refusal of a read last-known information would have to answer.
@@ -45,8 +50,30 @@ pub(super) fn takes(e: &Effect) -> bool {
             | Effect::CountersWhole(..)
             | Effect::SpellEntersWith(..)
             | Effect::PickedCounter(..)
+            | Effect::PickedCounters(..)
+            | Effect::SharedCounters(..)
+            | Effect::PutCountersPerColour { .. }
             | Effect::PutPlayerCounters { .. }
+            | Effect::LosePlayerCounters(..)
     )
+}
+
+/// What `COLLECT_NEXT` collects of a put of counters (`gx_state::event::emit::COLLECT_COUNTERED`).
+pub(super) const COLLECTED: u16 = 0x10;
+
+/// The counters instruction `e`; a put leaves what counters were put on for a later instruction.
+pub(super) fn step(
+    e: &Effect,
+    alone: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    match e {
+        Effect::AddCounters { .. } => {
+            super::results::acting(COLLECTED, c, t, |c, t| line(e, alone, c, t))
+        }
+        _ => line(e, alone, c, t),
+    }
 }
 
 /// `AddCounters`: a doubling of one kind on one object (CR 701.10e), else
@@ -82,11 +109,17 @@ pub(super) fn line(
             whole::line(on, *counter, *remove, alone, c, t)
         }
         Effect::PickedCounter(x) => picked::line(x, c, t),
+        Effect::PickedCounters(x) => numbers::line(x, c, t),
+        Effect::SharedCounters(x) => shared::line(x, c, t),
+        Effect::PutCountersPerColour { on, counter } => per_colour(on, *counter, c, t),
         Effect::PutPlayerCounters {
             players,
             counter,
             count,
         } => counter::add_player_counters(players, *counter, count, alone, c, t),
+        Effect::LosePlayerCounters(players, k) => {
+            counter::lose_player_counters(players, *k, alone, t)
+        }
         _ => Err("compile:not a counters line".into()),
     }
 }
@@ -123,7 +156,7 @@ fn add_counters(
     if **e != Expr::CountersOn(Some(k), *o) {
         return counter::add_counters(on, k, count, alone, c, t);
     }
-    let id = counter::of(k)?;
+    let id = counter::of(k, t.st)?;
     let src = guards::resolve_obj(*o, t)?;
     let d = t.reg()?;
     t.lines.push(format!("COUNT_COUNTERS r{d}, {src}, #{id}"));
@@ -172,7 +205,7 @@ pub(crate) struct PreReads {
 }
 
 /// The register holding the answer of `Is(o, f)` that the prologue already
-/// read ([`pre_test`]), or else the source's counter test (`counter_test`).
+/// read ([`pre_test`]), or else the source's counters (`counter_test`).
 pub(super) fn answered(
     o: ObjRef,
     f: &gx_ir::filter::Filter,
@@ -205,13 +238,11 @@ pub(super) fn pre_count(t: &mut Text<'_>) -> Result<(), Refusal> {
         }
         let id = match k {
             None => 0,
-            Some(k) => counter::of(match k {
-                // Mutant: the other kind of the `±1/±1` pair is counted.
-                Counter::PlusOne if crate::toggle::on("counters-on-reads-other-kind") => {
-                    Counter::MinusOne
-                }
-                k => k,
-            })?,
+            // Mutant: the other kind of the `±1/±1` pair is counted.
+            Some(Counter::PlusOne) if crate::toggle::on("counters-on-reads-other-kind") => {
+                counter::of(Counter::MinusOne, t.st)?
+            }
+            Some(k) => counter::of(k, t.st)?,
         };
         let d = t.reg()?;
         t.lines.push(format!("COUNT_COUNTERS r{d}, r{i}, #{id}"));
@@ -288,6 +319,24 @@ fn all_kinds(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     Ok(format!("r{d}"))
 }
 
+/// The counters `n` counts on target `s`, when that target deals the damage and no op can have
+/// moved it: were it gone it would deal none, whatever it had (CR 608.2b, 120.3).
+pub(super) fn of_dealer(n: &Value, s: u8, t: &mut Text<'_>) -> Result<Option<String>, Refusal> {
+    let Value::Expr(e) = n else {
+        return Ok(None);
+    };
+    match &**e {
+        Expr::CountersOn(Some(k), ObjRef::Target(i))
+            if *i == s && !t.lines.iter().any(|l| counter_test::moves(l)) =>
+        {
+            let (id, d) = (counter::of(*k, t.st)?, t.reg()?);
+            t.lines.push(format!("COUNT_COUNTERS r{d}, r{s}, #{id}"));
+            Ok(Some(format!("r{d}")))
+        }
+        _ => Ok(None),
+    }
+}
+
 /// `Expr::CountersOn(k, o)` as an operand.
 pub(super) fn read(
     k: Option<Counter>,
@@ -320,7 +369,7 @@ pub(super) fn read(
                 }
                 k => k,
             };
-            let id = counter::of(k)?;
+            let id = counter::of(k, t.st)?;
             let d = t.reg()?;
             t.lines.push(format!("COUNT_COUNTERS r{d}, r{i}, #{id}"));
             Ok(format!("r{d}"))
@@ -342,7 +391,7 @@ pub(super) fn read(
             {
                 return Ok("#0".into());
             }
-            let id = counter::of(k)?;
+            let id = counter::of(k, t.st)?;
             let d = t.reg()?;
             t.lines
                 .push(format!("COUNT_COUNTERS r{d}, ctx.self, #{id}"));
@@ -361,11 +410,18 @@ fn spell_enters_with(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let id = counter::of(counter)?;
-    let Some(k) = gx_prog::enter::ENTERS_WITH.iter().find(|k| k.counter == id) else {
+    use gx_prog::enter::ENTERS_WITH;
+    let id = counter::of(counter, t.st)?;
+    const UNDER: usize = ENTERS_WITH.len() - 1;
+    let Some(k) = ENTERS_WITH.iter().find(|k| k.counter == id) else {
         return Err("engine:counter a spell enters with".into());
     };
-    let n = super::value::amount(n, c, t)?;
+    let (k, n) = match crate::enter::under(n)? {
+        // The condition is asked as it enters (CR 614.12), so it goes along.
+        Some(v) if id == ENTERS_WITH[UNDER].counter => (&ENTERS_WITH[UNDER], format!("#{v}")),
+        Some(_) => return Err("engine:counter a spell enters with".into()),
+        None => (k, super::value::amount(n, c, t)?),
+    };
     if o == ObjRef::EventSubject {
         return super::evmember::each(c, t, |_, t, m| {
             t.lines.push(format!("DESIGNATE {m}, #{}, {n}", k.code));
@@ -374,5 +430,147 @@ fn spell_enters_with(
     }
     let o = super::resolve_obj(o, t)?;
     t.lines.push(format!("DESIGNATE {o}, #{}, {n}", k.code));
+    Ok(())
+}
+
+/// `Effect::PutCountersPerColour`: for each of the five colours (W U B R G), pick a permanent of
+/// `on` of that colour and put one `counter` on each picked permanent in one batch (CR 122.1,
+/// 608.2d, 608.2f). When a later instruction reads the affected objects, `COLLECT_COUNTERED` keeps
+/// the distinct permanents that actually received a counter.
+fn per_colour(
+    on: &ObjSet,
+    counter: Counter,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if c.in_mana_ability() {
+        return Err("engine:choose one in a mana ability".into());
+    }
+    if t.batched {
+        return Err("engine:choose one in a batch".into());
+    }
+    let ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter,
+    } = on
+    else {
+        return Err("engine:counters per colour set".into());
+    };
+    let id = counter::of(counter, t.st)?;
+    let mark = t.next;
+    let picks = per_colour_picks(filter, c, t)?;
+    let read = t.this_way.read() && !super::results::has_set(t.this_way.at, t);
+    let counts_chosen = crate::toggle::on("per-colour-counts-chosen");
+    let all = if read && !counts_chosen {
+        let s = super::sacrifice::free_set_past_library(t, "acted on")?;
+        t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+        t.lines
+            .push(format!("COLLECT_NEXT #{}", COLLECTED | u16::from(s)));
+        Some(s)
+    } else {
+        None
+    };
+    per_colour_put(&picks, id, c, t)?;
+    if read {
+        let to = super::sacrifice::free_set_past_library(t, "acted on")?;
+        if let Some(s) = all {
+            t.lines.push(format!("SET_OP s{to}, s{s}, #1"));
+        } else {
+            t.lines.push(format!("SET_OP s{to}, s{to}, #0"));
+            for &reg in &picks {
+                let after = t.pc() + 2;
+                t.lines.push(format!("JUMP_IF_NOT r{reg}, #{after}"));
+                t.lines.push(format!("SET_ADD s{to}, r{reg}, #0"));
+            }
+        }
+        super::results::leave(t, t.this_way.at, super::results::Place::Set(to));
+    }
+    t.release(mark, c);
+    Ok(())
+}
+
+/// Picks one permanent passing `filter` of each colour (W U B R G), leaving each pick (or 0) in a
+/// register of its own. All five picks reuse `s0` inside a single `with_s0`, skipping the question
+/// when zero or one candidate exists (CR 608.2d).
+fn per_colour_picks(
+    filter: &Filter,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Vec<u8>, Refusal> {
+    const COLOURS: [Colour; 5] = [Colour::W, Colour::U, Colour::B, Colour::R, Colour::G];
+    // Scoped wrong compile (CR 105.1): skips the fifth colour.
+    let n = if crate::toggle::on("per-colour-skips-last") {
+        4
+    } else {
+        COLOURS.len()
+    };
+    let mut picks = Vec::with_capacity(n);
+    super::sacrifice::with_s0("counters per colour", c, t, |c, t| {
+        for &col in &COLOURS[..n] {
+            let reg = t.reg()?;
+            t.lines.push(format!("LOAD r{reg}, #0"));
+            let of = ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter: Filter::AllOf(vec![filter.clone(), Filter::Colour(col)]),
+            };
+            t.lines.push("SET_OP s0, s0, #0".into());
+            let mark = t.next;
+            super::mill_this_way::collect_into(&of, 0, c, t)?;
+            t.release(mark, c);
+            let d = t.reg()?;
+            t.lines.push(format!("COUNT_SET r{d}, s0, #0"));
+            t.lines.push(format!("LE r{d}, r{d}, #1"));
+            let one = super::flow::hole(t);
+            super::operand::emit_choose_hand_word(
+                d,
+                "ctx.controller",
+                1,
+                1,
+                gx_prog::op::choose_hand::AMONG,
+                c,
+                t,
+            );
+            t.lines.push(format!("CHOOSE_HAND r0, #0, r{d}"));
+            let take = t.pc();
+            super::flow::fill(t, one, format!("JUMP_IF r{d}, #{take}"));
+            t.release(mark, c);
+            let next = t.pc() + 1;
+            t.lines.push(format!("FOR_EACH_IN r{reg}, s0, #{next}"));
+            picks.push(reg);
+        }
+        Ok(())
+    })?;
+    Ok(picks)
+}
+
+/// Emits the simultaneous batch of `ADD_COUNTERS` on each non-empty register in `picks`.
+fn per_colour_put(picks: &[u8], id: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let once = crate::toggle::on("per-colour-once-per-object");
+    t.lines.push("BATCH_OPEN".into());
+    for (i, &reg) in picks.iter().enumerate() {
+        let mut skips = vec![super::flow::hole(t)];
+        let eq = if once && i > 0 {
+            let eq = t.reg()?;
+            for &prev in &picks[..i] {
+                t.lines.push(format!("EQ r{eq}, r{reg}, r{prev}"));
+                skips.push(super::flow::hole(t));
+            }
+            t.release(eq, c);
+            Some(eq)
+        } else {
+            None
+        };
+        t.lines.push(format!("ADD_COUNTERS r{reg}, #{id}, #1"));
+        let after = t.pc();
+        super::flow::fill(t, skips[0], format!("JUMP_IF_NOT r{reg}, #{after}"));
+        if let Some(eq) = eq {
+            for &at in &skips[1..] {
+                super::flow::fill(t, at, format!("JUMP_IF r{eq}, #{after}"));
+            }
+        }
+    }
+    t.lines.push("BATCH_CLOSE".into());
     Ok(())
 }

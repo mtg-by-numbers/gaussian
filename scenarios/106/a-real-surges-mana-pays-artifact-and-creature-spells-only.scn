@@ -1,0 +1,62 @@
+# A real sorcery 6ec2794f-db1a-4448-a75e-ed7aff565378 adds seven {R} spent only on artifact or
+# creature spells. They pay a {5} artifact creature, a {1} Equipment and a {2}{R} creature, not a
+# {1}{R} instant, a {1}{R} Saga or the {R} ability of a creature (CR 106.6).
+scenario a-real-surges-mana-pays-artifact-and-creature-spells-only
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Surge" oracle 6ec2794f-db1a-4448-a75e-ed7aff565378
+def "Stand-in Golem" oracle 24e48968-bfeb-4965-9e06-8b04397fcb53
+def "Stand-in Sword" oracle f2142c41-ff66-4276-b426-fd945ed9b0f6
+def "Stand-in Devils" oracle 228ee6b0-2012-4ef8-8aab-552feece801d
+def "Stand-in Grudge" oracle 306593b0-6ea8-476f-a3f2-e17876c1bab4
+def "Stand-in Tale" oracle 26b41c78-c5ee-4c50-93be-e3acc35ab355
+def "Stand-in Brigade" oracle 10bc98b0-3fdc-46d1-8d3b-6d160e9dd62f
+
+[setup]
+card p1 battlefield "Stand-in Brigade" as @warrior
+card p1 hand "Stand-in Surge" as @surge
+card p1 hand "Stand-in Golem" as @golem
+card p1 hand "Stand-in Sword" as @sword
+card p1 hand "Stand-in Devils" as @devils
+card p1 hand "Stand-in Grudge" as @instant
+card p1 hand "Stand-in Tale" as @saga
+card p2 battlefield "Stand-in Sword"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {R}{R}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @surge
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 7
+castable @golem
+castable @sword
+castable @devils
+not-castable @instant
+not-castable @saga
+not-offered activate @warrior
+
+[actions]
+p1 cast @golem
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @golem battlefield
+pool p1 2
+castable @sword
+not-castable @instant

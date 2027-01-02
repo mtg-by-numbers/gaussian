@@ -1,0 +1,57 @@
+# Two taxes make an ability with no mana in its cost ask for {4} (Oracle id 63439f19-01e5-4ae1-9841-90493d62d0c8).
+# p1 has one in the pool and an artifact that makes two of each artifact it is given (Oracle id
+# 68e1f7e0-a9b3-437f-8086-0c0cb85f2880), itself among them: with the Equipment that gave the ability (Oracle id
+# cd3d1e5d-db12-4878-92a2-23eb8d23eaf3) that is enough, but the cost of the announced ability takes that Equipment
+# (CR 602.2b), and what an enchantment gives the creature (Oracle id 043f869d-b11c-4c0d-9591-2bf0df7bde55) is another
+# ability: not offered. p2 has the same with two lands and pays for it. Two seats.
+scenario a-real-given-ability-is-not-offered-under-two-taxes
+cites 602.2b
+source cr-rule 602.2b
+seats 2
+tag grant activate cost oracle attach
+def "Stand-in Tax" oracle 63439f19-01e5-4ae1-9841-90493d62d0c8
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Torch" oracle cd3d1e5d-db12-4878-92a2-23eb8d23eaf3
+def "Stand-in Rite" oracle 043f869d-b11c-4c0d-9591-2bf0df7bde55
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Altar" oracle 68e1f7e0-a9b3-437f-8086-0c0cb85f2880
+
+[setup]
+mana p1 {C}
+card p2 battlefield "Stand-in Tax" as @tax
+card p2 battlefield "Stand-in Tax" as @toll
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Torch" as @torch attached @bear
+card p1 battlefield "Stand-in Rite" as @rite
+card p1 battlefield "Stand-in Altar" as @altar
+card p2 battlefield "Stand-in Bear" as @foe
+card p2 battlefield "Stand-in Torch" as @far attached @foe
+card p2 battlefield "Stand-in Rite" as @other
+card p2 battlefield "Stand-in Altar" as @block
+card p2 battlefield "Stand-in Forest" as @wood
+card p2 battlefield "Stand-in Forest" as @grove
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @bear 0
+
+[actions]
+p1 pass
+
+[expect]
+offered activate @foe 0
+
+[actions]
+p2 activate @foe ability 0 target p1
+p2 activate @wood
+p2 activate @grove
+p2 activate @block
+p2 choose @block
+p2 choose @far
+
+[expect]
+zone @far graveyard
+tapped @foe

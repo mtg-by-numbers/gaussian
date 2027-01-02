@@ -15,6 +15,7 @@
 
 use core::mem::offset_of;
 
+use gx_prog::player_rule::kind::{KEEPS_AT_ZERO_LIFE, KEEPS_AT_ZERO_LOYALTY};
 use gx_state::event::emit::shield_flag::BODY;
 use gx_state::event::emit::{attached_to, host_seat};
 use gx_state::event::{EventKind, RegionsRef, mana};
@@ -289,11 +290,12 @@ fn listed(r: &RegionsRef<'_>, z: u8, seen: &mut [u32], note: &mut impl Note) {
 }
 
 /// Whether the object is one of its owner's cards: not a token, a copy, an
-/// ability on the stack, an emblem or a dungeon (CR 114.5, 309.2b).
+/// ability on the stack, an emblem, a dungeon or a sticker sheet (CR 114.5, 309.2b, 123.2).
 fn is_card(s: &Slot, prog: &dyn Program, n: usize) -> bool {
     s.status & (status::TOKEN | status::COPY) == 0
         && s.stack_source == 0
         && !gx_view::emblem::is_emblem(s, prog, n)
+        && !gx_view::emblem::is_sheet(s, prog)
         && !gx_view::emblem::is_dungeon(s, prog, n)
 }
 
@@ -331,16 +333,40 @@ fn attachment(r: &RegionsRef<'_>, i: usize, s: &Slot, priority: bool, note: &mut
     }
 }
 
+/// Whether `s` is the spell or ability that a `Resolve` frame is carrying out.
+fn resolving(r: &RegionsRef<'_>, i: usize, s: &Slot) -> bool {
+    let me = ObjRef {
+        slot: i as u16,
+        incarnation: s.incarnation,
+    };
+    let mut at = r.control.top;
+    s.zone == zone::stack(r.n)
+        && core::iter::from_fn(|| {
+            let f = frame_at(r.frames, r.control.used, at)?;
+            at = f.below;
+            Some(f)
+        })
+        .take(usize::from(u8::MAX))
+        .any(|f| {
+            let o = usize::from(f.at) + super::resolve::OBJ;
+            f.kind == FrameKind::Resolve
+                && r.frames.get(o..o + 4) == Some(&me.to_u32().to_le_bytes()[..])
+        })
+}
+
 /// [`Id::Leaver`] for one live object while a decision is posed. An ability on
-/// the stack is not an owned object: its controller is the test (CR 800.4a).
-fn leaver(r: &RegionsRef<'_>, i: usize, s: &Slot, note: &mut impl Note) {
+/// the stack is not an owned object: its controller is the test (CR 800.4a). The spell or
+/// ability that is resolving may stay: its frame removes it (CR 608.2m) before anyone gets
+/// priority (`priority`).
+fn leaver(r: &RegionsRef<'_>, i: usize, s: &Slot, priority: bool, note: &mut impl Note) {
     let gone = left(r);
     let detail = i as u32 | u32::from(s.zone) << 16;
-    if bit(gone, s.owner()) && s.stack_source == 0 {
+    let stays = || !priority && resolving(r, i, s);
+    if bit(gone, s.owner()) && s.stack_source == 0 && !stays() {
         note(Id::Leaver, 1, detail);
     }
     let held = s.zone == zone::battlefield(r.n) || s.zone == zone::stack(r.n);
-    if bit(gone, s.controller()) && held {
+    if bit(gone, s.controller()) && held && !stays() {
         note(Id::Leaver, 2, detail);
     }
 }
@@ -368,7 +394,7 @@ fn objects(
         stored(r, i, s, note);
         attachment(r, i, s, priority, note);
         if playing {
-            leaver(r, i, s, note);
+            leaver(r, i, s, priority, note);
         }
         if priority && s.status & status::TOKEN != 0 && s.zone != field {
             note(Id::Sba, sba::TOKEN, i as u32);
@@ -405,7 +431,10 @@ fn vital(
         }
     }
     if types & PLANESWALKER != 0 && counters_in(r.counter_spill, s, LOYALTY) == 0 {
-        note(Id::Sba, sba::LOYALTY, at);
+        match spares_at_zero(r, v, prog, KEEPS_AT_ZERO_LOYALTY) {
+            true => note(Id::Undecided, 2, at),
+            false => note(Id::Sba, sba::LOYALTY, at),
+        }
     }
     // Only an enchantment can be an Aura, as the engine's own candidate test reads it.
     let aura = types & ENCHANTMENT != 0 && chars::face_of(prog, e.copy).attach == attach::AURA;
@@ -433,8 +462,8 @@ fn fighting(s: &Slot, creature: bool, active: u8, at: u32, note: &mut impl Note)
     }
 }
 
-/// Whether something could drop a loss (CR 104.3a): a merged object, one whose own
-/// face or the face it copies has a replacement for a seat leaving, or a
+/// Whether something could drop a loss (CR 104.3a): an object with a face, its own, one it
+/// copies or a lower card's of a merged one, that has a replacement for a seat leaving, or a
 /// replacement a resolution made (no rules entry and no other shield is one). The
 /// index of replacements says which seats; this says only that it must be asked.
 /// It reads the card table and the store, not the index.
@@ -443,13 +472,35 @@ fn keeper(r: &RegionsRef<'_>, v: &View<'_>, prog: &dyn Program) -> bool {
         let mut defs = gx_view::repl_index::defs(prog, card, face).iter();
         defs.any(|d| d.kind == EventKind::SeatLeaves)
     };
+    let copies = chars::copies(v.ce_orders);
     let object = |(i, s): (usize, &Slot)| {
         let face = |copy| chars::ability_face(prog, copy, s, v.chars, i);
-        s.pile != 0 || [face(false), face(true)].into_iter().flatten().any(drops)
+        [face(false), face(true)].into_iter().flatten().any(drops)
+            || chars::lower_ability_faces(prog, (copies, r.patches), s, v.chars, i).any(drops)
     };
     let made = |(i, sh): (usize, &Shield)| !zone::bit(r.shields_free, i) && sh.flags & BODY != 0;
     r.shields.iter().enumerate().any(made)
         || r.slots
+            .iter()
+            .enumerate()
+            .any(|o| live(r, o.0) && object(o))
+}
+
+/// Whether some object has a rule of `kind`: that a seat doesn't lose for having 0 or less life (CR 704.5a, 101.2),
+/// or that planeswalkers stay with loyalty 0 (CR 704.5i). Whose it is, and whether it stands, is not asked.
+fn spares_at_zero(r: &RegionsRef<'_>, v: &View<'_>, prog: &dyn Program, kind: u8) -> bool {
+    let keeps = |(card, face): (u16, u8)| {
+        let mut rules = prog.player_rules(card, face).iter();
+        rules.any(|x| x.what() == kind)
+    };
+    let copies = chars::copies(v.ce_orders);
+    let object = |(i, s): (usize, &Slot)| {
+        let face = |copy| chars::ability_face(prog, copy, s, v.chars, i);
+        [face(false), face(true)].into_iter().flatten().any(keeps)
+            || chars::lower_ability_faces(prog, (copies, r.patches), s, v.chars, i).any(keeps)
+    };
+    prog.has_player_rules()
+        && r.slots
             .iter()
             .enumerate()
             .any(|o| live(r, o.0) && object(o))
@@ -487,6 +538,11 @@ fn losses(
                 kept.is_none() && *open.get_or_insert_with(|| v.is_none_or(|v| keeper(r, v, prog)));
             match kept {
                 Some(k) if bit(k, i as u8) => {}
+                _ if what == sba::LIFE
+                    && v.is_none_or(|v| spares_at_zero(r, v, prog, KEEPS_AT_ZERO_LIFE)) =>
+                {
+                    note(Id::Undecided, 1, i as u32);
+                }
                 _ if unsure => note(Id::Undecided, 1, i as u32),
                 _ => note(Id::Sba, what, i as u32),
             }
@@ -610,8 +666,9 @@ pub fn position<D: Buffer + ?Sized>(
     let pools = any(&[Id::Pool]) && mem[STEP] != 0 && (mem[TURN], mem[STEP]) != step;
     if pools && !prog.has_retain_mana() {
         for (s, seat) in r.seats.iter().enumerate() {
-            let stays =
-                |c: u32| c == 0 || gx_prog::mana_rider::persists(mana::class(mana::key_of(c)));
+            let stays = |c: u32| {
+                c == 0 || gx_prog::mana_rider::persists(crate::mana::typed::kind(mana::key_of(c)))
+            };
             if !(0..mana::CELLS).all(|i| stays(mana::cell(&seat.mana_pool, i))) {
                 note(Id::Pool, 1, s as u32);
             }

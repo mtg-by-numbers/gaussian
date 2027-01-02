@@ -6,9 +6,10 @@ use gx_compile::layout::types;
 use gx_core::chosen::CHOSEN_TYPE_LINK;
 use gx_core::control::{Ctx, DecisionKind, Env, Outcome, Topic};
 use gx_core::legal::operand::{Action, decode};
+use gx_prog::mana_only::Row;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Ability, MANA_SUB_PAIR, MANA_SUB_PROHIBIT, MANA_SUB_PROP, Spell, Timing};
+use gx_prog::spell::{Ability, Spell, Timing};
 use gx_state::event::{EmitStore, Event, EventKind, mana as unit};
 use gx_state::journal::NoJournal;
 use gx_state::store::ObjRef;
@@ -46,10 +47,18 @@ const BIG_ALPHA: u16 = 15;
 const FILTER_BETA: u16 = 16;
 const SUB_ALPHA: u16 = 11;
 const SUB_BETA: u16 = 12;
-/// The one property entry of `mana_subtypes`: "colourless spells" (property 1).
-const COLOURLESS_ONLY: u16 = MANA_SUB_PAIR | MANA_SUB_PROP | 1;
+/// Mana for colourless spells.
+const COLOURLESS_ONLY: Row = Row::spells(colourless());
 /// The second entry: a prohibition, which bars only spells (CR 106.6).
-const BARRED: u16 = MANA_SUB_PAIR | MANA_SUB_PROHIBIT | 1;
+const BARRED: Row = Row::all_but(Some(gx_prog::filter::Filter::ANY));
+
+/// CR 105.2c: none of the five colour bits.
+const fn colourless() -> gx_prog::filter::Filter {
+    let mut f = gx_prog::filter::Filter::ANY;
+    f.clauses[0].mask = 0x1f << gx_prog::filter::sig::COLOURS;
+    f.n = 1;
+    f
+}
 /// The class of the restricted units: bit `64 + k` of the mask for entry `k`.
 const CLASS: u8 = 64;
 
@@ -100,9 +109,9 @@ impl Program for Book {
     }
     fn subtypes(&self, c: u16, _: u8) -> gx_prog::filter::Subtypes {
         match c {
-            CREATURE_ALPHA | PUMP_ALPHA | BIG_ALPHA => [SUB_ALPHA, 0, 0, 0],
-            CREATURE_BETA | FILTER_BETA => [SUB_BETA, 0, 0, 0],
-            _ => [0; 4],
+            CREATURE_ALPHA | PUMP_ALPHA | BIG_ALPHA => [SUB_ALPHA, 0, 0, 0, 0, 0],
+            CREATURE_BETA | FILTER_BETA => [SUB_BETA, 0, 0, 0, 0, 0],
+            _ => [0; gx_prog::filter::SUBTYPE_CELLS],
         }
     }
     fn subtype_types(&self, id: u16) -> u16 {
@@ -131,7 +140,7 @@ impl Program for Book {
     fn has_restricted_mana(&self) -> bool {
         true
     }
-    fn mana_subtypes(&self) -> &[u16] {
+    fn mana_only(&self) -> &[Row] {
         &[COLOURLESS_ONLY, BARRED]
     }
     fn spell(&self, c: u16, _: u8) -> Option<Spell<'_>> {

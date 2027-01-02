@@ -1,0 +1,82 @@
+# CR 603.3, 113.7a (ruling 2025-04-04): a real {2}{W} 1/3 flying Scout (Oracle
+# id 04e615e6-4088-4170-904c-f2d4bcebed59) triggers on attack to grant another
+# target creature its controller controls flying until end of turn. It cannot
+# target itself or an opponent's creature; destroying it before the trigger
+# resolves still grants flying to the targeted creature (evading a ground
+# blocker), while its static ability stops granting flying to an attacking token.
+# Four seats.
+scenario real-std-attack-grant-flying-source-gone-vs-token-04e615e6-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger attack flying
+def "Stand-in Rider" oracle 04e615e6-4088-4170-904c-f2d4bcebed59
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Stand-in Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Rider" as @rider
+card p1 battlefield "Stand-in Bear" as @ally
+card p1 battlefield "Stand-in Bear" as @tok token
+card p2 battlefield "Stand-in Bear" as @foe
+card p2 hand "Stand-in Doom" as @kill
+card p2 battlefield "Stand-in Fen" as @f1
+card p2 battlefield "Stand-in Fen" as @f2
+card p2 battlefield "Stand-in Fen" as @f3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @rider p2
+p1 attack @ally p2
+p1 attack @tok p2
+
+[expect]
+decision p1 choose
+offered choose @ally
+not-offered choose @rider
+not-offered choose @foe
+
+[actions]
+p1 choose @ally
+p1 pass
+p2 cast @kill target @rider pay @f1 pay @f2 pay @f3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @rider graveyard
+not-keyword @tok flying
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @ally flying
+not-keyword @tok flying
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @foe @ally
+offered block @foe @tok

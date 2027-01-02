@@ -5,7 +5,7 @@ use std::cell::RefCell;
 
 use crate::json::Value;
 use crate::lower::lanes::m1_thisway::{EFFECT, Swap, atoms, body_arm, map_node, resolve, with};
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::{Refusal, args, kind, presented, shape};
 
 pub(crate) const BEFORE: &str = "before";
 
@@ -21,10 +21,7 @@ impl Drop for Guard {
 }
 
 pub(crate) fn with_targets<T>(a: &Value, f: impl FnOnce() -> T) -> T {
-    let mut cur = a;
-    while kind(cur) == Some("WithPresentation") {
-        cur = args(cur).get("ability").unwrap_or(&Value::Null);
-    }
+    let cur = presented(a);
     let ts = args(cur).get("announcement").and_then(|n| n.get("targets"));
     let _g = Guard(TARGETS.with(|c| c.replace(ts.and_then(Value::arr).unwrap_or(&[]).to_vec())));
     f()
@@ -46,7 +43,11 @@ fn bf_filter(objects: &Value) -> Option<Value> {
         return (scope.and_then(Value::str) == Some("Battlefield"))
             .then(|| a.get("filter").cloned().unwrap_or(Value::Null));
     }
-    let slot = is_target_word(objects).then(|| word_slot(objects))??;
+    slot_filter(is_target_word(objects).then(|| word_slot(objects))??)
+}
+
+/// The filter of target slot `slot`, when its targets are permanents.
+fn slot_filter(slot: i64) -> Option<Value> {
     TARGETS.with(|c| {
         let ts = c.borrow();
         let spec = ts
@@ -67,9 +68,23 @@ pub(crate) fn moves_permanents(objects: &Value) -> bool {
     bf_filter(objects).is_some()
 }
 
+/// Whether `objects` is one target, a permanent.
+pub(crate) fn one_permanent(objects: &Value) -> bool {
+    let x = args(objects);
+    (kind(objects) == Some("One") && kind(x) == Some("Target"))
+        .then(|| args(x).get("slot").and_then(Value::int))
+        .flatten()
+        .is_some_and(|slot| slot_filter(slot).is_some())
+}
+
 /// Whether `op` moves the targets of one slot, each a card in a zone that holds no permanent and no
 /// spell (CR 108.2b, 400.7j): what they are does not change as they move.
 pub(crate) fn moves_target_cards(op: &Value) -> bool {
+    moves_target_cards_from(op, &["Graveyard", "Exile"])
+}
+
+/// Whether `op` moves the targets of one slot, each a card in one of the zones `from`.
+pub(crate) fn moves_target_cards_from(op: &Value, from: &[&str]) -> bool {
     let objects = args(op).get("objects").filter(|_| kind(op) == Some("Move"));
     let slot = objects.and_then(|o| match kind(o) {
         Some("Targets") => args(o).int(),
@@ -89,7 +104,7 @@ pub(crate) fn moves_target_cards(op: &Value) -> bool {
                 && !zones.is_empty()
                 && zones
                     .iter()
-                    .all(|z| matches!(z.str(), Some("Graveyard" | "Exile")))
+                    .all(|z| z.str().is_some_and(|z| from.contains(&z)))
         })
     })
 }
@@ -148,9 +163,8 @@ fn lki_atom(a: &Value) -> bool {
 pub(in crate::lower) fn optional(ins: &[Value], j: usize, inst: &Value) -> Swap<Value> {
     let a = args(inst);
     let body = a.get("body").unwrap_or(&Value::Null);
-    let self_exile = kind(inst) == Some("Optional");
-    let b = body_arm(ins, j, body, self_exile)?;
-    let p = match a.get("players").filter(|_| !self_exile) {
+    let b = body_arm(ins, j, body)?;
+    let p = match a.get("players").filter(|_| kind(inst) != Some("Optional")) {
         Some(p) => map_node(p, &mut |n| resolve(ins, j, n))?,
         None => None,
     };

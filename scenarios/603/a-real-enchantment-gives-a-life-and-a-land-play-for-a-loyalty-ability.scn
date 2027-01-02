@@ -1,0 +1,65 @@
+# CR 603.2, 305.2. The enchantment with Oracle id 76771cd1 makes a planeswalker token as it enters. As its controller
+# activates a loyalty ability of that token they gain 1 life and may play one more land this turn.
+scenario a-real-enchantment-gives-a-life-and-a-land-play-for-a-loyalty-ability
+cites 603.2
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger activate oracle multiplayer
+def "Card A" oracle 76771cd1-6b74-49bb-9421-8845fe344567
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Card A" as @a
+card p1 hand "Stand-in Forest" as @l1
+card p1 hand "Stand-in Forest" as @l2
+card p1 hand "Stand-in Forest" as @l3
+await @j "Jace"
+mana p1 {G}{2}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 play @l1
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+counter @j loyalty 5
+
+[actions]
+p1 activate @j ability 1
+[expect]
+events TriggerPend 2
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 2
+life p1 41
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 play @l2
+[expect]
+events TriggerPend 2
+stack 0

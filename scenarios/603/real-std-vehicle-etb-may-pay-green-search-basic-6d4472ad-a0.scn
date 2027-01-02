@@ -1,0 +1,76 @@
+# Four seats. CR 603.3: a real {2} 3/1 Vehicle (Oracle id
+# 6d4472ad-3fbf-4a5d-94de-dfee04fda9c3) triggers on entry to optionally pay {G}
+# and search its controller's library for a basic land card to reveal and put
+# into hand. Declining on a first copy keeps {G} in the pool without searching;
+# accepting on a second copy spends {G}, offers only a basic land (not a
+# nonbasic Swamp Mountain dual), and puts it revealed into hand.
+scenario real-std-vehicle-etb-may-pay-green-search-basic-6d4472ad-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger etb vehicle optional search basic-land multiplayer
+def "Stand-in Truck" oracle 6d4472ad-3fbf-4a5d-94de-dfee04fda9c3
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Crypt" oracle 43985bbc-a0f6-4812-984e-392bc8562633
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7
+card p1 hand "Stand-in Truck" as @v1
+card p1 hand "Stand-in Truck" as @v2
+mana p1 {4}{G}
+card p1 library "Stand-in Crypt" as @dual
+card p1 library "Stand-in Peak" as @basic
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @v1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+pool p1 3
+zone @basic library
+
+[actions]
+p1 cast @v2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+pool p1 0
+decision p1 choose
+offered choose @basic
+not-offered choose @dual
+offered choose done
+
+[actions]
+p1 choose @basic
+
+[expect]
+zone @basic hand
+known-to @basic p2

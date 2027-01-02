@@ -1,0 +1,31 @@
+# The damage dealt this way is only what the damage step dealt: the counter put after it, in a step whose set is
+# collected too, adds nothing. 40 and 2 is 42.
+scenario counters-put-after-damage-add-nothing-to-the-damage-dealt
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+def "Test Bolt" instant cost {0} target creature does "SET_OP s0, s0, #0; COLLECT_NEXT #8; DEAL_DAMAGE ctx.self, r0, #2; SET_OP s1, s1, #0; COLLECT_NEXT #17; ADD_COUNTERS r0, #1, #1; GET r1, ctx.controller, #60; GAIN_LIFE ctx.controller, r1; RET"
+def "Test Bear" creature 5/5
+
+[setup]
+card p1 hand "Test Bolt" as @x
+card p2 battlefield "Test Bear" as @a
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @a 2
+counter @a +1/+1 1
+life p1 42

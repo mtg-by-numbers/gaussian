@@ -70,7 +70,7 @@ fn acts_that_differ_are_not_a_word() {
         ..Default::default()
     };
     let e = routine::compile(&b, &Subtypes::default()).err();
-    assert_eq!(e.as_deref(), Some("compile:registers"));
+    assert_eq!(e.as_deref(), Some("compile:eight targets hold every register"));
 }
 
 /// The pay-or-be-countered mode of a three-target modal body fits beside the mode word.

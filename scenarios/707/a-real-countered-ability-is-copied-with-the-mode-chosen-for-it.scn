@@ -1,0 +1,66 @@
+# CR 608.2h, 707.10, 700.2. The equipment with Oracle id 1d1d78af copies an activated ability of the creature it is
+# attached to. That ability was countered: the copy has its mode, tapping a creature, and takes another target.
+scenario a-real-countered-ability-is-copied-with-the-mode-chosen-for-it
+cites 707.10 608.2h
+source cr-rule 707.10
+seats 4
+format commander
+tag trigger activate copy stack oracle multiplayer
+def "Card Q" oracle 1d1d78af-7982-419d-b9be-2bf4c149d97d
+def "Card M" oracle f06209e6-475e-47e0-b84c-3ec1215633a9
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Card C" oracle b8fe20ee-d52d-4494-acf4-202808a2a22d
+
+[setup]
+card p1 battlefield "Card M" as @m
+card p1 battlefield "Card Q" attached @m as @q
+card p2 battlefield "Stand-in Bear" as @b1
+card p2 battlefield "Stand-in Bear" as @b2
+card p2 hand "Card C" as @c
+mana p2 {1}{U}
+await-ability @one @m
+card p1 graveyard "Card C" as @i
+mana p1 {4}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @m
+p1 choose 2
+p1 choose target @b1
+p1 choose @i
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 cast @c target @one
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @b2
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+tapped @b2
+untapped @b1
+stack 0

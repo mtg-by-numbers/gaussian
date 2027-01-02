@@ -1,0 +1,49 @@
+# Four seats. A real sorcery (Oracle id f42fa525-dd17-448a-b0c3-29b90db2e30e) exiles a card of its controller's
+# graveyard. The search offers the cards with that card's name and no other card (CR 201.2a).
+scenario a-real-spell-exiles-a-graveyard-card-and-finds-every-card-with-its-name
+cites 201.2a
+source cr-rule 201.2a
+seats 4
+format commander
+tag oracle multiplayer search name exile
+def "Stand-in Wish" oracle f42fa525-dd17-448a-b0c3-29b90db2e30e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Red" oracle 0056e07b-416b-487e-9e6c-3697db402dd4
+
+[setup]
+tape shuffle p1 9 8 7 6 5 4 3 2 1
+card p1 hand "Stand-in Wish" as @s
+card p1 graveyard "Stand-in Bear" as @t
+card p1 library "Stand-in Bear" as @a
+card p1 library "Stand-in Red" as @r
+card p1 library "Stand-in Bear" as @b
+mana p1 {3}{B}{B}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+[actions]
+p1 cast @s target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+not-offered choose @r
+
+[actions]
+p1 choose @a @b
+
+[expect]
+zone @t exile
+zone @a hand
+zone @b hand
+zone @r library
+zone @s graveyard
+stack 0

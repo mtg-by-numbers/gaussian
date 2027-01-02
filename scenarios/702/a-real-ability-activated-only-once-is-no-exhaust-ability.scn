@@ -1,0 +1,36 @@
+# Four seats. A real creature (Oracle id fb7070ab-c234-4d54-8cdc-caf106bf24a6) has an ability that may be
+# activated only once and is no exhaust ability. A real creature (c3dc6b0e-8790-4bd3-b166-63b2dc77488f) that
+# hears exhaust abilities gets no counter (CR 603.2, 702.177a).
+scenario a-real-ability-activated-only-once-is-no-exhaust-ability
+cites 702.177a
+source cr-rule 702.177a
+seats 4
+format commander
+tag trigger activated oracle multiplayer
+def "Card A" oracle fb7070ab-c234-4d54-8cdc-caf106bf24a6
+def "Card B" oracle c3dc6b0e-8790-4bd3-b166-63b2dc77488f
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @m
+mana p1 {3}{G}
+card p1 library "Filler Card" as @l11
+card p1 library "Filler Card" as @l12
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+counter @a +1/+1 2
+counter @m +1/+1 0
+zone @l11 hand

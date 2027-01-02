@@ -1,7 +1,8 @@
 # A real creature (Oracle id 2ad77eb7-9466-432f-87b4-e80e4b66e143) lets its controller cast an artifact
 # card from their graveyard, exiled if that spell would be put into the graveyard. Two cards (Oracle id
-# 0a364b66-95df-480b-a733-e90f6d5c4d2b) are cast as their Adventure. The first resolves: its own
-# rule exiles it (CR 716.3d), so it may be cast from exile. The second is countered: it would go to the
+# 0a364b66-95df-480b-a733-e90f6d5c4d2b) are cast as their Adventure. The first resolves: both its
+# own rule (CR 716.3d) and the cast's effect would exile it, and its player picks its own (616.1), so it may be
+# cast from exile. The second is countered: it would go to the
 # graveyard, so the cast's effect exiles it (CR 614.1a), and it is on no adventure there.
 scenario a-real-adventure-is-exiled-by-its-own-rule-or-by-its-cast-when-countered
 cites 614.1a
@@ -36,6 +37,12 @@ p1 choose @one
 p1 choose 1
 p1 pass
 p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
 
 [expect]
 zone @one exile

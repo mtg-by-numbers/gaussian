@@ -1,0 +1,53 @@
+# A split card is given miracle for {0}, and its left half is cast for that: the X in the half's mana cost is 0 (CR 107.3b, 118.9, 702.94a).
+# The other half is cast from a graveyard only.
+scenario a-real-half-with-x-is-cast-for-the-miracle-its-card-was-given
+cites 702.94a
+source cr-rule 702.94a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Plain Fellow" oracle ba944437-0b55-47cb-92dc-2477ce6726c3
+def "High and Low" oracle 03d3fee8-f7de-4152-8c18-6d279cc6c125
+def "Stand-in Bell" oracle fc8032e9-c83a-4cf9-92e1-b1d2d9642695
+
+[setup]
+autopay
+card p1 battlefield "Plain Fellow" as @f
+card p1 battlefield "Stand-in Bell" as @b
+card p1 library "High and Low" as @m
+mana p1 {1}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 choose 0
+
+[expect]
+zone @m stack
+pool p1 1
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m graveyard
+damage @f 0

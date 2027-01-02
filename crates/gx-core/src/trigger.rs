@@ -22,7 +22,7 @@
 use gx_state::event::emit::act_kind;
 use gx_state::event::emit::kind_of;
 use gx_state::event::emit::{NO_LKI, TRIG_RECORD_WORDS, bytes_to_words, pending_to_bytes, pflag};
-use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, emit, next_batch};
+use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, designation, emit, next_batch};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::store::d08_triggers::{Delayed, Pending, TrigEntry};
@@ -31,6 +31,7 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, DeriveError, Program, PullCx, Source, ViewId};
 use gx_view::trig_index::state_seen;
 use gx_view::trig_index::{self, ABILITY_RECORD, Bits, condition, filter, flags};
+pub(crate) mod activated;
 mod again;
 mod attack;
 pub(crate) mod becomes_target;
@@ -38,7 +39,7 @@ mod daynight;
 pub(crate) use again::times;
 pub use attack::observe_batch;
 pub use group::other_object;
-pub(crate) use group::{giver, named_giver};
+pub(crate) use group::{BESIDE, beside, counts_all, named_giver};
 mod carry;
 mod subject;
 use subject::event_object;
@@ -48,12 +49,15 @@ mod dmgtrig;
 pub(crate) mod expend;
 mod group;
 pub(crate) mod held;
-mod host;
+pub(crate) mod host;
 mod image;
+pub(crate) mod its_turn;
 mod kept;
 mod operand;
 use crate::act::lki::LeftRows;
-use image::{Before, attacked_before, facts_before, lki_image, put_image, stage};
+use image::{
+    Before, attacked_before, facts_before, gone_image, left_source, lki_image, put_image, stage,
+};
 pub mod inherent;
 pub mod initiative;
 pub(crate) mod link;
@@ -234,9 +238,9 @@ where
     let mut any_kicks = false;
     let mut any_facts = false;
     let mut any_attached = false;
-    let mut any_counters = 0;
+    let mut any_kept = 0;
     for (i, (b, ev)) in out.before_for(rows.len()).iter_mut().zip(rows).enumerate() {
-        let (mut row, att, counters) = crate::act::lki::BeforeRow::capture(g, ev);
+        let (mut row, att, kept) = crate::act::lki::BeforeRow::capture(g, ev);
         // CR 121.4: a draw from an empty library draws no card, so nothing
         // triggers on it; `a` is only the proposal here, the library says.
         if kind_of(ev.kind) == Some(K::Draw) && crate::act::resolved(g, rows, i, batch).a == 0 {
@@ -246,15 +250,17 @@ where
         any_kicks |= row.kicks() != 0 && !crate::act::lki::names_its_card(ev);
         any_facts |= row.facts() != 0;
         any_attached |= att;
-        any_counters |= counters;
+        any_kept |= kept;
     }
     out.any_kicks = any_kicks;
     out.any_facts = any_facts;
-    out.any_counters = any_counters != 0;
+    out.any_kept = any_kept != 0;
     pcx.pull(&*g, &mut *d, ViewId::TrigIndex)
         .map_err(TrigError::Derive)?;
     out.fresh = gx_view::derive::fresh_or_answered(&*d, ViewId::TrigIndex);
+    out.source_pick = pcx.prog.rare() & gx_prog::rare::SOURCE_PICK != 0;
     collect(g, &*d, pcx.prog, rows, batch, true, out)?;
+    group::mark_others(&*d, pcx.prog, rows, out)?;
     Ok(any_attached)
 }
 
@@ -284,7 +290,10 @@ where
             .map_err(TrigError::Derive)?;
     }
     m.n = 0;
-    collect(g, &*d, pcx.prog, rows, batch, false, m)?;
+    observe::collect_new(g, &*d, pcx.prog, rows, batch, m)?;
+    if (m.as_slice().iter()).any(|x| x.ctl & group::BATCH_CONT != 0) {
+        group::add_later::<J, L, G>(g, d, log, pcx.prog, (m, batch))?;
+    }
     pend::<J, L, G>(g, d, log, (rows, left), batch, m)
 }
 
@@ -326,10 +335,15 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
             u32::from(x.amount)
         }
         Some(K::Act) if ev.cause == act_kind::DAMAGE_PREVENTED => ev.b,
-        // CR 701.22d, 701.25d: the cards looked at while scrying or surveilling.
-        Some(K::Act) if matches!(ev.cause, act_kind::SCRIED | act_kind::SURVEILED) => ev.b,
-        // CR 603.10a: what the look-back match kept (`carry`).
-        Some(K::ZoneMove) => u32::from(x.amount),
+        // CR 603.2: the amount recorded with an act of a player: the cards looked at while scrying or
+        // surveilling (CR 701.22d, 701.25d), the highest result of a roll.
+        Some(K::Act) if act_kind::counts(ev.cause) => ev.b,
+        // CR 706.2: the result of the die.
+        Some(K::Chance) => gx_view::repl_index::chance::result(ev),
+        // CR 603.10a, 702.37e, 107.3: what the match kept (`carry`: LKI counters, cast/cycle/morph X).
+        Some(K::ZoneMove | K::TurnFaceUp) => u32::from(x.amount),
+        // CR 701.37c: the X of the ability that made the permanent monstrous.
+        Some(K::Designate) if ev.c() & 0xff == u32::from(designation::MONSTROUS) => ev.c() >> 8,
         _ => 0,
     };
     let amount = u16::try_from(amount).unwrap_or(u16::MAX);
@@ -412,6 +426,12 @@ fn cast_amount<G: EmitStore + ?Sized>(
     p: &mut Pending,
 ) {
     if ev.kind != K::CastCommitted as u8 || p.amount != 0 {
+        return;
+    }
+    // CR 601.2i, 608.2h: instant/sorcery spells cast before this spell this turn (`carry` stored
+    // `count + 1`). Engine point: fall through to every spell cast this turn.
+    if x.amount != 0 && !gx_state::mutant::on("cast-before-reads-all-casts") {
+        p.amount = x.amount - 1;
         return;
     }
     // CR 107.3e, 601.2b: the X the spell has as it becomes cast. Engine point: the count stands.
@@ -508,7 +528,7 @@ where
             let e = idx.entry(x.entry as usize);
             let ev = rows.get(x.row as usize).copied().unwrap_or(Event::ZERO);
             let live_unattach = live_unattach(&e, &ev);
-            let obj_ctl = player::event_controller(&*d, &e, &ev);
+            let obj_ctl = player::event_controller(&*d, &e, &ev, x.subject);
             let mut p = record(&e, &ev, batch, x, obj_ctl);
             if e.flags & flags::DELAYED != 0 {
                 kept_player(g, e.row, &mut p);
@@ -528,13 +548,14 @@ where
             continue;
         }
         let named = link::named_of(g, (&e, &ev, x.subject), &mut p);
-        let is_held = named == 0 && held::is_held(g, &e, &mut p);
-        if named != 0 {
+        // CR 603.7c: a trigger on the event of one object may be about others, which its record holds.
+        let is_held = held::is_held(g, &e, &mut p);
+        if named != 0 && !is_held || group::other_alone(&e, x) {
             link::pend_named::<J, L, G>(
                 g,
                 d,
                 log,
-                (&p, named, batch),
+                (&p, (named, group::kept_other(x.ctl, &ev)), batch),
                 (x.from, x.subject, live_unattach, (m, rows, left)),
             )?;
         } else if is_held {
@@ -550,8 +571,8 @@ where
                 (&p, e.row, batch),
                 (x.from, x.subject, live_unattach, (m, rows, left)),
             )?;
-        } else if e.flags & flags::GROUP != 0 && x.subject != 0 {
-            let one = (&p, group::NO_OTHER);
+        } else if group::is_grouped(&e, x) {
+            let one = (&p, (group::kept_other(x.ctl, &ev), zone::NONE, false));
             group::emit_group::<J, L, G>(g, d, log, (rows, left, batch), (m, mi), one)?;
         } else {
             let s = stage(
@@ -564,8 +585,8 @@ where
             let ev = s.event(batch);
             kept::emit_pend::<J, L, G>(g, d, log, (ev, &s.w), left, kept::own(&p))?;
         }
-        mark_granted_once::<J, L, G>(g, d, log, &e, p.source, batch)?;
-        if e.flags & flags::ONCE != 0
+        mark_once::<J, L, G>(g, d, log, &e, p.source, batch)?;
+        if e.flags & ONE_DELAYED == ONE_DELAYED
             && !is_free(g.regions().delayed_free, usize::from(e.row))
             // Engine point (CR 603.7b): a once held record is not ended when it fires.
             && !(is_held && gx_state::mutant::on("held-not-once"))
@@ -580,10 +601,15 @@ where
     Ok(())
 }
 
-/// Records a per-turn `TRIG_ONCE_GRANT` mark when a granted once-each-turn
-/// trigger fires on a still-live source (CR 113.2c, 602.5c, 400.7).
+/// The flags of a delayed trigger that ends as it triggers (CR 603.7b): "triggers only once" of a printed
+/// ability is no such one.
+const ONE_DELAYED: u8 = flags::DELAYED | flags::ONCE;
+
+/// Records that a limited trigger fired on a still-live source: a per-turn `TRIG_ONCE_GRANT` mark for a
+/// granted once-each-turn one (CR 113.2c, 602.5c, 400.7), a `TRIG_ONCE_EVER` mark for one that triggers
+/// only once (CR 603.2h). A full pool of links is a capacity error of the whole action, never a lost mark.
 #[inline]
-fn mark_granted_once<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
+fn mark_once<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
@@ -591,13 +617,22 @@ fn mark_granted_once<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?S
     source: u32,
     batch: u16,
 ) -> Result<(), TrigError> {
-    if let Some(key) = group::grant_key(e)
+    use crate::marks::link::{TRIG_ONCE_EVER, TRIG_ONCE_GRANT};
+    let mark = match group::grant_key(e) {
+        Some(key) => Some((TRIG_ONCE_GRANT, key)),
+        // Engine point (CR 603.2h): wrong, no mark is kept.
+        None if group::is_once_ever(e) && !gx_state::mutant::on("once-ever-forgotten") => {
+            Some((TRIG_ONCE_EVER, e.ability))
+        }
+        None => None,
+    };
+    if let Some((link, value)) = mark
         && slot_of(g, source).is_some()
     {
         let ev = Event::new(K::LinkSet, batch)
             .with_cause(gx_state::event::emit::LINK_BY_VALUE)
             .with_a(source)
-            .with_b(u32::from(crate::marks::link::TRIG_ONCE_GRANT) | (u32::from(key) << 16));
+            .with_b(u32::from(link) | (u32::from(value) << 16));
         emit::<J, L, G>(g, d, log, &ev, &[])?;
     }
     Ok(())
@@ -649,6 +684,20 @@ where
     }
     let mut m = Matches::new();
     {
+        let again = pcx.prog.has_trigger_again();
+        let no_event = Event {
+            kind: 0xFF,
+            ..Event::ZERO
+        };
+        let at = Seen {
+            ev: &no_event,
+            rows: &[],
+            subject: 0,
+            from: 0,
+            ri: 0,
+            card: 0,
+            pile_comp: 0,
+        };
         for i in bits(&idx.live()) {
             let e = idx.entry(i);
             if e.flags & flags::STATE == 0 || program::state_held(g, &e) {
@@ -656,14 +705,20 @@ where
             }
             let ctl = controller_of(g, &*d, &e);
             if program::state_holds(g, &*d, pcx.prog, &e, ctl) {
-                m.push(Match {
+                let match_ = Match {
                     entry: i as u16,
                     row: 0,
                     from: zone::NONE,
                     ctl,
                     subject: 0,
                     amount: 0,
-                })?;
+                };
+                m.push(match_)?;
+                if again {
+                    for _ in 0..again::extra(g, d, pcx.prog, &e, &at) {
+                        m.push(match_)?;
+                    }
+                }
             }
         }
     }

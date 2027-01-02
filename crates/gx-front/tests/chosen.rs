@@ -2,8 +2,10 @@
 //! 608.2d, 105.1): the controller's choice of any one colour, then the
 //! instructions that name it, lower to `Effect::ChooseAmong` of five lists in
 //! W U B R G order, each naming its colour; an instruction after the last
-//! that names the choice stays outside. Another chooser, or a choice nothing
-//! names, keeps the `Operation::ChooseValue` refusal. A granted protection
+//! that names the choice stays outside. Another chooser's is
+//! `Effect::ChooseAmongBy`; other short lists (land types, card types, odd or
+//! even) are read alike. A choice nothing names keeps the
+//! `Operation::ChooseValue` refusal. A granted protection
 //! from a colour lowers to `Change::GrantKeyword(Keyword::Protection)` (CR
 //! 702.16a).
 
@@ -11,9 +13,9 @@ gx_alloc::install!();
 
 use gx_front::ir::ability::Ability;
 use gx_front::census::Schema;
-use gx_front::ir::cda::CdaChange;
+use gx_front::ir::cda::{CdaChange, Mode};
 use gx_front::ir::change::Change;
-use gx_front::ir::filter::Colour;
+use gx_front::ir::filter::{Colour, ObjRef, PlayerRef};
 use gx_front::ir::effect::{Effect, Recipient};
 use gx_front::ir::keyword::Keyword;
 use gx_front::json;
@@ -23,6 +25,7 @@ use gx_front::ogram::{self, FaceRec};
 const YOU: &str = r#"{"kind":"One","args":{"kind":"AbilityController"}}"#;
 const THEIRS: &str = r#"{"kind":"One","args":{"kind":"ControllerOf","args":{"kind":"Target","args":{"index":0,"slot":0}}}}"#;
 const CHOSEN: &str = r#"{"kind":"Chosen","args":"Color"}"#;
+const ANY_COLOUR: &str = r#"[{"kind":"Term","args":{"family":"ChoosableColor","form":"AnyColor","operands":[]}}]"#;
 const RED: &str = r#"{"kind":"Color","args":"Red"}"#;
 const SCRY: &str = r#"{"kind":"Effect","args":{"result":4294967293,"operation":{"kind":"Scry","args":{"amount":{"kind":"Constant","args":1},"players":{"kind":"One","args":{"kind":"AbilityController"}}}}}}"#;
 
@@ -116,11 +119,128 @@ fn a_granted_protection_from_red_is_the_red_mask() {
     );
 }
 
-/// Another player choosing keeps the refusal (the lane asks the controller).
+/// CR 608.2d: the controller of the target chooses, of the same five lists.
 #[test]
-fn another_chooser_refuses() {
-    let r = effects(&[choose(THEIRS), protect(CHOSEN)]);
-    assert!(r.is_err(), "refuses: {r:?}");
+fn another_player_chooses_among_the_same_lists() {
+    let es = effects(&[choose(THEIRS), protect(CHOSEN)]).expect("lowers");
+    let [Effect::ChooseAmongBy(who, lists)] = &es[..] else {
+        panic!("another player's choice: {es:?}");
+    };
+    assert_eq!(*who, PlayerRef::ControllerOf(ObjRef::Target(0)));
+    let masks: Vec<_> = lists.iter().map(|l| protection_mask(&l[0])).collect();
+    assert_eq!(
+        masks,
+        [1, 2, 4, 8, 16].map(Some),
+        "one colour per list, in W U B R G order"
+    );
+}
+
+/// CR 105.2c, 702.16a: "colorless or the colour of your choice" is a sixth list, and its
+/// protection names no colour.
+#[test]
+fn colourless_is_a_sixth_list() {
+    let any = choose(YOU).replace(r#""kind":"Color","terms""#, r#""kind":"ColorOrColorless","terms""#);
+    let es = effects(&[any, protect(CHOSEN)]).expect("lowers");
+    let [Effect::ChooseAmong(lists)] = &es[..] else {
+        panic!("one choice: {es:?}");
+    };
+    assert_eq!(lists.len(), 6);
+    assert!(lists[..5].iter().all(|l| {
+        protection_mask(&l[0]).is_some_and(|m| m.count_ones() == 1)
+    }));
+    assert!(lists[..5].iter().all(|l| *l != lists[5]), "colourless is none of the five");
+}
+
+/// CR 305.6, 305.7: a basic land type chosen is five lists, each replacing the land types, or
+/// adding one "in addition"; a listed two are two.
+#[test]
+fn the_basic_land_type_of_your_choice_is_five_lists() {
+    let any = |kind: &str, options: &str| {
+        choose(YOU)
+            .replace(r#""kind":"Color","terms""#, &format!(r#""kind":"{kind}","terms""#))
+            .replace(ANY_COLOUR, options)
+    };
+    let change = |mode: &str| {
+        becomes("Set", "EndOfTurn").replace(
+            r#"{"kind":"ChosenColor","args":{"mode":"Set"}}"#,
+            &format!(r#"{{"kind":"ChosenType","args":{{"kind":"LandType","mode":"{mode}"}}}}"#),
+        )
+    };
+    let types = |es: &[Effect]| -> Vec<(Mode, Vec<String>)> {
+        let [Effect::ChooseAmong(lists)] = es else {
+            panic!("one choice: {es:?}");
+        };
+        let of = |l: &Vec<Effect>| match &l[..] {
+            [Effect::Continuous(x)] => match &x.changes[..] {
+                [Change::Cda(c)] => match &c.change {
+                    CdaChange::LandTypes { mode, types } => (*mode, types.clone()),
+                    other => panic!("land types: {other:?}"),
+                },
+                other => panic!("one change: {other:?}"),
+            },
+            other => panic!("one effect: {other:?}"),
+        };
+        lists.iter().map(of).collect()
+    };
+    let basics = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+    for (mode, want) in [("Set", Mode::Set), ("Add", Mode::Add)] {
+        let es = effects(&[any("BasicLandType", "[]"), change(mode)]).expect("lowers");
+        assert_eq!(types(&es), basics.map(|t| (want, vec![t.to_owned()])));
+    }
+    let option = |t: &str| {
+        format!(r#"{{"kind":"Vocabulary","args":{{"family":"LandType","form":"{t}"}}}}"#)
+    };
+    let two = format!("[{},{}]", option("Plains"), option("Island"));
+    let es = effects(&[any("LandType", &two), change("Set")]).expect("lowers");
+    assert_eq!(types(&es).len(), 2);
+    let same = format!("[{},{}]", option("Plains"), option("Plains"));
+    let r = effects(&[any("LandType", &same), change("Set")]);
+    assert!(r.is_err(), "one type listed twice refuses: {r:?}");
+}
+
+/// The lists of the first choice of a short list under `es`.
+fn lists(es: &[Effect]) -> Option<usize> {
+    es.iter().find_map(|e| match e {
+        Effect::ChooseAmong(l) | Effect::ChooseAmongBy(_, l) => Some(l.len()),
+        _ => None,
+    })
+}
+
+/// Pool cards of each sort of value (CR 608.2d), by Oracle id: how many lists the choice has, and
+/// how many effects stay outside them. What reads a card found in a list is in the list.
+#[test]
+fn the_pool_cards_of_a_short_list_lower() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("chosen: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    const CARDS: [(&str, usize, usize); 7] = [
+        ("0a11a3a8-ee5f-4caf-bf84-c8248e07c825", 2, 0),
+        ("34841228-31ac-48ac-b6d6-486b5e1e07dd", 2, 0),
+        ("3d036f68-5f3a-4182-88f0-cdd685817dd0", 6, 1),
+        ("9fdd445a-c8e1-4309-9d74-374676fcac1d", 2, 3),
+        ("b9f63388-d1ac-4895-84c5-e5b1db187463", 2, 0),
+        ("d1720ddc-d6ad-4d78-8dd7-29539bbb73da", 5, 1),
+        ("e2375f13-fd45-4087-abd1-c884acc6c736", 6, 0),
+    ];
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema");
+    let mut seen = 0;
+    rel.faces(|f, _| {
+        let Some(&(id, n, outside)) = CARDS.iter().find(|c| c.0 == f.oracle_id) else {
+            return;
+        };
+        seen += 1;
+        let l = lower::judge(&schema, f).unwrap_or_else(|r| panic!("{id} refuses: {r:?}"));
+        let body = l.card.abilities.iter().find_map(|a| match a {
+            Ability::Spell(b) => Some(&b.effects),
+            _ => None,
+        });
+        let es = body.expect("a spell");
+        assert_eq!((lists(es), es.len()), (Some(n), outside + 1), "{id}");
+    })
+    .expect("faces decode");
+    assert_eq!(seen, CARDS.len(), "every id is one face");
 }
 
 /// A choice nothing names keeps the refusal.
@@ -212,7 +332,7 @@ fn choose_many() -> String {
     choose(YOU)
         .replace(r#""Exactly""#, r#""AtLeast""#)
         .replace(
-            r#"[{"kind":"Term","args":{"family":"ChoosableColor","form":"AnyColor","operands":[]}}]"#,
+            ANY_COLOUR,
             "[]",
         )
 }
@@ -277,4 +397,34 @@ fn the_colours_of_your_choice_cards_lower() {
     })
     .expect("faces decode");
     assert_eq!(seen, 7, "every id is one face");
+}
+
+/// CR 608.2d, 105.3, 205.2a: a listed card-type choice read by `ChosenFilter`
+/// and a colour choice read by `SettableColor/TheChosenColor` lower through
+/// `lower::chosen`.
+#[test]
+fn chosen_filter_card_type_and_settable_colour_lower() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("chosen: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    const IDS: [&str; 3] = [
+        "3ea060d8-449c-4a5e-8883-b45bd7707b5b",
+        "6052822d-47a2-4d69-a32d-40cdd600d7a9",
+        "f905b72d-734a-44e8-b118-c8de889994a9",
+    ];
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema");
+    let mut seen = 0;
+    rel.faces(|f, _| {
+        if !IDS.contains(&f.oracle_id.as_str()) {
+            return;
+        }
+        seen += 1;
+        if let Err(r) = lower::judge(&schema, f) {
+            panic!("{} refuses: {r:?}", f.oracle_id);
+        }
+    })
+    .expect("faces decode");
+    assert_eq!(seen, 3, "every id is one face");
 }

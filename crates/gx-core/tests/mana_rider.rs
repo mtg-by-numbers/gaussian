@@ -9,10 +9,11 @@ use gx_core::control::step::id as step_id;
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, cast, step};
 use gx_core::legal::{self, class, code};
 use gx_core::mana::rider::{GRANT_EOT, GRANT_INDEF, class as rclass};
-use gx_prog::mana_rider::{self as table, Row};
+use gx_prog::mana_only as only;
+use gx_prog::mana_rider::{Mark, Row, gives};
 use gx_core::mana::{admits, plan};
 use gx_core::marks::link;
-use gx_prog::filter::Subtypes;
+use gx_prog::filter::{Filter, Subtypes, atom, cmp};
 use gx_prog::op::{assemble, d02_ir_program_filters::Op};
 use gx_prog::spell::{Ability, Pips, Spell, Timing};
 use gx_state::event::{Event, mana};
@@ -33,25 +34,45 @@ const R: u8 = 3;
 const RED: Pips = [0, 0, 0, 1, 0, 0, 0, 0];
 const DECK: [u16; 20] = [1; 20];
 const TWO: Pips = [0, 0, 0, 1, 0, 0, 0, 1];
+/// A row that says nothing of where its mana came from.
+const NOWHERE: Mark = Mark { of: 0, from: 0 };
+
 /// The test program's table: haste for any creature spell until end of turn
 /// (row 0), for as long as it stays (1), for a creature spell of subtype 1 (2).
-const fn row(test: u8, arg: u16, grant: u8) -> Row {
-    Row { test, arg, grant, routine: 0 }
+const fn row(spells: Filter, gives: u8) -> Row {
+    Row { spells: Some(spells), gives, routine: 0, mark: NOWHERE }
 }
-const ROWS: [Row; 5] = [
-    row(table::ANY_CREATURE, 0, table::HASTE_EOT),
-    row(table::ANY_CREATURE, 0, table::HASTE_INDEF),
-    row(table::CREATURE_SUBTYPE, 1, table::HASTE_EOT),
+/// A creature of subtype 1.
+const fn goblin_creature() -> Filter {
+    let mut f = only::of_types(CREATURE);
+    f.atoms[1] = only::of_subtype(1).atoms[0];
+    f.atoms_n = 2;
+    f.with_needs()
+}
+/// A trigger for a spell of mana value `n` or more.
+const fn from_value(n: i16, routine: u16) -> Row {
+    let spells = Some(only::one(atom::MANA_VALUE, cmp::GE, n));
+    Row { spells, gives: gives::NONE, routine, mark: NOWHERE }
+}
+const ROWS: [Row; 7] = [
+    row(only::of_types(CREATURE), gives::HASTE_EOT),
+    row(only::of_types(CREATURE), gives::HASTE_INDEF),
+    row(goblin_creature(), gives::HASTE_EOT),
     // A trigger for a spell of mana value 2 or more (3) and 3 or more (4).
-    Row { test: table::MANA_VALUE_AT_LEAST, arg: 2, grant: table::NO_GRANT, routine: 90 },
-    Row { test: table::MANA_VALUE_AT_LEAST, arg: 3, grant: table::NO_GRANT, routine: 91 },
+    from_value(2, 90),
+    from_value(3, 91),
+    // A counter for a creature spell (5), and that it can't be countered (6).
+    row(only::of_types(CREATURE), gives::COUNTER),
+    row(only::of_types(CREATURE), gives::CANT_BE_COUNTERED),
 ];
-const RW: [[u32; 1]; 5] = [
+const RW: [[u32; 1]; 7] = [
     [mana::word(mana::key(rclass(0), R, 2), 1)],
     [mana::word(mana::key(rclass(1), R, 2), 1)],
     [mana::word(mana::key(rclass(2), R, 2), 1)],
     [mana::word(mana::key(rclass(3), R, 2), 1)],
     [mana::word(mana::key(rclass(4), R, 2), 1)],
+    [mana::word(mana::key(rclass(5), R, 2), 1)],
+    [mana::word(mana::key(rclass(6), R, 2), 1)],
 ];
 
 fn pool_of(u: &[(u8, u8)]) -> [u32; mana::CELLS] {
@@ -97,7 +118,7 @@ impl Program for Book {
         }
     }
     fn subtypes(&self, c: u16, _: u8) -> Subtypes {
-        [[0; 4], [0; 4], [1, 0, 0, 0], [2, 0, 0, 0], [1, 0, 0, 0], [0; 4], [1, 0, 0, 0]]
+        [[0; gx_prog::filter::SUBTYPE_CELLS], [0; gx_prog::filter::SUBTYPE_CELLS], [1, 0, 0, 0, 0, 0], [2, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0], [0; gx_prog::filter::SUBTYPE_CELLS], [1, 0, 0, 0, 0, 0]]
             [usize::from(c).min(6)]
     }
     fn mana_riders(&self) -> &[Row] {
@@ -364,4 +385,24 @@ fn a_mana_value_rider_marks_only_a_spell_of_that_value_or_more() {
     assert_eq!(m, [], "value 2 is below 3");
     let (m, _) = spend(2, [3, 3]);
     assert_eq!(m, [], "value 0 is below 2");
+}
+
+/// What a unit gives the spell itself (CR 614.1c, 101.2): a +1/+1 counter for each unit to enter with, or that
+/// it can't be countered; a spell the row does not count for gets neither.
+#[test]
+fn a_unit_gives_a_counter_or_that_it_cant_be_countered() {
+    let spend = |card: u16, rows: &[u8]| {
+        let (mut w, st, hs) = world([card]);
+        let mut d = w.main1(0);
+        for &r in rows {
+            d = w.pick(&d, code(class::MANA, operand(st, r)));
+        }
+        let _ = w.pick(&d, code(class::CAST, cast::operand(hs[0] as u16, 0, 0)));
+        let o = w.obj(hs[0]);
+        let of = |l| marks(&w, l).into_iter().filter(|m| m.0 == o).map(|m| m.1).collect::<Vec<_>>();
+        (of(link::ENTERS_WITH_PLUS), of(link::SPELL_UNCOUNTERABLE))
+    };
+    assert_eq!(spend(6, &[5, 5]), (vec![2], vec![]), "one counter for each unit");
+    assert_eq!(spend(6, &[5, 6]), (vec![1], vec![1]));
+    assert_eq!(spend(4, &[5]), (vec![], vec![]), "an enchantment is no creature spell");
 }

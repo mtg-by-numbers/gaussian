@@ -5,8 +5,9 @@
 //! The ability has no types or colours of its own (CR 113.1c). The clauses of the filter
 //! that carry the [`stack_fact::SOURCE`](gx_prog::filter::atom::stack_fact::SOURCE) atom are
 //! tested on a second candidate: the source's characteristics, live or as it last existed
-//! (CR 113.7a, 608.2h), under the ability's own controller, owner, zone and status, since
-//! "you control" there is about the ability (CR 113.8).
+//! (CR 113.7a, 608.2h), under the ability's own controller, owner and status, since "you
+//! control" there is about the ability (CR 113.8). The zone is the source's: "an ability from an
+//! artifact" asks for an artifact on the battlefield, "from an artifact source" for any (CR 109.2).
 //!
 //! [`aims`] answers "that targets a creature you control" and "with a single target" (CR
 //! 115.9) in the same byte: the clauses that carry
@@ -16,17 +17,19 @@
 
 use gx_prog::filter::{self, FilterCx, atom::stack_fact, sig, status};
 use gx_prog::spell::Target;
+use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::{self, ObjRef};
 use gx_view::chars;
-use gx_view::derive::Buffer;
+use gx_view::derive::{Buffer, Program, View};
 
 use super::source_entry;
 use crate::control::{Ctx, GameStore, StepError};
+use crate::exec::zone_code;
 
-/// The signature fields that stay the ability's: controller, owner, zone and status.
-const OWN: u128 = 0xffff_ffff << sig::CTL | 0xffff << sig::STATUS;
+/// The signature fields that stay the ability's: controller, owner and status.
+const OWN: u128 = 0xffff << sig::CTL | 0xffff << sig::STATUS;
 
 /// The X values (0 to 63, from `base`; all of them without one) for which `spec`'s filter
 /// takes the ability on the stack `v`, in slot `si`, by what its source is; 0 for a spell.
@@ -61,6 +64,10 @@ pub(super) fn bits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         OWN
     };
     c.sig = c.sig & !own_bits | own & own_bits;
+    // Engine point (CR 109.2): wrong, every source counts as a permanent.
+    if gx_state::mutant::on("ability-source-zone-ignored") {
+        c.sig |= 1 << (sig::ZONE + u32::from(zone_code::BATTLEFIELD));
+    }
     c.worn = stack_fact::SOURCE | aims;
     Ok(match base {
         Some(base) => filter::x_mask_from(&spec.filter, &c, fx, base),
@@ -74,19 +81,17 @@ pub(super) fn bits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 /// (CR 115.9a, 115.9c: those that left count).
 #[cold]
 #[inline(never)]
-pub(super) fn aims<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    spec: &Target,
+pub(crate) fn aims<G: EmitStore + ?Sized>(
+    g: &mut G,
+    (v, prog): (&View<'_>, &dyn Program),
+    (f, fx): (&filter::Filter, &FilterCx),
     si: usize,
-    fx: &FilterCx,
 ) -> u8 {
     use gx_state::event::stack_word;
-    let prog = cx.env.derive.prog;
-    let r = cx.g.regions();
+    let r = g.regions();
     let Some((first, n)) = r.slots.get(si).and_then(|s| stack_word::run(s.targets_at)) else {
         return 0;
     };
-    let v = cx.d.view();
     let (mut bits, mut count, mut last, mut same) = (0, 0u32, None, true);
     let chosen = (first..first + n)
         .filter_map(|e| r.targets.get(e).map(|t| t.to_u32()))
@@ -122,10 +127,10 @@ pub(super) fn aims<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         {
             continue;
         }
-        if let Some(e) = chars::get(&v, i) {
-            let mut c = chars::candidate(prog, &e, t, &spec.filter, r.slots.get(i));
+        if let Some(e) = chars::get(v, i) {
+            let mut c = chars::candidate(prog, &e, t, f, r.slots.get(i));
             c.worn = stack_fact::TARGET;
-            if filter::test(&spec.filter, &c, fx) {
+            if filter::test(f, &c, fx) {
                 bits |= stack_fact::AIMS_AT_MATCH;
             }
         }

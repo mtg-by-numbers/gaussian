@@ -25,12 +25,13 @@ pub const POINTS: &[(M, &str)] = &[
 pub const ALL: &[(M, &[&str])] = &[];
 
 const GRANTS: &str = "a-real-instant-gives-its-controller-and-permanents-hexproof-for-the-turn";
+const GIFT: &str = "a-real-gift-spell-gives-hexproof-once-and-more-if-it-was-promised";
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
-    (M::TurnHexproofIgnored, &["702.11c"], &[GRANTS]),
-    (M::TurnHexproofAnySeat, &["702.11c"], &[GRANTS]),
+    (M::TurnHexproofIgnored, &["702.11c"], &[GRANTS, GIFT]),
+    (M::TurnHexproofAnySeat, &["702.11c"], &[GRANTS, GIFT]),
 ];
 
 /// The module each engine point breaks.

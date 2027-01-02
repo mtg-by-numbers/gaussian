@@ -1,0 +1,49 @@
+# The creature that entered phases out in response: the trigger takes the toughness it last had (CR 702.26b).
+scenario life-equal-to-the-toughness-of-a-creature-that-phased-out-is-gained
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format vintage
+tag oracle
+def "Card e66b12ff" oracle e66b12ff-45da-46dc-9148-bd8ea9b7fde0
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card 42bb7ea9" oracle 42bb7ea9-f6e4-4551-8d93-3b1eae84b865
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{W}{U}{U}{B}{B}{B}{R}{R}{R}{G}{G}{10}
+card p1 battlefield "Card e66b12ff" as @g
+card p1 hand "Stand-in Giant" as @c
+card p1 hand "Card 42bb7ea9" as @ph
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+
+[expect]
+zone @c battlefield
+stack 1
+decision p1 priority
+
+[actions]
+p1 cast @ph target @c
+p1 choose done
+p1 pass
+p2 pass
+
+[expect]
+stack 1
+zone @ph graveyard
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+stack 0
+life p1 23

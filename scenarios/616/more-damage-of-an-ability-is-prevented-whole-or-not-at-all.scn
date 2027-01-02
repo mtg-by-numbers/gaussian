@@ -1,0 +1,68 @@
+# The ability of Card A (Oracle id 17327d50) of p1 adds 3 to noncombat damage of the sources of p1; Card B (Oracle id 7a2336ff) of p2 prevents damage of
+# 3 or less to it. p2 chooses which applies first to 1 damage (CR 616.1): prevented, nothing is left to add to (CR 616.1f); added to,
+# the 4 is no longer for the prevention. A second use of the ability with X 1 adds beside the first.
+scenario more-damage-of-an-ability-is-prevented-whole-or-not-at-all
+cites 616.1 616.1f 614.1a
+source cr-rule 616.1
+seats 2
+format duel
+tag replacement prevention damage choice oracle
+def "Card A" oracle 17327d50-be12-423d-9d37-d6bae519f50c
+def "Card B" oracle 7a2336ff-c8ed-4daa-b182-403c21bc8133
+def "Pinger" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Pinger" as @x
+card p1 battlefield "Pinger" as @y
+card p1 battlefield "Pinger" as @z
+card p2 battlefield "Card B" as @one
+card p2 battlefield "Card B" as @two
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+mana p1 {C}{C}{C}{C}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 0 x 3
+p1 pass
+p2 pass
+p1 activate @x target @one
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @one
+
+[expect]
+damage @one 0
+zone @one battlefield
+
+[actions]
+p1 activate @y target @two
+p1 pass
+p2 pass
+p2 choose 2
+
+[expect]
+zone @two graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p1 op UNTAP @a
+p1 activate @a ability 0 x 1
+p1 pass
+p2 pass
+p1 activate @z target p2
+p1 pass
+p2 pass
+p2 choose 2
+
+[expect]
+life p2 15

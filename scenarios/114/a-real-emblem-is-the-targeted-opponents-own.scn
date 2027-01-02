@@ -1,0 +1,54 @@
+# Four seats. A real planeswalker (Oracle id 65481ae1) gives a targeted opponent an emblem that has its owner lose 2
+# life for each card any player draws. That player owns and controls it (114.2), so they lose the life, whoever draws; its maker is no
+# target, and the emblem stays when its maker leaves the game (800.4a).
+scenario a-real-emblem-is-the-targeted-opponents-own
+cites 114.2
+source cr-rule 114.2
+seats 4
+format commander
+tag planeswalker emblem target trigger leave oracle multiplayer
+def "Grim Walker" oracle 65481ae1-54b2-44d2-91e1-20cd486386da
+
+[setup]
+card p1 battlefield "Grim Walker" as @w counter loyalty 9
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 5
+priority p1
+
+[actions]
+p1 activate @w ability 2 target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 40
+count p3 command 1
+count p1 command 0
+
+[actions]
+p1 op DRAW p1 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 38
+life p1 40
+
+[actions]
+p1 pass-to p2 upkeep
+p1 concede
+p2 op DRAW p2 1
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 36
+life p2 40

@@ -1,0 +1,36 @@
+# "During your turn" the instant and sorcery cards in a graveyard have flashback (Oracle id be2b3954-e4d7-438c-a549-252bd7f4a9bd): in the main phase the card has
+# it, and in the next player's turn it does not, though nothing about the card or the graveyard has changed.
+scenario a-real-given-flashback-for-your-turn-ends-as-the-next-turn-begins
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag keyword multiplayer oracle flashback static turn
+def "Night Library" oracle be2b3954-e4d7-438c-a549-252bd7f4a9bd
+def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Night Library" as @giver
+card p1 graveyard "Spark" as @card
+mana p1 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @card given-flashback
+
+[actions]
+p1 pass-to p2 main1
+p2 op ADD_MANA p1 74496
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+pool p1 1
+not-castable-as @card given-flashback

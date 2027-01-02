@@ -1,0 +1,46 @@
+# CR 509.1b: the effect stops one creature being blocked this turn.
+# The same combat shows a creature the effect does not name acting as usual.
+scenario a-real-creature-made-unblockable-d0732ebf-0
+cites 509.1b
+source cr-rule 509.1b
+seats 2
+format duel
+tag combat oracle
+def "Card A" oracle d0732ebf-91ad-4e3c-a09a-f410d20587fc
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle e740ce2f-2134-473c-afa1-1b6d2d1e38ef
+def "Card D" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @c
+card p1 battlefield "Card B" as @ally
+card p1 battlefield "Card B" as @ally2
+card p2 battlefield "Card C" as @foe
+card p2 battlefield "Card C" as @foe2
+mana p1 {W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @c 0
+
+[actions]
+p1 activate @c ability 0 target @ally
+p1 pass
+p2 pass
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @ally p2
+p1 attack @ally2 p2
+p1 pass
+p2 pass
+
+[expect]
+not-offered block @foe @ally
+offered block @foe @ally2
+decision p2 blockers

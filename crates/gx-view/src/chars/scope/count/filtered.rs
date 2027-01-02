@@ -7,9 +7,13 @@
 use super::extra::Extra;
 use super::has_subtype;
 use crate::ce::part::{COUNT_HAND_ALL, COUNT_HAND_HOST};
+use crate::chars::scope::board::Board;
 use crate::chars::{ChEntry, Walk, field, sig, sig_of};
 use crate::derive;
-use gx_prog::count::{COUNT_EXILE, COUNT_EXILE_PLUS_YARD, COUNT_FACE_DOWN, COUNT_SUBTYPES_SUM};
+use gx_prog::count::{
+    COUNT_EXILE, COUNT_EXILE_PLUS_YARD, COUNT_FACE_DOWN, COUNT_SUBTYPES_SUM,
+    COUNT_YARD_PLUS_EXILE_FLASHBACK,
+};
 use gx_prog::filter as pf;
 use gx_state::store::d06_layers::CeEntry;
 use gx_state::zone;
@@ -64,6 +68,9 @@ impl Walk<'_, '_> {
             COUNT_EXILE_PLUS_YARD => {
                 self.count_exile_zone(arg, (ext, subtype), (rel, ctl), e, true)
             }
+            COUNT_YARD_PLUS_EXILE_FLASHBACK => {
+                self.yard_plus_flashback(arg, (ext, subtype), (rel, ctl), e)
+            }
             COUNT_SUBTYPES_SUM => self.count_subtypes_sum(arg, ext, (rel, ctl), e),
             COUNT_FACE_DOWN => self.count_face_down(arg, (ext, subtype), (rel, ctl), e),
             _ => return None,
@@ -83,49 +90,11 @@ impl Walk<'_, '_> {
         let extra = Extra::of(arg, ext, self.f, e);
         let types_any = arg as u16;
         let prog = self.prog;
-        // Engine point (CR 406.1, 604.3): wrong, counts every owner's exiled cards.
-        let rel_exile = if gx_state::mutant::on("cda-exile-ignores-owner") {
-            0
-        } else {
-            rel
-        };
-        let mut n = 0i32;
-        for &si in zone::segment(
-            self.f.order,
-            self.f.zones,
-            self.f.index,
-            zone::exile(self.f.n),
-        ) {
-            let si = usize::from(si);
-            let Some(slot) = self.f.slots.get(si) else {
-                continue;
-            };
-            // CR 108.2, 707.12: a copy that waits in exile to be cast is no card.
-            if zone::no_card(slot, self.f.n) {
-                continue;
-            }
-            let owner = slot.owner();
-            let ok = match rel_exile {
-                1 => owner == ctl,
-                2 => owner != ctl,
-                _ => true,
-            };
-            if !ok || self.f.left & derive::seat_bit(usize::from(owner)) != 0 {
-                continue;
-            }
-            let Some(w) = self.entry(si) else {
-                continue;
-            };
-            let s = sig_of(&w);
-            if types_any != 0 && field(s, sig::TYPES, 16) as u16 & types_any == 0 {
-                continue;
-            }
-            if extra.as_ref().is_none_or(|x| x.passes(self, &w, si))
-                && (subtype == 0 || has_subtype(prog, &w, subtype))
-            {
-                n += 1;
-            }
-        }
+        let mut n = self.count_exile_if(rel, ctl, |w, o| {
+            (types_any == 0 || field(sig_of(w), sig::TYPES, 16) as u16 & types_any != 0)
+                && extra.as_ref().is_none_or(|x| x.passes(self, w, o))
+                && (subtype == 0 || has_subtype(prog, w, subtype))
+        });
         if plus_yard {
             n += self.count_yards_if(types_any, rel, ctl, |w, o| {
                 extra.as_ref().is_none_or(|x| x.passes(self, w, o))
@@ -133,6 +102,53 @@ impl Walk<'_, '_> {
             });
         }
         n
+    }
+
+    /// The cards in exile of the owners `rel` names that pass `test` (CR 406.1, 800.4a).
+    fn count_exile_if(&self, rel: u8, ctl: u8, test: impl Fn(&ChEntry, usize) -> bool) -> i32 {
+        // Engine point (CR 406.1, 604.3): wrong, counts every owner's exiled cards.
+        let rel = if gx_state::mutant::on("cda-exile-ignores-owner") {
+            0
+        } else {
+            rel
+        };
+        let exile = zone::exile(self.f.n);
+        let cards = zone::segment(self.f.order, self.f.zones, self.f.index, exile);
+        let passes = |si: usize| {
+            // CR 108.2, 707.12: a copy that waits in exile to be cast is no card.
+            let slot = self.f.slots.get(si).filter(|s| !zone::no_card(s, self.f.n));
+            let Some(owner) = slot.map(|s| s.owner()) else {
+                return false;
+            };
+            let ok = match rel {
+                1 => owner == ctl,
+                2 => owner != ctl,
+                _ => true,
+            };
+            ok && self.f.left & derive::seat_bit(usize::from(owner)) == 0
+                && self.entry(si).is_some_and(|w| test(&w, si))
+        };
+        cards.iter().filter(|&&si| passes(usize::from(si))).count() as i32
+    }
+
+    /// Graveyard cards matching `(types_any, owner rel, subtype, extra)`, plus the cards with flashback in
+    /// exile of the same owners (CR 107.1a, 404.1, 406.1, 702.34a).
+    fn yard_plus_flashback(
+        &self,
+        arg: u64,
+        (ext, subtype): (u16, u16),
+        (rel, ctl): (u8, u8),
+        e: &CeEntry,
+    ) -> i32 {
+        let extra = Extra::of(arg, ext, self.f, e);
+        let prog = self.prog;
+        let yard = self.count_yards_if(arg as u16, rel, ctl, |w, o| {
+            extra.as_ref().is_none_or(|x| x.passes(self, w, o))
+                && (subtype == 0 || has_subtype(prog, w, subtype))
+        });
+        yard + self.count_exile_if(rel, ctl, |w, _| {
+            crate::chars::subtype::prints_flashback(prog, w)
+        })
     }
 
     /// The battlefield permanents of the subtype in `arg` bits 0..16 and those of the one in bits

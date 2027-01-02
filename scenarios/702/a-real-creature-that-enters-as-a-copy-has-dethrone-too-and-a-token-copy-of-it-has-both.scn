@@ -1,0 +1,84 @@
+# A creature enters as a copy of a bear, except that it has haste and dethrone (Oracle id 724767ca-bd84-4137-9133-4ad2e96b8428). Both
+# are copiable values (CR 707.9a, ruling of 2014-05-29): a token copy of it has them too (Oracle id
+# 9e2adca5-f39c-4a09-bcce-8238ebac2c4a). Each that attacks the player with the most life the turn it came gets a counter; the
+# bear they copy has no haste.
+scenario a-real-creature-that-enters-as-a-copy-has-dethrone-too-and-a-token-copy-of-it-has-both
+cites 702.105a 707.9a
+source cr-rule 702.105a
+seats 4
+format commander
+tag keyword multiplayer oracle copy combat trigger
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Odd Mimicker" oracle 724767ca-bd84-4137-9133-4ad2e96b8428
+def "Mirror Sprite" oracle 9e2adca5-f39c-4a09-bcce-8238ebac2c4a
+
+[setup]
+life p1 20
+life p2 40
+life p3 30
+life p4 30
+card p1 battlefield "Moss Bear" as @bear
+card p1 hand "Odd Mimicker" as @mimic
+card p1 hand "Mirror Sprite" as @rite
+await-copy @tok @bear
+mana p1 {U}{R}{U}{U}{U}{U}{4}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @mimic
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @bear
+
+[expect]
+zone @mimic battlefield
+stats @mimic 2 2
+has-keyword @mimic haste
+not-keyword @bear haste
+
+[actions]
+p1 cast @rite target @mimic
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @tok haste
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+p1 attack @mimic p2
+p1 attack @tok p2
+p1 order 0
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @mimic 3 3
+stats @tok 3 3
+stats @bear 2 2
+count p1 stack 0

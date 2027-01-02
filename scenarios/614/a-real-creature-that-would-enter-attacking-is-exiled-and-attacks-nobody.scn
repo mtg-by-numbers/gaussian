@@ -1,0 +1,64 @@
+# p1's creature would return from a graveyard in p1's combat. p1's creature (Oracle id ff9f5bbb) would have
+# it enter tapped and attacking, p3's (Oracle id 8a76a9b9) would have it exiled, as it was not cast. p1
+# applies the attack first (CR 616.1), and then it is exiled: nobody is asked what it attacks (CR 614.1a,
+# 508.4).
+scenario a-real-creature-that-would-enter-attacking-is-exiled-and-attacks-nobody
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag oracle replace enter multiplayer combat
+def "Border Guide" oracle ff9f5bbb-43c4-481e-9bd7-db9f246355ae
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dark Call" oracle 0eeab568-9186-4813-87e7-9c1e6a7c76e7
+def "Gate Priest" oracle 8a76a9b9-3127-45fe-b20f-a8f643276281
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Border Guide" as @k
+card p1 battlefield "Moss Bear" as @a
+card p1 graveyard "Moss Bear" as @b
+card p1 hand "Dark Call" as @r
+card p3 battlefield "Gate Priest" as @e
+card p1 battlefield "Black Mire" x 7
+card p1 library "Moss Bear" as @l1
+autopay
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @r target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @k
+
+[expect]
+zone @b exile
+
+[actions]
+p1 choose @l1
+p1 choose done
+
+[expect]
+decision p1 priority

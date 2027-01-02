@@ -1,0 +1,55 @@
+# The cost of an ability is the one it had when it was announced (CR 602.2b): once its Equipment (Oracle id
+# fa5aefaf-432f-41d0-8e54-0e8b7bc7ba98) is given up for the mana, the mana ability that an enchantment gives the
+# creature (Oracle id 043f869d-b11c-4c0d-9591-2bf0df7bde55) is not paid for in its place. It costs {1} and {2} more
+# (Oracle id 63439f19-01e5-4ae1-9841-90493d62d0c8), and p1 has two mana without the Equipment (Oracle id
+# 68e1f7e0-a9b3-437f-8086-0c0cb85f2880). p2 has a land besides: offered. Four seats.
+scenario a-real-given-ability-is-not-offered-beside-another-given-one
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag grant activate cost oracle attach multiplayer
+def "Stand-in Tax" oracle 63439f19-01e5-4ae1-9841-90493d62d0c8
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Dart" oracle fa5aefaf-432f-41d0-8e54-0e8b7bc7ba98
+def "Stand-in Rite" oracle 043f869d-b11c-4c0d-9591-2bf0df7bde55
+def "Stand-in Altar" oracle 68e1f7e0-a9b3-437f-8086-0c0cb85f2880
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p3 battlefield "Stand-in Tax" as @tax
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Dart" as @dart attached @bear
+card p1 battlefield "Stand-in Rite" as @rite
+card p1 battlefield "Stand-in Altar" as @altar
+card p2 battlefield "Stand-in Bear" as @foe
+card p2 battlefield "Stand-in Dart" as @far attached @foe
+card p2 battlefield "Stand-in Rite" as @other
+card p2 battlefield "Stand-in Altar" as @block
+card p2 battlefield "Stand-in Forest" as @forest
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @bear 0
+
+[actions]
+p1 pass
+
+[expect]
+offered activate @foe 0
+
+[actions]
+p2 activate @foe ability 0 target p4
+p2 activate @forest
+p2 activate @block
+p2 choose @block
+p2 choose @far
+
+[expect]
+zone @far graveyard
+tapped @foe

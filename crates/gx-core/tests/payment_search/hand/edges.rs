@@ -4,7 +4,7 @@
 use gx_core::mana::typed;
 use gx_core::payment::search::{Answer, Ask, Plan, Why, search};
 use gx_core::payment::table::{
-    FEES, Goes, Own, Plain, Play, Row, Seat, State, Yield, Zone, flag, how,
+    FEES, Goes, OBJS, Own, Plain, Play, Row, Seat, Set, State, Sum, Yield, Zone, flag, how,
 };
 use gx_state::event::mana;
 
@@ -226,6 +226,38 @@ fn delve_with_two_yard_own_parts() {
     );
 }
 
+/// The play discards a card and exiles one from the graveyard, which is empty: the card that is discarded is
+/// there for that (CR 601.2h). A token never is (CR 111.7), nor a card that the second part does not take.
+#[test]
+fn a_card_one_part_gives_up_pays_the_next_part() {
+    let ask = |card: u32, set: u32, n: u8| {
+        let mut seat = Seat::NONE;
+        seat.objs = 2;
+        seat.hand = 0b11;
+        seat.card = card;
+        let state = State {
+            hand: 0b11,
+            ..State::default()
+        };
+        let part = |set, from, goes| Own { set, from, n, goes };
+        let own = [
+            part(set, Zone::Yard, Goes::Away),
+            part(0b11, Zone::Hand, Goes::Yard),
+        ];
+        let mut play = empty_play([0; 8]);
+        play.own = &own;
+        run_case(&seat, &state, &play, false)
+    };
+    let yes = (Answer::Yes, Answer::Yes, Some(Ok(())));
+    assert_eq!(ask(0b11, 0b11, 1), yes);
+    assert_eq!(ask(0b11, 0b10, 1), yes, "the second card is discarded");
+    assert_eq!(ask(0b11, 0b11, 2), yes, "both are");
+    for (card, set, n) in [(0b01, 0b10, 1), (0b11, 0, 1), (0b11, 0b01, 2)] {
+        let (bare, planned, _) = ask(card, set, n);
+        assert_eq!((bare, planned), (Answer::No, Answer::No), "{card:b} {set:b} {n}");
+    }
+}
+
 /// Pool already has 12 distinct unspendable cells;
 /// Row 0 adds 13th key {W} needed for total {W}.
 /// Expected: NOT Yes with an unreplayable plan (must be No or Limit).
@@ -373,9 +405,13 @@ fn there_items_overflow_65() {
         life: 0,
         energy: 0,
         own: &own,
+        sum: None,
+        near: None,
         split: None,
         delve: 0,
+        late: true,
         help: u64::MAX,
+        most: u8::MAX,
         keep: 0,
     };
     let (bare, with_plan, rep) = run_case(&seat, &state, &play, false);
@@ -542,9 +578,13 @@ fn limits_never_no() {
         life: 0,
         energy: 0,
         own: &[],
+        sum: None,
+        near: None,
         split: None,
         delve: 0,
+        late: true,
         help: u64::MAX,
+        most: u8::MAX,
         keep: 0,
     };
     let (b, w, _) = run_case(&seat, &st, &play_kinds_unpaid, false);
@@ -601,9 +641,13 @@ fn kinds_paid_bare_vs_plan() {
         life: 0,
         energy: 0,
         own: &[],
+        sum: None,
+        near: None,
         split: None,
         delve: 0,
+        late: true,
         help: u64::MAX,
+        most: u8::MAX,
         keep: 0,
     };
     let (b, w, _) = run_case(&seat, &st, &play_kinds_paid, false);
@@ -626,7 +670,7 @@ fn rider_and_of_type_mana() {
         1
     )));
     let mut play_ok = empty_play([1, 0, 0, 0, 1, 0, 0, 0]);
-    play_ok.admit = typed::bits([7], false, false).unwrap();
+    play_ok.admit = typed::bits([7], false, Some(typed::SPELL)).unwrap();
     let ask_ok = Ask {
         seat: &Seat::NONE,
         state: &state,
@@ -638,7 +682,7 @@ fn rider_and_of_type_mana() {
     assert_eq!(r_ok.answer, Answer::Yes);
 
     let mut play_no = empty_play([1, 0, 0, 0, 1, 0, 0, 0]);
-    play_no.admit = typed::bits([8], false, false).unwrap();
+    play_no.admit = typed::bits([8], false, Some(typed::SPELL)).unwrap();
     let ask_no = Ask {
         seat: &Seat::NONE,
         state: &state,
@@ -789,5 +833,169 @@ fn a_source_that_gives_life_pays_for_life() {
         let board = (rows, add, life, pool, g, owed);
         assert_eq!((bare, with), (want, want), "{board:?}");
         assert!(plan.is_none_or(|r| r == Ok(())), "{board:?}");
+    }
+}
+
+/// Objects that help with a part of the generic mana alone pay so much of it and no more, and leave the rest of
+/// it to those that help with any (CR 701.67a, 701.67b).
+#[test]
+fn help_for_a_part_of_the_generic_mana_pays_no_more_than_that_part() {
+    let mut seat = Seat::NONE;
+    (seat.key, seat.objs, seat.field) = (1, 4, 0b1111);
+    (seat.yields, seat.rows) = (2, 4);
+    let help = |key, mask| Yield {
+        words: [0; 2],
+        key,
+        mask: mask | how::HELP,
+        n: 1,
+    };
+    (seat.add[0], seat.add[1]) = (help(how::CAPPED, 0), help(0, 1 << W));
+    let state = State {
+        field: 0b1111,
+        ..State::default()
+    };
+    // How many of the four help with any, how many of the others may, and what is owed: {W} and generic.
+    let boards = [
+        (0, 3, (0, 3), Answer::Yes),
+        (0, 3, (0, 4), Answer::No),
+        (1, 3, (0, 4), Answer::Yes),
+        (1, 2, (0, 4), Answer::No),
+        (2, 2, (0, 4), Answer::Yes),
+        (1, 3, (1, 3), Answer::Yes),
+        (1, 3, (1, 4), Answer::No),
+        (0, 3, (1, 0), Answer::No),
+        (0, 0, (0, 1), Answer::No),
+    ];
+    for (any, most, (white, generic), want) in boards {
+        for (i, r) in (0u8..4).zip(&mut seat.row) {
+            *r = Row {
+                obj: i,
+                add: 1 + u8::from(i < any),
+                flags: flag::TAP,
+                ..Row::default()
+            };
+        }
+        let play = Play {
+            most,
+            ..empty_play([white, 0, 0, 0, 0, 0, 0, generic])
+        };
+        let (bare, with, plan) = run_case(&seat, &state, &play, false);
+        let board = (any, most, white, generic);
+        assert_eq!((bare, with), (want, want), "{board:?}");
+        assert!(plan.is_none_or(|r| r == Ok(())), "{board:?}");
+    }
+}
+
+/// A part that taps creatures of a total power leaves the strongest one to pay {W}, where the others have
+/// enough together, and takes it where they have not (CR 702.194a, 702.51a). Objects that a part shows only
+/// have to be there (CR 701.4a).
+#[test]
+fn a_part_by_power_leaves_what_the_mana_needs() {
+    let mut seat = Seat::NONE;
+    (seat.key, seat.objs, seat.field) = (1, 3, 0b111);
+    (seat.yields, seat.rows) = (1, 1);
+    seat.add[0] = Yield {
+        words: [0; 2],
+        key: 0,
+        mask: (1 << W) | how::HELP,
+        n: 1,
+    };
+    seat.row[0] = Row {
+        add: 1,
+        flags: flag::TAP,
+        ..Row::default()
+    };
+    let state = State {
+        field: 0b111,
+        ..State::default()
+    };
+    // The power asked for, how many of the last two are shown, whether {W} is owed.
+    let boards = [
+        ((3, 0), 1, Answer::Yes),
+        ((4, 0), 1, Answer::No),
+        ((6, 0), 0, Answer::Yes),
+        ((7, 0), 0, Answer::No),
+        ((3, 2), 1, Answer::Yes),
+        ((3, 3), 1, Answer::No),
+    ];
+    for ((need, shown), white, want) in boards {
+        let sum = Sum {
+            set: 0b111,
+            from: Zone::Field,
+            goes: Goes::Stays,
+            taps: true,
+            need,
+            of: std::array::from_fn(|x| [3, 2, 1].get(x).copied().unwrap_or(0)),
+            with: [Set::MAX; OBJS],
+            cell: [0; OBJS],
+        };
+        let play = Play {
+            sum: Some(&sum),
+            near: Some(gx_core::payment::table::Near { now: 0b110, tapped: 0, n: shown }),
+            ..empty_play([white, 0, 0, 0, 0, 0, 0, 0])
+        };
+        let (bare, with, plan) = run_case(&seat, &state, &play, false);
+        assert_eq!((bare, with), (want, want), "{need} {shown} {white}");
+        assert!(!matches!(plan, Some(Err(_))), "{need} {shown} {white}: {plan:?}");
+    }
+}
+
+/// A part that exiles cards of the graveyard with a total mana value leaves the cards that the mana needs: one that
+/// a mana ability exiles, and those that pay generic pips (CR 701.59a, 702.66a, 118.3).
+#[test]
+fn a_part_by_mana_value_leaves_what_the_mana_needs() {
+    let mut seat = Seat::NONE;
+    (seat.key, seat.objs, seat.field, seat.yard, seat.card) = (1, 4, 0b1, 0b1110, 0b1110);
+    (seat.yields, seat.rows) = (1, 1);
+    seat.add[0] = Yield {
+        words: [0; 2],
+        key: 0,
+        mask: 1 << W,
+        n: 1,
+    };
+    // {T}, exile a card from your graveyard: add {W}.
+    seat.picks = 1;
+    (seat.pick[0], seat.from[0]) = (0b1110, Zone::Yard as u8);
+    seat.row[0] = Row {
+        add: 1,
+        pick: 1,
+        n: 1,
+        flags: flag::TAP | (Goes::Away as u8) << flag::PICKED,
+        ..Row::default()
+    };
+    let state = State {
+        field: 0b1,
+        yard: 0b1110,
+        ..State::default()
+    };
+    // The total asked for, {W} and generic pips that are owed, whether cards pay generic pips.
+    let boards = [
+        ((5, 1), (0, 0), Answer::Yes),
+        ((6, 1), (0, 0), Answer::No),
+        ((6, 0), (0, 0), Answer::Yes),
+        ((3, 1), (1, 0b1110), Answer::Yes),
+        ((3, 1), (2, 0b1110), Answer::No),
+        ((3, 0), (2, 0b1110), Answer::Yes),
+        ((4, 0), (2, 0b1110), Answer::No),
+    ];
+    for ((need, white), (generic, delve), want) in boards {
+        let sum = Sum {
+            set: 0b1110,
+            from: Zone::Yard,
+            goes: Goes::Away,
+            taps: false,
+            need,
+            of: std::array::from_fn(|x| [0, 3, 2, 1].get(x).copied().unwrap_or(0)),
+            with: [Set::MAX; OBJS],
+            cell: [0; OBJS],
+        };
+        let play = Play {
+            sum: Some(&sum),
+            delve,
+            ..empty_play([white, 0, 0, 0, 0, 0, 0, generic])
+        };
+        let (bare, with, plan) = run_case(&seat, &state, &play, false);
+        assert_eq!((bare, with), (want, want), "{need} {white} {generic}");
+        assert!(!matches!(plan, Some(Err(_))), "{need} {white} {generic}: {plan:?}");
     }
 }

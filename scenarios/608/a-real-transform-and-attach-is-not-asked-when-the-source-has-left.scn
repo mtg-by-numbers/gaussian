@@ -1,0 +1,67 @@
+# Four seats. The creature is destroyed with its trigger on the stack: it can't be transformed any more, and what
+# hangs on that isn't done, so its controller is asked nothing and the target stays as it is (CR 608.2d, 400.7).
+scenario a-real-transform-and-attach-is-not-asked-when-the-source-has-left
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag trigger choice combat multiplayer oracle
+def "Card A" oracle 98950aaf-d0b8-420b-9e6a-c7d07d0f8588
+def "Card B" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card C" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Card D" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Card A" as @bird
+card p2 battlefield "Card B" as @held
+card p3 battlefield "Card D" as @l1
+card p3 battlefield "Card D" as @l2
+card p3 battlefield "Card D" as @l3
+card p3 hand "Card C" as @kill
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bird p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @held
+p1 pass
+p2 pass
+p3 activate @l1 ability 0
+p3 activate @l2 ability 0
+p3 activate @l3 ability 0
+p3 cast @kill target @bird
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @bird graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+controller @held p2
+decision p1 priority

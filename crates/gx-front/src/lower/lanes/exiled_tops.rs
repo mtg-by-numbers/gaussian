@@ -4,7 +4,7 @@
 //! "Exile the top card of each player's library. You may play those cards ..." is a `Move` of
 //! `LibraryTops(players)` to face-up exile (result `r`) and a permission over the cards of `r`.
 //! The lane rewrites the move into the `ForEachPlayer` over the same players whose body exiles
-//! the top card of the loop's player's library, the form `m1p_impulse` reads with the same
+//! the top card of the loop's player's library, the form `player_rule::top` reads with the same
 //! permission: each card gets its own mark, so one permission over all the cards and one per
 //! card are the same rule. The move is rewritten only right before a permission; anything else
 //! keeps the refusal of `LibraryTops` by its kind.
@@ -16,11 +16,8 @@ use super::m1_thisway::{Swap, body_map_with, with};
 use super::m1p_reveal::obj;
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::{args, kind};
+use crate::lower::{args, field, kind, node};
 use gx_ir::ability::Ability;
-
-/// The parser kinds this lane lowers: none here (`ObjectSet::LibraryTops` is in `lower::kinds::LOWERED`).
-pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks: none. `lower::ability` asks [`ability`] before the lanes that mark the moved
 /// cards, since a mark reads the instructions before it, which have to be in the form that lowers.
@@ -28,16 +25,6 @@ pub const HOOKS: Hooks = Hooks::NONE;
 
 /// A loop variable no body of the release uses: ids there count from 0.
 const EACH: i64 = 0xEF;
-
-/// A member of `v`, or null.
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
-
-/// A node of kind `k`.
-fn node(k: &str, a: Value) -> Value {
-    obj(&[("kind", Value::Str(k.into())), ("args", a)])
-}
 
 /// An ability with such a move: lowered from the copy with loops.
 pub(in crate::lower) fn ability(a: &Value) -> Answer<Ability> {

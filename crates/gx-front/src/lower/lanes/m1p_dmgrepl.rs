@@ -26,8 +26,7 @@
 //!   source of one colour, a source an opponent controls, a creature or an
 //!   artifact, lowered to [`Repl::PreventDamageAmount`] (CR 615.10).
 //!
-//! After the fixed shapes, `lower::replace::damage_any` lowers prevention, "plus
-//! N" and a multiple over any source filter and recipients.
+//! `lower::replace::damage_any` lowers every single event; the pair "to and by" is read here.
 //!
 //! Every other shape (another kind, a body with more than one instruction,
 //! a field the lowering does not read) answers `None` and keeps today's
@@ -38,27 +37,10 @@
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::dmgtrig::by_hit;
-use crate::lower::replace::{
-    add_constant, damage_any, damage_change, prevents_all, prevents_up_to,
-};
-use crate::lower::{args, filter, kind};
-use gx_ir::ability::{Ability, DamageClass, RedirectTo, Repl};
-use gx_ir::filter::{CardType, Colour, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
-
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[
-    "ReplacementEvent::Either",
-    "DamageKind::Any",
-    "DamageKind::Noncombat",
-    "DamageRecipients::Any",
-    "DamageRecipients::ObjectsAndPlayers",
-    "EventChange::SetAmount",
-    "DamagePrevention::UpTo",
-    "DamagePrevention::AllBut",
-    "EventChange::RedirectDamage",
-    "DamageRedirectAmount::All",
-    "DamageRecipients::Players",
-];
+use crate::lower::replace::{damage_any, damage_change, prevents_all};
+use crate::lower::{args, field, filter, keys, kind, presented};
+use gx_ir::ability::{Ability, DamageClass, Repl};
+use gx_ir::filter::{Filter, ObjRef, PlayerSet};
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
@@ -66,25 +48,6 @@ pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     ..Hooks::NONE
 };
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
-
-/// Whether object `v` has exactly the members `keys`.
-fn keys(v: &Value, keys: &[&str]) -> bool {
-    v.obj().is_some_and(|m| {
-        m.len() == keys.len() && keys.iter().all(|k| m.iter().any(|(n, _)| n == k))
-    })
-}
-
-/// The ability under any presentation wrapper (CR 207.2c).
-fn presented(mut a: &Value) -> &Value {
-    while kind(a) == Some("WithPresentation") {
-        a = field(args(a), "ability");
-    }
-    a
-}
 
 /// One `Replacement` ability of the shapes above, else `None`.
 fn ability(a: &Value) -> Answer<Ability> {
@@ -136,288 +99,13 @@ fn plain(d: &Value, whole: bool) -> bool {
         && field(d, "subject").str() == Some("Recipient")
 }
 
-/// `EventAmount * n` as `n` (CR 107.1, 614.1a), `n` from 2 on.
-fn factor(change: &Value) -> Option<u8> {
-    let m = change.get("SetAmount")?;
-    if kind(m) != Some("Multiply") {
-        return None;
-    }
-    let [n, e] = args(m).arr()? else { return None };
-    if kind(n) != Some("Constant") || kind(e) != Some("EventAmount") {
-        return None;
-    }
-    u8::try_from(args(n).int()?).ok().filter(|n| *n >= 2)
-}
-
-/// The sources of damage event `d`: `Permanent` sources must name creature.
-fn sources(d: &Value) -> Option<Filter> {
-    let f = filter::filter(field(d, "sources")).ok()?;
-    match field(d, "source_kind").str()? {
-        "Any" => Some(f),
-        "Permanent" => match &f {
-            Filter::AllOf(p) if p.contains(&Filter::Type(CardType::Creature)) => Some(f),
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
-/// One damage event with its change: the fixed shapes first, then the general
-/// arm for any filter the compile can name (CR 614.1a, 615.1).
+/// One damage event with its change ([`damage_any`]), for any filter the compile can name
+/// (CR 614.1a, 615.1).
 fn single(d: &Value, change: &Value) -> Option<Repl> {
-    let redirected = change.get("RedirectDamage");
-    if !plain(d, redirected.is_some() || prevents_all(change)) {
+    if !plain(d, prevents_all(change)) {
         return None;
     }
-    if let Some(r) = redirected {
-        return redirect(d, r);
-    }
-    fixed(d, change).or_else(|| general(d, change))
-}
-
-/// The general arm: the change of the body, then any filter ([`damage_any`]).
-fn general(d: &Value, change: &Value) -> Option<Repl> {
-    let c = damage_change(change)?;
-    damage_any(d, c)
-}
-
-/// Damage a source would deal to you is dealt to this permanent instead (CR 614.9): any source, any kind, the whole amount.
-/// Another recipient or destination has no compile row yet and keeps its
-/// refusal.
-fn redirect(d: &Value, r: &Value) -> Option<Repl> {
-    let to = field(r, "recipients");
-    let dest = args(to);
-    if !keys(r, &["amount", "recipients"])
-        || field(r, "amount").str() != Some("All")
-        || kind(to) != Some("Objects")
-        || kind(dest) != Some("One")
-        || field(d, "source_kind").str() != Some("Any")
-        || field(d, "kind").str() != Some("Any")
-        || filter::filter(field(d, "sources")).ok()? != Filter::Any
-    {
-        return None;
-    }
-    let to = match (kind(args(dest)), kind(args(args(dest)))) {
-        (Some("Source"), _) => RedirectTo::Source,
-        (Some("AttachedTo"), Some("Source")) => RedirectTo::AttachedHost,
-        _ => return None,
-    };
-    let players = filter::player_set(field(field(d, "recipients"), "Players")).ok()?;
-    (players == PlayerSet::One(PlayerRef::You)).then(|| Repl::RedirectDamage {
-        sources: Filter::Any,
-        objects: Filter::Not(Box::new(Filter::Any)),
-        players: Some(players),
-        kind: DamageClass::Any,
-        to,
-    })
-}
-
-/// The shapes of the closed lists (each one has a fixed code in the compile).
-fn fixed(d: &Value, change: &Value) -> Option<Repl> {
-    let recipients = field(d, "recipients");
-    if let Some(n) = prevents_up_to(change) {
-        return prevent_some(d, recipients, n);
-    }
-    if prevents_all(change) {
-        return prevent_all(d, recipients);
-    }
-    if let Some(amount) = change.get("SetAmount").and_then(add_constant) {
-        return damage_plus(d, recipients, amount);
-    }
-    let sources = sources(d)?;
-    if let Some(n) = factor(change) {
-        if field(d, "kind").str() != Some("Any") {
-            return None;
-        }
-        let r = recipients.get("ObjectsAndPlayers")?;
-        if !keys(r, &["objects", "players"]) {
-            return None;
-        }
-        return Some(Repl::DamageMultiply {
-            sources,
-            objects: filter::filter(field(r, "objects")).ok()?,
-            players: filter::player_set(field(r, "players")).ok()?,
-            factor: n,
-        });
-    }
-    None
-}
-
-/// A red instant or sorcery spell you control (or a red planeswalker you
-/// control) dealing `amount` more damage to a permanent or player (CR 614.1a,
-/// 616.1): only the shapes the
-/// compile builds lower.
-fn damage_plus(d: &Value, recipients: &Value, amount: u8) -> Option<Repl> {
-    if field(d, "kind").str() != Some("Any") {
-        return None;
-    }
-    let r = recipients.get("ObjectsAndPlayers")?;
-    if !keys(r, &["objects", "players"]) {
-        return None;
-    }
-    let objects = filter::filter(field(r, "objects")).ok()?;
-    let players = filter::player_set(field(r, "players")).ok()?;
-    if objects != Filter::Any || players != PlayerSet::All {
-        return None;
-    }
-    let sources = filter::filter(field(d, "sources")).ok()?;
-    let red_spell_you = Filter::AllOf(vec![
-        Filter::Colour(Colour::R),
-        Filter::AnyOf(vec![
-            Filter::Type(CardType::Instant),
-            Filter::Type(CardType::Sorcery),
-        ]),
-        Filter::Controller(Relation::You),
-    ]);
-    let red_pw_you = Filter::AllOf(vec![
-        Filter::Type(CardType::Planeswalker),
-        Filter::Colour(Colour::R),
-        Filter::Controller(Relation::You),
-    ]);
-    let ok = match field(d, "source_kind").str()? {
-        "Spell" => sources == red_spell_you,
-        "Permanent" => sources == red_pw_you,
-        _ => false,
-    };
-    ok.then_some(Repl::DamagePlus {
-        sources,
-        objects,
-        players,
-        kind: DamageClass::Any,
-        amount,
-    })
-}
-
-/// "Prevent all [combat|noncombat] damage ..." shapes the compile builds
-/// (CR 615.1a, 609.7c): dealt by this/host to anything, dealt to you, dealt
-/// to this/host, or noncombat damage dealt to other creatures you control.
-/// Combat damage from any source to this stays `lower::replace`'s M1 shape.
-fn prevent_all(d: &Value, recipients: &Value) -> Option<Repl> {
-    let dk = match field(d, "kind").str()? {
-        "Any" => DamageClass::Any,
-        "Combat" => DamageClass::Combat,
-        "Noncombat" => DamageClass::Noncombat,
-        _ => return None,
-    };
-    let me = Filter::SameObject(ObjRef::Source);
-    let host = Filter::SameObject(ObjRef::AttachedToSource);
-    let creature_you = Filter::AllOf(vec![
-        Filter::Type(CardType::Creature),
-        Filter::Controller(Relation::You),
-    ]);
-    if recipients.str() == Some("Any") {
-        let src = filter::filter(field(d, "sources")).ok()?;
-        let src_kind = field(d, "source_kind").str();
-        let ok = (matches!(src_kind, Some("Permanent" | "Any")) && (src == me || src == host))
-            || (src_kind == Some("Permanent") && src == creature_you);
-        return ok.then_some(Repl::PreventDamage {
-            sources: src,
-            objects: Filter::Any,
-            players: Some(PlayerSet::All),
-            kind: dk,
-        });
-    }
-    let sources = prevent_sources(d)?;
-    if let Some(p) = recipients.get("Players") {
-        let players = filter::player_set(p).ok()?;
-        let you = PlayerSet::One(gx_ir::filter::PlayerRef::You);
-        return (players == you).then_some(Repl::PreventDamage {
-            sources,
-            objects: Filter::Not(Box::new(Filter::Any)),
-            players: Some(players),
-            kind: dk,
-        });
-    }
-    let objects = filter::filter(recipients.get("Objects")?).ok()?;
-    let others = Filter::AllOf(vec![
-        Filter::Type(CardType::Creature),
-        Filter::Controller(Relation::You),
-        Filter::Not(Box::new(me.clone())),
-    ]);
-    // Leave "prevent all combat damage dealt to this" to `lower::replace`.
-    if objects == me && dk == DamageClass::Combat && sources == Filter::Any {
-        return None;
-    }
-    let ok = objects == me
-        || objects == host
-        || (sources == Filter::Any && objects == creature_you)
-        || (dk == DamageClass::Noncombat && sources == Filter::Any && objects == others);
-    ok.then_some(Repl::PreventDamage {
-        sources,
-        objects,
-        players: None,
-        kind: dk,
-    })
-}
-
-/// Source clauses for static all-damage prevention (`gx-core::replace::source`):
-/// any source, a colour, an opponent's source, a creature or an artifact.
-fn prevent_sources(d: &Value) -> Option<Filter> {
-    let f = filter::filter(field(d, "sources")).ok()?;
-    let ok = match field(d, "source_kind").str()? {
-        "Any" => matches!(
-            f,
-            Filter::Any
-                | Filter::Colour(_)
-                | Filter::Controller(Relation::Opponent)
-                | Filter::Type(CardType::Creature)
-                | Filter::Type(CardType::Artifact)
-        ),
-        "Permanent" => matches!(
-            f,
-            Filter::Type(CardType::Creature) | Filter::Type(CardType::Artifact)
-        ),
-        _ => false,
-    };
-    ok.then_some(f)
-}
-
-/// Prevention of `n` of the damage a source would deal to you (CR
-/// 615.10): any damage to the ability's controller, or (rules chunk r13) to
-/// the object the source is attached to ("equipped creature"), `n` a
-/// constant from 1, from any source or from the sources [`amount_sources`]
-/// reads. Only the shapes the compile builds lower.
-fn prevent_some(d: &Value, recipients: &Value, n: &Value) -> Option<Repl> {
-    let sources = amount_sources(d)?;
-    let you = PlayerSet::One(gx_ir::filter::PlayerRef::You);
-    let host = Filter::SameObject(ObjRef::AttachedToSource);
-    let (objects, players) = if let Some(p) = recipients.get("Players") {
-        let players = filter::player_set(p).ok()?;
-        (players == you).then_some((None, Some(players)))?
-    } else {
-        let objects = filter::filter(recipients.get("Objects")?).ok()?;
-        (objects == host).then_some((Some(objects), None))?
-    };
-    if field(d, "kind").str() != Some("Any") || kind(n) != Some("Constant") {
-        return None;
-    }
-    let amount = u8::try_from(args(n).int()?).ok().filter(|n| *n >= 1)?;
-    Some(Repl::PreventDamageAmount {
-        sources,
-        objects,
-        players,
-        kind: DamageClass::Any,
-        amount,
-    })
-}
-
-/// The source clause of a fixed-amount prevention: any source, a source of
-/// one colour, a source an opponent controls (kind `Any`), or a creature or
-/// an artifact (kind `Permanent`, "if a creature would deal damage").
-fn amount_sources(d: &Value) -> Option<Filter> {
-    let f = filter::filter(field(d, "sources")).ok()?;
-    let ok = match field(d, "source_kind").str()? {
-        "Any" => matches!(
-            f,
-            Filter::Any | Filter::Colour(_) | Filter::Controller(Relation::Opponent)
-        ),
-        "Permanent" => matches!(
-            f,
-            Filter::Type(CardType::Creature) | Filter::Type(CardType::Artifact)
-        ),
-        _ => false,
-    };
-    ok.then_some(f)
+    damage_any(d, damage_change(change)?)
 }
 
 /// "Prevent all (combat) damage that would be dealt to and by this" or "by

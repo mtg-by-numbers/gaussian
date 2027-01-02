@@ -1,0 +1,64 @@
+# "Can't untap more than one artifact" beside "you may choose not to untap this creature" (CR 502.3, 101.2), in
+# one list of what untaps. p1's two tapped artifacts may both stay tapped, so p1 may choose nothing. One of
+# p2's may not, so p2 has to choose one, and chooses the other.
+scenario under-a-real-limit-what-may-stay-tapped-does-as-its-controller-likes
+cites 502.3 101.2
+source cr-rule 502.3
+seats 4
+format commander
+tag static untap turn choice multiplayer oracle
+def "Stand-in Field" oracle 1201520a-d76a-4c8a-be5c-ff37ffd2c024
+def "Stand-in Tick" oracle c7f20899-2625-4b3a-8bd8-0bcee07ed86e
+def "Stand-in Cup" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p3 battlefield "Stand-in Field" as @field
+card p1 battlefield "Stand-in Tick" as @one tapped
+card p1 battlefield "Stand-in Tick" as @two tapped
+card p2 battlefield "Stand-in Tick" as @tick tapped
+card p2 battlefield "Stand-in Cup" as @cup tapped
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 choose
+offered choose @one
+offered choose @two
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+tapped @one
+tapped @two
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @tick
+offered choose @cup
+not-offered choose done
+
+[actions]
+p2 choose @tick
+
+[expect]
+untapped @tick
+tapped @cup

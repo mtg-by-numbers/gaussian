@@ -8,11 +8,11 @@
 //! never exposes raw slots, `ObjRef`s, record ids, or 16-bit link tags.
 
 use gx_core::marks::{link, used_rows};
-use gx_prog::chosen::{self, kind};
-use gx_state::event::emit::{SOURCELESS, ce_flag, ce_scope, dur};
+use gx_prog::chosen::{self, given, kind};
+use gx_state::event::emit::{SOURCELESS, ce_flag, ce_scope, dur, secret};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
-use gx_state::store::d06_layers::CeEntry;
+use gx_state::store::d06_layers::{CeEntry, CeRecord};
 use gx_state::store::{ObjRef, resolve};
 use gx_state::zone;
 use gx_view::ce::part::{copy_val, layer};
@@ -26,6 +26,8 @@ pub enum GrantedAbility {
     Routine(u16),
     Protection(u8),
     Landwalk(u8),
+    /// The colour byte and the card types of every granted "hexproof from [quality]" (CR 702.11d).
+    HexproofFrom(u8, u16),
 }
 /// Scope of an active continuous effect ([`ActiveCe`]), using listed positions.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -51,15 +53,19 @@ pub struct ActiveCe {
     pub until_num: u32,
     pub regs: [i16; 3],
 }
-/// As-enters CR 607 / 614.12 choices recorded on a permanent.
+/// The choices a permanent keeps from when it entered, or a spell or ability from when it resolved (CR 607.2d, 614.12a).
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub struct ChosenMarks {
-    pub creature_type: u16,
-    pub colour: Option<u8>,
-    pub word: Option<u16>,
-    pub size: Option<u8>,
-    /// The chosen player, relative to the viewer.
-    pub player: Option<u8>,
+    /// The value of each kind of `gx_prog::chosen::ROWS`, in its order, so that no kind is left out; a player is
+    /// relative to the viewer. A subtype may be of a creature or a land: the program knows which.
+    pub by_kind: [Option<u16>; chosen::ROWS.len()],
+}
+impl ChosenMarks {
+    /// The value chosen of `kind` ([`gx_prog::chosen::kind`]).
+    pub fn of(&self, kind: u8) -> Option<u16> {
+        let row = usize::from(kind).checked_sub(1)?;
+        self.by_kind.get(row).copied().flatten()
+    }
 }
 /// CR 607 linked-object pair (`link <= 0x00FF`) using listed positions.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -118,11 +124,15 @@ impl SeatView<'_> {
                 chars::granted_routines(sp, head, count)
                     .for_each(|r| f(GrantedAbility::Routine(r)));
                 chars::granted_protections(sp, head, count)
-                    .for_each(|p| f(GrantedAbility::Protection(p)));
-                chars::granted_protections_chosen(sp, head, count)
                     .for_each(|(p, _)| f(GrantedAbility::Protection(p)));
+                chars::granted_protections_chosen(sp, head, count)
+                    .for_each(|(p, ..)| f(GrantedAbility::Protection(p)));
                 chars::granted_landwalks(sp, head, count)
                     .for_each(|w| f(GrantedAbility::Landwalk(w)));
+                let (from, _) = chars::granted_hexproofs(sp, head, count);
+                if from != (0, 0) {
+                    f(GrantedAbility::HexproofFrom(from.0, from.1));
+                }
             }
         }
     }
@@ -150,8 +160,9 @@ impl SeatView<'_> {
         false
     }
 
-    /// Active continuous effects visible to this seat in walk order. Static
-    /// entries whose source is hidden from this seat are skipped. Zero alloc.
+    /// Active continuous effects visible to this seat in walk order, then those made that do nothing yet
+    /// ([`dur::asleep`], CR 611.2a), oldest first. Static entries whose source is hidden from this seat are
+    /// skipped. Zero alloc.
     pub fn continuous_effects(&self, mut f: impl FnMut(ActiveCe)) {
         if let Some(v) = self.b.chars.as_ref() {
             for e in ce::entries(v) {
@@ -160,6 +171,32 @@ impl SeatView<'_> {
                 }
             }
         }
+        // One entry an effect, which names its first part: that is the whole of what it will do.
+        let mut after = None;
+        while let Some((at, r)) = self.next_asleep(after) {
+            let e = CeEntry {
+                src: r.src,
+                scope: r.scope,
+                routine: r.routine,
+                part: r.part,
+                layer: r.layer,
+                record: at.1,
+                ..CeEntry::ZERO
+            };
+            if let Some(waits) = self.project_ce(&e) {
+                f(waits);
+            }
+            after = Some(at);
+        }
+    }
+
+    /// The effect that does nothing yet next after `after` by time and row, with its own.
+    fn next_asleep(&self, after: Option<(u32, u16)>) -> Option<((u32, u16), &CeRecord)> {
+        let rows = self.b.ce();
+        used_rows(self.b.ce_free(), rows.len())
+            .filter_map(|k| rows.get(k).map(|r| ((r.ts, k as u16), r)))
+            .filter(|&(at, r)| dur::asleep(r.dur_kind) && after.is_none_or(|a| at > a))
+            .min_by_key(|&(at, _)| at)
     }
 
     fn project_ce(&self, e: &CeEntry) -> Option<ActiveCe> {
@@ -197,9 +234,32 @@ impl SeatView<'_> {
             dur::WHILE_ON_BATTLEFIELD
             | dur::WHILE_CONTROLLED
             | dur::WHILE_TAPPED
+            | dur::WHILE_CONTROLLED_AND_TAPPED
             | dur::WHILE_PHASED_IN
-            | dur::UNTIL_CAST => out.until_object = self.named_obj_ref(r.until),
-            dur::UNTIL_STEP | dur::WHILE_COUNTER => out.until_num = r.until,
+            | dur::UNTIL_CAST
+            | dur::WHILE_IN_EXILE => out.until_object = self.named_obj_ref(r.until),
+            dur::UNTIL_STEP
+            | dur::WHILE_COUNTER
+            | dur::DURING_ADDED_COMBAT
+            | dur::WHILE_AFFECTED_TAPPED
+            | dur::DURING_EXTRA_TURN => {
+                out.until_num = r.until;
+            }
+            // Whether it was made this turn, so that this is not its last one.
+            dur::END_OF_YOUR_NEXT_TURN => {
+                out.until_num = u32::from(r.until == self.b.turn.turn_no);
+            }
+            // Whose turn it waits for: a player's, or that of whoever controls its object by then.
+            dur::DURING_NEXT_TURN_OF if r.until == dur::OF_ITS_CONTROLLER => {
+                out.until_num = r.until;
+            }
+            dur::DURING_NEXT_TURN_OF => out.until_num = u32::from(self.rel(r.until as u8)),
+            // Whether it was made in the combat phase that goes on, which is not its last.
+            dur::END_OF_COMBAT_OF => {
+                let turn = &self.b.turn;
+                let now = dur::combat_phase(turn.active, self.b.phase, turn.turn_no);
+                out.until_num = u32::from(r.until == now);
+            }
             _ => {}
         }
         out.regs = r.regs;
@@ -207,6 +267,10 @@ impl SeatView<'_> {
             && copy_val::face(copy_val::from_regs(out.regs)) & copy_val::PROFILE != 0
         {
             out.regs[0] = 0;
+        }
+        if r.layer == layer::L1A {
+            // The number of a copy effect only tells it from others (CR 607.5).
+            out.regs[gx_view::chars::chosen::EFFECT_NUMBER] = 0;
         }
         Some(out)
     }
@@ -239,9 +303,16 @@ impl SeatView<'_> {
             && seat_view::sees(s, self.seat, self.b.n)
         {
             for rec in self.live_links().filter(|r| r.owner == obj) {
-                apply_chosen(&mut out, rec.link, rec.value);
+                let Some(k) = chosen::of_link(rec.link) else {
+                    continue;
+                };
+                let kept = out.by_kind.get_mut(usize::from(k).wrapping_sub(1));
+                let Some((r, v)) = chosen::row(k).zip(kept) else {
+                    continue;
+                };
+                let value = |v| self.rel_mark_value(rec.link, v);
+                *v = v.or_else(|| r.ask.read(rec.value).map(value));
             }
-            out.player = out.player.map(|s| self.rel(s));
         }
         out
     }
@@ -280,6 +351,7 @@ impl SeatView<'_> {
             return;
         };
         let known = seat_view::sees(s, self.seat, self.b.n);
+        let answers = secret::known(self.b.seat_facts, self.seat);
         for rec in self.live_links().filter(|r| r.owner == obj) {
             if link::is_tag_valued(rec.link)
                 || matches!(rec.link, link::HELD | link::ENTRY_COPY)
@@ -287,7 +359,14 @@ impl SeatView<'_> {
             {
                 continue;
             }
-            let value = self.rel_mark_value(rec.link, rec.value);
+            // CR 101.4: that a seat has chosen is no secret; what it chose is, until all are revealed.
+            let hides = rec.link == link::SECRET_CHOICE && secret::hidden(rec.value, answers);
+            let value = if hides {
+                secret::covered(rec.value)
+            } else {
+                rec.value
+            };
+            let value = self.rel_mark_value(rec.link, value);
             f(ObjectMark {
                 kind: rec.link,
                 value,
@@ -297,7 +376,12 @@ impl SeatView<'_> {
 
     fn rel_mark_value(&self, kind: u16, val: u16) -> u16 {
         match kind {
-            link::EXERT | link::DAMAGE_SEAT | link::DAMAGE_SEAT_ANY | link::ATTACKED_SEATS => {
+            link::EXERT
+            | link::DAMAGE_SEAT
+            | link::DAMAGE_SEAT_ANY
+            | link::ATTACKED_SEATS
+            | link::ATTACKED_PLAYERS
+            | link::LAST_ATTACKS => {
                 let mut out = val & !0x00FF;
                 for seat in 0..self.seats().min(MAX_SEATS) as u8 {
                     if val & (1u16 << seat) != 0 {
@@ -320,9 +404,16 @@ impl SeatView<'_> {
             | link::WARPED
             | link::PLAY_PERMIT
             | link::TURN_RULE
+            | link::TURN_RULE_PAGE
             | link::GAME_RULE
             | link::UNTAP_SKIP => (val & !7) | (u16::from(self.rel((val & 7) as u8)) & 7),
+            link::SECRET_CHOICE => secret::turned(val, |s| self.rel(s)),
             link::CHOSEN_PLAYER => u16::from(self.rel(val as u8)),
+            // The number of the copy effect only tells it from others (CR 607.5).
+            link::GIVEN_CHOICE => match given::read(val) {
+                (k @ kind::PLAYER, s, _) => u16::from(k) << 8 | u16::from(self.rel(s as u8)),
+                (k, v, _) => u16::from(k) << 8 | v,
+            },
             _ => val,
         }
     }
@@ -515,6 +606,9 @@ impl SeatView<'_> {
                 GrantedAbility::Routine(r) => (1u64 << 32) | u64::from(r),
                 GrantedAbility::Protection(p) => (2u64 << 32) | u64::from(p),
                 GrantedAbility::Landwalk(l) => (3u64 << 32) | u64::from(l),
+                GrantedAbility::HexproofFrom(c, t) => {
+                    (4u64 << 32) | u64::from(t) << 8 | u64::from(c)
+                }
             };
             h.mix(w);
             n += 1;
@@ -524,12 +618,9 @@ impl SeatView<'_> {
 
     fn hash_obj_links_marks(&self, h: &mut Hasher128, at: u16) {
         let cm = self.chosen_marks(at);
-        h.mix(
-            u64::from(cm.creature_type)
-                | (u64::from(cm.colour.unwrap_or(u8::MAX)) << 16)
-                | (u64::from(cm.size.unwrap_or(u8::MAX)) << 24)
-                | (u64::from(cm.word.unwrap_or(u16::MAX)) << 32),
-        );
+        for v in cm.by_kind {
+            h.mix(v.map_or(u64::MAX, u64::from));
+        }
         let (mut m0, mut m1, mut mn) = (0u64, 0u64, 0u64);
         self.object_marks(at, |m| {
             let mut sub = Hasher128::new();
@@ -831,22 +922,5 @@ fn hash_object_extra(h: &mut Hasher128, ex: &ObjectExtra) {
                     | (u64::from(ex.subtypes[7]) << 48),
             );
         }
-    }
-}
-
-fn apply_chosen(out: &mut ChosenMarks, link: u16, val: u16) {
-    let Some(k) = chosen::of_link(link) else {
-        return;
-    };
-    let Some(v) = chosen::row(k).and_then(|r| r.ask.read(val)) else {
-        return;
-    };
-    match k {
-        kind::TYPE if out.creature_type == 0 => out.creature_type = v,
-        kind::COLOUR if out.colour.is_none() => out.colour = Some(v as u8),
-        kind::WORD if out.word.is_none() => out.word = Some(v),
-        kind::SIZE if out.size.is_none() => out.size = Some(v as u8),
-        kind::PLAYER if out.player.is_none() => out.player = Some(v as u8),
-        _ => {}
     }
 }

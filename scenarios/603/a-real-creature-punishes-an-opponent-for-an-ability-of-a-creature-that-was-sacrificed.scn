@@ -1,0 +1,125 @@
+# CR 603.2, 113.7a, 605.3b. The creatures with Oracle ids 168336e2 and cf681c9e deal 2 and 1 damage to an opponent who
+# activates an ability of an artifact, creature or land that is no mana ability. A creature sacrificed as the cost is
+# read as it last existed. A land tapped for mana, an ability of a planeswalker and one of p1's own are not heard; the
+# ability of the second gives it +3/+3 and menace.
+scenario a-real-creature-punishes-an-opponent-for-an-ability-of-a-creature-that-was-sacrificed
+cites 603.2
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger activate oracle multiplayer
+def "Card A" oracle 168336e2-d795-4b75-bf21-ce128b0dd7b0
+def "Card B" oracle cf681c9e-a644-44c7-b744-34faafc67d50
+def "Card G" oracle 7efd5d62-6da2-428a-98e3-5b842f668656
+def "Card X" oracle c7c7bffa-442d-4ba5-b778-ad394c192f27
+def "Card L" oracle a6c05941-2cfb-4dac-a7c0-ab808187eb7c
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @b
+card p2 battlefield "Card G" as @g
+card p2 battlefield "Card X" as @x
+card p2 battlefield "Card L" as @l counter loyalty 5
+card p2 battlefield "Stand-in Forest" as @f
+mana p1 {R}{R}{3}
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p2 activate @g target p3
+[expect]
+events TriggerPend 2
+zone @g graveyard
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+[expect]
+events TriggerPend 2
+stack 3
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+events TriggerPend 2
+life p2 37
+life p3 40
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+events TriggerPend 2
+life p3 39
+
+[actions]
+p2 activate @f
+[expect]
+events TriggerPend 2
+stack 0
+
+[actions]
+p2 activate @x x 1 target @f
+[expect]
+events TriggerPend 4
+
+[actions]
+p1 order 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+events TriggerPend 4
+life p2 34
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 activate @l ability 0 target p4
+[expect]
+events TriggerPend 4
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @b
+[expect]
+events TriggerPend 4
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 4
+power @b 4
+has-keyword @b menace

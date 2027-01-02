@@ -1,0 +1,115 @@
+# CR 603.3, 603.3d: a real {4}{B}{R} 6/6 Flying Trample legendary creature
+# (Oracle id d08ce18a-0fd9-47ac-ad2f-6934b60070f1) triggers at its controller's
+# end step so target opponent may sacrifice two nonland nontoken permanents or
+# else its controller draws two cards. Tested across two turns: declining draws
+# two cards; attacking with flying and trample deals excess damage past a
+# flying blocker; accepting sacrifices two nonland nontoken permanents (neither
+# a land nor a token is offered) and prevents the draw.
+scenario real-flyer-trample-end-step-sac-two-or-draw-d08ce18a
+cites 603.3 603.3d
+source cr-rule 603.3
+seats 2
+format duel
+tag oracle trigger sacrifice draw flying trample
+def "Stand-in Demon" oracle d08ce18a-0fd9-47ac-ad2f-6934b60070f1
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Muster" oracle 5b2364d7-a811-4595-a1b4-224c70555ffa
+def "Stand-in Flyer" oracle 013e4281-4e3e-47c2-ac9a-f570668bcb16
+
+[setup]
+card p1 battlefield "Stand-in Demon" as @demon
+card p2 battlefield "Stand-in Bear" as @p_a
+card p2 battlefield "Stand-in Bear" as @p_b
+card p2 battlefield "Stand-in Wood" as @p_land
+card p2 battlefield "Stand-in Meadow" as @m1
+card p2 battlefield "Stand-in Meadow" as @m2
+card p2 battlefield "Stand-in Flyer" as @p_flyer
+card p2 hand "Stand-in Muster" as @p_muster
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Stand-in Bear" as @d2
+card p1 library "Stand-in Bear" as @d3
+card p1 library "Stand-in Bear" as @d4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+# Turn 1 end step: p2 declines sacrificing -> p1 draws @d1 and @d2.
+p1 pass
+p2 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p2 choose no
+
+[expect]
+zone @d1 hand
+zone @d2 hand
+zone @p_a battlefield
+zone @p_b battlefield
+
+[actions]
+# On p2's turn, p2 creates two Soldier tokens so land + tokens sit beside nonland nontokens.
+p1 pass-to p2 main1
+p2 activate @m1
+p2 activate @m2
+p2 cast @p_muster
+p2 pass
+p1 pass
+
+[expect]
+tokens p2 2
+token @tok1 "1/1 Soldier"
+
+[actions]
+# Next p1 turn: @d3 drawn in draw step; @demon attacks, blocked by @p_flyer (1/2) -> 2 to blocker, 4 trample to p2.
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @demon p2
+p1 pass
+p2 pass
+p2 block @p_flyer @demon
+p1 pass
+p2 pass
+p1 choose 2
+
+[expect]
+zone @d3 hand
+zone @p_flyer graveyard
+life p2 16
+
+[actions]
+# Turn 3 end step: p2 sacrifices @p_a and @p_b (land and token not offered); p1 does not draw @d4.
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p2 choose yes
+
+[expect]
+decision p2 choose
+offered choose @p_a
+offered choose @p_b
+not-offered choose @p_land
+not-offered choose @tok1
+
+[actions]
+p2 choose @p_a
+p2 choose @p_b
+
+[expect]
+zone @p_a graveyard
+zone @p_b graveyard
+zone @p_land battlefield
+tokens p2 2
+zone @d4 library

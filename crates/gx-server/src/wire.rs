@@ -1,4 +1,4 @@
-//! `gx-server::wire`: the version 1 message set, one JSON object per line
+//! `gx-server::wire`: the version 2 message set, one JSON object per line
 //! ([17](../../../docs/hld/17-wire-protocol.md)): encoders for the client's
 //! messages and for the replay export, and a typed reading of the server's
 //! `decision` message that bots and clients share.
@@ -146,6 +146,9 @@ pub fn write_setup(o: &mut Out, s: &Setup) {
     o.uint("seed", s.seed)
         .int("life", i64::from(s.life))
         .int("format", i64::from(s.format));
+    if s.mask != 0 {
+        o.uint("mask", s.mask);
+    }
     o.bool("autopay", s.autopay);
     if s.start_choice {
         o.bool("start_choice", true);
@@ -217,6 +220,10 @@ pub fn read_setup(s: &Value) -> Result<Setup, String> {
             .and_then(|x| u8::try_from(x).ok())
             .ok_or("replay: format")?,
         seed: seed(s, "seed").ok_or("replay: seed")?,
+        mask: match s.get("mask") {
+            Some(_) => seed(s, "mask").ok_or("replay: mask")?,
+            None => 0,
+        },
         autopay: matches!(s.get("autopay"), Some(Value::Bool(true))),
         start_choice: matches!(s.get("start_choice"), Some(Value::Bool(true))),
         deal: match s.get("deal") {

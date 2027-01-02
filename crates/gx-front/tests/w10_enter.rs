@@ -10,12 +10,12 @@ gx_alloc::install!();
 
 use gx_front::ir::ability::Ability;
 use gx_front::ir::effect::Counter;
-use gx_front::ir::enter::Entry;
+use gx_front::ir::enter::{Entry, Priced};
 use gx_front::ir::flow::Cond;
 use gx_front::ir::value::Cmp;
 use gx_front::ir::value::Value as Num;
 use gx_front::json::{Value, parse};
-use gx_front::lower::{ability, enter};
+use gx_front::lower::{ability};
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -61,20 +61,6 @@ fn refusal(r: Result<Ability, String>) -> String {
     r.err().unwrap_or_default()
 }
 
-#[test]
-fn enter_registers_its_kinds() {
-    for k in [
-        "Ability::Replacement",
-        "ReplacementActive::SourceEntering",
-        "ReplacementEvent::Enter",
-        "Operation::ModifyEvent",
-        "EventChange::SetTapped",
-        "EventChange::AddCounters",
-    ] {
-        assert!(enter::KINDS.contains(&k), "{k}");
-    }
-}
-
 /// CR 614.1d: "enters tapped".
 #[test]
 fn enters_tapped_lowers() {
@@ -86,12 +72,19 @@ fn enters_tapped_lowers() {
             tapped_if: None,
             counters: vec![],
             grants: vec![],
+            becomes: vec![],
             choose: None,
-            reveal: None,
+            choose_also: None,
+            price: None,
             copy: None,
             neither_becomes: None,
             gives: None,
             either: None,
+            turned_up: vec![],
+            devours: None,
+            look_at_hand: false,
+            with: None,
+            becomes_choice: None,
         }
     );
 }
@@ -267,20 +260,19 @@ fn reveal_body(count: i64, optional: bool, random: bool) -> Vec<String> {
 }
 
 /// CR 614.1c, 614.12, 701.20a: "you may reveal an Island card from your hand;
-/// if you don't, it enters tapped" is `reveal` of "such a card in hand".
+/// if you don't, it enters tapped" is the price of revealing one such card.
 #[test]
-fn a_reveal_land_lowers_to_a_hand_test() {
+fn a_reveal_land_lowers_to_a_price() {
     let e = entry(&reveal_body(1, true, false));
     assert!(!e.tapped && e.choose.is_none() && e.counters.is_empty());
     assert!(e.tapped_if.is_none());
-    let Some(c) = e.reveal else {
-        panic!("{:?}", e.reveal)
-    };
-    let s = format!("{c:?}");
+    let p = e.price.expect("a price");
+    let s = format!("{:?}", p.part);
     assert!(
-        s.contains("zone: Hand") && s.contains("Subtype(\"Island\")") && s.contains("Ge"),
+        s.starts_with("RevealCards { count: Some(1)") && s.contains("Subtype(\"Island\")"),
         "{s}"
     );
+    assert_eq!((p.then, p.or_control), (Priced::Tapped, false));
 }
 
 /// A reveal of another count, one that is not optional or is random keeps

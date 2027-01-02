@@ -7,22 +7,22 @@
 <text x="577.6" y="98" text-anchor="middle" class="s sm">218</text>
 <rect x="598.0" y="52" width="62.0" height="30" class="k10"/>
 <text x="629.0" y="71" text-anchor="middle" class="wt">331</text>
-<text x="40" y="134" class="s">with the engine, 3,330 ids, evidence row 409428b2</text>
-<rect x="40.0" y="142" width="352.6" height="30" class="k7"/>
-<text x="216.3" y="161" text-anchor="middle" class="wt">1,894</text>
-<rect x="392.6" y="142" width="22.3" height="30" class="k6"/>
-<text x="403.8" y="188" text-anchor="middle" class="s sm">120</text>
-<rect x="415.0" y="142" width="96.4" height="30" class="k5"/>
-<text x="463.2" y="161" text-anchor="middle" class="wt">518</text>
-<rect x="511.4" y="142" width="86.9" height="30" class="k9"/>
-<text x="554.9" y="161" text-anchor="middle" class="wt">467</text>
-<rect x="598.4" y="142" width="61.6" height="30" class="k10"/>
-<text x="629.2" y="161" text-anchor="middle" class="wt">331</text>
+<text x="40" y="134" class="s">with the engine, 3,330 ids, evidence row 83b6cba1</text>
+<rect x="40.0" y="142" width="376.5" height="30" class="k7"/>
+<text x="228.2" y="161" text-anchor="middle" class="wt">2,022</text>
+<rect x="416.5" y="142" width="20.9" height="30" class="k6"/>
+<text x="426.9" y="188" text-anchor="middle" class="s sm">112</text>
+<rect x="437.3" y="142" width="81.2" height="30" class="k5"/>
+<text x="477.9" y="161" text-anchor="middle" class="wt">436</text>
+<rect x="518.5" y="142" width="86.2" height="30" class="k9"/>
+<text x="561.6" y="161" text-anchor="middle" class="wt">463</text>
+<rect x="604.7" y="142" width="55.3" height="30" class="k10"/>
+<text x="632.4" y="161" text-anchor="middle" class="wt">297</text>
 <path d="M40 128V122" class="gr"/>
 <rect x="40" y="212" width="12" height="10" class="k7"/><text x="57" y="221" class="mu">follows</text>
 <rect x="129" y="212" width="12" height="10" class="k6"/><text x="146" y="221" class="mu">partial</text>
 <rect x="218" y="212" width="12" height="10" class="k5"/><text x="235" y="221" class="mu">not-impl</text>
 <rect x="314" y="212" width="12" height="10" class="k9"/><text x="331" y="221" class="mu">n/a</text>
 <rect x="375" y="212" width="12" height="10" class="k10"/><text x="392" y="221" class="mu">deferred</text>
-<text x="40" y="244" class="mu">top row: the dry-engine run measured at the earlier pin; bottom row: evidence.json newest row (2026-12-26), 1894 follows</text>
+<text x="40" y="244" class="mu">top row: the dry-engine run measured at the earlier pin; bottom row: evidence.json newest row (2026-12-30), 2022 follows</text>
 </svg>

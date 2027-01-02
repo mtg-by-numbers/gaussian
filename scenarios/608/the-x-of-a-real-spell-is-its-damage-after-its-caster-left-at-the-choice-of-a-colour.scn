@@ -1,0 +1,64 @@
+# Four seats. A spell cast with X = 3 deals X damage to each creature of a colour of its caster's choice. The caster
+# leaves at that choice, the next player makes it (CR 800.4g), and the damage is still 3 (CR 608.2m, 107.3a).
+scenario the-x-of-a-real-spell-is-its-damage-after-its-caster-left-at-the-choice-of-a-colour
+cites 608.2m
+source cr-rule 608.2m
+seats 4
+format commander
+tag oracle multiplayer leave choice
+def "Card K" oracle b34b5b3f-7f17-4292-814e-634408a5d7a5
+def "Red Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Green Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Card K" as @x
+mana p1 {R}{3}{2}
+card p2 battlefield "Red Giant" as @r
+card p3 battlefield "Green Bear" as @g
+card p1 library "Plain Wood" as @z10
+card p1 library "Plain Wood" as @z11
+card p1 library "Plain Wood" as @z12
+card p1 library "Plain Wood" as @z13
+card p2 library "Plain Wood" as @z20
+card p2 library "Plain Wood" as @z21
+card p2 library "Plain Wood" as @z22
+card p2 library "Plain Wood" as @z23
+card p3 library "Plain Wood" as @z30
+card p3 library "Plain Wood" as @z31
+card p3 library "Plain Wood" as @z32
+card p3 library "Plain Wood" as @z33
+card p4 library "Plain Wood" as @z40
+card p4 library "Plain Wood" as @z41
+card p4 library "Plain Wood" as @z42
+card p4 library "Plain Wood" as @z43
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x x 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 concede
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 4
+
+[expect]
+zone @g graveyard
+zone @r battlefield
+stack 0

@@ -33,12 +33,16 @@ pub(super) struct Rec {
     /// The types its units can have, and how many units get each; any for the rest.
     pub mask: u8,
     pub types: [u8; mana::TYPES],
+    /// The X it announces, if it has one.
+    pub x: u8,
     /// How it answers what else it asks, for a step that the records do not hold.
     pub way: Option<u16>,
     /// Whether what it picks leaves, and its source does.
     pub goes: (bool, bool),
     /// Whether it can be begun, and be paid for once its source has left ([`Seat::begun`]).
     pub early: bool,
+    /// Whether it is under way on the game's own frame, its mana cost paid: the rest of it is made.
+    pub rest: bool,
 }
 
 impl Rec {
@@ -49,6 +53,13 @@ impl Rec {
             ability,
             ..Self::default()
         }
+    }
+
+    /// The rest of an ability under way, which picks the object in `pick` next.
+    pub fn rest(slot: u16, ability: u8, pick: u16) -> Self {
+        let mut one = Self::one(slot, ability);
+        (one.picks[0], one.n, one.rest) = (pick, 1, true);
+        one
     }
 
     /// Whether the object in `slot` leaves for it.
@@ -118,9 +129,11 @@ impl Log {
             n: 0,
             mask: 0,
             types: [0; mana::TYPES],
+            x: 0,
             way: None,
             goes: (false, false),
             early: false,
+            rest: false,
         }; RECS],
         n: 0,
         pay: [(0, 0); PAYS],
@@ -222,6 +235,7 @@ impl Log {
             ability: r.ability,
             mask,
             types: m.types,
+            x: r.uses,
             way,
             goes: (
                 !matches!(r.picked(), Goes::Stays),

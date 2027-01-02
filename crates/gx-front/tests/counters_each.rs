@@ -12,8 +12,8 @@ use gx_front::lower;
 use gx_front::ogram::FaceRec;
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
-use gx_ir::effect::{Counter, Effect};
-use gx_ir::filter::{ObjRef, ObjSet, Prop};
+use gx_ir::effect::{Counter, Effect, OwnNumber};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, Prop};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
 
@@ -80,7 +80,7 @@ fn each_property_lowers() {
             panic!("one AddCountersEach for {name}");
         };
         assert_eq!(*on, ObjSet::Union(vec![ObjSet::One(ObjRef::Target(0)), ObjSet::One(ObjRef::Target(1))]));
-        assert_eq!((*counter, *count), (Counter::PlusOne, prop), "{name}");
+        assert_eq!((*counter, *count), (Counter::PlusOne, OwnNumber::Prop(prop)), "{name}");
     }
 }
 
@@ -140,17 +140,20 @@ fn a_card_returned_from_a_graveyard_is_read_as_the_target() {
 }
 
 /// CR 400.7, 608.2h: a permanent may have had other colours than its card, so a
-/// target in any zone but a graveyard keeps the refusal.
+/// target in any zone but a graveyard is asked by a filter, which tests it as it last existed there
+/// (`scenarios/608/a-real-destroyed-creature-that-was-white-no-more-costs-nobody`), and is never counted
+/// as the card it is now.
 #[test]
-fn an_object_returned_from_elsewhere_is_refused() {
+fn an_object_returned_from_elsewhere_is_tested_as_it_last_existed() {
     for (object, zones) in [
         ("Permanent", r#"["Battlefield"]"#),
         ("Card", r#"["Exile"]"#),
     ] {
-        assert_eq!(
-            lower::lower(&face_rec(&returned(object, zones))).unwrap_err(),
-            "shape:color count",
-            "{zones}"
-        );
+        let got = effects(&returned(object, zones));
+        let Some(Effect::If { cond: Cond::Is(ObjRef::Target(0), Filter::AllOf(five)), .. }) = got.get(1)
+        else {
+            panic!("a move and a test of all five colours: {got:?}");
+        };
+        assert!(five.len() == 5 && five.iter().all(|f| matches!(f, Filter::Colour(_))), "{zones}: {five:?}");
     }
 }

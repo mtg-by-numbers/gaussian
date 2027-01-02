@@ -122,15 +122,15 @@ fn the_filter_example_assembles() {
 #[test]
 fn malformed_ops_are_refused() {
     let free = Op {
-        opcode: 0xBE,
+        opcode: 0xC2,
         ..Op::ZERO
     };
-    assert_eq!(Instr::decode(free), Err(DecodeError::Opcode(0xBE)));
+    assert_eq!(Instr::decode(free), Err(DecodeError::Opcode(0xC2)));
     let released = Op {
-        opcode: 0xC1,
+        opcode: 0xC3,
         ..Op::ZERO
     };
-    assert_eq!(Instr::decode(released), Err(DecodeError::Opcode(0xC1)));
+    assert_eq!(Instr::decode(released), Err(DecodeError::Opcode(0xC3)));
     let high = Op {
         modes: 0x40,
         ..Op::ZERO

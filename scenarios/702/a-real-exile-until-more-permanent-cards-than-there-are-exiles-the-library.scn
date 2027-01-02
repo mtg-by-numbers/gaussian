@@ -1,0 +1,60 @@
+# 8432df19-dbf4-457b-8c0b-1f4b3a0a37d2 is merged under a creature that has mutated once before, so two permanent cards are looked for. The
+# library has one: all of it is exiled and that card is put onto the battlefield (CR 608.2c, 101.3; ruling of 2020-04-17).
+scenario a-real-exile-until-more-permanent-cards-than-there-are-exiles-the-library
+cites 702.140d 107.3c
+source cr-rule 702.140d
+seats 4
+format commander
+tag faces oracle
+def "Deep Elk" oracle 8432df19-dbf4-457b-8c0b-1f4b3a0a37d2
+def "Web Strider" oracle b2b76070-f103-4f83-ad21-119e6352f2cd
+def "Moss Boar" oracle 2bdd82e7-cbbf-4f12-bcb7-b276df021351
+def "Brief Exile" oracle 631f04d6-5693-4414-a378-fd839c3b6f6d
+
+[setup]
+card p1 battlefield "Moss Boar" as @b
+card p1 hand "Deep Elk" as @u
+card p1 hand "Web Strider" as @v
+card p1 library "Brief Exile" as @l1
+card p1 library "Moss Boar" as @l2
+card p1 library "Brief Exile" as @l3
+mana p1 {W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{G}{G}{G}{G}{20}
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @v face 1 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @u face 1 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l1 exile
+zone @l2 battlefield
+zone @l3 exile
+count p1 library 0
+stack 0

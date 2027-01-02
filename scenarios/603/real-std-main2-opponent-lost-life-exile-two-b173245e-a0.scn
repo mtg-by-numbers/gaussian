@@ -1,0 +1,116 @@
+# Four seats. CR 603.3, 603.4 (rulings 2024-07-26): a real {B}{R} 2/1 Lizard
+# Warlock (Oracle id b173245e-2009-48ff-ac42-5f28d12aec79) has an
+# intervening-if second-main-phase trigger that exiles the top two library
+# cards and lets its controller choose one to play that turn if an opponent
+# lost life that turn. When no opponent lost life on p1's turn it does not
+# trigger; on p2's turn p3 gains 5 life and loses 3 (net +2 life), which still
+# counts as losing life, so p2's copy triggers, exiles two cards, and lets p2
+# cast only the chosen card from exile.
+scenario real-std-main2-opponent-lost-life-exile-two-b173245e-a0
+cites 603.3 603.4
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger main2 intervening-if impulse-exile
+def "Stand-in Lizard" oracle b173245e-2009-48ff-ac42-5f28d12aec79
+def "Stand-in Balm" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Lizard" as @liz1
+card p2 battlefield "Stand-in Lizard" as @liz2
+card p2 battlefield "Stand-in Peak" as @r1
+card p2 battlefield "Stand-in Peak" as @r2
+card p2 hand "Stand-in Bolt" as @bolt
+card p3 battlefield "Stand-in Plains" as @w1
+card p3 battlefield "Stand-in Plains" as @w2
+card p3 hand "Stand-in Balm" as @balm
+card p2 library "Stand-in Bear" as @p2_draw
+card p2 library "Stand-in Bolt" as @ex_bolt
+card p2 library "Stand-in Bear" as @ex_bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+
+[expect]
+stack 0
+count p1 exile 0
+
+[actions]
+p1 pass-to p2 main1
+p2 pass
+p3 activate @w1
+p3 activate @w2
+p3 cast @balm
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p2 activate @r1
+p2 cast @bolt target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p3 42
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p2 main2
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @ex_bolt
+offered choose @ex_bear
+
+[actions]
+p2 choose @ex_bolt
+
+[expect]
+zone @ex_bolt exile
+zone @ex_bear exile
+castable-impulse @ex_bolt
+
+[actions]
+p2 activate @r2
+p2 cast @ex_bolt as impulse target p4
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p4 37
+zone @ex_bolt graveyard
+zone @ex_bear exile

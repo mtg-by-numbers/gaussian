@@ -1,0 +1,70 @@
+# CR 603.4, 702.33d (ruling 2024-11-08): a real {1}{W} 3/1 lifelink Cleric with
+# Kicker {1}{W} (Oracle id 1729c6f2-2452-4fbc-a1bc-3e625f2ad8e1) triggers on
+# entry only if it was kicked, returning target nonland permanent card with
+# mana value 2 or less from p1's graveyard to the battlefield. Casting copy 1
+# unkicked does not trigger; casting copy 2 kicked offers the MV-2 creature
+# (not a MV-3 creature, land, or instant) and returns it. Four seats.
+scenario real-std-etb-if-kicked-reanimate-mv2-nonland-1729c6f2-a2
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag oracle multiplayer trigger kicker intervening-if graveyard
+def "Stand-in Cleric" oracle 1729c6f2-2452-4fbc-a1bc-3e625f2ad8e1
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Centaur" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Stand-in Cleric" as @c1
+card p1 hand "Stand-in Cleric" as @c2
+card p1 graveyard "Stand-in Bear" as @mv2
+card p1 graveyard "Stand-in Centaur" as @mv3
+card p1 graveyard "Stand-in Wood" as @land
+card p1 graveyard "Stand-in Bolt" as @inst
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}{W}{W}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1 kick 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c1 battlefield
+count p1 stack 0
+zone @mv2 graveyard
+
+[actions]
+p1 cast @c2 kick 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c2 battlefield
+decision p1 choose
+offered choose @mv2
+not-offered choose @mv3
+not-offered choose @land
+not-offered choose @inst
+
+[actions]
+p1 choose @mv2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mv2 battlefield
+zone @mv3 graveyard

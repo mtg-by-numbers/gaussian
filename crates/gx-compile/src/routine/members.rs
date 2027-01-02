@@ -70,7 +70,7 @@ fn members(s: &ObjSet) -> Option<Vec<ObjRef>> {
 /// targets of one "up to N target ..." word (CR 601.2c, 608.2c), each acted
 /// on at once; an unchosen or no longer legal one is a dead register whose
 /// arm does nothing (CR 608.2b).
-fn target_union(s: &ObjSet) -> Option<Vec<ObjRef>> {
+pub(crate) fn target_union(s: &ObjSet) -> Option<Vec<ObjRef>> {
     let ObjSet::Union(v) = s else {
         return None;
     };
@@ -284,7 +284,7 @@ fn same_word(targets: &[gx_ir::effect::Target], lo: u8, hi: u8) -> bool {
 
 fn needs_target_copy(t: &Text<'_>, oref: ObjRef) -> bool {
     matches!(oref, ObjRef::Target(_))
-        && (u16::from(t.next) < gx_prog::op::REGS
+        && (t.next < t.limit
             || t.batch_zone_skip
                 .iter()
                 .any(|&other| other != oref && !targets_distinct(t.targets, oref, other)))

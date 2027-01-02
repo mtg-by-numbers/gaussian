@@ -555,11 +555,33 @@ fn other_made_preventions_are_one_record() {
     });
 }
 
-/// CR 615.5: "put that many counters on it" counts all the damage dealt at one time, so a
-/// shield against one kind of damage only has no reading for it.
+/// CR 615.5: what follows a prevention is kept as a text, about one target of the effect or about the source of the
+/// damage; the question whether any damage was prevented is none of it.
 #[test]
-fn counters_for_damage_of_one_kind_are_refused() {
-    let op = |damage: &str| {
+fn the_text_behind_a_prevention_is_about_one_target_or_the_source() {
+    use gx_front::ir::shield::{MadeChange, ShieldTextOf};
+    for (id, about) in [
+        ("fe4a9464", ShieldTextOf::Target(0)),
+        ("4b3d1cfb", ShieldTextOf::Target(0)),
+        ("01f29158", ShieldTextOf::DamageSource),
+    ] {
+        visit(id, |_, f| {
+            let ops = replacements(&f.card);
+            let [op] = ops.as_slice() else { panic!("one replacement") };
+            let Ok(Effect::MakeReplacement(x)) = ability::effect(op) else { panic!("{id}") };
+            assert_eq!(x.change, MadeChange::Prevent(None));
+            let then = x.then.expect("a text");
+            assert_eq!((then.about, then.text.effects.len()), (about, 1), "{id}");
+        });
+    }
+}
+
+/// CR 615.5: "put that many counters on it" counts all the damage dealt at one time. Of one kind of damage, or
+/// of the next so much, it is a text that follows the prevention.
+#[test]
+fn counters_for_some_of_the_damage_are_a_text() {
+    use gx_front::ir::shield::{MadeChange, RiderThen, ShieldTextOf};
+    let op = |damage: &str, limit: &str| {
         json(&format!(
             r#"{{"kind":"CreateReplacement","args":{{"body":{{"instructions":[
             {{"kind":"Effect","args":{{"operation":{PREVENT},"result":1}}}},
@@ -569,11 +591,20 @@ fn counters_for_damage_of_one_kind_are_refused() {
             "args":{{"index":0,"slot":0}}}}}}}}}}]}}}},"result":4294967295}}}}]}},
             "duration":"EndOfTurn","event":{{"Damage":{{"grouping":"Recipient",
             "kind":{damage:?},"recipients":{{"Objects":{TARGET}}},"source_kind":"Any",
-            "sources":{{"kind":"Any"}},"subject":"Recipient"}}}},"limit":"UntilExpired"}}}}"#
+            "sources":{{"kind":"Any"}},"subject":"Recipient"}}}},"limit":{limit}}}}}"#
         ))
     };
-    assert!(matches!(ability::effect(&op("Any")), Ok(Effect::MakeReplacement(_))));
-    assert!(ability::effect(&op("Combat")).is_err());
+    let read = |damage: &str, limit: &str| match ability::effect(&op(damage, limit)) {
+        Ok(Effect::MakeReplacement(x)) => (x.change, x.then.map(|t| t.about)),
+        other => panic!("{other:?}"),
+    };
+    let all = r#""UntilExpired""#;
+    let next = r#"{"TotalDamage":{"kind":"Constant","args":3}}"#;
+    let whole = (MadeChange::Prevent(Some(RiderThen::PutCounters)), None);
+    let text = (MadeChange::Prevent(None), Some(ShieldTextOf::Target(0)));
+    assert_eq!(read("Any", all), whole);
+    assert_eq!(read("Combat", all), text);
+    assert_eq!(read("Any", next), text);
 }
 
 /// CR 611.2, 614.1a: an effect worded as a permanent's own replacement is read as one; a player it
@@ -610,4 +641,44 @@ fn a_printed_replacement_is_read_for_a_turn() {
     assert_eq!((x.on, x.once), (None, true));
     assert!(op("GainLife", you, "", "UntilExpired").is_ok());
     assert!(op("GainLife", you, "", "NextOccurrence").is_err());
+}
+
+/// CR 609.7a, 615.5, 614.1a: what is done to the damage of one chosen source, and the text that follows it: after a
+/// prevention, or beside damage that stays ("deals that much damage to you and").
+#[test]
+fn the_next_damage_of_a_chosen_source_has_a_text() {
+    use gx_front::ir::shield::{DamageHow, MadeChange, MadeReplacement};
+    let made = |id: &str, each: fn(&MadeReplacement)| {
+        visit(id, |schema, f| {
+            let l = lower::judge(schema, f).unwrap_or_else(|r| panic!("{id}: {r:?}"));
+            let effects = l.card.abilities.iter().flat_map(|a| match a {
+                Ability::Spell(b) | Ability::Activated { body: b, .. } => b.effects.as_slice(),
+                _ => &[],
+            });
+            let mut n = 0;
+            for e in effects {
+                let Effect::MakeReplacement(x) = e else { continue };
+                assert!(x.chosen.is_some() && !x.whole, "{id}");
+                each(x);
+                n += 1;
+            }
+            assert_ne!(n, 0, "{id}");
+        });
+    };
+    for id in ["dc5dffc8", "429368e6", "9e9ec33b"] {
+        made(id, |x| {
+            assert_eq!(x.change, MadeChange::Prevent(None));
+            assert!(x.once && x.then.is_some());
+        });
+    }
+    made("22647b1a", |x| {
+        assert_eq!(x.change, MadeChange::Edit(DamageHow::Times(1)));
+        assert!(x.once && x.then.is_some());
+    });
+    made("397f53f7", |x| {
+        assert_eq!(x.change, MadeChange::Edit(DamageHow::PreventHalfDown));
+        assert!(x.once && x.then.is_none());
+    });
+    // Each time, for the whole turn.
+    made("af669df1", |x| assert!(!x.once && x.then.is_some()));
 }

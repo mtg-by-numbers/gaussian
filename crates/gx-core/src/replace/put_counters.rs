@@ -9,14 +9,15 @@
 //!
 //! Design: [07-replacement.md](../../../../docs/hld/07-replacement.md).
 
-use super::{EMPTY, ReplError, Rows, amount, probe, repl_index, result, slot_of, with_amount};
+use super::{Rows, amount, result, slot_of, with_amount};
 use gx_prog::filter as pf;
+use gx_state::event::emit::NOT_BY_EFFECT;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::zone;
 use gx_view::ce::part::Program;
-use gx_view::derive::{Buffer, PullCx, Source, View};
-use gx_view::repl_index::{put_counters as arg, routine};
+use gx_view::derive::{Source, View};
+use gx_view::repl_index::{put_counters as arg, qual, routine};
 
 /// Whether `ev` puts one or more counters of the kind entry `e` names on a
 /// permanent, on one about to enter, or on a player (CR 122.1, 122.6).
@@ -30,6 +31,11 @@ pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Even
     // Engine point (CR 614.1a): wrong, any kind of counter is changed.
     if kind != 0 && kind != (ev.c() & 0xff) as u8 && !gx_state::mutant::on("put-counters-any-kind")
     {
+        return false;
+    }
+    // Engine point (CR 614.16): wrong, counters no effect puts are changed as well.
+    let effect = ev.cause != NOT_BY_EFFECT || gx_state::mutant::on("put-by-effect-hears-any");
+    if e.qualifier == qual::PUT_BY_EFFECT && !effect {
         return false;
     }
     if ev.a == 0 {
@@ -51,7 +57,7 @@ pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Even
 /// is there already.
 #[cold]
 #[inline(never)]
-pub(super) fn entering_ok<G: EmitStore + ?Sized>(
+pub(super) fn entering_ok<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     ch: &View<'_>,
@@ -94,7 +100,14 @@ fn changed(ev: &Event, id: u16) -> Event {
     } else {
         out
     };
-    with_amount(ev, out)
+    let ev = with_amount(ev, out);
+    // CR 614.16: an effect puts them now, whatever put them before. The row of a player keeps
+    // whose damage gave them (`super::filters`).
+    // Engine point (CR 614.16): wrong, they still count as put by no effect.
+    if ev.a == 0 || gx_state::mutant::on("changed-counters-keep-no-effect") {
+        return ev;
+    }
+    ev.with_cause(0)
 }
 
 /// Applies routine `id` to row `at`, which puts counters on something: the row
@@ -113,48 +126,4 @@ pub(super) fn apply(rows: &mut Rows<'_>, at: usize, id: u16) -> u8 {
             result::SKIPPED
         }
     }
-}
-
-/// How many counters of kind `id` are put on object `me` of `rows` when `n` more
-/// of them join its row after phase 1 (`act::entering::retype`; CR 616.1f,
-/// 122.6). They are one event with the counters already there, to which every
-/// replacement has been applied in the order its player chose: a multiplier
-/// multiplies these too, and an effect that adds has added already.
-#[cold]
-#[inline(never)]
-pub(crate) fn later<G: EmitStore + Source>(
-    g: &mut G,
-    d: &mut G::Derived,
-    pcx: &mut PullCx<'_>,
-    rows: &Rows<'_>,
-    (me, seat, id, n): (u32, u8, u8, u16),
-) -> Result<u16, ReplError>
-where
-    G::Derived: Buffer,
-{
-    repl_index::refresh_only(g, d, &pcx.prog, &mut pcx.work)?;
-    let dv: &G::Derived = d;
-    let (idx, ch) = (repl_index::read(dv)?, dv.view());
-    if idx.kinds() & K::AddCounters.mask() == 0 {
-        return Ok(n);
-    }
-    let mut ev = Event::new(K::AddCounters, 0)
-        .with_a(me)
-        .with_c(u32::from(id) | u32::from(n) << 8)
-        .with_seat(seat);
-    let mut m = probe(g, pcx.prog, &idx, &ch, &ev, &EMPTY, rows.rows());
-    while let Some(i) = repl_index::first(&m) {
-        repl_index::remove(&mut m, i);
-        let id = idx.entry(i).routine;
-        let adds = routine::form(id) == routine::ADD;
-        if arg::number(routine::arg(id)) > arg::MAX
-            || !(adds || routine::form(id) == routine::MULTIPLY)
-        {
-            return Err(ReplError::EntryCounterReplaced);
-        }
-        if !adds {
-            ev = changed(&ev, id);
-        }
-    }
-    Ok(u16::try_from(amount(&ev)).unwrap_or(u16::MAX))
 }

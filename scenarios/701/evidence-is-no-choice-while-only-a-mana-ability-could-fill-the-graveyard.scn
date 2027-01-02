@@ -1,0 +1,49 @@
+# The creature spell costs {1}{G} and its caster may collect evidence 6. The graveyard holds one card, with mana
+# value 5. A creature with mana value 2 could be sacrificed for mana and would make it 7, but it is not there
+# when the choice is made: the spell is cast without evidence.
+scenario evidence-is-no-choice-while-only-a-mana-ability-could-fill-the-graveyard
+cites 701.59b
+source cr-rule 701.59b
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Test Sleuth" oracle 22a33139-a730-4792-9dd5-2c0f99f96855
+def "Test Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Test Wolf" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Test Rite Thrull" oracle 9da50130-3f83-4968-983c-7dcba257cf1b
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Test Sleuth" as @spell
+card p1 battlefield "Test Forest" as @one
+card p1 battlefield "Test Forest" as @two
+card p1 battlefield "Test Rite Thrull" as @rite
+card p1 graveyard "Test Wolf" as @five
+card p2 battlefield "Ash Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+
+[expect]
+not-offered choose yes
+offered activate @one 0
+offered activate @two 0
+
+[actions]
+p1 activate @one
+p1 activate @two
+p1 choose done
+
+[expect]
+zone @spell stack
+zone @five graveyard
+zone @rite battlefield

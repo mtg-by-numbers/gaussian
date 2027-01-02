@@ -1,0 +1,46 @@
+# Four seats. Two creatures (3e6f51ae-7239-4fcc-919f-aa2437e8ef15) are among those tapped for a cost of total power 10 that is
+# no crew cost: neither triggers.
+scenario a-real-creature-tapped-for-another-cost-of-total-power-crews-nothing
+cites 702.122b
+source cr-rule 702.122b
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Motor" oracle 3e6f51ae-7239-4fcc-919f-aa2437e8ef15
+def "Card Troll" oracle 87aa466e-7985-40ff-bef6-dcae35fe0106
+
+[setup]
+card p1 battlefield "Card Troll" as @t
+card p1 battlefield "Card Motor" as @c
+card p1 battlefield "Card Motor" as @d
+card p1 battlefield "Card Bear" as @w
+card p1 battlefield "Card Bear" as @v
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @t
+p1 choose @c
+p1 choose @d
+p1 choose @w
+p1 choose @v
+
+[expect]
+stack 1
+tapped @c
+tapped @d
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+power @t 25

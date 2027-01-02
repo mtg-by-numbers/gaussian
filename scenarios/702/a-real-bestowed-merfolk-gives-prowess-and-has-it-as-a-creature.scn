@@ -1,0 +1,59 @@
+# Bestowed, a card gives its creature +1/+1 and prowess and has none of its own, for it is no creature
+# (Oracle id d2309fba-4273-4084-b206-642a43975c34): a noncreature spell triggers once and the creature is 4/4. The creature leaves, the card is a
+# creature again and has prowess itself.
+scenario a-real-bestowed-merfolk-gives-prowess-and-has-it-as-a-creature
+cites 702.108a 702.103b
+source cr-rule 702.108a
+seats 2
+format commander
+tag keyword trigger attach oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Shore Walker" oracle d2309fba-4273-4084-b206-642a43975c34
+def "Stand-in Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Return" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 hand "Shore Walker" as @fish
+card p1 hand "Stand-in Spark" as @spark
+card p1 hand "Stand-in Return" as @return
+card p1 hand "Stand-in Spark" as @last
+mana p1 {U}{U}{C}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @fish face 1 target @bear
+p1 pass
+p2 pass
+p1 cast @spark target p2
+
+[expect]
+stats @bear 3 3
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 cast @return target @bear
+
+[expect]
+stats @bear 4 4
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 cast @last target p2
+p1 pass
+p2 pass
+
+[expect]
+zone @bear hand
+has-keyword @fish prowess
+stats @fish 2 2

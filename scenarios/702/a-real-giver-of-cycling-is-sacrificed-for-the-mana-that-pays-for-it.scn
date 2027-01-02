@@ -1,0 +1,51 @@
+# A creature card in p1's hand has cycling for {1}{U} by a creature of p1. The ability is announced, and while its cost is
+# paid p1 sacrifices that creature for mana (CR 602.2b, 601.2g). The ability was activated and is paid for: the card is
+# discarded and p1 draws. After that nothing gives the other card cycling.
+scenario a-real-giver-of-cycling-is-sacrificed-for-the-mana-that-pays-for-it
+cites 702.29a 602.2b
+source cr-rule 702.29a
+seats 4
+format commander
+tag cycling grant oracle multiplayer
+def "Tomb Bird" oracle e445825a-e70e-4796-99be-4a7c4080b8cc
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Bone Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+
+[setup]
+card p1 battlefield "Tomb Bird" as @g
+card p1 battlefield "Bone Altar" as @altar
+card p1 hand "Moss Bear" as @a
+card p1 hand "Moss Bear" as @b
+mana p1 {U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @a
+
+[actions]
+p1 activate @a
+p1 activate @altar
+p1 choose @g
+p1 choose @a
+
+[expect]
+zone @g graveyard
+zone @a graveyard
+decision p1 priority
+stack 1
+not-offered activate @b
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 2
+stack 0

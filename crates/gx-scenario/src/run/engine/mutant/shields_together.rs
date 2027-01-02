@@ -16,6 +16,12 @@ group! {
     MovedDamageOwesShield,
     /// A made "the next time" that only changes the amount stays after its first use (wrong, CR 614.1a).
     MadeNextTimeStays,
+    /// A made replacement changing an entering permanent's controller is ignored (wrong, CR 614.1c, 616.1b).
+    EnterUnderYouIgnored,
+    /// A made replacement changing created tokens' controller is ignored (wrong, CR 614.1a, 111.2).
+    TokenUnderYouIgnored,
+    /// A made "the next time one or more ... enter" shield serves only the first permanent of a simultaneous batch (wrong, CR 614.1c).
+    MadeNextEnterOneOnly,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -24,6 +30,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ShieldPassedOverForgotten, "shield-passed-over-forgotten"),
     (M::MovedDamageOwesShield, "moved-damage-owes-shield"),
     (M::MadeNextTimeStays, "made-next-time-stays"),
+    (M::EnterUnderYouIgnored, "enter-under-you-ignored"),
+    (M::TokenUnderYouIgnored, "token-under-you-ignored"),
+    (M::MadeNextEnterOneOnly, "made-next-enter-one-only"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -53,7 +62,23 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-made-next-time-double-damage-ends-with-the-first-combat-damage",
             "a-real-enchantment-gains-life-in-place-of-the-next-draw-of-the-turn",
+            "a-real-instant-has-a-player-draw-seven-instead-of-losing",
         ],
+    ),
+    (
+        M::EnterUnderYouIgnored,
+        &["616.1b"],
+        &["made-enter-control-steals-creature-and-orders-two-effects"],
+    ),
+    (
+        M::TokenUnderYouIgnored,
+        &["614.1a"],
+        &["made-token-control-steals-opponent-tokens-and-orders-two-effects"],
+    ),
+    (
+        M::MadeNextEnterOneOnly,
+        &["614.1c"],
+        &["made-next-enter-counters-apply-to-simultaneous-batch-and-end"],
     ),
 ];
 
@@ -63,4 +88,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ShieldPassedOverForgotten, "gx-core::replace"),
     (M::MovedDamageOwesShield, "gx-core::replace"),
     (M::MadeNextTimeStays, "gx-core::replace"),
+    (M::EnterUnderYouIgnored, "gx-core::replace::zone_redirect"),
+    (M::TokenUnderYouIgnored, "gx-core::replace::tokens"),
+    (M::MadeNextEnterOneOnly, "gx-core::replace::shield"),
 ];

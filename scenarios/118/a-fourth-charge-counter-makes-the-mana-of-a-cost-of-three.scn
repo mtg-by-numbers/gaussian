@@ -1,0 +1,24 @@
+# The cost takes {1} and three counters from among creatures. An enchantment makes a creature of an artifact that
+# makes a mana for a charge counter of its own. One of the four goes for the mana, and three are left.
+scenario a-fourth-charge-counter-makes-the-mana-of-a-cost-of-three
+cites 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag activate mana cost counters oracle
+def "Card A" oracle ebe988c1-96e0-4a99-86b5-d948837545de
+def "Card B" oracle 72e8d67a-41e6-4074-bcbd-b54ead995237
+def "Card C" oracle 51092634-308e-4779-aa51-182715dbc734
+
+[setup]
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @b counter charge 4
+card p1 battlefield "Card C" as @c
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority
+offered activate @a 0

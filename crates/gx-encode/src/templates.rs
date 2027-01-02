@@ -414,11 +414,14 @@ fn build_spell(
         (tag::FLEX_PIPS, p.flex_pips(c, f).len() as i32),
     ]);
     l.timing(s.timing);
+    // The tag says "always": a spell that is safe only while a condition holds hasn't it.
+    let always = |k: &gx_prog::spell::Cond| k.kind == gx_prog::spell::cond::NONE;
+    let uncounterable = p.cant_be_countered(c, f).is_some_and(always);
     l.nz(&[
         (tag::MODES, i32::from(s.modes)),
         (tag::GIFT, i32::from(s.gift)),
         (tag::DIVIDE, i32::from(s.divide != 0)),
-        (tag::UNCOUNTERABLE, i32::from(p.cant_be_countered(c, f))),
+        (tag::UNCOUNTERABLE, i32::from(uncounterable)),
         (tag::REBOUND, i32::from(p.rebound(c, f))),
     ]);
     if let Some(ff) = ff {
@@ -623,12 +626,12 @@ const ON_TABLE: [On; 48] = [
 ];
 
 #[rustfmt::skip]
-const CE_OP_TABLE: [CeOp; 26] = [
+const CE_OP_TABLE: [CeOp; 27] = [
     CeOp::Control, CeOp::AddTypes, CeOp::SetTypes, CeOp::RemoveTypes, CeOp::AddSubtypes,
     CeOp::RemoveSubtypes, CeOp::SetSubtypes, CeOp::AddColors, CeOp::SetColors,
     CeOp::AddKeywords, CeOp::RemoveKeywords, CeOp::RemoveAll, CeOp::SetPt, CeOp::ModPt,
-    CeOp::Switch, CeOp::Rule, CeOp::Copy, CeOp::SetCreatureSubtypes, CeOp::SetPower,
-    CeOp::SetToughness, CeOp::ModPtCount, CeOp::SetPtCount, CeOp::AddChosenType,
+    CeOp::Switch, CeOp::Rule, CeOp::Copy, CeOp::SetCreatureSubtypes, CeOp::ClearLandSubtypes,
+    CeOp::SetPower, CeOp::SetToughness, CeOp::ModPtCount, CeOp::SetPtCount, CeOp::AddChosenType,
     CeOp::Double, CeOp::GrantTrigger, CeOp::GrantActivated,
 ];
 

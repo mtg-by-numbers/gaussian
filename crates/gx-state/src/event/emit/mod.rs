@@ -40,14 +40,19 @@ mod faces;
 mod facts;
 mod fold_hot;
 mod history;
-pub use faces::{cast_as, class_level, face_change, is_solved, with_class_level, with_solved};
+pub use faces::{
+    cast_as, class_level, face_change, is_solved, revealed_at_end, with_class_level, with_solved,
+};
 pub mod copies;
 mod derived;
 mod game;
 mod known;
 pub mod library_order;
 mod link;
-pub use link::{GONE_LINKS, LINK_BY_VALUE, PAID_OBJECT_LINK};
+pub use link::{
+    CHOSEN_TYPE_LINK, DAMAGE_SUM_LINKS, FORETOLD_LINK, GONE_LINKS, LINK_APPEND, LINK_BY_VALUE,
+    PAID_OBJECT_LINK, PLAY_PERMIT_LINK, SECRET_LINK, secret, tag as link_tag,
+};
 mod marks;
 mod moves;
 mod objects;
@@ -57,6 +62,9 @@ pub mod pile;
 mod random;
 mod regions;
 pub use regions::RegionsRef;
+/// The header byte with a bit for each seat that has left the game (CR 800.4a), for a reader of a copy.
+pub const LEFT_AT: usize = header_at::LEFT;
+pub(crate) mod replace_patches;
 mod resolves;
 mod save;
 mod seats;
@@ -65,25 +73,32 @@ mod sets;
 mod shields;
 mod staged;
 pub use staged::{STAGED_KINDS, staged_len};
+pub mod sticker;
 mod target_lki;
+pub(super) use target_lki::image_patches;
 mod triggers;
 pub mod unpaid;
-pub use attach::{PLAYER_HOST, attached_to, chain_of, control_flag, host_seat, player_host};
+pub use attach::{
+    PLAYER_HOST, attached_to, attachments, chain_of, control_flag, host_seat, player_attachments,
+    player_host,
+};
 pub use cast::{mana, stack_word};
 pub use ce::{
-    ADD_KEEP_TS as CE_ADD_KEEP_TS, CE_FREE_TARGET, LOCKED_FREE_TARGET, RECORD_WORDS, dur,
-    flag as ce_flag, record_from_bytes, record_from_words, record_to_bytes, record_to_words,
-    scope as ce_scope,
+    ADD_KEEP_TS as CE_ADD_KEEP_TS, ADD_MADE as CE_ADD_MADE, CE_FREE_TARGET, LEAVES_OUT,
+    LOCKED_FREE_TARGET, MADE_THIS_TURN as CE_MADE_THIS_TURN, RECORD_WORDS, dur, flag as ce_flag,
+    leaving_out, left_out, record_from_bytes, record_from_words, record_layer, record_to_bytes,
+    record_to_words, scope as ce_scope,
 };
 pub use combat::{
-    COMBAT_ENDS, HAD_TO_ATTACK as DECLARE_HAD_TO, at as combat_at,
+    COMBAT_ENDS, HAD_TO_ATTACK as DECLARE_HAD_TO, NO_TARGET as COMBAT_NO_TARGET, at as combat_at,
     header_flag as combat_header_flag, left_defending, left_rows, role as combat_role,
     row_flag as combat_flag,
 };
 pub use control::{
-    CONTROL_KINDS, DECISION_PENDING, NO_BODY, emit_control, frame, frame_bytes, frame_set,
-    set_decision,
+    CONTROL_KINDS, DECISION_PENDING, NO_BODY, REDACTED_RESOLVE, Row, emit_control, frame,
+    frame_bytes, frame_set, set_decision, withhold_rows,
 };
+pub use counters::NOT_BY_EFFECT;
 pub use derived::{
     ANY_READ, CE_RECORDS, CHARS_READS, DerivedRegions, FRESH_WORD, OWED_READS, OWED_VIEWS,
     SLOT_HIGH, STALES, VIEW_READS, VIEWS, stale_of,
@@ -93,32 +108,38 @@ pub use marks::{
     open_mark_logged, rollback, undo_guard,
 };
 pub use moves::{
-    CREATE_COPY, CREATE_EXTRA, CREATE_PATCH, CREATE_TOKEN, CYCLED, NO_COLLECT, NO_REGEN,
-    SOURCELESS, enter_face,
+    CREATE_COPY, CREATE_EXTRA, CREATE_PATCH, CREATE_TOKEN, CYCLED, NO_COLLECT, NO_REGEN, OWN_COST,
+    SOURCELESS, asked_for_own_cost, enter_face, seen,
 };
 pub use objects::{DEALT_COMBAT, DEALT_UNPREVENTABLE};
-pub use patch::{LAYER_L1A, PATCH_WORDS, alloc_patch, copy_val, patch_to_words};
+pub use patch::{LAYER_L1A, MAX_PATCHES, PATCH_WORDS, alloc_patch, copy_val, patch_to_words};
+pub use replace_patches::{any as has_replace_patches, ids_from_bits, replace_frame_patches};
 pub use sets::{
-    CHOOSE_KIND, COLLECT_NO_EXTRA, COLLECT_NONE, COLLECT_SPLIT_EXTRA, GAME_KIND, LkiTail, MAX_SETS,
-    RESOLVE_KIND, RESOLVE_OBJ, TURN_KIND, choose_pick, tail as set_tail,
+    ACTIVATE_KIND, CAST_KIND, CHOOSE_KIND, COLLECT_COUNTERED, COLLECT_DAMAGED, COLLECT_NO_EXTRA,
+    COLLECT_NONE, COLLECT_REG, COLLECT_SPLIT_EXTRA, COLLECT_WHAT, GAME_KIND, LkiTail, MAX_SETS,
+    PRIORITY_KIND, REPLACE_KIND, RESOLVE_KIND, RESOLVE_OBJ, STEP_KIND, TURN_KIND, choose_pick,
+    tail as set_tail,
 };
 pub use shields::{
-    SHIELD_WORDS, controller, dur, shield_dur, shield_flag, shield_from_words, shield_to_words,
+    SHIELD_WORDS, chosen_source, controller, dur, maker, shield_add, shield_dur, shield_flag,
+    shield_from_words, shield_lki, shield_spent, shield_to_words,
 };
 pub use triggers::target::{LKI, LKI_FREE, LKI_REFS};
 pub use triggers::{
-    GROUP_GIVER_BIT, GROUP_LKI_BIT, GROUP_NAMED_BIT, GROUP_OTHER_BIT, GROUP_TAG, GROUP_TAG_MASK,
-    HOST_ROW, KeptCells, LKI_WORDS as TRIG_LKI_WORDS, MAX_ATTACHED, MAX_BLOCKING, MAX_SPELL_WORDS,
-    MAX_TAG_WORDS, MODE_TAG, NO_LKI, RECORD_WORDS as TRIG_RECORD_WORDS, SpellImage, TAG_BITS,
-    ability_giver, ability_group, ability_group_is_named, ability_group_whole,
-    ability_group_word_offset, ability_host_row, ability_other, ability_source_host,
-    ability_tag_run, ability_tag_word, attacked_kept_unread, bytes_to_words, chain_head,
-    combat_attacked, combat_blocked_by, decode_group, delayed_from_bytes, delayed_to_bytes,
-    encode_group, group_lki_cause, lki_from_bytes, lki_row_attached, lki_row_attacked,
-    lki_row_attacked_retarget, lki_row_blocking, lki_row_cells, lki_row_counter, lki_row_facts,
-    lki_row_objects_retarget, lki_row_spell, lki_row_spell_retarget, lki_to_bytes, lone_choice_at,
-    lone_group_word, lowest_free, members_of, pend, pending_from_bytes, pending_lki,
-    pending_to_bytes, pflag, put as trig_put, source_lki_cause,
+    AbilityImage, FIGHTS, GROUP_GIVER_BIT, GROUP_LKI_BIT, GROUP_NAMED_BIT, GROUP_OTHER_BIT,
+    GROUP_TAG, GROUP_TAG_MASK, HOST_ROW, KeptCells, LKI_WORDS as TRIG_LKI_WORDS, MAX_ATTACHED,
+    MAX_BLOCKING, MAX_SPELL_WORDS, MAX_TAG_WORDS, MODE_TAG, NO_LKI,
+    RECORD_WORDS as TRIG_RECORD_WORDS, SpellImage, TAG_BITS, ability_giver, ability_group,
+    ability_group_is_named, ability_group_whole, ability_group_word_offset, ability_host_row,
+    ability_other, ability_source_host, ability_tag_run, ability_tag_word, attacked_kept_unread,
+    bytes_to_words, chain_head, combat_attacked, combat_blocked_by, decode_group, delayed_add,
+    delayed_from_bytes, delayed_to_bytes, encode_group, group_lki_cause, image_renewed, lki_awaits,
+    lki_from_bytes, lki_row_ability, lki_row_attached, lki_row_attacked, lki_row_attacked_retarget,
+    lki_row_blocked_by, lki_row_blocking, lki_row_cells, lki_row_counter, lki_row_facts,
+    lki_row_objects_retarget, lki_row_spell, lki_row_spell_retarget, lki_row_stickers,
+    lki_to_bytes, lone_choice_at, lone_group_word, lowest_free, members_of, pend,
+    pending_from_bytes, pending_lki, pending_to_bytes, pflag, phased_image, put as trig_put,
+    source_lki_cause,
 };
 
 /// Action ids carried in `EventKind::Act`'s `cause` byte (03 catalogue).
@@ -247,6 +268,10 @@ pub struct Regions<'a, B: ?Sized = MarkBuffer> {
     pub links: &'a mut [crate::store::d05_cast_resolve::LinkedAbilityRecord],
     /// The linked-ability free mask (set = free).
     pub links_free: &'a mut [u32],
+    /// The stickers on objects (15, CR 123.3).
+    pub stickers: &'a mut [crate::store::d15_everything_in::Sticker],
+    /// The sticker free mask (set = free).
+    pub stickers_free: &'a mut [u32],
     /// The patch pool: copy exceptions (11, CR 707.9b).
     pub patches: &'a mut [crate::store::d11_copy_faces::Patch],
     /// The patch pool free mask (set = free).
@@ -284,7 +309,8 @@ pub trait EmitStore {
     fn regions_ref(&self) -> RegionsRef<'_>;
     /// True when `ev` (`ZoneMove`) targets a slot carrying a pile.
     fn is_pile_leave(&mut self, ev: &Event) -> bool {
-        pile::is_pile_leave(self.regions().slots, ev)
+        let r = self.regions();
+        pile::is_pile_leave(r.slots, r.n, ev)
     }
     /// Borrows `regions()` together with the pile pool (`piles`, `piles_free`).
     fn regions_piles(&mut self) -> (Regions<'_, Self::Marks>, pile::PilePool<'_>) {
@@ -382,6 +408,9 @@ impl<'a, B> Regions<'a, B> {
     /// duplicate `position()` lookup and zone-header check.
     #[inline]
     fn apply_plan(&mut self, plan: &MovePlan) -> Result<ObjRef, EmitError> {
+        if self.stickered(usize::from(plan.slot)) {
+            return self.apply_stickered(plan);
+        }
         self.parts()
             .apply_move(
                 plan.slot,
@@ -391,6 +420,23 @@ impl<'a, B> Regions<'a, B> {
                 plan.dst_seg(),
             )
             .map_err(EmitError::from)
+    }
+
+    /// [`Self::apply_plan`] of an object with stickers: its rows go with it, or are freed (CR 123.5).
+    #[cold]
+    #[inline(never)]
+    fn apply_stickered(&mut self, plan: &MovePlan) -> Result<ObjRef, EmitError> {
+        let was = self.object(usize::from(plan.slot));
+        let to = self.parts().apply_move(
+            plan.slot,
+            plan.from,
+            plan.to,
+            plan.src_seg(),
+            plan.dst_seg(),
+        )?;
+        let keeps = sticker::is_public(plan.to, self.n);
+        self.stickers_put(ObjRef::from_u32(was), keeps.then_some(to));
+        Ok(to)
     }
 }
 
@@ -467,7 +513,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::Tally => self.fold_tally(ev),
             K::PushAbility => self.fold_push_ability(ev),
             K::PopStack => self.fold_pop_stack(ev),
-            K::FramePush => self.fold_frame_push(ev, payload),
+            K::FramePush => self.fold_frame_push::<true>(ev, payload),
             K::FramePop => self.fold_frame_pop::<true>(ev),
             K::FrameSet => self.fold_frame_set(ev),
             K::SetDecision => self.fold_set_decision(ev),
@@ -487,7 +533,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::ShieldEnd => self.fold_shield_end(ev),
             K::SbaChecked => self.fold_sba_checked(ev),
             K::TriggerPend => self.fold_trigger_pend(ev, payload),
-            K::TriggerPut => self.fold_trigger_put(ev),
+            K::TriggerPut => self.fold_trigger_waits(ev),
             K::PendingLki => self.fold_pending_lki(ev, payload),
             K::TargetLki => self.fold_target_lki(ev, payload),
             K::GroupLki | K::SetLki => self.fold_group_lki(ev, payload),
@@ -510,11 +556,10 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::SetFace => self.fold_set_face(ev),
             K::CopyStack => self.fold_copy_stack(ev),
             K::Reveal | K::LookAt | K::Conceal => self.fold_known(kind, ev),
-            K::LinkSet => self.fold_link_set(ev),
-            K::LinkClear => self.fold_link_clear(ev),
+            K::LinkSet | K::LinkClear => self.fold_link(kind, ev),
+            K::StickerPut => self.fold_sticker_put(ev),
             K::PatchAdd | K::PatchRef => self.fold_patch(kind, ev, payload),
-            // 03 `EmptyBatch` (#486): the row names an id already taken; 03
-            // `Act`: notification with no store state of its own (CR 701.62b).
+            // An id already taken (#486); a notification with no state of its own (CR 701.62b).
             K::EmptyBatch | K::Act => Ok((ObjRef::NONE, Touched::default())),
             other => Err(EmitError::Unsupported(other)),
         }
@@ -533,6 +578,7 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
     | known::KINDS
     | K::LinkSet.mask()
     | K::LinkClear.mask()
+    | K::StickerPut.mask()
     | K::Draw.mask()
     | K::PushSpell.mask()
     | K::Tap.mask()
@@ -621,6 +667,7 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     payload: &[u16],
 ) -> Result<ObjRef, EmitError> {
     let kind = kind_of(ev.kind).ok_or(EmitError::Undefined(ev.kind))?;
+    moves::not_only_asked(ev);
     let w = WRITES.get(kind as usize).copied().unwrap_or_default();
     // Each read below takes its own `Regions`, so none is built whole on
     // the stack for a fold that reads a few fields (`fold_hot`).
@@ -697,6 +744,8 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
             staged::stage(s, &g.regions(), kind, ev, payload, rng.flatten());
         }
         log.append(ev);
+        let r = g.regions();
+        log.folded(ev, r.slots, zone::left_seats(&r.header.seat_fields));
     }
     Ok(obj)
 }

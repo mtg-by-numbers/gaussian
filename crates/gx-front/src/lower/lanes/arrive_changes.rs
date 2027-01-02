@@ -20,24 +20,18 @@
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
 use super::Hooks;
-use super::m1_thisway::{mover, with};
+use super::m1_thisway::with;
+use crate::lower::results::mover;
+use super::pick_set::{KEPT_SET, KEPT_WHERE};
 use crate::json::Value;
 use crate::lower::results;
-use crate::lower::{Refusal, args, kind, null, shape};
+use crate::lower::{Refusal, args, field as at, kind, null, shape};
 use gx_ir::effect::{ChooseCards, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef};
 use gx_ir::library::Library;
 
-/// The parser kinds this lane lowers: none here, the chain's are in
-/// `lower::kinds::LOWERED`.
-pub const KINDS: &[&str] = &[];
-
 /// This lane's hooks: none, the chain is asked for by name.
 pub const HOOKS: Hooks = Hooks::NONE;
-
-fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// An `Effect` instruction's `(result, operation kind, operation arguments)`.
 fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {
@@ -103,9 +97,7 @@ fn matched(ins: &[Value], i: usize) -> Option<Chain<'_>> {
     }
     let (r, rest) = split(at(args(objects), "filter"))?;
     let _ = mover(ins, i, r, &["Destroy"]).ok()??;
-    let pos = ins.iter().position(|x| {
-        kind(x) == Some("Effect") && args(x).get("result").and_then(Value::int) == Some(r)
-    })?;
+    let pos = results::alone(ins, r)?.at;
     let destroyed = results::start(&ins[..pos]).ok()?;
     let (_, "Move", ma) = effect_op(ins.get(i + 1)?)? else {
         return None;
@@ -131,9 +123,9 @@ fn matched(ins: &[Value], i: usize) -> Option<Chain<'_>> {
 }
 
 /// A linked-exile `ChooseObjects` + `Move { Selected -> Battlefield(states: [Changes]) }`
-/// pair (CR 607.2a, 608.2d, 611.2e): strips `states` to reuse `m1_t15::cards`, then
-/// attaches `changes_on` as an entering effect.
-fn linked_changes(ins: &[Value], i: usize) -> Option<(Value, &Value)> {
+/// pair (CR 607.2a, 608.2d, 611.2e): strips `states` and `counters` to reuse `m1_t15::cards`, then
+/// attaches `counters_on` and `changes_on` as what it enters with.
+fn linked_changes(ins: &[Value], i: usize) -> Option<(Value, &Value, &Value)> {
     let (Some(_), "ChooseObjects", ca) = effect_op(ins.get(i)?)? else {
         return None;
     };
@@ -148,11 +140,12 @@ fn linked_changes(ins: &[Value], i: usize) -> Option<(Value, &Value)> {
         return None;
     };
     let changes = state.get("Changes")?;
-    let plain = with(arrival, "states", Value::Arr(Vec::new()));
+    let none = Value::Arr(Vec::new());
+    let plain = with(&with(arrival, "states", none.clone()), "counters", none);
     let dest = with(at(ma, "destination"), "Battlefield", with(b, "arrival", plain));
     let op = with(at(args(mv), "operation"), "args", with(ma, "destination", dest));
     let plain_mv = with(mv, "args", with(args(mv), "operation", op));
-    Some((plain_mv, changes))
+    Some((plain_mv, changes, arrival))
 }
 
 /// The effects the chain at `ins[i]` lowers to and the instructions it uses.
@@ -160,7 +153,7 @@ pub(crate) fn run(ins: &[Value], i: usize) -> Option<(usize, Result<Vec<Effect>,
     if let Some(c) = matched(ins, i) {
         return Some((2, lower(ins, i, &c)));
     }
-    let (plain_mv, changes) = linked_changes(ins, i)?;
+    let (plain_mv, changes, arrival) = linked_changes(ins, i)?;
     let pair = [ins[i].clone(), plain_mv];
     let res = super::m1_t15::cards(&super::m1_t15::matched(&pair, 0).filter(|p| p.cards)?);
     Some((
@@ -169,6 +162,7 @@ pub(crate) fn run(ins: &[Value], i: usize) -> Option<(usize, Result<Vec<Effect>,
             let eff = res?;
             let idx = results::start(&ins[..i])?;
             let mut out = vec![eff];
+            out.extend(counters_on(arrival, at(arrival, "counters").arr().unwrap_or_default(), idx)?);
             out.extend(changes_on(changes, idx)?);
             Ok(out)
         })(),
@@ -195,19 +189,49 @@ fn lower(ins: &[Value], i: usize, c: &Chain<'_>) -> Result<Vec<Effect>, Refusal>
     Ok(out)
 }
 
+/// The `counters` of the `arrival` on what the put at body index `idx` makes, as it enters (CR 122.6).
+fn counters_on(arrival: &Value, counters: &[Value], idx: usize) -> Result<Vec<Effect>, Refusal> {
+    let on = ObjSet::Entering(u8::try_from(idx).map_err(|_| shape("arrival"))?);
+    let one = |c: &Value| {
+        let one = with(arrival, "counters", Value::Arr(vec![c.clone()]));
+        let (counter, count) =
+            crate::lower::library::arrival_counter(&one)?.ok_or_else(|| shape("arrival"))?;
+        Ok(Effect::AddCounters { on: on.clone(), counter, count })
+    };
+    counters.iter().map(one).collect()
+}
+
 /// The effects of the arrival's `changes` on the objects the effect at `idx` makes, as they enter (CR 611.2e, 613.1).
-fn changes_on(changes: &Value, idx: usize) -> Result<Vec<Effect>, Refusal> {
+pub(crate) fn changes_on(changes: &Value, idx: usize) -> Result<Vec<Effect>, Refusal> {
+    changes_for(changes, &Value::Str("Indefinite".into()), idx)
+}
+
+/// [`changes_on`] for the `duration` the words give (CR 611.2a).
+pub(crate) fn changes_for(
+    changes: &Value,
+    duration: &Value,
+    idx: usize,
+) -> Result<Vec<Effect>, Refusal> {
+    // Wrong engine (scenario mutant, CR 611.2e): it enters as its card says and nothing more.
+    if crate::toggle::on("arrival-changes-missing") {
+        return Ok(Vec::new());
+    }
     let s = |x: &str| Value::Str(x.into());
     let created = Value::Obj(vec![("kind".into(), s("Created")), ("args".into(), Value::Int(i64::try_from(idx).map_err(|_| shape("this way source"))?))]);
     let make = Value::Obj(vec![
         ("affected".into(), Value::Obj(vec![("Objects".into(), created)])),
         ("changes".into(), changes.clone()),
-        ("duration".into(), s("Indefinite")),
+        ("duration".into(), duration.clone()),
         ("evaluation".into(), s("Snapshot")),
         ("source".into(), Value::Obj(vec![("kind".into(), s("Source"))])),
     ]);
     let mut out = crate::lower::effects::effects_of(&make)?;
-    out.iter_mut().for_each(enters);
+    // What it "gains" for a time it gains once it has entered, but what a rule asks of it for a time, such as
+    // to attack a player, is asked of it as it enters (CR 611.2e).
+    let ruled = changes.arr().is_some_and(|c| c.iter().all(|x| kind(x) == Some("Rule")));
+    if ruled || duration.str() == Some("Indefinite") {
+        out.iter_mut().for_each(enters);
+    }
     Ok(out)
 }
 
@@ -222,18 +246,46 @@ pub(super) fn enters(e: &mut Effect) {
     }
 }
 
-/// Whether `v` is a `Move` onto the battlefield with `states: [Changes(..)]`, or none and more
-/// than one kind of counter, and no qualifiers or arrival-controller override: returns `(ma, b, arrival,
-/// changes)`.
-fn moved_parts(inst: &Value) -> Option<(&Value, &Value, &Value, &Value)> {
+/// What a move onto the battlefield says of the arrival, for [`moved`].
+struct Arrives<'a> {
+    /// The move, its destination and the arrival.
+    ma: &'a Value,
+    b: &'a Value,
+    arrival: &'a Value,
+    /// The lasting change, with `null` for none, and how long it lasts, with `None` for no end.
+    changes: &'a Value,
+    until: Option<&'a Value>,
+    /// The state beside the change: that it attacks, or that it is transformed.
+    beside: Option<&'a Value>,
+}
+
+/// Whether the state `s` of an arrival is that the permanent enters transformed (CR 712.11a).
+fn transformed(s: &Value) -> bool {
+    s.str() == Some("Transformed")
+}
+
+/// Whether `v` is a `Move` onto the battlefield with a state `Changes(..)` or `ChangesUntil {..}`, alone or
+/// beside `Attacking`, or with no state and more than one kind of counter, or transformed with counters, and no
+/// qualifiers or arrival-controller override.
+fn moved_parts(inst: &Value) -> Option<Arrives<'_>> {
     let (_, "Move", ma) = effect_op(inst)? else {
         return None;
     };
     let b = at(at(ma, "destination"), "Battlefield");
     let arrival = at(b, "arrival");
-    let changes = match at(arrival, "states").arr()? {
-        [state] => state.get("Changes")?,
-        [] if at(arrival, "counters").arr()?.len() > 1 => &Value::Null,
+    let (beside, state) = match at(arrival, "states").arr()? {
+        [a] if transformed(a) && !at(arrival, "counters").arr()?.is_empty() => {
+            (Some(a), &Value::Null)
+        }
+        [state] => (None, state),
+        [a, state] if a.get("Attacking").is_some() => (Some(a), state),
+        [] if at(arrival, "counters").arr()?.len() > 1 => (None, &Value::Null),
+        _ => return None,
+    };
+    let (changes, until) = match (state.get("Changes"), state.get("ChangesUntil")) {
+        (Some(c), _) => (c, None),
+        (_, Some(u)) => (at(u, "changes"), Some(at(u, "duration"))),
+        _ if null(Some(state)) => (&Value::Null, None),
         _ => return None,
     };
     let sel = at(ma, "objects");
@@ -241,7 +293,7 @@ fn moved_parts(inst: &Value) -> Option<(&Value, &Value, &Value, &Value)> {
     let ctrl_ok = ctrl.get("Player").is_some() || ctrl.str() == Some("Owner");
     if !matches!(
         kind(sel),
-        Some("Targets" | "One" | "Union" | "Zone" | "InZone" | "DelayedHeldSet")
+        Some("Targets" | "One" | "Union" | "Zone" | "InZone" | "DelayedHeldSet" | KEPT_SET | KEPT_WHERE)
     )
         || !at(ma, "qualifiers").arr().is_some_and(<[Value]>::is_empty)
         || !ctrl_ok
@@ -249,38 +301,35 @@ fn moved_parts(inst: &Value) -> Option<(&Value, &Value, &Value, &Value)> {
     {
         return None;
     }
-    Some((ma, b, arrival, changes))
+    Some(Arrives { ma, b, arrival, changes, until, beside })
 }
 
-/// [`moved`] for `ins[i]`, with the body index the put will have.
-pub(crate) fn run_moved(ins: &[Value], i: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
-    moved_parts(ins.get(i)?)?;
-    let at = results::start(&ins[..i]);
-    Some((
-        1,
-        at.and_then(|at| moved(&ins[i], at).unwrap_or_else(|| Err(shape("arrival")))),
-    ))
+/// [`moved`] for `ins[i]`, whose put has body index `at`.
+pub(crate) fn run_moved(ins: &[Value], i: usize, at: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
+    moved(ins.get(i)?, at).map(|r| (1, r))
 }
 
 /// A `Move` of objects onto the battlefield whose arrival has the one state
-/// `Changes` (CR 400.7, 608.2c, 613.1): the plain put at body index `idx` (with
-/// any arrival counters or tapped flag kept on the put), then the changes as an
-/// effect with no end on what arrives (CR 611.2e). `None` for any other
-/// instruction.
+/// `Changes` or `ChangesUntil` (CR 400.7, 608.2c, 613.1), or it and `Attacking`: the put at body index
+/// `idx` without the change (with any arrival counters, tapped flag or attack kept on the put), then
+/// the changes as an effect on what arrives, with no end as it enters, or for a time once it has (CR 611.2e).
+/// `None` for any other instruction.
 pub(crate) fn moved(inst: &Value, idx: usize) -> Option<Result<Vec<Effect>, Refusal>> {
-    let (ma, b, arrival, changes) = moved_parts(inst)?;
+    let Arrives { ma, b, arrival, changes, until, beside } = moved_parts(inst)?;
     Some((|| {
-        let mut plain = with(arrival, "states", Value::Arr(Vec::new()));
-        // CR 122.6: the put has room for one kind of counter, the others are beside it.
+        let mut plain = with(arrival, "states", Value::Arr(beside.into_iter().cloned().collect()));
+        // CR 122.6: the put has room for one kind of counter, the others are beside it; one that turns the
+        // permanent over (CR 712.11a) has room for none.
         let kinds = at(arrival, "counters").arr().unwrap_or_default();
-        let (first, others) = kinds.split_at(kinds.len().min(1));
+        let room = usize::from(!beside.is_some_and(transformed));
+        let (first, others) = kinds.split_at(kinds.len().min(room));
         if !others.is_empty() {
             plain = with(&plain, "counters", Value::Arr(first.to_vec()));
         }
         let dest = with(at(ma, "destination"), "Battlefield", with(b, "arrival", plain));
         let op = with(at(args(inst), "operation"), "args", with(ma, "destination", dest));
         let mut out = crate::lower::ability::effects(&op)?;
-        let is_put = matches!(out.as_slice(), [Effect::Library(l)] if matches!(**l, Library::Put { .. }))
+        let is_put = matches!(out.as_slice(), [Effect::Library(l)] if matches!(**l, Library::Put { .. } | Library::PutAttacking { .. }))
             || matches!(
                 out.as_slice(),
                 [Effect::PutOntoBattlefieldWithCounters { .. } | Effect::PutWithCounter { .. }]
@@ -288,20 +337,14 @@ pub(crate) fn moved(inst: &Value, idx: usize) -> Option<Result<Vec<Effect>, Refu
         if !is_put {
             return Err(shape("arrival"));
         }
-        let entering = u8::try_from(idx).map_err(|_| shape("arrival"))?;
-        for one in others {
-            let one = Value::Arr(vec![one.clone()]);
-            let (counter, count) =
-                crate::lower::library::arrival_counter(&with(arrival, "counters", one))?
-                    .ok_or_else(|| shape("arrival"))?;
-            out.push(Effect::AddCounters {
-                on: ObjSet::Entering(entering),
-                counter,
-                count,
-            });
+        // Wrong lowering (scenario mutant, CR 122.6): what turns over gets no counters.
+        if room > 0 || !crate::toggle::on("turned-arrival-loses-its-counters") {
+            out.extend(counters_on(arrival, others, idx)?);
         }
-        if !null(Some(changes)) {
-            out.extend(changes_on(changes, idx)?);
+        match until {
+            _ if null(Some(changes)) => {}
+            None => out.extend(changes_on(changes, idx)?),
+            Some(until) => out.extend(changes_for(changes, until, idx)?),
         }
         Ok(out)
     })())

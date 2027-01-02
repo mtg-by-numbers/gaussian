@@ -1,0 +1,39 @@
+# c9708a12 in p1's graveyard may return attached to a big creature that entered. In response 6f78c1e2 is attached to that
+# creature, which no other Aura can enchant then: the card can't enter attached to it (CR 303.4i), so
+# nobody is asked (CR 608.2d).
+scenario a-real-aura-in-a-graveyard-is-not-returned-to-a-guarded-creature-c970
+cites 303.4i
+source cr-rule 303.4i
+seats 4
+format commander
+tag attach oracle multiplayer
+def "Card ama" oracle 6f78c1e2-e38f-431b-8864-8aad982e9912
+def "Card big" oracle 1b09d0cf-403c-4a15-aeee-602a1bdaf0c1
+def "Card shadow" oracle c9708a12-96b5-43c1-ac2d-d6dc6b03beb7
+
+[setup]
+card p1 graveyard "Card shadow" as @a
+card p1 hand "Card big" as @t
+card p2 hand "Card ama" as @g
+mana p2 {U}{U}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @t battlefield
+p1 op MOVE @g battlefield
+p2 choose @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @g @t
+decision p1 priority
+stack 0
+zone @a graveyard

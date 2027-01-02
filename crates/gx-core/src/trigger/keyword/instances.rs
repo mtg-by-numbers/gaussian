@@ -7,7 +7,7 @@
 use gx_state::event::counter::KEYWORD_FROM;
 use gx_state::store::d06_layers::ChEntry;
 use gx_state::store::{self, ObjRef};
-use gx_view::ce::part::{Op as CeOp, copy_val, layer};
+use gx_view::ce::part::{Op as CeOp, layer};
 use gx_view::ce::{self, flag};
 use gx_view::chars::{self, kw};
 use gx_view::derive::{Buffer, Program, Source};
@@ -27,11 +27,10 @@ const CLAMP: u8 = 15;
 #[cold]
 #[inline(never)]
 pub(crate) fn instances(rd: &WardRead<'_>, si: usize, e: &ChEntry, bit: u64) -> u8 {
-    let face = copy_val::face(e.copy);
-    let mut n = u32::from(
-        face & copy_val::PROFILE == 0
-            && rd.prog.face(copy_val::card(e.copy), face).keywords & bit != 0,
-    );
+    // CR 702.140e: a merged permanent has one for each of its cards with it.
+    let mut n = (chars::value_faces(rd.prog, rd.facts.patches, e.copy))
+        .filter(|&(card, face)| rd.prog.face(card, face).keywords & bit != 0)
+        .count() as u32;
     let (stripped, ns) = strip_set(rd);
     let dead = stripped.get(..ns).unwrap_or(&[]);
     let mut kw_from = 0u32;
@@ -47,7 +46,7 @@ pub(crate) fn instances(rd: &WardRead<'_>, si: usize, e: &ChEntry, bit: u64) -> 
             kw_from = kw_from.max(ce_e.ts);
         }
         let kw = kws.at(rd, si, &ce_e);
-        let Some(p) = ce::part_of(rd.prog, ce_e.routine, ce_e.part) else {
+        let Some(p) = ce::entry_part(rd.prog, &ce_e) else {
             continue;
         };
         if store::resolve(rd.slots, ObjRef::from_u32(ce_e.src)).is_some_and(|s| dead.contains(&s)) {
@@ -111,7 +110,7 @@ pub(super) fn flanking<G: EmitStore + Source + ?Sized>(
 where
     G::Derived: Buffer,
 {
-    let r = g.regions();
+    let facts = g.facts();
     let v = d.view();
     let Some(e) = chars::get(&v, slot) else {
         return 0;
@@ -119,16 +118,7 @@ where
     if !chars::has(&e, kw::FLANKING) {
         return 0;
     }
-    let rd = WardRead {
-        slots: r.slots,
-        spill: r.counter_spill,
-        choices: crate::chosen::choices(&r),
-        ce_recs: r.ce,
-        locked: r.locked,
-        v: &v,
-        prog,
-        seats: r.seats,
-    };
+    let rd = WardRead::new(facts, &v, prog);
     // CR 702.25b: a mutant counts one instance, as a single signature bit would.
     if gx_state::mutant::on("flanking-one-instance") {
         return 1;

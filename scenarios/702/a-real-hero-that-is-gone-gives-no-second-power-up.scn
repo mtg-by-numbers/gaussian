@@ -1,0 +1,39 @@
+# Four seats. A creature has used its power-up ability (Oracle id 556f127f) once. While another (Oracle id e2c49754)
+# lets it be used once more it can be activated, and no more once that one has left (CR 702.193a, 611.3a).
+scenario a-real-hero-that-is-gone-gives-no-second-power-up
+cites 702.193a 101.1
+source cr-rule 702.193a
+seats 4
+format commander
+tag keyword activate oracle multiplayer
+def "Stand-in Hero" oracle e2c49754-711e-43b3-82f1-5376a4d99701
+def "Stand-in Coil" oracle 556f127f-6131-4171-b1ed-11420c21d345
+
+[setup]
+card p1 battlefield "Stand-in Hero" as @h
+card p1 battlefield "Stand-in Coil" as @c
+mana p1 {G}{G}{6}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c +1/+1 2
+offered activate @c
+
+[actions]
+p1 op EXILE @h
+
+[expect]
+zone @h exile
+not-offered activate @c

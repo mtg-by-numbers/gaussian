@@ -24,8 +24,10 @@ mod apart;
 mod build;
 pub(crate) mod builtin;
 pub(crate) mod cond;
-pub(crate) use cond::{cond_at, link_owner, own_status_reads, status_source};
-pub use cond::{designated, designation_gate, designations_given, seat_has};
+pub(crate) use cond::{cond_at, link_owner, status_source};
+pub use cond::{
+    cond_of_itself, cond_touch, designated, designations_given, entry_static, seat_has,
+};
 mod delta;
 pub(crate) use delta::for_granted_parts;
 pub use delta::tap_scoped;
@@ -35,17 +37,20 @@ pub use builtin::{
     BUILTIN_CONTROL_ROUTINE, BUILTIN_ENTRY_COPY_ROUTINE, BUILTIN_HONE_ROUTINE,
     BUILTIN_MOD_PT_ROUTINE, BUILTIN_RIOT_HASTE_ROUTINE, SHADOW_KEYWORD_ROUTINES, part_of,
 };
-pub(crate) use head::{set_walked_active, set_walked_left, walked_active, walked_left};
+pub(crate) use head::{
+    set_walked_active, set_walked_left, set_walked_step, walked_active, walked_left, walked_step,
+};
 mod history;
 pub(crate) use history::history_scoped;
 mod hone;
-pub(crate) mod linked;
+pub mod linked;
 pub mod part;
 mod quiet;
 pub mod relocate;
 pub mod riot;
 pub mod stamp;
 pub(crate) mod statics;
+pub mod sticker;
 mod sum;
 mod worn;
 
@@ -55,8 +60,9 @@ use crate::derive::{
 use build::Builder;
 pub(crate) use build::key;
 use delta::{Diff, compare};
-use gx_state::event::emit::{ce_flag, ce_scope, dur};
+use gx_state::event::emit::{ce_flag, ce_scope, dur, left_out, record_layer};
 use gx_state::event::facet::{self, FacetSet};
+use gx_state::store::ObjRef;
 use gx_state::store::d06_layers::{CeEntry, CeRecord};
 use part::{layer, zone_bit};
 use quiet::quiet;
@@ -73,7 +79,7 @@ pub const ID: ViewId = ViewId::Ce;
 /// (CR 613.1b), `PHASING`: a phased-out source's statics do not function
 /// (CR 702.26b), `FACE_DOWN`: a face-down permanent has no printed abilities
 /// (CR 708.2a), `DESIGNATION`: designation-gated statics refresh when
-/// designations move (CR 726.5), and `COUNTERS`: the CR 122.1j hone counter's
+/// designations move (CR 726.5), `STICKERS`: a sticker's effect goes with it ([`sticker`]), and `COUNTERS`: the CR 122.1j hone counter's
 /// built-in layer-7c effect ([`hone`]) is carried by a counter.
 pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::INCARNATION
@@ -85,6 +91,7 @@ pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::PHASING
     | facet::FACE_DOWN
     | facet::DESIGNATION
+    | facet::STICKERS
     | facet::COUNTERS;
 
 /// Layer parts one `CeRecord` expands to at most (06 "Data": one record, one
@@ -297,6 +304,11 @@ pub fn entries<'v>(v: &'v View<'_>) -> impl Iterator<Item = CeEntry> + 'v {
         .map(|b| entry_from_bytes(b))
 }
 
+/// The entries whose source is `o`: the object there is now, not another that its slot held before (CR 400.7).
+pub fn of_source<'v>(v: &'v View<'_>, o: ObjRef) -> impl Iterator<Item = CeEntry> + 'v {
+    entries(v).filter(move |e| e.src == o.to_u32())
+}
+
 /// Whether the entry set changed since `chars` last consumed it.
 /// Whether the `CHANGED` flag is set, without clearing it.
 pub(crate) fn changed(orders: &[u8]) -> bool {
@@ -340,6 +352,11 @@ pub(crate) fn dyn_codes(orders: &[u8]) -> u16 {
 /// recorded [`head::dyn_code::HOST_MONARCH`] ([`head::MONARCH_SEATS_SHIFT`]).
 fn monarch_seats(orders: &[u8]) -> u8 {
     (u32_at(orders, head::DYN_CODES) >> head::MONARCH_SEATS_SHIFT) as u8
+}
+
+/// The seats of the game holding the monarch designation now (CR 726.1): one at most.
+pub(crate) fn crowned_seats(f: &Facts<'_>) -> u8 {
+    quiet::monarch_seats(f)
 }
 
 /// Whether some entry changes control, or some slot's store controller is
@@ -465,7 +482,7 @@ pub fn zone_bit_of(z: u8, n: usize) -> u8 {
 /// first that is not a layer part (06: `CeRecord` 1 to 1..* `CeEntry`).
 fn record_parts(rec: &CeRecord, prog: &dyn Program) -> u8 {
     // CR 613.10: an effect on a player reaches no object; its readers read the record.
-    if rec.layer == layer::PLAYER {
+    if record_layer(rec) == layer::PLAYER {
         return 0;
     }
     let mut n = 0;
@@ -498,6 +515,12 @@ fn record_entry(
     if p.op.is_anew() {
         flags |= flag::FULL_WALK;
     }
+    // Two bytes each of the record's hash, or the keywords it found: no walk reads more of it.
+    let hash = if finds(&p) {
+        gx_prog::keyword_set::word([rec.regs[0], rec.regs[1]])
+    } else {
+        hash
+    };
     Some(CeEntry {
         src: rec.src,
         ts: rec.ts,
@@ -514,7 +537,7 @@ fn record_entry(
         flags,
         zones: zone_bit::ALL,
         text_map: 0,
-        cluster: 0,
+        cluster: left_out(rec),
         effect: effect as u16,
         reserve: 0,
     })
@@ -536,8 +559,19 @@ fn add_records(
             let Some(rec) = f.ce.get(k) else {
                 break;
             };
-            if rec.dur_kind == dur::UNTIL_YOUR_NEXT_TURN && rec.controller() < 8 {
-                b.special |= 1 << (head::special::NEXT_TURN_SHIFT + u32::from(rec.controller()));
+            let of = |s: u8| 1u8.checked_shl(s.into()).unwrap_or(0);
+            let turns_of = match rec.dur_kind {
+                dur::UNTIL_YOUR_NEXT_TURN | dur::END_OF_YOUR_NEXT_TURN => of(rec.controller()),
+                // Anyone may control the object by then.
+                dur::END_OF_COMBAT_OF => u8::MAX,
+                dur::DURING_NEXT_TURN_OF if rec.until == dur::OF_ITS_CONTROLLER => u8::MAX,
+                dur::DURING_NEXT_TURN_OF => of(rec.until as u8),
+                _ => 0,
+            };
+            b.special |= u32::from(turns_of) << head::special::NEXT_TURN_SHIFT;
+            // CR 611.2a: an effect of a turn to come applies to nothing now.
+            if dur::asleep(rec.dur_kind) {
+                continue;
             }
             let parts = record_parts(rec, prog);
             // CR 613.6: each part of the effect applies in its own layer. Engine
@@ -561,13 +595,67 @@ fn add_records(
     Ok(effect)
 }
 
-/// Pushes each layer part of one functioning static ability `st` into `b`.
+/// Whether part `p` says that its objects can't have or gain its keywords (CR 113.11).
+pub fn bars(p: &part::Part) -> bool {
+    p.op == part::Op::RemoveKeywords && p.arg & gx_prog::cant_have::CANT_HAVE != 0
+}
+
+/// Whether the record of the keyword part `p` keeps which of its keywords it gives, found as the effect
+/// was made (CR 611.2c; [`gx_prog::keyword_set`]).
+#[inline]
+pub const fn finds(p: &part::Part) -> bool {
+    p.from_regs && matches!(p.op, part::Op::AddKeywords)
+}
+
+/// Added to the timestamp of a part that gives what the permanents of a set have.
+const AFTER_WHAT_IS_GIVEN: u32 = 1 << 31;
+
+/// The timestamp the entry of a static's part `p` sorts by, `ts` being the static's: no effect,
+/// newer or not, gives a keyword past one that says its objects can't have it, so that one comes
+/// last in its layer (CR 113.11). One that gives the abilities of the permanents of a set depends on
+/// every effect that gives or takes theirs (CR 613.8a), so it comes behind them; two of them keep
+/// their order (613.8b).
+pub(crate) fn static_ts(p: &part::Part, ts: u32) -> u32 {
+    // Engine point (CR 113.11, wrong): a keyword given later is there.
+    if bars(p) && !gx_state::mutant::on("barred-keyword-given-later") {
+        u32::MAX
+    } else if p.op == part::Op::GrantActivatedOf
+        && p.arg & gx_prog::count::SET_BATTLEFIELD != 0
+        // Engine point (CR 613.8a, wrong): what a member is given later is not there to give.
+        && !gx_state::mutant::on("set-read-before-what-its-members-are-given")
+    {
+        ts | AFTER_WHAT_IS_GIVEN
+    } else {
+        ts
+    }
+}
+
+/// The part entry `e` applies: its routine's, with the keywords its record found (CR 611.2c), less those
+/// it leaves out (CR 113.11).
+#[inline]
+pub fn entry_part(prog: &dyn Program, e: &CeEntry) -> Option<part::Part> {
+    let mut p = part_of(prog, e.routine, e.part)?;
+    if p.op != part::Op::AddKeywords {
+        return Some(p);
+    }
+    if finds(&p) {
+        let word = gx_prog::keyword_set::word([e.filter as i16, e.value]);
+        p.arg = gx_prog::keyword_set::given(p.arg, p.ext, word);
+    }
+    if e.cluster != 0 {
+        p.arg &= !gx_prog::cant_have::bits(e.cluster);
+    }
+    Some(p)
+}
+
+/// Pushes each layer part of one functioning static ability `st` into `b`, or of the sticker of row
+/// `text_map - 1` where that is not 0 ([`sticker`]).
 fn push_static_parts(
     prog: &dyn Program,
     b: &mut Builder<'_>,
     st: &part::Static,
     (src, ts, zones): (u32, u32, u8),
-    (effect, reserve): (u16, u16),
+    (effect, reserve, text_map): (u16, u16, u8),
     kept_walk: bool,
 ) -> Result<(), DeriveError> {
     let walk_full = cond::walks_full(reserve as u8, kept_walk);
@@ -582,7 +670,7 @@ fn push_static_parts(
         if p.op.is_anew() || walk_full {
             flags |= flag::FULL_WALK;
             // CR 607.2a: a row that links a card to the source may be written after the card moved.
-            if p.op == part::Op::GrantActivatedOf && p.arg & part::COUNT_YARD == 0 {
+            if p.op.reads_linked(p.arg) {
                 b.dyn_codes |= head::dyn_code::LINKED_CREATURE_CARD;
             }
         }
@@ -592,7 +680,7 @@ fn push_static_parts(
         }
         b.push(CeEntry {
             src,
-            ts,
+            ts: static_ts(&p, ts),
             scope: ce_scope::NONE,
             routine: st.routine,
             part: i,
@@ -603,7 +691,7 @@ fn push_static_parts(
             value: 0,
             flags,
             zones,
-            text_map: 0,
+            text_map,
             cluster: 0,
             effect,
             reserve,
@@ -650,6 +738,8 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32, u16, u16
         l4_types: 0,
         grants_static: false,
         has_l6_scope: false,
+        has_l6_kw_of: false,
+        sets_given: 0,
     };
     let first = add_records(r.facts, r.prog, &mut b)?;
     statics::add(r.facts, r.prog, &mut b, first, effects)?;
@@ -663,15 +753,16 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32, u16, u16
     if b.l4_types >= 2 && apart::types_reached(r.facts, r.prog, (b.out, b.n), special) {
         special |= head::special::TYPES_REACHED;
     }
-    let (kw_reached, kw_scope) = if (b.has_l6_scope || b.grants_static) && r.prog.has_part_filters()
-    {
-        delta::keyword_reached(r.prog, b.out, b.n, b.grants_static)
-    } else {
-        (false, false)
-    };
+    let (kw_reached, kw_scope) =
+        if b.has_l6_kw_of || ((b.has_l6_scope || b.grants_static) && r.prog.has_part_filters()) {
+            delta::keyword_reached(r.prog, b.out, b.n, b.grants_static)
+        } else {
+            (false, false)
+        };
     if (special & head::special::REMOVE_ALL != 0
         && (b.grants_static || delta::ability_reached(r.facts, r.prog, b.out, b.n)))
         || kw_reached
+        || b.sets_given > 1
     {
         special |= head::special::ABILITY_REACHED;
     }
@@ -756,6 +847,10 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     let sum = sum::record_sum(r.facts, r.prog, special & sum::RISKY != 0);
     let o = &mut *r.parts.ce_orders;
     let mut flags = (if side { u16_at(o, head::FLAGS) } else { 0 }) & !BUILD_FLAGS | ce_head_flags;
+    // The departed seats are kept only beside what `chars` records them for (CR 800.4a).
+    if special & crate::derive::dynamic::TAKING == 0 {
+        flags &= (1 << head::LEFT_SHIFT) - 1;
+    }
     flags |= match diff {
         Diff::Same => 0,
         Diff::Narrow => head::CHANGED,
@@ -777,7 +872,10 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
         flags |= head::CHANGED | head::WIDE;
     }
     // The active player `chars` last walked with stays while a condition reads it.
-    let walked = if dyn_codes & head::dyn_code::DURING_YOUR_TURN != 0 && !r.full {
+    let walked = if dyn_codes & (head::dyn_code::DURING_YOUR_TURN | head::dyn_code::DURING_STEP)
+        != 0
+        && !r.full
+    {
         old_word & (0xff << head::ACTIVE_SHIFT)
     } else {
         0
@@ -807,7 +905,7 @@ fn finish_orders(
     (diff, old_flags, old_sum, old_special, old_word): (Diff, u16, u32, u32, u32),
 ) {
     let o = &mut *r.parts.ce_orders;
-    crate::chars::seed::record_reads(r.prog, o, &*r.parts.ce_entries);
+    crate::chars::seed::record_reads(r.facts, r.prog, o, &*r.parts.ce_entries);
     // The fresh mask carries the bit the pull reads with it (gx-state
     // `set_dyn`): set only when the last build saw a live-zone dynamic static.
     r.parts.dr.set_dyn(dyn_codes != 0);
@@ -829,9 +927,13 @@ fn finish_orders(
 // ---------------------------------------------------------------- durations
 
 mod durations;
-pub use durations::{Point, Watch, next_turn_seats, reads_chars, records_unseen, watch};
+pub use durations::{
+    Point, Watch, combat_settled, has_extra_turn_tag, is_that_combat, lapse_reads, never_ends,
+    next_turn_seats, reads_chars, records_unseen, until_step, wakes, wakes_in_combat,
+    wakes_in_extra_turn, wakes_on_any_extra, watch,
+};
 
-/// Whether any entry needs a layer the walk does not build (1b, 3,
+/// Whether any entry needs a layer the walk does not build (1b,
 /// player effects).
 pub fn needs_unbuilt(v: &View<'_>) -> bool {
     entries(v).any(|e| !layer::built(e.layer))

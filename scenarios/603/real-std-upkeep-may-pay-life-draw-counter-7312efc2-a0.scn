@@ -1,0 +1,80 @@
+# Four seats. CR 603.3: a real {4}{B} 5/5 legendary Spirit Avatar (Oracle id
+# 7312efc2-8a02-47cd-874b-c3338241435e) triggers at its controller's upkeep to
+# optionally pay 1 life, drawing a card and putting a +1/+1 counter on itself.
+# With p1 and p2 each controlling one copy, p2's upkeep triggers only p2's copy
+# (p2 declines, staying at 40 life and 5/5), while p1's upkeep triggers only
+# p1's copy (p1 pays 1 life to draw a card and grow to 6/6).
+scenario real-std-upkeep-may-pay-life-draw-counter-7312efc2-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger upkeep life-pay draw counter multiplayer
+def "Stand-in Avatar" oracle 7312efc2-8a02-47cd-874b-c3338241435e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Avatar" as @a1
+card p2 battlefield "Stand-in Avatar" as @a2
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Filler Card" x 7
+card p2 library "Stand-in Bear" as @d2
+card p2 library "Filler Card" x 7
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 end
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose no
+
+[expect]
+life p2 40
+counter @a2 +1/+1 0
+stats @a2 5 5
+zone @d2 library
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 upkeep
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+life p1 39
+zone @d1 hand
+counter @a1 +1/+1 1
+stats @a1 6 6

@@ -1,0 +1,50 @@
+# CR 614.1c, 707.9b, 704.5j: a real {3}{U} 2/3 legendary Shapeshifter (Oracle id
+# 1ce239f2-79ad-4a30-8e8f-f985045f78dc) may enter as a copy of a creature p1
+# controls except its name stays its own. Copying p1's legendary 4/4 creature
+# (not p2's 6/6) copies its 4/4 stats without copying its +1/+1 counter, and
+# both legendaries survive the legend rule because their names differ. Four
+# seats.
+scenario real-std-clone-own-legendary-keeps-name-avoids-legend-rule-1ce239f2-a0
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag oracle multiplayer replacement copy legendary
+def "Stand-in Clone" oracle 1ce239f2-79ad-4a30-8e8f-f985045f78dc
+def "Stand-in Turtle" oracle 1939679b-ea2e-4a75-b3ce-d7af68437484
+def "Stand-in Horror" oracle 12d617b1-c95b-4b1c-a586-ccfdf5898b03
+
+[setup]
+card p1 hand "Stand-in Clone" as @clone
+card p1 battlefield "Stand-in Turtle" as @leg counter +1/+1 1
+card p2 battlefield "Stand-in Horror" as @foe
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @clone
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @leg
+not-offered choose @foe
+
+[actions]
+p1 choose @leg
+
+[expect]
+zone @clone battlefield
+zone @leg battlefield
+power @clone 4
+toughness @clone 4
+counter @clone +1/+1 0
+power @leg 5

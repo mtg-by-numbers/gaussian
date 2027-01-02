@@ -1,0 +1,75 @@
+# CR 603.3, 301.5c (ruling 2025-06-06): a real {4}{W}{W} 4/4 Soldier (Oracle id
+# 2f24637d-8d8e-49de-b229-4cdb97595ed7) triggers at beginning of combat on p1's
+# turn to optionally attach any number of Equipment p1 controls to target
+# creature p1 controls. Two normal Equipment attach to p1's 2/2 (making it 5/5)
+# while a crewed Equipment Vehicle (currently a creature) cannot legally attach
+# and is excluded. Four seats.
+scenario real-std-combat-attach-two-equip-excludes-crewed-vehicle-2f24637d-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger combat equip vehicle
+def "Stand-in Soldier" oracle 2f24637d-8d8e-49de-b229-4cdb97595ed7
+def "Stand-in Gear1" oracle 0d5bbde7-6f33-4708-b3ab-34d4528af649
+def "Stand-in Gear2" oracle 15febce7-8320-4591-9535-ef11c8adecc2
+def "Stand-in Rig" oracle 0394846e-bc27-4d67-988e-b08a389690de
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Soldier" as @sol
+card p1 battlefield "Stand-in Bear" as @ally
+card p1 battlefield "Stand-in Bear" as @pilot
+card p1 battlefield "Stand-in Gear1" as @eq1
+card p1 battlefield "Stand-in Gear2" as @eq2
+card p1 battlefield "Stand-in Rig" as @rig
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @rig ability 1
+p1 choose @pilot
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @ally
+not-offered choose @foe
+
+[actions]
+p1 choose @ally
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @eq1
+offered choose @eq2
+not-offered choose @rig
+offered choose done
+
+[actions]
+p1 choose @eq1
+p1 choose @eq2
+
+[expect]
+attached @eq1 @ally
+attached @eq2 @ally
+unattached @rig
+power @ally 5
+toughness @ally 5

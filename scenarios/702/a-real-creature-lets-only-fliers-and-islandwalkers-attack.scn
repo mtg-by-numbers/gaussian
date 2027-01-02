@@ -1,0 +1,96 @@
+# p1's creature (Oracle id 131a7475) keeps every creature without flying or islandwalk from attacking and
+# makes all lands Islands too. On p1's turn it may attack itself, as may one with flying, one that prints
+# islandwalk and one that an artifact (Oracle id ff77074f) gave it. One with swampwalk or neither may not.
+# p2 has a Swamp, which is an Island now, so p2 can't block the islandwalkers. p3's own creatures are kept
+# from attacking too, but the one that p3's other creature (Oracle id 9f6ea9fe) gives islandwalk may.
+scenario a-real-creature-lets-only-fliers-and-islandwalkers-attack
+cites 702.14a
+source cr-rule 702.14a
+seats 4
+format commander
+tag oracle keyword combat multiplayer
+def "Tide Colossus" oracle 131a7475-0b9e-46eb-9ade-fef1b9820184
+def "Ford Wader" oracle 568c4d02-501e-44ce-871c-adf9e4b9d8d6
+def "Marsh Wader" oracle 411484ac-a87d-49e8-a7ef-0cd055a872b6
+def "Paper Kite" oracle d6ffdaf0-ac08-4de9-bbce-2eab2f86bcca
+def "Soft Shoes" oracle ff77074f-48ef-4c01-8ede-4e9be3e483f4
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Reef Captain" oracle 9f6ea9fe-eee5-4dca-a34e-c66d3e218716
+def "Reef Knife" oracle 7edd536c-c043-4189-aa57-83d22eed3103
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Tide Colossus" as @l
+card p1 battlefield "Ford Wader" as @w
+card p1 battlefield "Marsh Wader" as @m
+card p1 battlefield "Paper Kite" as @f
+card p1 battlefield "Soft Shoes" as @s
+card p1 battlefield "Moss Bear" as @g
+card p1 battlefield "Moss Bear" as @b
+card p2 battlefield "Black Mire" as @land
+card p2 battlefield "Paper Kite" as @k
+card p3 battlefield "Reef Captain" as @c
+card p3 battlefield "Reef Knife" as @a
+mana p1 {2}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s target @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers
+offered attack @l p2
+offered attack @w p2
+offered attack @f p2
+offered attack @g p2
+not-offered attack @m p2
+not-offered attack @b p2
+offered attack @l p4
+
+[actions]
+p1 attack @l p2
+p1 attack @f p2
+p1 attack @g p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers
+offered block @k @f
+not-offered block @k @l
+not-offered block @k @g
+
+[actions]
+p2 block done
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 attackers
+offered attack @a p1
+not-offered attack @c p1

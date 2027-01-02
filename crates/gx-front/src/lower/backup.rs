@@ -10,16 +10,12 @@
 //! The abilities below are also the card's own (CR 702.165d), lowered by the
 //! card's own ability list.
 
-use super::{Refusal, args, kind};
+use super::{Refusal, field, kind, presented};
 use crate::json::{Value, parse};
 use gx_ir::ability::Ability;
 use gx_ir::change::Change;
 use gx_ir::continuous::{Continuous, Duration};
 use gx_ir::effect::{Effect, Recipient};
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// An enters trigger that puts N +1/+1 counters on a target creature, then
 /// a rider if it is another creature: the grammar's own shape, so the event, the
@@ -60,10 +56,7 @@ fn changes(a: &Value) -> Result<Vec<Change>, Refusal> {
 
 /// The one change of any other ability.
 fn change(a: &Value) -> Result<Change, Refusal> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = field(args(a), "ability");
-    }
+    let a = presented(a);
     match kind(a) {
         Some("Keyword") => match super::ability::ability(a)? {
             Ability::Keyword(k) => super::statics::grantable(k).map(Change::GrantKeyword),

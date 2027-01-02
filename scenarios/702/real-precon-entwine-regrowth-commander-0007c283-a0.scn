@@ -1,0 +1,57 @@
+# Four seats. CR 702.42a, 903.3: a real green modal sorcery with entwine {2}
+# (Oracle id 0007c283-5b7a-4c00-9ca1-b455c8dff8c3; rulings 2019-08-23).
+# Entwined for {2}{G}{G}, it performs both modes: returns a target permanent
+# card from p1's graveyard to hand (an instant card there is not a legal target)
+# and puts p1's commander from the command zone into p1's hand.
+scenario real-precon-entwine-regrowth-commander-0007c283-a0
+cites 702.42a
+source cr-rule 702.42a
+seats 4
+format commander
+tag oracle precon multiplayer entwine modal commander
+def "Stand-in Sorcery" oracle 0007c283-5b7a-4c00-9ca1-b455c8dff8c3
+def "Stand-in Chief" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Instant" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+
+[setup]
+commander p1 "Stand-in Chief" as @cmd
+card p1 hand "Stand-in Sorcery" as @spell
+card p1 graveyard "Stand-in Bear" as @perm
+card p1 graveyard "Stand-in Instant" as @inst
+mana p1 {2}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 choose 1
+
+[expect]
+decision p1 choose
+offered target @perm
+not-offered target @inst
+
+[actions]
+p1 choose target @perm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @cmd
+
+[expect]
+zone @spell graveyard
+zone @perm hand
+zone @cmd hand
+zone @inst graveyard
+pool p1 0

@@ -12,7 +12,7 @@ use crate::dsl::{Expect, Zone};
 use crate::run::Observed;
 use gx_state::event::EventKind;
 use gx_state::store::{self, ObjRef};
-use gx_state::zone::status;
+use gx_state::zone::{self, status};
 
 pub(super) fn check(ok: bool, got: String) -> Observed {
     if ok {
@@ -56,7 +56,11 @@ impl<G: Layout> Game<G> {
             Expect::Zone(h, z) => self.zone_of(h, *z),
             Expect::Stale(h) | Expect::Live(h) => match self.bound(h) {
                 Some(b) => {
-                    let live = store::resolve(self.g.regions().slots, b.obj).is_some();
+                    // CR 800.4a: a spell that only runs its text to the end has ceased to exist.
+                    let r = self.g.regions();
+                    let left = zone::left_seats(&r.header.seat_fields);
+                    let live = store::resolve(r.slots, b.obj)
+                        .is_some_and(|si| !zone::ceased(&r.slots[usize::from(si)], r.n, left));
                     check(live == matches!(e, Expect::Live(_)), format!("live {live}"))
                 }
                 None => Observed::Unknown,
@@ -98,10 +102,12 @@ impl<G: Layout> Game<G> {
             | Expect::Rad(..)
             | Expect::Energy(..)
             | Expect::Experience(..)
+            | Expect::Tickets(..)
             | Expect::Winner(..)
             | Expect::CmdDamage(..)
             | Expect::Deck(..)
             | Expect::Subtype(..) => self.observe_keyword(e),
+            Expect::Token(h, name) => self.name_token(h, name),
             Expect::Ext(f) => self.ext_observe(f),
             Expect::TapeEmpty => check(self.tape.is_empty(), "tape not empty".into()),
             Expect::Pool(s, v) => {
@@ -156,6 +162,7 @@ impl<G: Layout> Game<G> {
                 | layout::OMEN
                 | layout::ROOM
                 | layout::BESTOW
+                | layout::MUTATE
         );
         let elsewhere = !matches!(self.zone_name(slot.zone), Some(Zone::Hand | Zone::Command));
         if many || elsewhere {
@@ -212,6 +219,28 @@ impl<G: Layout> Game<G> {
             return Ok(false);
         };
         self.listed(code(class::CHOOSE, u32::from(id)))
+    }
+
+    /// `offered choose N` where the open question has numbered options (CR 608.2d), `code` their code.
+    fn numbered(&mut self, code: Option<u32>, want: bool) -> Observed {
+        match code.map(|c| self.listed(c)) {
+            Some(Ok(got)) => check(got == want, format!("offered {got}")),
+            Some(Err(e)) => broken("offered", e),
+            None => Observed::Differs("no live object, or no attacker row".into()),
+        }
+    }
+
+    /// A this-game count of seat `s`: its fact `of` is `v`.
+    fn fact_count(
+        &mut self,
+        name: &str,
+        s: crate::dsl::Seat,
+        v: u32,
+        of: fn(&gx_state::store::d01_store_identity_zones::SeatFacts) -> u16,
+    ) -> Observed {
+        let r = self.g.regions();
+        let n = r.seat_facts.get(s.0 as usize).map_or(0, of);
+        check(u32::from(n) == v, format!("{name} {n}"))
     }
 
     /// `chosen-type`, `chosen-colour` and `chosen-word`: the creature type,
@@ -379,10 +408,24 @@ impl<G: Layout> Game<G> {
                         Err(e) => return broken("offered", e),
                     }
                 }
+                // A number, yes or no at a question for a player, an object or a target names none. The number
+                // of `offered mode N` is no word and asks for a mode.
+                let number = match (*verb, args.as_slice()) {
+                    (crate::dsl::Verb::Choose, [crate::dsl::Arg::Word(w)]) => match w.as_str() {
+                        "yes" => Some(1),
+                        "no" => Some(0),
+                        digits => digits.parse().ok(),
+                    },
+                    _ => None,
+                };
+                let numbered = match number.map(|n| self.number_code(n)).transpose() {
+                    Err(e) => return broken("offered", e),
+                    Ok(code) => code,
+                };
                 match self.offered_codes(*verb, args) {
                     // An object that is gone, and that no slot stands for, is no option (CR 609.7a).
                     None if !*want && self.gone_choice(*verb, args) => Observed::Holds,
-                    None => Observed::Differs("no live object, or no attacker row".into()),
+                    None => self.numbered(numbered, *want),
                     Some([a, b]) => match (self.listed(a), self.listed(b)) {
                         (Ok(x), Ok(y)) => check((x || y) == *want, format!("offered {}", x || y)),
                         (Err(e), _) | (_, Err(e)) => broken("offered", e),
@@ -408,11 +451,8 @@ impl<G: Layout> Game<G> {
             Expect::Poison(s, v) => self.seat_count("poison", *s, *v, |x| x.poison),
             Expect::Rad(s, v) => self.seat_count("rad", *s, *v, |x| x.rad),
             Expect::Energy(s, v) => self.seat_count("energy", *s, *v, |x| x.energy),
-            Expect::Experience(s, v) => {
-                let r = self.g.regions();
-                let n = r.seat_facts.get(s.0 as usize).map_or(0, |f| f.experience);
-                check(u32::from(n) == *v, format!("experience {n}"))
-            }
+            Expect::Tickets(s, v) => self.fact_count("tickets", *s, *v, |f| f.tickets),
+            Expect::Experience(s, v) => self.fact_count("experience", *s, *v, |f| f.experience),
             Expect::Winner(s) => {
                 use gx_state::store::d13_multiplayer::SeatHeader;
                 let r = self.g.regions();
@@ -440,6 +480,42 @@ impl<G: Layout> Game<G> {
                 None => Observed::Unknown,
             },
             _ => Observed::Unknown,
+        }
+    }
+
+    /// `token @h "NAME"`: binds `h` to the newest unnamed battlefield token `name` describes.
+    fn name_token(&mut self, h: &str, name: &str) -> Observed {
+        let (size, sub) = match name.split_once(' ') {
+            Some((size, sub)) => (Some(size), Some(sub)),
+            None if name.contains('/') => (Some(name), None),
+            None => (None, Some(name)),
+        };
+        let size = match size.map(|s| s.split_once('/').map(|(p, t)| (p.parse(), t.parse()))) {
+            None => None,
+            Some(Some((Ok(p), Ok(t)))) => Some((p, t)),
+            Some(_) => return Observed::Broken(format!("token: not a size in {name:?}")),
+        };
+        let id = sub.and_then(|w| self.prog.subtype_id(w));
+        let mut newest = None;
+        for si in self.unbound_tokens() {
+            if size.is_some() && self.pt(si) != size {
+                continue;
+            }
+            if let Some(w) = sub
+                && !self
+                    .has_subtype_entry(si, w, id)
+                    .is_some_and(|(has, _)| has)
+            {
+                continue;
+            }
+            let at = self.g.regions().slots.get(si).map_or(0, |s| s.timestamp);
+            if newest.is_none_or(|(best, _)| at > best) {
+                newest = Some((at, si));
+            }
+        }
+        match newest {
+            Some((_, si)) if self.bind_slot(h, si) => Observed::Holds,
+            _ => Observed::Differs(format!("no unnamed token {name:?}")),
         }
     }
 
@@ -514,18 +590,28 @@ impl<G: Layout> Game<G> {
     /// knows must be the card its handle named; one 101.4a leaves face down
     /// must be `hidden` (shown as a card, never by its name). Compared as a
     /// multiset: 101.4b is about what the seat knows, not the slot order.
+    /// In a vote each object has the number of its votes too, and for a vote
+    /// for a word `picked N...` is the votes for each (CR 701.38).
     pub(super) fn picked(&mut self, want: &[crate::dsl::Pick]) -> Observed {
         use crate::dsl::Pick;
-        let mut want_cards: Vec<u16> = Vec::with_capacity(want.len());
+        let mut want_cards: Vec<(u16, u32)> = Vec::with_capacity(want.len());
+        let mut words: Vec<u32> = Vec::new();
         for p in want {
-            let Pick::Card(h) = p else {
-                want_cards.push(gx_view::seat_view::UNKNOWN_CARD);
-                continue;
+            let (h, votes) = match p {
+                Pick::Card(h, votes) => (h, *votes),
+                Pick::Hidden => {
+                    want_cards.push((gx_view::seat_view::UNKNOWN_CARD, 0));
+                    continue;
+                }
+                Pick::Word(n) => {
+                    words.push(*n);
+                    continue;
+                }
             };
             let Some(b) = self.bound(h) else {
                 return Observed::Differs(format!("@{h} is not named in [setup]"));
             };
-            want_cards.push(b.card);
+            want_cards.push((b.card, votes));
         }
         let d = match self.pending() {
             Ok(Some(d)) => d,
@@ -533,18 +619,28 @@ impl<G: Layout> Game<G> {
             Err(e) => return broken("picked", e),
         };
         let n = self.n();
-        let mut got: Vec<u16> = Vec::new();
+        let mut got: Vec<(u16, u32)> = Vec::new();
         {
             let r = self.g.regions();
             let Some(f) = gx_core::control::frame_at(r.frames, r.control.used, d.frame) else {
                 return Observed::Differs("the decision's frame is gone".into());
             };
             let at = usize::from(f.at);
-            let Some(count) =
-                gx_view::seat_view::round_picks(r.frames, at, r.slots, d.answerer, n, |_, card| {
-                    got.push(card)
-                })
-            else {
+            if !words.is_empty() {
+                let told = gx_view::seat_view::word_votes(r.frames, at, words.len());
+                let told: Option<Vec<u32>> = told.map(Iterator::collect);
+                let ok = told.as_ref() == Some(&words) && want_cards.is_empty();
+                return check(ok, format!("votes {told:?}"));
+            }
+            let seat = d.answerer;
+            let Some(count) = gx_view::seat_view::round_picks(
+                r.frames,
+                at,
+                r.slots,
+                seat,
+                n,
+                |_, card, votes| got.push((card, votes)),
+            ) else {
                 return Observed::Differs("the decision is no APNAP round over objects".into());
             };
             if count != got.len() {
@@ -554,7 +650,13 @@ impl<G: Layout> Game<G> {
         want_cards.sort_unstable();
         got.sort_unstable();
         let ok = want_cards == got;
-        let shown: Vec<String> = got.iter().map(|&c| self.card_word(c)).collect();
+        let shown: Vec<String> = got
+            .iter()
+            .map(|&(c, votes)| match votes {
+                0 => self.card_word(c),
+                n => format!("{} {n}", self.card_word(c)),
+            })
+            .collect();
         check(ok, format!("picked {}: {}", got.len(), shown.join(", ")))
     }
 

@@ -18,13 +18,9 @@ use crate::lower::{args, kind, shape};
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::keyword::Keyword;
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &["Ability::DungeonRoom"];
-
 /// This lane's hooks: the room ability.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -39,11 +35,6 @@ fn ability(a: &Value) -> Answer<Ability> {
 /// The release's flag of a dungeon only a named venture begins (CR 701.49d).
 fn by_name_only(a: &Value) -> bool {
     kind(a) == Some("Unique") && args(a).str() == Some("VentureOnlyByName")
-}
-
-/// The flag's own kinds lower here, and no other unique ability's.
-fn exempt(a: &Value, k: &str) -> bool {
-    by_name_only(a) && matches!(k, "Ability::Unique" | "UniqueAbility::VentureOnlyByName")
 }
 
 fn room(x: &Value) -> Result<Ability, crate::lower::Refusal> {

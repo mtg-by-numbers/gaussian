@@ -1,0 +1,39 @@
+# CR 702.162a: More Than Meets the Eye is an alternative cost that can be paid when a static permission lets its
+# controller cast the card from the top of their library.
+scenario a-real-converted-spell-is-cast-from-the-top-of-the-library
+cites 702.162a
+source cr-rule 702.162a
+seats 4
+format commander
+tag keyword cast oracle multiplayer
+def "Card E" oracle cc18e782-a965-404f-96f1-348f3ed799fd
+def "Top Seer" oracle 10758aa7-0f64-499f-8010-514e8fc31b7e
+
+[setup]
+card p1 battlefield "Top Seer" as @seer
+card p1 library "Card E" as @e
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{W}{U}{B}
+turn p1 main1
+priority p1
+
+[expect]
+zone @e library
+castable-as @e converted
+
+[actions]
+p1 cast @e as converted
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @e battlefield
+back-face-up @e
+has-type @e artifact
+not-type @e creature
+mana-value @e 4

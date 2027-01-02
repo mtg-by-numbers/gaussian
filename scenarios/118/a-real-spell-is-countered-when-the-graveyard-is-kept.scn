@@ -1,0 +1,42 @@
+# 0144d9bb: p2 keeps their graveyard, and the spell is countered.
+scenario a-real-spell-is-countered-when-the-graveyard-is-kept
+cites 118.12a
+source cr-rule 118.12a
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Card A" oracle 0144d9bb-d3cb-4c23-b133-6653d7c3a76d
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Card A" as @s
+card p2 hand "Card B" as @c
+card p2 graveyard "Card C" as @g
+card p2 graveyard "Card B" as @h
+card p1 graveyard "Card B" as @m
+mana p2 {1}{G}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+mana p1 {1}{U}
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @c
+p2 pass
+p3 pass
+p4 pass
+p1 cast @s target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose no
+[expect]
+zone @g graveyard
+zone @h graveyard
+zone @c graveyard
+count p1 hand 1

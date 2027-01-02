@@ -12,15 +12,18 @@
 //! program lookup per entry per walk, then one filter test per slot in R (at
 //! most four clause compares; a subtype atom adds one program lookup).
 
+pub(super) mod board;
 mod compound;
 pub(super) mod count;
+pub mod entered;
 pub(super) mod entries;
 mod filtered;
 mod hand;
 mod host;
 mod locked;
-mod negate;
+pub(super) mod negate;
 
+use self::board::Board;
 use super::dep::trial;
 use super::{ChEntry, ID, Walk, ch_flag, effect_controller, field, sig, sig_of};
 use crate::ce::part::{Part, Rel, zone_bit};
@@ -163,14 +166,26 @@ impl Cx<'_, '_> {
         if f.reads_counters_put() {
             c.seat_history = self.counters_put(obj, you);
         }
+        // CR 702.95b, 611.3a.
+        if f.reads_pair() {
+            let cells = (facts.slots, facts.links, facts.links_free, facts.n);
+            c.worn |= super::pairs::bits(cells, obj, e.src);
+        }
+        // CR 508.1, 611.3a.
+        if let Some(of) = f.last_attack() {
+            let links = (facts.links, facts.links_free);
+            c.worn |= super::last_attack::bit(links, obj, of, (w.controller(), you));
+        }
+        c.worn |= self.dealt(f, obj);
+        let attached = if f.reads_attached() {
+            host_of(facts, e.src)
+        } else {
+            0
+        };
         let mut cx = FilterCx {
             controller: you,
             source: e.src,
-            attached: if f.reads_attached() {
-                host_of(facts, e.src)
-            } else {
-                0
-            },
+            attached,
             source_card: 0,
             // CR 201.5, 611.3a: "creatures named this", the source's own name.
             source_name: if f.reads_source_name()
@@ -196,31 +211,65 @@ impl Cx<'_, '_> {
         // CR 607.2: the source's own choice, which only a chosen-type or
         // chosen-colour atom reads.
         if f.reads_chosen() {
-            let m = match self.chosen.get() {
-                Some((src, m)) if src == e.src => m,
-                _ => {
-                    let m = super::chosen::marks(facts, e.src);
-                    self.chosen.set(Some((e.src, m)));
-                    m
-                }
-            };
-            super::chosen::set_cx(&mut cx, m);
-            // CR 205.3m, 613.1d: `filter_subtypes` marks an object with every
-            // creature type via `ALL_CREATURE_SUBTYPE`. Clear that marker when
-            // the chosen id is not a creature subtype (or under the engine
-            // mutant that hides all-creature-types from static chosen-type
-            // scopes).
-            if (cx.chosen_type != 0 && !self.prog.is_creature_subtype(cx.chosen_type))
-                || gx_state::mutant::on("static-chosen-type-all-types-unseen")
-            {
-                for cell in &mut c.subtypes {
-                    if *cell == pf::ALL_CREATURE_SUBTYPE {
-                        *cell = 0;
-                    }
+            self.apply_chosen(e.src, &mut c, &mut cx);
+        }
+        pf::test(f, &c, &cx)
+            && (!f.holds(pf::atom::CONTROLLER_HAS) || self.controller_has(f, w.controller()))
+    }
+
+    /// Fills `cx`'s chosen-value fields from `src` and clears `ALL_CREATURE_SUBTYPE` when needed.
+    fn apply_chosen(&self, src: u32, c: &mut pf::Candidate, cx: &mut FilterCx) {
+        let m = match self.chosen.get() {
+            Some((s, m)) if s == src => m,
+            _ => {
+                let m = super::chosen::marks(self.f, src);
+                self.chosen.set(Some((src, m)));
+                m
+            }
+        };
+        super::chosen::set_cx(cx, m);
+        // CR 205.3m, 613.1d: `filter_subtypes` marks an object with every
+        // creature type via `ALL_CREATURE_SUBTYPE`. Clear that marker when
+        // the chosen id is not a creature subtype (or under the engine
+        // mutant that hides all-creature-types from static chosen-type
+        // scopes).
+        if (cx.chosen_type != 0 && !self.prog.is_creature_subtype(cx.chosen_type))
+            || gx_state::mutant::on("static-chosen-type-all-types-unseen")
+        {
+            for cell in &mut c.subtypes {
+                if *cell == pf::ALL_CREATURE_SUBTYPE {
+                    *cell = 0;
                 }
             }
         }
-        pf::test(f, &c, &cx)
+    }
+
+    /// Whether `seat` satisfies every [`pf::atom::CONTROLLER_HAS`] atom in `f` (CR 109.4, 611.3a).
+    #[cold]
+    #[inline(never)]
+    fn controller_has(&self, f: &pf::Filter, seat: u8) -> bool {
+        let bf = zone::segment(
+            self.f.order,
+            self.f.zones,
+            self.f.index,
+            zone::battlefield(self.f.n),
+        );
+        controller_has(self.prog, f, seat, bf, self.f.slots, |si| {
+            self.entries.get(si)
+        })
+    }
+
+    /// The [`pf::atom::worn`] bit of the damage the object `obj` has dealt, or of the stickers on it, where `f` asks
+    /// (CR 120.2a, 123.4, 611.3a).
+    #[inline]
+    fn dealt(&self, f: &pf::Filter, obj: u32) -> u8 {
+        match f.has_dealt() {
+            0 if f.stickers() != 0 => {
+                crate::ce::sticker::worn(self.f.stickers(), obj, f.stickers())
+            }
+            0 => 0,
+            of => super::last_attack::dealt((self.f.links, self.f.links_free), obj, of),
+        }
     }
 
     /// The [`gx_prog::filter::atom::seat_history`] bits of the counters put on the object `obj`
@@ -253,6 +302,46 @@ impl Cx<'_, '_> {
 pub(super) fn reaches_zones(pf: Option<&pf::Filter>) -> bool {
     pf.is_some_and(|f| f.reads_zone())
         && !gx_state::mutant::on("static-zone-scope-battlefield-only")
+}
+
+/// The slots of the zones `of` ([`zone_bit`]) off the battlefield: what a scope that names them
+/// ([`off_zones`]) can reach beside it (CR 611.3a).
+pub(crate) fn off_field<'a>(f: &Facts<'a>, of: u8) -> impl Iterator<Item = usize> + use<'a> {
+    let (order, zones, index, n) = (f.order, f.zones, f.index, f.n);
+    (0..=zone::command(n))
+        .filter(move |&z| ce::zone_bit_of(z, n) & of & !zone_bit::BATTLEFIELD != 0)
+        .flat_map(move |z| zone::segment(order, zones, index, z))
+        .map(|&si| usize::from(si))
+}
+
+/// The zones off the battlefield that a part's program filter lets through, 0 for one that names no
+/// zone ([`reaches_zones`]).
+pub(crate) fn off_zones(pf: Option<&pf::Filter>) -> u8 {
+    use zone_bit::{COMMAND, EXILE, GRAVEYARD, HAND, LIBRARY, STACK};
+    let Some(f) = pf.filter(|_| reaches_zones(pf)) else {
+        return 0;
+    };
+    // Engine point (CR 109.2a): wrong, a card in a library or a hand keeps the entry it had.
+    let hidden = !gx_state::mutant::on("zone-scope-skips-hidden-cards");
+    [LIBRARY, HAND, GRAVEYARD, STACK, EXILE, COMMAND]
+        .into_iter()
+        .filter(|&z| f.admits_zone(z) && (hidden || z & (LIBRARY | HAND) == 0))
+        .fold(0, |w, z| w | z)
+}
+
+/// The zones whose [`off_field`] slots a walk that widens takes for the scope of entry `i` too: those that
+/// a static's filter names. Engine point (wrong): such a slot keeps the entry it had while the
+/// battlefield is walked again.
+pub(super) fn widens_off_field(prog: &dyn Program, ents: &[u8], i: usize) -> u8 {
+    use gx_prog::side::{ZONE_SCOPE, flag};
+    if prog.side_flags() & flag(ZONE_SCOPE) == 0 || ce::record_at(ents, i) != NO_RECORD {
+        return 0;
+    }
+    let e = ce::entry_from_bytes(ents.get(CeEntry::SIZE * i..).unwrap_or(&[]));
+    if gx_state::mutant::on("zone-scope-not-walked-again") {
+        return 0;
+    }
+    off_zones(prog.part_filter(e.routine, e.part))
 }
 
 impl Walk<'_, '_> {
@@ -404,36 +493,6 @@ impl Walk<'_, '_> {
         (fl.self_only || p.cda).then_some(src)
     }
 
-    fn controls_commander(&self, ctl: u8) -> bool {
-        let bf = zone::segment(
-            self.f.order,
-            self.f.zones,
-            self.f.index,
-            zone::battlefield(self.f.n),
-        );
-        let made = status::PHASED_OUT | status::TOKEN | status::COPY;
-        for &si in bf {
-            let si = usize::from(si);
-            let Some(slot) = self.f.slots.get(si) else {
-                continue;
-            };
-            if slot.status & made != 0
-                || slot.owner() != ctl
-                || gx_state::event::emit::commander::index_of(slot.cmdr).is_none()
-                // Engine point `second-commander-ignored` (wrong, CR 702.124e):
-                // only the first designated commander is "your commander".
-                || (gx_state::mutant::on("second-commander-ignored")
-                    && gx_state::event::emit::commander::index_of(slot.cmdr) != Some(0))
-            {
-                continue;
-            }
-            if self.entry(si).is_some_and(|w| w.controller() == ctl) {
-                return true;
-            }
-        }
-        false
-    }
-
     /// Whether `e` exists in this walk (CR 613.6): a record always, a static
     /// once started, a granted static while not dormant and still in the grant
     /// table (CR 113.10b, 113.10c), or a printed static while its source still
@@ -510,162 +569,13 @@ impl Walk<'_, '_> {
         use crate::ce::part::static_cond;
         let ctl = effect_controller(self.f, self.walk, e);
         let code = e.reserve as u8;
-        if code == static_cond::COMPOUND {
-            return self.compound_holds(e, ctl);
-        }
         if let Some(over) = over.filter(|_| code == static_cond::CONTROLS_AT_LEAST) {
             return self
                 .controls_over(e, over, trial::ALL)
                 .is_some_and(|(have, need)| need == 0 || have >= need);
         }
-        let (mut arg, mut filter) = ((0, 0), None);
-        // Two codes keep an argument for the flag of a negation alone (`turned` reads it).
-        let bare = matches!(
-            code,
-            static_cond::DURING_YOUR_TURN | static_cond::CITYS_BLESSING
-        );
-        if !bare && static_cond::gate(code).arg {
-            // A source slot that is gone holds nothing.
-            let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {
-                return false;
-            };
-            arg = crate::ce::cond::entry_arg(self.f, self.prog, slot, e);
-            if matches!(
-                code,
-                static_cond::CONTROLS_AT_LEAST
-                    | static_cond::HOST_MATCHES
-                    | static_cond::SOURCE_MATCHES
-            ) {
-                filter = crate::ce::cond::entry_filter(self.f, self.prog, slot, e);
-            }
-        }
-        let ask = compound::Ask {
-            e,
-            code,
-            arg,
-            filter,
-        };
-        self.asked(&ask, ctl)
-    }
-
-    /// Whether condition `q` holds with `ctl` as its "you" (CR 109.5).
-    fn asked(&self, q: &compound::Ask<'_>, ctl: u8) -> bool {
-        use crate::ce::part::static_cond;
-        let (mask, n) = q.arg;
-        match q.code {
-            static_cond::CITYS_BLESSING => crate::ce::seat_blessed(self.f, ctl),
-            static_cond::HAS_DESIGNATION => crate::ce::seat_designated(self.f, ctl, mask),
-            static_cond::MAX_SPEED => crate::ce::seat_max_speed(self.f, ctl),
-            static_cond::CONTROLS_AT_LEAST => {
-                n == 0 || self.count_gate(q.e, mask, ctl, q.filter) >= i32::from(n)
-            }
-            static_cond::CONTROLS_COMMANDER => self.controls_commander(ctl),
-            static_cond::HOST_CONTROLLER_MONARCH => self.host_monarch(q.e) == Some(true),
-            static_cond::HOST_CONTROLLER_NOT_MONARCH => self.host_monarch(q.e) == Some(false),
-            static_cond::HOST_MATCHES | static_cond::SOURCE_MATCHES => self.host_matches(q, ctl),
-            // CR 102.1, 500.1: the controller is the active player.
-            static_cond::DURING_YOUR_TURN => ctl == self.f.active,
-            static_cond::LIFE_AT_LEAST => self
-                .f
-                .seats
-                .get(usize::from(ctl))
-                .is_some_and(|s| s.life >= i32::from(n)),
-            c if crate::ce::cond::is_yard(c) => self.yard_holds(q, ctl),
-            static_cond::DEVOTION_AT_LEAST => self.devotion_holds(q, ctl),
-            static_cond::TURN_HISTORY => self.history_holds(q.arg, ctl, q.e.src),
-            static_cond::OPPONENT_SEAT_COUNTERS => self.opponent_seat_counters_holds(q.arg, ctl),
-            static_cond::LINKED_CREATURE_CARD => {
-                crate::ce::linked::entry_holds(self.f, self.prog, q.e.src, n)
-            }
-            // The seat's life total over the one it started at (CR 119.1,
-            // 103.4): `i32`, so a total below the start is negative and
-            // fails every `n` of one or more, never a wrapped positive.
-            static_cond::LIFE_OVER_START => self
-                .f
-                .seats
-                .get(usize::from(ctl))
-                .zip(derive::start_life(self.f.seat_facts, usize::from(ctl)))
-                .is_some_and(|(s, start)| {
-                    if q.arg.0 == static_cond::AT_MOST_HALF {
-                        s.life <= start / 2
-                    } else {
-                        s.life - start >= i32::from(n)
-                    }
-                }),
-            _ => true,
-        }
-    }
-
-    /// Whether tally `id` of `ctl` holds the entry of `src` itself, for a static that asks for
-    /// another's (CR 400.7): the source's `gx_prog::spell::tally::OWN_ENTRY` mark tells.
-    fn own_entry(&self, id: u16, ctl: u8, src: u32) -> bool {
-        use crate::repl_index::unearth::{has_live_links, live_links};
-        use gx_prog::spell::tally::{OWN_ENTRY, own_entry};
-        let (f, watches) = (self.f, self.prog.history_watches());
-        // The value with every flag: whether the watch asks for another at all.
-        own_entry(watches, id, ctl, !7 | u16::from(ctl))
-            && has_live_links(f.links_free, f.links.len())
-            && live_links(f.links_free, f.links.len())
-                .filter_map(|i| f.links.get(i))
-                .any(|r| {
-                    r.link == OWN_ENTRY && r.owner == src && own_entry(watches, id, ctl, r.value)
-                })
-    }
-
-    /// Whether `ctl`'s own this-turn tally `id` (CR 500.4) is at least `n` (CR 611.3a).
-    #[cold]
-    #[inline(never)]
-    fn history_holds(&self, (id, n): (u16, u8), ctl: u8, src: u32) -> bool {
-        gx_prog::spell::tally::assert_read(self.prog.tally_reads(), id);
-        let tally = |s: usize| {
-            self.f
-                .history
-                .get(s)
-                .and_then(|h| h.get(usize::from(id)))
-                .map_or(0, |&t| i32::from(t))
-        };
-        // Engine point: every seat's tally counts, not only the
-        // controller's own (CR 611.3a, "under your control").
-        let have = if gx_state::mutant::on("static-turn-history-any-seat") {
-            (0..self.f.n_seats).map(tally).sum()
-        } else {
-            tally(usize::from(ctl)) - i32::from(self.own_entry(id, ctl, src))
-        };
-        // Engine point: "two or more" reads as "more than two" (CR 611.3a).
-        if gx_state::mutant::on("static-turn-history-strict") {
-            have > i32::from(n)
-        } else {
-            have >= i32::from(n)
-        }
-    }
-
-    /// Whether some living opponent of `ctl` has at least `n` seat counters of
-    /// kind `id` (CR 122.1f, 611.3a, 102.2, 800.4a).
-    #[cold]
-    #[inline(never)]
-    fn opponent_seat_counters_holds(&self, (id, n): (u16, u8), ctl: u8) -> bool {
-        let need = u16::from(n);
-        let kind = id as u8;
-        (0..self.f.n_seats.min(8)).any(|s| {
-            s != usize::from(ctl)
-                && (self.f.left & (1u8 << s)) == 0
-                && s < self.f.seats.len()
-                && gx_state::event::counter::of_seat(self.f.seats, self.f.seat_facts, s, kind)
-                    >= need
-        })
-    }
-
-    /// Whether the controller of the host of `e`'s source holds the monarch
-    /// designation, with the host's controller as the walk has it (CR 726.2,
-    /// 611.3a, 613.1b): `None` with no host (unattached or gone, CR 400.7) or
-    /// no such seat. A layer-2 control change of the host made earlier in this
-    /// walk counts, whatever the store controller still says.
-    fn host_monarch(&self, e: &CeEntry) -> Option<bool> {
-        let slot = self.f.slots.get(e.src as u16 as usize)?;
-        let host = self.f.resolve(slot.attached)?;
-        let ctl = self.entry(host)?.controller();
-        let bit = 1u8 << gx_state::event::designation::MONARCH;
-        Some(self.f.seats.get(usize::from(ctl))?.designations & bit != 0)
+        // A code no walk decides has no entry here unless it holds (`ce::cond::dynamic_holds`).
+        self.entry_asked(e, ctl).unwrap_or(true)
     }
 
     /// A `CONTROLS_AT_LEAST` entry `e`'s count over the trial copies `over`,
@@ -685,10 +595,16 @@ impl Walk<'_, '_> {
         let slot = self.f.slots.get(e.src as u16 as usize)?;
         let ctl = effect_controller(self.f, self.walk, e);
         let (mask, n) = crate::ce::cond::entry_arg(self.f, self.prog, slot, e);
+        // A count of counters names no card type; no trial changes them.
+        let types = if mask & static_cond::COUNTERS_ON_THEM == 0 {
+            mask
+        } else {
+            0
+        };
         let have = if n == 0 {
             0
         } else {
-            self.count_over(mask, 1, ctl, 0, over, win)
+            self.count_over(types, 1, ctl, 0, over, win)
         };
         Some((have, i32::from(n)))
     }
@@ -714,6 +630,66 @@ fn word_mask(k: usize, (lo, hi): (usize, usize)) -> u32 {
     let start = lo.saturating_sub(base);
     let end = (hi - base).min(32);
     (u32::MAX << start) & (u32::MAX >> (32 - end))
+}
+
+/// Whether `seat` satisfies every [`pf::atom::CONTROLLER_HAS`] atom in `f` (CR 109.4, 611.3a),
+/// counting non-phased battlefield slots whose `entry` is controlled by `seat` and matches the
+/// packed card type or subtype.
+#[cold]
+#[inline(never)]
+pub fn controller_has(
+    prog: &dyn Program,
+    f: &pf::Filter,
+    seat: u8,
+    bf: &[u16],
+    slots: &[gx_state::store::d01_store_identity_zones::Slot],
+    mut entry: impl FnMut(usize) -> Option<ChEntry>,
+) -> bool {
+    if gx_state::mutant::on("controller-has-ignored") {
+        return true;
+    }
+    for a in f.atoms.iter().take(usize::from(f.atoms_n)) {
+        if a.kind != pf::atom::CONTROLLER_HAS {
+            continue;
+        }
+        let threshold = i16::from(a.value as u8 & 0x7f);
+        let is_sub = a.value & 0x80 != 0;
+        let code = usize::from((a.value as u16) >> 8);
+        let mut n = 0u32;
+        for &raw in bf {
+            let si = usize::from(raw);
+            let phased = slots
+                .get(si)
+                .is_some_and(|s| s.status & status::PHASED_OUT != 0);
+            let Some(e) = (!phased).then(|| entry(si)).flatten() else {
+                continue;
+            };
+            if e.controller() == seat && entry_matches_has(prog, f, &e, is_sub, code) {
+                n += 1;
+            }
+        }
+        if !pf::compare(a.cmp, n.min(i16::MAX as u32) as i16, threshold) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Whether battlefield `ChEntry` `e` matches the type or subtype packed in `CONTROLLER_HAS`.
+fn entry_matches_has(
+    prog: &dyn Program,
+    f: &pf::Filter,
+    e: &ChEntry,
+    is_sub: bool,
+    code: usize,
+) -> bool {
+    if !is_sub {
+        return super::types(e) & (1u16 << code) != 0;
+    }
+    let sub_id = f.subs.get(code).copied().unwrap_or(0);
+    sub_id != 0
+        && (super::subtype::of(prog, e).contains(&sub_id)
+            || (e.flags & ch_flag::ALL_CREATURE_TYPES != 0 && prog.is_creature_subtype(sub_id)))
 }
 
 /// What the object `src` is attached to, 0 for nothing. A player host has no slot to resolve; the

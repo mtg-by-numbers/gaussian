@@ -1,0 +1,41 @@
+# Mana alone pays for a required waterbend cost of {5} beside {U}{U}; one mana less does not (CR 701.67a).
+scenario waterbend-of-12d91743-is-paid-with-mana
+cites 701.67 701.67a
+source cr-rule 701.67a
+seats 4
+format commander
+tag cost waterbend oracle multiplayer
+def "Card Under Test" oracle 12d91743-1ccb-4f2b-b2a9-1c2b34f7c8eb
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Ox" oracle 0f7c70c4-9795-4c76-8b27-043942a963c6
+
+[setup]
+card p1 hand "Card Under Test" as @s
+card p1 battlefield "Stand-in Bear" as @t tapped
+mana p1 {5}{U}{U}
+card p1 library "Stand-in Ox" as @l1
+card p1 library "Stand-in Ox" as @l2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+p1 choose @l1
+
+[expect]
+zone @s battlefield
+pool p1 0

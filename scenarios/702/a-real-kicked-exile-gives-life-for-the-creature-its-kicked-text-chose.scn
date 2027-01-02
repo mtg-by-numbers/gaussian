@@ -1,0 +1,41 @@
+# Two seats. A real kicker sorcery chooses a creature of mana value 3 or less, or any when it was
+# kicked, exiles it, and its controller gains life equal to its mana value as it last was on the
+# battlefield (CR 702.33g, 608.2h): the steps after the choice are about that one creature.
+scenario a-real-kicked-exile-gives-life-for-the-creature-its-kicked-text-chose
+cites 702.33g
+source cr-rule 702.33g
+seats 2
+format duel
+tag oracle kicker target life
+def "Card A" oracle 4af2e62f-150e-4fd0-98b0-c6e72f5f9a51
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Field Ox" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+
+[setup]
+card p1 hand "Card A" as @spell
+card p2 battlefield "Bear" as @bear
+card p2 battlefield "Field Ox" as @ox
+mana p1 {W}{W}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell kick 1
+
+[expect]
+decision p1 choose
+offered target @bear
+offered target @ox
+
+[actions]
+p1 choose target @ox
+p1 pass
+p2 pass
+
+[expect]
+zone @ox exile
+zone @bear battlefield
+life p1 20
+life p2 24

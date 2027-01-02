@@ -1,0 +1,42 @@
+# Four seats. p2 mills four cards at once: an enchantment (b5018037-cf4e-46d2-86c3-fb8eec6e44d1) puts one counter on an Advisor and
+# none on another creature.
+scenario a-real-enchantment-puts-one-counter-for-a-mill-of-four-cards
+cites 701.17a
+source cr-rule 701.17a
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Adv" oracle 1adc4691-20cf-4f55-af85-3132fe1ff2a8
+def "Card Advise" oracle b5018037-cf4e-46d2-86c3-fb8eec6e44d1
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card Advise" as @c
+card p1 battlefield "Card Adv" as @w
+card p1 battlefield "Card Bear" as @v
+mana p1 {2}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c
+p1 choose 1
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+counter @w +1/+1 1
+counter @v +1/+1 0
+count p2 library 8

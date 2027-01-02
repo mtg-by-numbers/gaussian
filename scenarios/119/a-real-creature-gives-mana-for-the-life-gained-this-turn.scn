@@ -1,0 +1,30 @@
+# Four seats. A creature (97e18a8d) gives as much mana of one colour as its player gained life this turn, five.
+scenario a-real-creature-gives-mana-for-the-life-gained-this-turn
+cites 119.3
+source cr-rule 119.3
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Alch" oracle 97e18a8d-9068-4782-a744-280d28c68228
+
+[setup]
+card p1 battlefield "Card Alch" as @x
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op GAIN_LIFE p1 5
+
+[expect]
+life p1 45
+
+[actions]
+p1 activate @x ability 9
+
+[expect]
+pool p1 5
+tapped @x

@@ -2773,15 +2773,21 @@ impl Canon {
         Some(Answer::Announce(u32::from(recs[i].mode)))
     }
 
-    /// A target as a record; `None` for `Target::None` and `Target::Ability` (F4), which the contract has no ref
-    /// for: encoded as `REF_NONE`, two different targets would read alike.
+    /// A target as a record; `None` for `Target::None` (F4). An ability on the stack has no ref (CR 113): it is
+    /// `REF_NONE` with `x` its place from the bottom over the abilities there ([`stack_ability_pos`], #7878).
     pub(crate) fn target_rec(&mut self, game: &Game, t: &Target) -> Option<OptRec> {
-        let (target, owner) = match t {
-            Target::Player(q) => (seat_ref(q.0), None),
-            Target::Object(id) => (self.r(Some(*id)), owner_of(game, *id)),
-            Target::None | Target::Ability(_) => return None,
+        let (target, owner, ability) = match t {
+            Target::Player(q) => (seat_ref(q.0), None, 0),
+            Target::Object(id) => (self.r(Some(*id)), owner_of(game, *id), 0),
+            Target::Ability(serial) => {
+                let items = game.state.stack.iter().map(|i| (i.serial, i.kind != StackKind::Spell));
+                let pos = stack_ability_pos(items, *serial)?;
+                let by = game.state.stack.iter().find(|i| i.serial == *serial)?.controller.0;
+                (REF_NONE, Some(by), pos)
+            }
+            Target::None => return None,
         };
-        Some(OptRec { kind: act::TARGET, target, owner, ..OptRec::default() })
+        Some(OptRec { kind: act::TARGET, target, owner, ability, ..OptRec::default() })
     }
 
     /// The purpose of a target choice: the asking act of the cast or activation being paid for, its source

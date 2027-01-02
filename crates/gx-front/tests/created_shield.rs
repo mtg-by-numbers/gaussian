@@ -199,13 +199,14 @@ fn another_defender_set_refuses_by_shape() {
     let opponents = r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#;
     let got = filter::filter(&json(&attacking_defender(opponents))).expect("lowers");
     assert_eq!(got, Filter::AttackingPlayer(Relation::Opponent));
-    for players in [
-        r#"{"args":{"kind":"All"},"kind":"All"}"#,
-        r#"{"args":0,"kind":"Targets"}"#,
-    ] {
-        let got = filter::filter(&json(&attacking_defender(players))).expect_err("refused");
-        assert_eq!(got, "shape:attacking defender");
-    }
+    // Of every player it is you or an opponent (CR 102.2): a planeswalker that is attacked is neither.
+    let all = r#"{"args":{"kind":"All"},"kind":"All"}"#;
+    let got = filter::filter(&json(&attacking_defender(all))).expect("lowers");
+    let each = [Relation::You, Relation::Opponent].map(Filter::AttackingPlayer);
+    assert_eq!(got, Filter::AnyOf(each.to_vec()));
+    let targets = r#"{"args":0,"kind":"Targets"}"#;
+    let got = filter::filter(&json(&attacking_defender(targets))).expect_err("refused");
+    assert_eq!(got, "shape:attacking defender");
 }
 
 #[test]

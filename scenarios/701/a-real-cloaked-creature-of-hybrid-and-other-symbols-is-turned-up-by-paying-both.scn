@@ -1,0 +1,54 @@
+# A cloaked creature card turns face up for its whole mana cost, one generic and one hybrid.
+# Its lands are tapped by themselves.
+scenario a-real-cloaked-creature-of-hybrid-and-other-symbols-is-turned-up-by-paying-both
+cites 701.58b
+source cr-rule 701.58b
+seats 4
+format commander
+tag oracle
+def "Moss Bear" oracle 03e04034-48b5-4f1f-9859-2b46dedf4d8b
+def "Gray Maker" oracle 49c0aac5-d650-4ada-a194-3bf77f104bc1
+def "Green Dell" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Gray Maker" as @m
+card p1 library "Moss Bear" as @b
+card p1 battlefield "Green Dell" as @f
+card p1 battlefield "Red Peak" as @r
+mana p1 {2}
+autopay
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m ability 0
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-down @b
+pool p1 0
+playable @b up
+
+[actions]
+p1 play @b up
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+face-up @b
+tapped @f
+tapped @r
+has-keyword @b vigilance

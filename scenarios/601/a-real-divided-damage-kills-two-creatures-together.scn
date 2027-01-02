@@ -1,0 +1,47 @@
+# Four seats. Real creature fbf9f8c5 divides 4 as 3 and 1 among d72031e1 (toughness 3, triggers when
+# it or another creature dies) and b7ad11dc (toughness 1, triggers when another creature dies).
+# Both are dealt lethal damage in one event (CR 608.2f) and die at the same time (CR 704.3), so
+# each sees the other die (CR 603.10a): three triggers after the enters trigger.
+scenario a-real-divided-damage-kills-two-creatures-together
+cites 601.2d
+source cr-rule 704.3
+seats 4
+format commander
+tag trigger target divide dies oracle multiplayer
+def "Stand-in Ember" oracle fbf9f8c5-849f-45d5-8129-5fc683c21a04
+def "Stand-in Mourner" oracle b7ad11dc-c962-4034-b15a-a080c6fff75f
+def "Stand-in Miller" oracle d72031e1-c8cf-4e57-b15b-6a5eaacff1e2
+
+[setup]
+card p1 hand "Stand-in Ember" as @ember
+card p2 battlefield "Stand-in Miller" as @a
+card p3 battlefield "Stand-in Mourner" as @b
+mana p1 {3}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ember
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @a
+p1 choose target @b
+p1 choose done
+p1 choose 3
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+zone @b graveyard
+events TriggerPend 4
+decision p2 trigger-order

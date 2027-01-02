@@ -126,6 +126,103 @@ fn live(g: &St) -> u32 {
         .count() as u32
 }
 
+/// 611.2a, 514.2, 514.3a, 800.4m: "until the end of your next turn" goes on through every cleanup step of
+/// the turn it was made in and the turns of others, and ends in the cleanup of its controller's next
+/// one, or as the turn of a player who left would have begun.
+#[test]
+fn the_end_of_your_next_turn_is_never_this_turns() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let bf = pack_dest(zone::battlefield(n4::N), Pos::Bottom);
+    let ev = Event::zone_move(0, 0, bf, Cause::Create).with_b(1);
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+    let a = g.obj(0).unwrap().to_u32();
+    let begin = |g: &mut St, d: &mut Dv, seat| {
+        emit::<NoJournal, (), St>(g, d, &mut (), &Event::new(EventKind::TurnBegin, 1).with_seat(seat), &[]).unwrap();
+    };
+    begin(&mut g, &mut d, 2);
+    add(&mut g, &mut d, 0, a, dur::END_OF_YOUR_NEXT_TURN, 5, 2);
+    for at in [
+        Point::Check,
+        Point::Cleanup(5),
+        Point::Cleanup(5),
+        Point::TurnBegins(2),
+    ] {
+        assert_eq!(end_all(&mut g, &mut d, at), 0, "{at:?}");
+    }
+    begin(&mut g, &mut d, 3);
+    assert_eq!(end_all(&mut g, &mut d, Point::Cleanup(6)), 0);
+    begin(&mut g, &mut d, 2);
+    assert_eq!(end_all(&mut g, &mut d, Point::Cleanup(9)), 1);
+    add(&mut g, &mut d, 0, a, dur::END_OF_YOUR_NEXT_TURN, 9, 2);
+    let left = core::mem::offset_of!(gx_state::store::d13_multiplayer::SeatHeader, left);
+    g.header.seat_fields[left] = 1 << 2;
+    assert_eq!(end_all(&mut g, &mut d, Point::TurnBegins(3)), 0);
+    assert_eq!(end_all(&mut g, &mut d, Point::TurnBegins(2)), 1);
+}
+
+/// 611.2a, 500.7, 613.7b, 800.4m: an effect "during that player's next turn" is made and applies to nothing; the
+/// turn of another player neither ends nor wakes it. As that turn begins it is the same effect until end of
+/// turn, with its own timestamp; for a player who left it ends then.
+#[test]
+fn an_effect_of_a_players_next_turn_sleeps_until_it_begins() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let bf = pack_dest(zone::battlefield(n4::N), Pos::Bottom);
+    let ev = Event::zone_move(0, 0, bf, Cause::Create).with_b(1);
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+    let a = g.obj(0).unwrap().to_u32();
+    assert!(dur::asleep(dur::DURING_NEXT_TURN_OF) && !dur::asleep(dur::END_OF_TURN));
+    add(&mut g, &mut d, 0, a, dur::DURING_NEXT_TURN_OF, 2, 0);
+    for at in [Point::Check, Point::Cleanup(5), Point::TurnBegins(3), Point::TurnBegins(2)] {
+        assert_eq!(end_all(&mut g, &mut d, at), 0, "{at:?}");
+    }
+    assert_eq!(ce::wakes(&*g, 3, 0), None);
+    let made = g.ce[0];
+    let (k, now) = ce::wakes(&*g, 2, 0).expect("its turn");
+    assert_eq!((k, now.dur_kind, now.ts, now.src, now.scope), (0, dur::END_OF_TURN, made.ts, made.src, made.scope));
+    assert_eq!(ce::wakes(&*g, 2, 1), None);
+    let left = core::mem::offset_of!(gx_state::store::d13_multiplayer::SeatHeader, left);
+    g.header.seat_fields[left] = 1 << 2;
+    assert_eq!(end_all(&mut g, &mut d, Point::TurnBegins(3)), 0);
+    assert_eq!(end_all(&mut g, &mut d, Point::TurnBegins(2)), 1);
+}
+
+/// 611.2a, 511.3, 800.4m: "until that player's next combat phase ends" goes on through the combat phase it was
+/// made in, the ends of turns and the combats of others, and ends with the next one of that player, in the
+/// same turn or a later one, or as a turn of theirs would have begun once they have left.
+#[test]
+fn the_next_combat_of_a_player_is_never_the_one_that_goes_on() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let bf = pack_dest(zone::battlefield(n4::N), Pos::Bottom);
+    let ev = Event::zone_move(0, 0, bf, Cause::Create).with_b(1);
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+    let a = g.obj(0).unwrap().to_u32();
+    let phase = |seat, k, turn| Point::EndOfCombat(dur::combat_phase(seat, k, turn));
+    // The creature is seat 0's: its phases count, whoever was active as the record was made.
+    let made = dur::combat_phase(0, 1, 5);
+    for next in [phase(0, 2, 5), phase(0, 1, 9)] {
+        add(&mut g, &mut d, 0, a, dur::END_OF_COMBAT_OF, made, 0);
+        for at in [
+            Point::Check,
+            phase(0, 1, 5),
+            Point::Cleanup(5),
+            phase(3, 1, 6),
+            phase(2, 1, 7),
+            Point::TurnBegins(0),
+        ] {
+            assert_eq!(end_all(&mut g, &mut d, at), 0, "{at:?}");
+        }
+        assert_eq!(end_all(&mut g, &mut d, next), 1);
+    }
+    // CR 109.4: a phase of its controller, made in no combat phase.
+    add(&mut g, &mut d, 0, a, dur::END_OF_COMBAT_OF, dur::OF_ITS_CONTROLLER, 0);
+    assert_eq!(end_all(&mut g, &mut d, Point::TurnBegins(1)), 0);
+    assert_eq!(end_all(&mut g, &mut d, phase(1, 1, 6)), 0);
+    assert_eq!(end_all(&mut g, &mut d, phase(0, 1, 9)), 1);
+}
+
 /// 611.2a, 611.2b, 514.2: each duration ends at its own point and no other;
 /// "for as long as you control" ends when a layer-2 effect takes control
 /// (D12: the watch reads `chars`' controller, F4).
@@ -169,7 +266,7 @@ fn every_duration_ends_through_the_watch() {
         1,
         "its object left the battlefield"
     );
-    assert_eq!(end_all(&mut g, &mut d, Point::Cleanup), 1);
+    assert_eq!(end_all(&mut g, &mut d, Point::Cleanup(0)), 1);
     assert_eq!(live(&g), 2, "indefinite and still controlled");
     // Seat 1 gains control of `a` by a layer-2 effect: the store's
     // controller is unchanged, the layer-2 one is not.
@@ -182,7 +279,7 @@ fn every_duration_ends_through_the_watch() {
     for k in 7..12 {
         add(&mut g, &mut d, k, a, dur::END_OF_TURN, 0, 0);
     }
-    assert_eq!(end_all(&mut g, &mut d, Point::Cleanup), 5);
+    assert_eq!(end_all(&mut g, &mut d, Point::Cleanup(0)), 5);
     assert_eq!(live(&g), 2);
     assert_eq!(armed.disarm(), 0);
 }
@@ -270,7 +367,7 @@ fn indefinite_scoped_record_ends_when_object_leaves_zone() {
     let armed = gx_alloc::check::arm();
 
     // Record 0: INDEFINITE scoped to battlefield object `b`.
-    add(&mut g, &mut d, 0, b, dur::INDEFINITE, 0, 0);
+    add_scoped(&mut g, &mut d, 0, b, dur::INDEFINITE, 0);
     // Record 1: INDEFINITE with `scope = 0` (unscoped).
     add(&mut g, &mut d, 1, 0, dur::INDEFINITE, 0, 0);
     // Record 2: INDEFINITE scoped to exiled object `c` (non-battlefield zone).
@@ -326,7 +423,7 @@ fn indefinite_scoped_record_ends_when_object_leaves_zone() {
     assert_eq!(g.ce_free[0] & 1 << 3, 0, "locked-set record never ends");
     assert_eq!(live(&g), 3);
     assert_eq!(end_all(&mut g, &mut d, Point::Check), 0);
-    assert_eq!(end_all(&mut g, &mut d, Point::Cleanup), 0);
+    assert_eq!(end_all(&mut g, &mut d, Point::Cleanup(0)), 0);
     assert_eq!(live(&g), 3);
     assert_eq!(armed.disarm(), 0);
 }
@@ -374,14 +471,14 @@ fn only_a_controlled_record_reads_chars() {
     }
     assert!(!ce::reads_chars(&*g), "no record reads chars");
     let points = [
-        Point::Cleanup,
+        Point::Cleanup(0),
         Point::StepBegins(6),
         Point::StepBegins(7),
         Point::TurnBegins(0),
         Point::TurnBegins(1),
         Point::TurnBegins(3),
         Point::Check,
-        Point::EndOfCombat,
+        Point::EndOfCombat(0),
     ];
     let mut w = SCRATCH.lock().unwrap_or_else(|e| e.into_inner());
     for leave in [None, Some(b), Some(c)] {
@@ -443,6 +540,36 @@ fn while_tapped_ends_on_untap_or_leave() {
     let gy = pack_dest(zone::graveyard(0), Pos::Top);
     let bye = Event::zone_move(0, c, gy, Cause::Destroy);
     emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &bye, &[]).unwrap();
+    let (out, n) = ends(&g, &d, Point::Check);
+    assert_eq!(&out[..n], &[1, 2]);
+}
+
+/// CR 611.2b: `dur::WHILE_CONTROLLED_AND_TAPPED` holds while seat 0 controls `until` and that is tapped,
+/// ends as it untaps, and reads `chars` for the controller.
+#[test]
+fn while_controlled_and_tapped_ends_with_either() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut w = SCRATCH.lock().unwrap_or_else(|e| e.into_inner());
+    let bf = pack_dest(zone::battlefield(n4::N), Pos::Bottom);
+    for s in 0..3 {
+        let ev = Event::zone_move(0, s, bf, Cause::Create).with_b(1);
+        emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+    }
+    let [a, b, c] = [0, 1, 2].map(|s| g.obj(s).unwrap().to_u32());
+    for o in [b, c] {
+        let tap = Event::new(EventKind::Tap, 0).with_a(o);
+        emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &tap, &[]).unwrap();
+    }
+    add(&mut g, &mut d, 1, a, dur::WHILE_CONTROLLED_AND_TAPPED, b, 0);
+    add(&mut g, &mut d, 2, a, dur::WHILE_CONTROLLED_AND_TAPPED, c, 1);
+    assert!(ce::reads_chars(&*g));
+    chars::pull(&*g, &mut *d, &Prog, &mut *w).unwrap();
+    let (out, n) = ends(&g, &d, Point::Check);
+    assert_eq!(&out[..n], &[2], "both tapped, but seat 1 does not control `c`");
+    let untap = Event::new(EventKind::Untap, 0).with_a(b);
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &untap, &[]).unwrap();
+    chars::pull(&*g, &mut *d, &Prog, &mut *w).unwrap();
     let (out, n) = ends(&g, &d, Point::Check);
     assert_eq!(&out[..n], &[1, 2]);
 }
@@ -538,4 +665,31 @@ fn a_tracked_permanent_that_phases_out_ends_the_record() {
     assert!(check(&g, &mut d, true).is_empty(), "designations go on");
     put(&mut g, &mut d, EventKind::PhaseIn, taken, 0);
     assert_eq!(check(&g, &mut d, false), [0, 1, 2], "only the source is out");
+}
+
+/// CR 611.2b: at `Point::Lapse` only a "for as long as" record ends, and `lapse_reads` holds while one is live.
+#[test]
+fn a_batch_ends_only_what_lasts_for_as_long_as() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let bf = pack_dest(zone::battlefield(n4::N), Pos::Bottom);
+    for s in 0..2 {
+        let ev = Event::zone_move(0, s, bf, Cause::Create).with_b(1);
+        emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+    }
+    let (a, b) = (g.obj(0).unwrap().to_u32(), g.obj(1).unwrap().to_u32());
+    add_scoped(&mut g, &mut d, 0, b, dur::INDEFINITE, 0);
+    add(&mut g, &mut d, 1, b, dur::END_OF_TURN, 0, 0);
+    assert_eq!(ce::lapse_reads(&*g), None, "no such record");
+    add(&mut g, &mut d, 2, a, dur::WHILE_ON_BATTLEFIELD, b, 0);
+    assert_eq!(ce::lapse_reads(&*g), Some(false));
+    add(&mut g, &mut d, 3, a, dur::WHILE_CONTROLLED, b, 0);
+    assert_eq!(ce::lapse_reads(&*g), Some(true));
+    assert_eq!(end_all(&mut g, &mut d, Point::Lapse), 0, "both conditions hold");
+    let to = pack_dest(zone::graveyard(0), Pos::Top);
+    let ev = Event::zone_move(0, b, to, Cause::Destroy);
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+    assert_eq!(end_all(&mut g, &mut d, Point::Lapse), 2);
+    assert_eq!(end_all(&mut g, &mut d, Point::Check), 1, "what lost its one object waits for the check");
+    assert_eq!(live(&g), 1);
 }

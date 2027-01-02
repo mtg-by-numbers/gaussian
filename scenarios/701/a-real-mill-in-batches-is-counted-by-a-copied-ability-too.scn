@@ -1,0 +1,64 @@
+# CR 101.4, 603.2c, 603.3b, 701.17a, 707.2 (#8187). A creature of the first player has become a copy of the creature with Oracle id
+# ed5889c9 that the second controls. Each of four players mills 90 cards, 35 of them no lands, in more than one batch. Each of
+# the two abilities triggers once and makes 35 tokens.
+scenario a-real-mill-in-batches-is-counted-by-a-copied-ability-too
+cites 701.17a
+source cr-rule 701.17a
+seats 4
+format commander
+tag trigger mill oracle multiplayer token copy
+def "Card A" oracle ed5889c9-e524-40c1-9011-7559a992bb1b
+def "Card C" oracle 28f0765a-de09-4be3-b952-aee75b9ede03
+def "Card P" oracle 8d24e181-74c1-4913-a18a-59378ec7d9e7
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p2 battlefield "Card A" as @a
+card p1 battlefield "Stand-in Bear" as @x
+card p1 hand "Card P" as @p
+card p1 hand "Card C" as @c
+mana p1 {U}{U}{U}{U}{94}
+card p1 library "Stand-in Bear" x 10
+card p1 library "Stand-in Forest" x 80
+card p2 library "Stand-in Bear" x 10
+card p2 library "Stand-in Forest" x 80
+card p3 library "Stand-in Bear" x 10
+card p3 library "Stand-in Forest" x 80
+card p4 library "Stand-in Bear" x 5
+card p4 library "Stand-in Forest" x 85
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @p target @x target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c x 90 mode 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 2
+count p1 graveyard 92
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+events TriggerPend 2
+count p1 battlefield 36
+count p2 battlefield 36

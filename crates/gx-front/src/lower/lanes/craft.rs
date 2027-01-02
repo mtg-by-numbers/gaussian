@@ -4,9 +4,9 @@
 //! the printed mana, exile this permanent, exile the materials from among the
 //! controller's permanents and the cards in their graveyard; it returns the
 //! exiled card transformed under its owner (CR 400.7, 712.11a). The materials
-//! are one card, land or creature type named alone (CR 702.167b), the count
-//! one or exactly N. Every other form refuses by shape and the census keeps
-//! `Ability::Craft`; 702.167c is not lowered. Mutant branches sit behind
+//! are one card, land or creature type named alone (CR 702.167b), any object or a filter,
+//! the count one, exactly N, or N or more (announced, CR 601.2b). Every other form refuses by shape and the
+//! census keeps `Ability::Craft`. Mutant branches sit behind
 //! `gx_front::toggle`.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
@@ -16,18 +16,14 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::toggle;
 use gx_ir::ability::{Ability, Limits};
-use gx_ir::cost::{Cost, CostPart, ManaCost};
+use gx_ir::cost::{Cost, CostPart, ManaCost, Many};
 use gx_ir::effect::{Body, Destination, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
-use gx_ir::library::{Chosen, Dest, Library};
-
-/// None: the kinds are accepted through [`exempt`], inside the one shape.
-pub const KINDS: &[&str] = &[];
+use gx_ir::library::{Chosen, Dest, Library, Turned};
 
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -47,16 +43,10 @@ fn ability(a: &Value) -> Answer<Ability> {
     craft(a).map(lower)
 }
 
-/// Whether kind `k` is one the lowered craft shape carries.
-fn exempt(a: &Value, k: &str) -> bool {
-    (k == "Ability::Craft" || k.starts_with("Operand::") || k.starts_with("Comparison::"))
-        && craft(a).is_some_and(|x| lower(x).is_ok())
-}
-
 /// `Craft` to the activated ability (CR 702.167a).
 fn lower(x: &Value) -> Result<Ability, Refusal> {
     let mana = mana(x.get("cost").unwrap_or(&Value::Null))?;
-    let n = count(x.get("count").unwrap_or(&Value::Null))?;
+    let (n, more) = count(x.get("count").unwrap_or(&Value::Null))?;
     let f = material(x.get("materials").unwrap_or(&Value::Null))?;
     let (me, exile) = (Some(PlayerSet::One(PlayerRef::You)), Destination::Exile);
     let zone = |zone, players, filter| ObjSet::Zone {
@@ -67,6 +57,20 @@ fn lower(x: &Value) -> Result<Ability, Refusal> {
     // CR 702.167a: the source is the cost's other part, never a material.
     let other = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
     let battlefield = zone(Zone::Battlefield, me, Filter::AllOf(vec![f.clone(), other]));
+    let set = ObjSet::Union(vec![battlefield, zone(Zone::Graveyard, me, f)]);
+    let part = |count| CostPart::Move {
+        set,
+        count,
+        to: exile,
+    };
+    // CR 601.2b: "N or more" announces how many, N at least; no craft ability names an X beside it.
+    let materials = match more {
+        true => CostPart::Announced {
+            many: Many::Least(n),
+            part: Box::new(part(1)),
+        },
+        false => part(n),
+    };
     let exiled = zone(Zone::Exile, None, Filter::SameObject(ObjRef::SourceCard));
     Ok(Ability::Activated {
         cost: Cost {
@@ -77,11 +81,7 @@ fn lower(x: &Value) -> Result<Ability, Refusal> {
                     count: 1,
                     to: exile,
                 },
-                CostPart::Move {
-                    set: ObjSet::Union(vec![battlefield, zone(Zone::Graveyard, me, f)]),
-                    count: n,
-                    to: exile,
-                },
+                materials,
             ],
         },
         limits: Limits {
@@ -92,7 +92,7 @@ fn lower(x: &Value) -> Result<Ability, Refusal> {
         body: Body {
             effects: vec![Effect::Library(Box::new(Library::Put {
                 from: Chosen::Set(exiled),
-                to: Dest::BattlefieldTransformed,
+                to: Dest::BattlefieldTurned(Turned::Transformed),
                 tapped: false,
                 controller: PlayerRef::OwnerOf(ObjRef::SourceCard),
             }))],
@@ -101,68 +101,47 @@ fn lower(x: &Value) -> Result<Ability, Refusal> {
     })
 }
 
-/// The mana cost of a list of W, U, B, R, G, C pips and one generic amount.
+/// The printed mana of a craft ability, never none.
 fn mana(c: &Value) -> Result<ManaCost, Refusal> {
-    const FORMS: [&str; 6] = [
-        "ManaCostW",
-        "ManaCostU",
-        "ManaCostB",
-        "ManaCostR",
-        "ManaCostG",
-        "ManaCostC",
-    ];
-    let refuse = || shape("craft cost");
-    let mut m = ManaCost::default();
-    let mut generic = false;
-    let terms = args(c).arr().filter(|t| kind(c) == Some("List") && !t.is_empty());
-    for t in terms.ok_or_else(refuse)? {
-        let a = args(t);
-        if kind(t) != Some("Term") || a.get("family").and_then(Value::str) != Some("ManaSymbol") {
-            return Err(refuse());
-        }
-        let ops = a.get("operands").and_then(Value::arr).unwrap_or(&[]);
-        let form = a.get("form").and_then(Value::str).ok_or_else(refuse)?;
-        match (form, ops) {
-            ("ManaCostGeneric", [n]) if kind(n) == Some("Integer") && !generic => {
-                let n = args(n).int().and_then(|n| u8::try_from(n).ok());
-                m.generic = n.ok_or_else(refuse)?;
-                generic = true;
-            }
-            (_, []) => {
-                let i = FORMS.iter().position(|x| *x == form).ok_or_else(refuse)?;
-                let p = m.pips.get_mut(i).ok_or_else(refuse)?;
-                *p = p.checked_add(1).ok_or_else(refuse)?;
-            }
-            _ => return Err(refuse()),
-        }
-    }
-    Ok(m)
+    let list = Some(args(c)).filter(|l| kind(c) == Some("List") && l.arr() != Some(&[]));
+    let of = list.and_then(crate::lower::flow::symbols);
+    let (pips, generic) = of.ok_or_else(|| shape("craft cost"))?;
+    Ok(ManaCost {
+        pips,
+        generic,
+        ..ManaCost::default()
+    })
 }
 
-/// How many materials: one when the count is null, `["Equal", n]` for n.
-fn count(c: &Value) -> Result<u8, Refusal> {
-    let refuse = || shape("craft count");
-    if matches!(c, Value::Null) {
-        return Ok(1);
-    }
-    let [op, n] = c.arr().ok_or_else(refuse)? else {
-        return Err(refuse());
+/// How many materials: one when the count is null, `["Equal", n]` for n; true for `["GreaterOrEqual", n]`,
+/// "n or more".
+fn count(c: &Value) -> Result<(u8, bool), Refusal> {
+    let (op, n) = match c.arr() {
+        _ if c.is_null() => return Ok((1, false)),
+        Some([op, n]) => (op.str(), crate::lower::constant(n)),
+        _ => return Err(shape("craft count")),
     };
-    if op.str() != Some("Equal") || kind(n) != Some("Constant") {
-        return Err(refuse());
+    let n = n.and_then(|n| u8::try_from(n).ok()).filter(|n| *n > 0);
+    match (op, n) {
+        (Some("Equal"), Some(n)) => Ok((n, false)),
+        // Mutant (CR 601.2b): "N or more" is exactly N.
+        (Some("GreaterOrEqual"), Some(n)) => Ok((n, !toggle::on("craft-or-more-is-exact"))),
+        _ => Err(shape("craft count")),
     }
-    args(n)
-        .int()
-        .and_then(|n| u8::try_from(n).ok())
-        .filter(|n| *n > 0)
-        .ok_or_else(refuse)
 }
 
 /// The materials' filter: one card type, land type or creature type named
-/// alone (CR 702.167b).
+/// alone (CR 702.167b), any object, or a filter of its own words.
 fn material(m: &Value) -> Result<Filter, Refusal> {
     let refuse = || shape("craft materials");
     let a = args(m);
+    if kind(m) == Some("Filter") {
+        return crate::lower::filter::filter(a);
+    }
+    if a.get("form").and_then(Value::str) == Some("AnyCard") {
+        super::super::statics::check_keys(a, &["family", "form"])?;
+        return Ok(Filter::Any);
+    }
     if kind(m) != Some("Term") || a.get("family").and_then(Value::str) != Some("Craftable") {
         return Err(refuse());
     }

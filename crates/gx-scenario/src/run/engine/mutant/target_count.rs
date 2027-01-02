@@ -21,6 +21,9 @@ group! {
     /// A pick of an "X target" run word that became an illegal target is acted on
     /// at resolution (CR 608.2b).
     XRunPicksNotRechecked,
+    /// A spell with one more target than the times it was kicked is offered as many kicks as its player
+    /// can pay for, whatever targets there are (CR 702.33c, 601.2c).
+    KicksPastTheTargets,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -31,6 +34,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::UpToXNoneFizzles, "target-count-none-fizzles"),
     (M::TargetCountWindowIgnoresMode, "target-count-window-ignores-mode"),
     (M::XRunPicksNotRechecked, "x-run-picks-not-rechecked"),
+    (M::KicksPastTheTargets, "kicks-past-the-targets"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -82,6 +86,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2c"],
         &["an-x-target-spell-leaves-a-pick-that-gained-hexproof"],
     ),
+    (
+        M::KicksPastTheTargets,
+        &["702.33e", "115.1a"],
+        &[
+            "a-real-multikicked-spell-is-kicked-no-more-than-there-are-targets",
+            "a-real-multikicked-damage-spell-is-kicked-once-less-than-its-targets",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -92,4 +104,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::UpToXNoneFizzles, "gx-core::control::resolve"),
     (M::TargetCountWindowIgnoresMode, "gx-core::control::cast::count"),
     (M::XRunPicksNotRechecked, "gx-core::control::cast::run"),
+    (M::KicksPastTheTargets, "gx-core::control::cast::run"),
 ];

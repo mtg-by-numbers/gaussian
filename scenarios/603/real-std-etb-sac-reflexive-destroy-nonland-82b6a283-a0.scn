@@ -1,0 +1,109 @@
+# Four seats. CR 603.12, 603.3 (ruling 2024-04-12): a real {1}{W}{B} 3/2
+# Vampire Assassin (Oracle id 82b6a283-9897-4ce1-8de3-e7579cc9b75b) triggers on
+# entering to optionally sacrifice another creature; when it does, a reflexive
+# trigger goes on the stack targeting a nonland permanent to destroy it. Only
+# another creature is offered to sacrifice (not itself), no target is chosen
+# before sacrificing, the reflexive trigger offers a nonland artifact and not a
+# land and waits on the stack until all four seats pass, and a second copy with
+# no other creature to sacrifice creates no reflexive trigger.
+scenario real-std-etb-sac-reflexive-destroy-nonland-82b6a283-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger etb reflexive sacrifice destroy
+def "Stand-in Assassin" oracle 82b6a283-9897-4ce1-8de3-e7579cc9b75b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bauble" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 hand "Stand-in Assassin" as @a1
+card p1 battlefield "Stand-in Bear" as @fodder
+card p2 battlefield "Stand-in Bauble" as @foe_art
+card p2 battlefield "Stand-in Wood" as @foe_land
+card p2 battlefield "Stand-in Meadow" as @p2_w
+card p2 battlefield "Stand-in Bog" as @p2_b
+card p2 hand "Stand-in Assassin" as @a2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{W}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a1 battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @fodder
+not-offered choose @a1
+offered choose done
+
+[actions]
+p1 choose @fodder
+
+[expect]
+zone @fodder graveyard
+offered target @foe_art
+not-offered target @foe_land
+
+[actions]
+p1 choose target @foe_art
+
+[expect]
+stack 1
+zone @foe_art battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @foe_art graveyard
+count p1 stack 0
+
+[actions]
+p1 pass-to p2 main1
+p2 activate @foe_land
+p2 activate @p2_w
+p2 activate @p2_b
+p2 cast @a2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @a2 battlefield
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p2 stack 0
+zone @a1 battlefield

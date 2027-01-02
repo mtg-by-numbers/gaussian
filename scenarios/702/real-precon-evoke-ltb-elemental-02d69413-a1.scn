@@ -1,0 +1,62 @@
+# Four seats. CR 702.74a: a real eight-mana green Elemental with evoke {4}{G}
+# (Oracle id 02d69413-e040-46b1-8f58-69bde666329d; rulings 2008-04-01) can be
+# cast with only {4}{G} in pool using its evoke alternative cost (beside a
+# non-evoke eight-mana creature that is not castable). On entry, evoke triggers
+# to sacrifice it, which in turn triggers its leaves-the-battlefield ability to
+# create a 4/4 green Elemental token.
+scenario real-precon-evoke-ltb-elemental-02d69413-a1
+cites 702.74a
+source cr-rule 702.74a
+seats 4
+format commander
+tag oracle precon multiplayer evoke cost token
+def "Stand-in Elemental" oracle 02d69413-e040-46b1-8f58-69bde666329d
+def "Stand-in Dino" oracle 745be03c-69dc-4239-a5e7-38587b56eac0
+
+[setup]
+card p1 hand "Stand-in Elemental" as @elem
+card p1 hand "Stand-in Dino" as @wurm
+mana p1 {4}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @elem
+not-castable @wurm
+
+[actions]
+p1 cast @elem
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @elem battlefield
+pool p1 0
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @elem graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+tokens p1 1 creature
+token @tok "4/4 Elemental"

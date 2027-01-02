@@ -116,7 +116,7 @@ fn asked(x: &ForEach) -> (Option<&Cond>, bool, &[Effect]) {
 fn shape(x: &ForEach) -> Option<Found<'_>> {
     let me = PlayerRef::Bound(x.binding);
     let (only, may, body) = asked(x);
-    if let Some(steps) = rounds(may, body, me) {
+    if let Some(steps) = rounds(may, only.is_some(), body, me) {
         return Some(Found {
             search: &steps[0],
             into: Into::Rounds,
@@ -192,9 +192,10 @@ fn shape(x: &ForEach) -> Option<Found<'_>> {
 }
 
 /// The steps `body` when each is one round of the seats that act: nothing in them is asked. A lone
-/// draw is `draws`'s, which asks every seat first too.
-fn rounds(may: bool, body: &[Effect], me: PlayerRef) -> Option<&[Effect]> {
-    let takes = !matches!(body, [] | [Effect::Draw(..)]) && body.iter().all(|e| unasked(e, me));
+/// draw is `draws`'s, which asks every seat first too, but for one that `some` seats alone may do.
+fn rounds(may: bool, some: bool, body: &[Effect], me: PlayerRef) -> Option<&[Effect]> {
+    let theirs = matches!(body, [Effect::Draw(..)]) && !some;
+    let takes = !theirs && !body.is_empty() && body.iter().all(|e| unasked(e, me));
     (takes && (may || discards(body, me))).then_some(body)
 }
 
@@ -236,7 +237,8 @@ fn one(s: &Library) -> bool {
 }
 
 /// Refuses the loop `x` that [`line`] left when each player looks at their own library in it, or
-/// answers and then discards their hand or pays: the plain loop would let one act before the next
+/// answers and then discards their hand or pays, or chooses a permanent and puts counters on it: the plain loop would
+/// let one act before the next
 /// has chosen (CR 101.4, 608.2e, 701.22c).
 pub(super) fn left(x: &ForEach) -> Result<(), Refusal> {
     // The wrong compiles of the choices are the plain loop's to write.
@@ -257,6 +259,22 @@ pub(super) fn left(x: &ForEach) -> Result<(), Refusal> {
     };
     if walk::all(&x.body).iter().any(looks) {
         return Err("engine:several players look at once".into());
+    }
+    let steps = walk::all(&x.body);
+    if steps
+        .iter()
+        .any(|e| matches!(e, Effect::ChoosePermanent(..)))
+        && steps.iter().any(|e| {
+            matches!(
+                e,
+                Effect::AddCounters {
+                    on: ObjSet::One(gx_ir::filter::ObjRef::Picked(_)),
+                    ..
+                }
+            )
+        })
+    {
+        return Err("engine:each player picks".into());
     }
     let (only, may, steps) = asked(x);
     if (may || only.is_some()) && discards(steps, me) {
@@ -450,7 +468,8 @@ fn to_hand(revealed: bool, picks: u8, c: &mut Compiled, t: &mut Text<'_>) -> Res
         let o = t.reg()?;
         each_in(picks, o, &format!("REVEAL {{o}}, #{}", reveal_mask()), t);
     }
-    t.lines.push(format!("MOVE_SET s{picks}, #1, #0"));
+    let cause = u16::from(revealed) * gx_prog::op::SHOWN_MOVE;
+    t.lines.push(format!("MOVE_SET s{picks}, #1, #{cause}"));
     t.clear_found();
     t.release(mark, c);
     Ok(())

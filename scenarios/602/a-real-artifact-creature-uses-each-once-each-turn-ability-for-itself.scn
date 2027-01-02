@@ -1,0 +1,42 @@
+# p1's creature (Oracle id 22f0dbbb) has the activated ability of p1's other creature (Oracle id 91520db8):
+# {0}: +2/+2, once each turn. The other creature uses its own first. The first creature still may, once.
+scenario a-real-artifact-creature-uses-each-once-each-turn-ability-for-itself
+cites 602.5b
+source cr-rule 602.5b
+seats 4
+format commander
+tag oracle layers multiplayer
+def "Toy Mimic" oracle 22f0dbbb-9d8d-42bc-8903-fc0b65e00952
+def "Slow Jelly" oracle 91520db8-2d50-4c17-9f0e-2f92f63285f7
+
+[setup]
+card p1 battlefield "Toy Mimic" as @v
+card p1 battlefield "Slow Jelly" as @j
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @j
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @j
+offered activate @v 0
+
+[actions]
+p1 activate @v ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @v 4 4
+not-offered activate @v 0

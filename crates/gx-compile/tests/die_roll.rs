@@ -24,6 +24,7 @@ fn same(b: &Body, want: &str) {
     assert_eq!(format!("{:?}", c.ops), format!("{want:?}"));
 }
 
+/// CR 706.1, 706.2: beside the roll stands the record that its player rolled, with the result (603.2).
 #[test]
 fn a_roll_is_read_from_its_register() {
     let b = Body {
@@ -36,7 +37,8 @@ fn a_roll_is_read_from_its_register() {
     };
     same(
         &b,
-        "ROLL r0, #20, ctx.controller\nGAIN_LIFE ctx.controller, r0\nDRAW ctx.controller, r0\nRET",
+        "ROLL r0, #20, ctx.controller\nMUL r1, r0, #256\nADD r1, r1, #31\nDESIGNATE ctx.controller, #35, r1\n\
+         GAIN_LIFE ctx.controller, r0\nDRAW ctx.controller, r0\nRET",
     );
 }
 
@@ -71,6 +73,7 @@ fn a_roll_adds_the_total_over_its_targets() {
         &b,
         &format!(
             "ROLL r2, #20, ctx.controller\nLOAD r3, #0\n{}{}ADD r2, r2, r3\n\
+             MUL r3, r2, #256\nADD r3, r3, #31\nDESIGNATE ctx.controller, #35, r3\n\
              GAIN_LIFE ctx.controller, r2\nRET",
             one(0, 2),
             one(1, 7)

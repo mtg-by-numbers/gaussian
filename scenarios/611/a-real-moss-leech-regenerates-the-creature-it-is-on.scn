@@ -1,0 +1,50 @@
+# CR 611.1, 113.10: as an Aura it has its other ability still, which regenerates the bear.
+scenario a-real-moss-leech-regenerates-the-creature-it-is-on
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag continuous effect aura special-action regenerate oracle multiplayer
+def "Moss Leech" oracle 537a7af1-2b7e-4828-b645-7e34e86058d5
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Clean Kill" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Moss Leech" as @l
+card p1 battlefield "Plain Bear" as @bear
+card p1 hand "Clean Kill" as @kill
+mana p1 {G}{G}{B}{B}{1}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @l ability 0 target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op UNTAP @l
+
+[expect]
+not-offered activate @l 0
+offered activate @l 1
+
+[actions]
+p1 activate @l ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @kill target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+attached @l @bear

@@ -1,0 +1,84 @@
+# CR 101.2, 611.3a, 708.7. Four seats. In p1's turn no permanent of p1's opponents can be turned face up
+# (Oracle id 73f44500): p2 is offered no such action, and an effect that would turn one up does nothing.
+# p1's own creature turns up. In p2's turn, and once p1 has left, p2's creatures turn up too.
+scenario a-real-hound-stops-its-opponents-creatures-turning-up-in-its-controllers-turn
+cites 708.7 611.3a
+source cr-rule 708.7
+seats 4
+format commander
+tag faces special oracle multiplayer
+def "Stand-in Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Stand-in Morph" oracle e09b24a0-675b-4c64-ac44-74ddf109598a
+def "Stand-in Hound" oracle 73f44500-fe83-40fa-b6f2-ed5673d0edcc
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Hound" as @hound
+card p1 battlefield "Stand-in Morph" as @own face-down
+card p2 battlefield "Stand-in Morph" as @a face-down
+card p2 battlefield "Stand-in Morph" as @b face-down
+card p1 battlefield "Stand-in Forest" x 2
+card p2 battlefield "Stand-in Forest" x 4
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op TURN_FACE_UP @a
+p1 play @own up
+
+[expect]
+face-up @own
+face-down @a
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority
+not-playable @a up
+not-playable @b up
+
+[actions]
+p2 op TURN_FACE_UP @b
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+playable @a up
+face-down @b
+
+[actions]
+p2 play @a up
+
+[expect]
+face-up @a
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 main1
+p1 pass
+
+[expect]
+not-playable @b up
+
+[actions]
+p1 concede
+
+[expect]
+playable @b up

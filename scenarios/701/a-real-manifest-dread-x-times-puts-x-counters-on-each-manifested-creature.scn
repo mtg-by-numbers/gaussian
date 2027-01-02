@@ -1,0 +1,60 @@
+scenario a-real-manifest-dread-x-times-puts-x-counters-on-each-manifested-creature
+cites 701.40e 701.62a
+source cr-rule 701.62a
+# CR 701.62a, 701.40e, 608.2c: a sorcery that manifests dread X times and then puts X +1/+1
+# counters on each of those creatures. With X=2, it manifests dread twice sequentially (each time
+# putting one card face down as a 2/2 and the other into the graveyard), then puts 2 +1/+1
+# counters on each of the two manifested creatures (making each a 4/4 face-down creature).
+seats 4
+format commander
+tag multiplayer oracle spell manifest counters
+def "Stand-in Manifest" oracle 663d9559-6619-46fe-8ff4-655f1d5e0e4c
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Field Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 hand "Stand-in Manifest" as @spell
+card p1 library "Moss Bear" as @c1
+card p1 library "Field Giant" as @c2
+card p1 library "Field Giant" as @c3
+card p1 library "Moss Bear" as @c4
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {G}{2}{2}
+turn p1 main1
+priority p1
+
+[actions]
+# Cast with X = 2 ({2}{2}{G} = {4}{G}).
+p1 cast @spell x 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Pass 1 of manifest dread: choose @c1 to manifest face down; @c2 goes to graveyard.
+p1 choose @c1
+
+[expect]
+zone @c1 battlefield
+face-down @c1
+zone @c2 graveyard
+decision p1 choose
+
+[actions]
+# Pass 2 of manifest dread: choose @c3 to manifest face down; @c4 goes to graveyard.
+p1 choose @c3
+
+[expect]
+zone @c1 battlefield
+face-down @c1
+counter @c1 +1/+1 2
+stats @c1 4 4
+zone @c2 graveyard
+zone @c3 battlefield
+face-down @c3
+counter @c3 +1/+1 2
+stats @c3 4 4
+zone @c4 graveyard
+decision p1 priority

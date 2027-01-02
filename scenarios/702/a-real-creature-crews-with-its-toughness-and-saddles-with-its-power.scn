@@ -1,0 +1,45 @@
+# Four seats. A real 0/6 creature crews Vehicles using its toughness (Oracle id
+# b42bdf54-9055-405c-87e6-0912dbe2bd68): alone it crews a Vehicle with crew 3. Saddling is not crewing, so it can't
+# saddle a Mount with saddle 3 that an Aura makes a Vehicle too (CR 702.171a).
+scenario a-real-creature-crews-with-its-toughness-and-saddles-with-its-power
+cites 702.171a
+source cr-rule 702.171a
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Stand-in Karve" oracle 1e9b3c9e-07ae-4de5-8607-93773825f655
+def "Stand-in Gryph" oracle 376cbc85-2941-4d97-b031-bffff86550e7
+def "Stand-in Hull" oracle 5d47e820-913f-441a-a6cc-37ab3181d79a
+def "Stand-in Ox" oracle b42bdf54-9055-405c-87e6-0912dbe2bd68
+
+[setup]
+card p1 battlefield "Stand-in Karve" as @v
+card p1 battlefield "Stand-in Gryph" as @x
+card p1 battlefield "Stand-in Hull" attached @x as @u
+card p1 battlefield "Stand-in Ox" as @o
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+
+[expect]
+offered activate @v
+subtype @x Vehicle
+not-offered activate @x 0
+
+[actions]
+p1 activate @v
+p1 choose @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @o
+has-type @v creature
+stats @o 0 6

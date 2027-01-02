@@ -1,0 +1,33 @@
+# "Whenever you attack with two or more creatures" (CR 508.3d): the second seat
+# attacks with two creatures, and the real card's trigger, about its own
+# controller's attack, does not hear it.
+scenario another-player-attacking-with-two-creatures-is-not-your-attack
+cites 508.3d
+source cr-rule 508.3d
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Ember Lookout" oracle 464bfcdb-a82b-4573-92a4-c5e463724fbe
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Ember Lookout"
+card p2 battlefield "Ash Bear" as @a
+card p2 battlefield "Ash Bear" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a p3
+p2 attack @b p4
+
+[expect]
+events TriggerPend 0
+count p1 hand 0

@@ -1,0 +1,42 @@
+# Of the lands tapped only the one of the named type is heard.
+scenario a-real-tap-of-an-island-alone-burns-who-tapped-it
+cites 113.3c
+source cr-rule 113.3c
+seats 4
+format commander
+tag trigger mana oracle
+def "Hot Isles" oracle 1de0b522-f12a-4597-9d5f-9a246443487e
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Hot Isles"
+card p1 battlefield "Stand-in Forest" as @f
+card p1 battlefield "Stand-in Island" as @i
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @f
+
+[expect]
+stack 0
+
+[actions]
+p1 activate @i
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 39

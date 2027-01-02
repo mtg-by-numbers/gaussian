@@ -1,0 +1,43 @@
+# The second ability of Oracle id cbbad3da-695e-4527-9678-0942f3751287 deals 3 damage to a creature with a regeneration shield, which
+# dies; the shield of another one still works (CR 608.2h, 701.19c).
+scenario a-real-ability-stops-only-the-creature-it-hurt-from-regenerating
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag damage regenerate oracle multiplayer
+def "Fire Artist" oracle cbbad3da-695e-4527-9678-0942f3751287
+def "Tame Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Clean Cut" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 battlefield "Fire Artist" as @artist
+card p1 hand "Tame Bear" as @paid
+mana p1 {1}{R}
+card p2 battlefield "Tame Bear" as @hurt
+card p3 battlefield "Tame Bear" as @other
+regen @hurt
+regen @other
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @artist ability 1 target @hurt discard @paid
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hurt graveyard
+
+[actions]
+p3 op DESTROY @other
+
+[expect]
+zone @other battlefield
+tapped @other

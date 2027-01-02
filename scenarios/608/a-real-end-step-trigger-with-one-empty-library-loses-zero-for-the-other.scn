@@ -1,0 +1,39 @@
+# When one of the two target players has an empty library, the other loses 0 life while the
+# player with the empty library still loses life equal to the other's revealed card (CR 608.2h).
+scenario a-real-end-step-trigger-with-one-empty-library-loses-zero-for-the-other
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle
+def "Stand-in Luck" oracle 03d1a4e9-3ebc-491f-8741-5d933b500abf
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Luck" as @luck
+card p1 library "Filler Card" x 4
+card p2 library "Stand-in Bear" as @c2
+card p2 library "Filler Card" x 3
+card p4 library "Filler Card" x 4
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p2
+p1 choose p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+life p2 40
+life p3 38
+life p4 40
+zone @c2 hand
+decision p1 priority

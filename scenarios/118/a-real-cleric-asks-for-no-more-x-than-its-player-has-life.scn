@@ -1,0 +1,31 @@
+# With 2 life and mana for an X of 4, X is 2 at most (all of the life can be paid).
+scenario a-real-cleric-asks-for-no-more-x-than-its-player-has-life
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost activate oracle multiplayer
+def "Card C" oracle 65a7fb13-77b9-44ea-9e0e-34daef82eb69
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Black Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+life p1 2
+card p1 battlefield "Card C" as @c
+card p1 battlefield "Black Land" x 5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c
+
+[expect]
+decision p1 choose
+offered choose 0
+offered choose 1
+offered choose 2
+not-offered choose 3

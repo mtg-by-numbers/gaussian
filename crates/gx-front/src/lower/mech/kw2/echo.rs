@@ -30,6 +30,7 @@ pub fn lowers(m: &str) -> bool {
         || m == super::offspring::NAME
         || m == super::spectacle::NAME
         || m == super::freerunning::NAME
+        || m == super::freerunning::PROWL
         || m == super::surge::NAME
         || m == super::undaunted::NAME
         || super::dash::lowers(m)

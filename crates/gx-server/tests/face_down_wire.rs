@@ -7,7 +7,8 @@ gx_alloc::install!();
 
 use gx_server::json::Out;
 use gx_server::session::{Dv, N, Scratch, St};
-use gx_server::view::{Defs, For, write_event, write_view_with};
+use gx_server::record::Happened;
+use gx_server::view::{Defs, For, Numbers, PUBLIC, write_event, write_view_with};
 use gx_state::event::{Event, EventKind as K, emit};
 use gx_state::journal::NoJournal;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
@@ -57,10 +58,12 @@ fn view_line(down: bool, seat: u8) -> String {
     let mut c = Box::new(Dv::ZERO);
     chars::pull(&*g, &mut *c, &Prog, &mut *x).expect("chars");
     let mut defs = Defs::default();
+    let nums = Numbers::of(&mut g);
     let mut f = For {
         g: &mut g,
         seat,
         defs: &mut defs,
+        nums: &nums,
     };
     let mut o = Out::new();
     o.obj();
@@ -69,9 +72,9 @@ fn view_line(down: bool, seat: u8) -> String {
     o.finish()
 }
 
-/// The object member list of slot 0 in a view line.
+/// The member list of the one object in a view line.
 fn slot0(line: &str) -> &str {
-    let at = line.find("{\"o\":0,").expect("slot 0 is listed");
+    let at = line.find("{\"o\":").expect("it is listed");
     let end = line[at..].find('}').expect("closed");
     &line[at..at + end]
 }
@@ -167,16 +170,21 @@ fn hidden_exile(card: u16, seat: u8) -> String {
     let mut c = Box::new(Dv::ZERO);
     chars::pull(&*g, &mut *c, &Prog, &mut *x).expect("chars");
     let mut defs = Defs::default();
+    let nums = Numbers::of(&mut g);
     let mut f = For {
         g: &mut g,
         seat,
         defs: &mut defs,
+        nums: &nums,
     };
     let mut out = Out::new();
     out.obj();
     out.arr_at("events");
     for ev in &rows {
-        write_event(&mut out, &mut f, ev);
+        let obj = |v: u32| f.g.slots.get(usize::from(v as u16)).copied();
+        let objs = [obj(ev.a), obj(ev.b)];
+        let h = Happened { ev: *ev, objs, left: 0 };
+        write_event(&mut out, &mut f, &h);
     }
     out.end_arr();
     out.end_obj();
@@ -196,5 +204,109 @@ fn a_card_exiled_for_one_seat_to_look_at_is_sent_to_no_other() {
         let (a, b) = (hidden_exile(MORPH, seat), hidden_exile(MORPH + 1, seat));
         assert_eq!(a == b, seat != 2, "seat {seat}: {a}");
         assert_eq!(a.contains("\"card\":7"), seat == 2, "seat {seat}: {a}");
+    }
+}
+
+/// The store of a game in which seat 1 owns MORPH face down in slots 0 (the battlefield) and 1 (the
+/// stack) and face up in slot 2 (their hand, once shown to all), seat 2 owns it face down in slot 3, and seat 1
+/// owns it face down in exile, foretold in slot 4 and not in slot 5.
+fn lying_down() -> (Box<St>, Box<Dv>) {
+    let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
+    let places = [
+        (1u32, zone::battlefield(N)),
+        (1, zone::stack(N)),
+        (1, zone::hand(1)),
+        (2, zone::battlefield(N)),
+        (1, zone::exile(N)),
+        (1, zone::exile(N)),
+    ];
+    for (slot, (owner, z)) in places.into_iter().enumerate() {
+        let to = pack_dest(z, Pos::Bottom);
+        let made = Event::zone_move(0, slot as u32, to, Cause::Create);
+        let made = made.with_b(u32::from(MORPH) | owner << 24);
+        emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &made, &[]).expect("emit");
+        let o = g.obj(slot as u16).expect("live").to_u32();
+        let ev = if z == zone::hand(1) {
+            Event::new(K::Reveal, 0).with_a(o).with_b(15)
+        } else {
+            Event::new(K::TurnFaceDown, 0).with_a(o)
+        };
+        emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).expect("emit");
+        if z == zone::exile(N) {
+            let hide = Event::new(K::Conceal, 0).with_a(o).with_b(0b1101);
+            emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &hide, &[]).expect("emit");
+        }
+        if slot == 4 {
+            let foretold = gx_core::marks::link::FORETOLD;
+            let mark = Event::new(K::LinkSet, 0).with_a(o).with_b(u32::from(foretold) | 1 << 16);
+            emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &mark, &[]).expect("emit");
+        }
+    }
+    (g, d)
+}
+
+/// The events `rows` of [`lying_down`] as `seat` is sent them.
+fn told(rows: &dyn Fn(&St) -> Vec<Event>, seat: u8) -> String {
+    let (mut g, mut d) = lying_down();
+    let rows = rows(&g);
+    for ev in &rows {
+        emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), ev, &[]).expect("emit");
+    }
+    let mut defs = Defs::default();
+    let nums = Numbers::of(&mut g);
+    let mut f = For {
+        g: &mut g,
+        seat,
+        defs: &mut defs,
+        nums: &nums,
+    };
+    let mut o = Out::new();
+    o.obj();
+    o.arr_at("events");
+    for ev in &rows {
+        let obj = |v: u32| f.g.slots.get(usize::from(v as u16)).copied();
+        let objs = [obj(ev.a), obj(ev.b)];
+        let h = Happened { ev: *ev, objs, left: 0 };
+        write_event(&mut o, &mut f, &h);
+    }
+    o.end_arr();
+    o.end_obj();
+    o.finish()
+}
+
+/// CR 708.9, 702.143f (#7906): as the game ends, every seat and the spectator are sent the cards that lie face
+/// down on the battlefield and the stack and the foretold one, and no other card of exile or of a hand.
+#[test]
+fn the_end_of_the_game_names_what_lay_face_down() {
+    for seat in [0, 2, 3, PUBLIC] {
+        let line = told(&|_| vec![Event::new(K::GameOver, 0).with_b(1)], seat);
+        let shown = &line[line.find("\"shown\":").expect("a list")..];
+        for slot in [0, 1, 3, 4] {
+            assert!(shown.contains(&format!("{{\"o\":{slot},\"card\":7")), "{seat}: {line}");
+        }
+        for slot in [2, 5] {
+            assert!(!line.contains(&format!("\"o\":{slot},")), "{seat}: {line}");
+        }
+    }
+}
+
+/// CR 708.9, 800.4a (#7906): as a player leaves a game that goes on, the others are sent what that
+/// player owned face down; a card of the hand goes unseen, and so does another player's face-down card.
+#[test]
+fn a_player_who_leaves_names_what_they_owned_face_down() {
+    let leave = |g: &St| {
+        let to = pack_dest(zone::NONE, Pos::Top);
+        let gone = |i| Event::zone_move(0, g.obj(i).expect("live").to_u32(), to, Cause::Cease);
+        // The departure names the cards that lie face down (`gx-core::control::leave`).
+        let down = |i| gone(i).with_b(u32::from(MORPH));
+        vec![Event::new(K::SeatLeaves, 0).with_b(1 << 1), down(0), down(1), gone(2)]
+    };
+    for seat in [0, 2, 3, PUBLIC] {
+        let line = told(&leave, seat);
+        for slot in [0, 1] {
+            assert!(line.contains(&format!("{{\"o\":{slot},\"card\":7")), "{seat}: {line}");
+        }
+        assert!(line.contains("{\"o\":2,\"own\""), "{seat}: {line}");
+        assert!(!line.contains("\"o\":3,"), "{seat}: {line}");
     }
 }

@@ -18,13 +18,22 @@ pub(in crate::control::replace) struct Entries {
 }
 
 impl Entries {
-    pub(super) const EMPTY: Self = Self {
+    pub(in crate::control::replace) const EMPTY: Self = Self {
         old: [0; repl_index::MAX_E],
         key: [0; repl_index::MAX_E],
         len: 0,
     };
 
-    pub(super) fn push(&mut self, old: u16, key: u128) {
+    pub(in crate::control::replace) const fn len(&self) -> usize {
+        self.len
+    }
+
+    /// The key of entry `i` of them.
+    pub(in crate::control::replace) fn key(&self, i: usize) -> u128 {
+        self.key.get(i).copied().unwrap_or(0)
+    }
+
+    pub(in crate::control::replace) fn push(&mut self, old: u16, key: u128) {
         if let (Some(o), Some(k)) = (self.old.get_mut(self.len), self.key.get_mut(self.len)) {
             *o = old;
             *k = key;
@@ -42,25 +51,33 @@ pub(super) fn collect_entries<G: EmitStore + Source + ?Sized>(
 where
     G::Derived: Buffer,
 {
-    let mut entries = Entries::EMPTY;
     if repl_index::is_empty(applied_union) {
-        return Ok(entries);
+        return Ok(Entries::EMPTY);
     }
     let idx = repl_index::pull(g, d, &pcx.prog, &mut pcx.work)?;
+    Ok(collect(&idx, applied_union))
+}
+
+/// [`collect_entries`] from an index that is current.
+pub(in crate::control::replace) fn collect(
+    idx: &repl_index::ReplIndex<'_>,
+    applied_union: &Bits,
+) -> Entries {
+    let mut entries = Entries::EMPTY;
     let live_all = idx.live();
     let mut want = *applied_union;
     for (w, l) in want.iter_mut().zip(live_all.iter()) {
         *w &= *l;
     }
     if repl_index::is_empty(&want) {
-        return Ok(entries);
+        return entries;
     }
     let mut tracker = PlaceTracker::new();
     let mut m = live_all;
     while let Some(i) = repl_index::first(&m) {
         repl_index::remove(&mut m, i);
         let e = idx.entry(i);
-        let key = tracker.next_entry(&idx, i, &e, &live_all);
+        let key = tracker.next_entry(idx, i, &e, &live_all);
         if repl_index::has(&want, i) {
             repl_index::remove(&mut want, i);
             entries.push(i as u16, key);
@@ -69,7 +86,7 @@ where
             }
         }
     }
-    Ok(entries)
+    entries
 }
 
 /// Incremental `place` counter for an ascending walk over `repl_index`
@@ -209,11 +226,11 @@ fn match_in_group(
 /// One merge walk over the post-departure live entries and the pre-departure
 /// keyed entries (both ascending in [`group_of`] order), computing `place`
 /// incrementally with [`PlaceTracker`].
-fn match_live(
+pub(in crate::control::replace) fn match_live(
     idx: &repl_index::ReplIndex<'_>,
     entries: &Entries,
-    to: &mut [u16; repl_index::MAX_E],
-) {
+) -> [u16; repl_index::MAX_E] {
+    let mut to = [u16::MAX; repl_index::MAX_E];
     let live_all = idx.live();
     let mut live = live_all;
     let mut tracker = PlaceTracker::new();
@@ -232,8 +249,9 @@ fn match_live(
             continue;
         }
         let key = tracker.next_entry(idx, j, &e, &live_all);
-        match_in_group(entries, k, g, key, j, to);
+        match_in_group(entries, k, g, key, j, &mut to);
     }
+    to
 }
 
 /// Builds the old-to-new `repl_index` entry translation table for `entries`
@@ -245,12 +263,11 @@ pub(in crate::control::replace) fn build_translation<G: EmitStore + Source + ?Si
 where
     G::Derived: Buffer,
 {
-    let mut to = [u16::MAX; repl_index::MAX_E];
-    if entries.len > 0 {
-        let idx = repl_index::pull(g, d, &pcx.prog, &mut pcx.work)?;
-        match_live(&idx, entries, &mut to);
+    if entries.len == 0 {
+        return Ok([u16::MAX; repl_index::MAX_E]);
     }
-    Ok(to)
+    let idx = repl_index::pull(g, d, &pcx.prog, &mut pcx.work)?;
+    Ok(match_live(&idx, entries))
 }
 
 /// The effects that were applied to rows which wait while others of their batch are written, by key:

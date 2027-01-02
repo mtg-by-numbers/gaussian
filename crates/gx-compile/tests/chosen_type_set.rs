@@ -12,7 +12,7 @@ use gx_front::json;
 use gx_front::lower;
 use gx_front::ogram::{self, FaceRec};
 use gx_prog::op::d02_ir_program_filters::Op as Raw;
-use gx_prog::op::{Arg, CHOICE_TYPE, Instr, Opcode};
+use gx_prog::op::{Arg, CHOICE_TYPE, CHOICE_TYPE_EXCEPT, Instr, Opcode};
 
 const CHOOSE: &str = r#"{"kind":"Effect","args":{"result":4294967295,"operation":{"kind":"ChooseValue","args":{"choosers":{"kind":"One","args":{"kind":"AbilityController"}},"kind":"CreatureType","terms":{"count":{"Exactly":{"kind":"Constant","args":1}},"except":[],"options":[],"ordered":false,"random":false,"secret":false,"unchosen":false}}}}}"#;
 const BECOME: &str = r#"{"kind":"Effect","args":{"result":4294967294,"operation":{"kind":"CreateContinuousEffect","args":{"affected":{"Objects":{"kind":"One","args":{"kind":"Source"}}},"changes":[{"kind":"ChosenType","args":{"kind":"CreatureType","mode":"Set"}}],"duration":"EndOfTurn","evaluation":"Snapshot","source":{"kind":"Source"}}}}}"#;
@@ -64,7 +64,8 @@ fn choice_reads(ops: &[Raw]) -> (usize, bool) {
     let (mut held, mut over) = (None, false);
     for i in ops.iter().filter_map(|&o| Instr::decode(o).ok()) {
         let from_reg = matches!(i.args[1], Arg::Reg(_));
-        if i.op == Opcode::ChooseValue && i.args[1] == Arg::Imm(CHOICE_TYPE) {
+        let of_type = [CHOICE_TYPE, CHOICE_TYPE_EXCEPT].map(Arg::Imm);
+        if i.op == Opcode::ChooseValue && of_type.contains(&i.args[1]) {
             (held, over) = (Some(i.args[0]), false);
         } else if i.op == Opcode::Load && i.args[0] == Arg::Reg(X_REGS.0) && from_reg {
             read += 1;
@@ -95,6 +96,7 @@ fn every_card_that_sets_a_chosen_type_reads_the_choice() {
             .any(|p| p.from_regs && matches!(p.op, Op::SetCreatureTypes(_)))
     };
     for l in run.cards.iter() {
+        st.next_judged();
         let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
         let Ok(rows) = layout::compile_lowered(&faces, l.layout, &[], None, &st) else {
             continue;

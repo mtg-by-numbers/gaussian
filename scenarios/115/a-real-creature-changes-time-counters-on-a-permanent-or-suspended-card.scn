@@ -1,0 +1,138 @@
+# Four seats. A real creature (Oracle id afe11d79-1edd-4175-9cdd-11e475240e7a) taps to choose a
+# target permanent you control or suspended card you own, then if it has a time counter, may
+# remove or add one (CR 115.1a, 702.62a, 702.62b, 608.2b, 608.2d). Tests offered targets (own
+# permanents and own suspended card only, excluding opponents' and non-suspended exiled cards),
+# adding a time counter, declining on a battlefield permanent, targeting a permanent with no time
+# counters (no choice asked), removing the last time counter from a suspended card (triggering its
+# free cast), and a target leaving before resolution.
+scenario a-real-creature-changes-time-counters-on-a-permanent-or-suspended-card
+cites 115.1a
+source cr-rule 115.1a
+seats 4
+format commander
+tag target counters suspend choice oracle multiplayer
+def "Clock Bug" oracle afe11d79-1edd-4175-9cdd-11e475240e7a
+def "Slow Bear" oracle 1732cd31-1393-426f-a2fe-9b6b3f27136b
+def "Fading Bird" oracle a4d22abe-87c5-4f6b-ad14-4a7935883169
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dark Kill" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Clock Bug" as @bug1
+card p1 battlefield "Clock Bug" as @bug2
+card p1 battlefield "Clock Bug" as @bug3
+card p1 battlefield "Clock Bug" as @bug4
+card p1 battlefield "Clock Bug" as @bug5
+card p1 battlefield "Clock Bug" as @bug6
+card p1 exile "Slow Bear" as @susp counter time 1
+card p1 exile "Slow Bear" as @notime
+card p1 battlefield "Fading Bird" as @van counter time 2
+card p1 battlefield "Ash Bear" as @bear
+card p2 exile "Slow Bear" as @oppsusp counter time 2
+card p2 battlefield "Ash Bear" as @oppbear
+card p2 hand "Dark Kill" as @kill
+mana p2 {1}{B}{B}
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @bug1 ability 0
+
+[expect]
+offered choose @susp
+offered choose @van
+offered choose @bear
+not-offered choose @notime
+not-offered choose @oppsusp
+not-offered choose @oppbear
+
+[actions]
+p1 choose @susp
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+counter @susp time 2
+
+[actions]
+p1 activate @bug2 ability 0 target @van
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+
+[expect]
+counter @van time 2
+
+[actions]
+p1 activate @bug3 ability 0 target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+counter @bear time 0
+
+[actions]
+p1 activate @bug4 ability 0 target @susp
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+counter @susp time 1
+
+[actions]
+p1 activate @bug5 ability 0 target @susp
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+counter @susp time 0
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @susp battlefield
+
+[actions]
+p1 activate @bug6 ability 0 target @van
+p1 pass
+p2 cast @kill target @van
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @van graveyard
+decision p1 priority

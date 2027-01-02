@@ -26,7 +26,7 @@
 //! Cost: a flag read per candidate when the program has a rule; a scan of
 //! the effect records only for a creature with the requirement.
 
-use gx_state::event::emit::ce_scope;
+use gx_state::event::emit::{ce_scope, dur};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -51,6 +51,10 @@ pub const BLOCKED_BY: i16 = 4;
 /// A rule part's `p` that marks "attacks that player this turn if able" made
 /// by an effect (CR 508.1d, 702.141a): the seat sits in its record's `regs[1]`.
 pub const ATTACK_PLAYER: i16 = 5;
+/// A rules part's `p` that marks a made trigger rule (CR 603.2d, 611.2b): an
+/// ability of the record's object triggers an additional time while the maker
+/// remains the same object, tapped, on the battlefield; `Op::Rule(0)`, no rule bit.
+pub const TRIGGERS_AGAIN: i16 = 6;
 /// `UNDESIGNATE` object id that ends suspect (CR 701.60a).
 pub const OBJ_SUSPECT: u8 = 11;
 /// `DESIGNATE` seat id that grants or advances The Ring emblem (CR 701.54a, 701.54c).
@@ -76,6 +80,8 @@ pub const OBJ_CONNIVED: u8 = 19;
 pub const OBJ_CREWED: u8 = 20;
 /// `DESIGNATE obj, OBJ_SADDLED`: the saddled designation (CR 702.171b).
 pub const OBJ_SADDLED: u8 = 21;
+/// `DESIGNATE obj, OBJ_HARNESSED`: the harnessed designation (CR 701.64a).
+pub const OBJ_HARNESSED: u8 = 40;
 /// `DESIGNATE obj, OBJ_SKIP_YOUR_UNTAP, seat`: `obj` does not untap during
 /// `seat`'s next untap step, whoever controls it then (CR 109.5, 502.3); not an exert.
 pub const OBJ_SKIP_YOUR_UNTAP: u8 = 24;
@@ -238,28 +244,65 @@ pub fn is_ring_bearer_obj<G: gx_state::event::EmitStore + ?Sized>(
     })
 }
 
-/// Whether the source is the Ring-bearer: a live battlefield permanent with
-/// the designation (CR 701.54e).
+/// The Ring-bearer of `seat` (CR 701.54e): the object with the designation that is on the
+/// battlefield, phased in and under that player's control; `None` when there is none.
+pub(crate) fn ring_bearer_of<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    prog: &dyn gx_view::derive::Program,
+    seat: u32,
+) -> Option<u32> {
+    let r = g.regions();
+    let bf = gx_state::zone::battlefield(r.n);
+    let theirs = |obj: u32| {
+        gx_state::store::resolve(r.slots, ObjRef::from_u32(obj))
+            .and_then(|si| {
+                let s = r.slots.get(usize::from(si))?;
+                (s.zone == bf && s.status & gx_state::zone::status::PHASED_OUT == 0)
+                    .then(|| chars::get(v, usize::from(si)))
+                    .flatten()
+            })
+            .is_some_and(|e| u32::from(e.controller()) == seat)
+    };
+    // Engine point (CR 701.54e): wrong, no creature is found to be that player's Ring-bearer.
+    if gx_state::mutant::on("ring-bearer-of-nobody") {
+        return None;
+    }
+    let live = |k: usize| (r.ce_free.get(k / 32)).is_none_or(|w| w & (1 << (k % 32)) == 0);
+    (r.ce.iter().enumerate())
+        .filter(|&(k, rec)| live(k) && u32::from(rec.controller()) == seat)
+        .filter(|(_, rec)| (prog.part(rec.routine, rec.part)).is_some_and(|p| is_ring_bearer(&p)))
+        .map(|(_, rec)| rec.scope)
+        .find(|&obj| theirs(obj))
+}
+
+/// Whether the source is its controller's Ring-bearer (CR 701.54e), or, if `another`, some other
+/// creature is: asked as the Ring has tempted that player, it is the one they chose (CR 701.54a). A
+/// player who controls no creature chose nobody, and an earlier bearer of theirs is no creature.
 pub(crate) fn ring_bearer_cond<G: gx_state::event::EmitStore + ?Sized>(
     g: &mut G,
     v: &gx_view::derive::View<'_>,
     prog: &dyn gx_view::derive::Program,
-    source: u32,
-    ctl: u8,
+    (source, ctl): (u32, u8),
+    another: bool,
 ) -> bool {
-    let r = g.regions();
-    let bf = gx_state::zone::battlefield(r.n);
-    let ok = gx_state::store::resolve(r.slots, ObjRef::from_u32(source))
-        .and_then(|si| {
-            let s = r.slots.get(usize::from(si))?;
-            (s.zone == bf && s.status & gx_state::zone::status::PHASED_OUT == 0)
-                .then(|| chars::get(v, usize::from(si)))
-                .flatten()
-        })
-        .is_some_and(|e| e.controller() == ctl);
     // Engine point (CR 701.54e): wrong, the condition holds of any creature.
     gx_state::mutant::on("ring-bearer-cond-ignored")
-        || (ok && is_ring_bearer_obj(g, prog, source, Some(ctl)))
+        || ring_bearer_of(g, v, prog, ctl.into())
+            .is_some_and(|b| (b == source) != another && (!another || is_creature(g, v, b)))
+}
+
+/// Whether the live object `obj` is a creature now (CR 302.1).
+fn is_creature<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    obj: u32,
+) -> bool {
+    // Engine point (CR 701.54a): wrong, a bearer that is no creature counts as chosen.
+    gx_state::mutant::on("ring-chosen-any-bearer")
+        || gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(obj))
+            .and_then(|si| chars::get(v, usize::from(si)))
+            .is_some_and(|e| chars::types(&e) & gx_view::sba_cand::ty::CREATURE != 0)
 }
 
 /// Whether creature `u` attacks each combat if able (CR 508.1d).
@@ -273,6 +316,27 @@ pub(super) fn must_attack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     }
     let v = cx.d.view();
     chars::get(&v, usize::from(u.obj.slot)).is_some_and(|e| e.flags & ch_flag::MUST_ATTACK != 0)
+        || gx_view::ce::next_turn_seats(&v) != 0 && this_combat(cx, u)
+}
+
+/// Whether an effect says `u` attacks in the combat phase that goes on if able (CR 508.1d, 611.2a): a record
+/// that waits for this phase (`dur::END_OF_COMBAT_OF`), which holds nothing else.
+#[cold]
+#[inline(never)]
+fn this_combat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    u: &Unit,
+) -> bool {
+    let seat = crate::control::step::active(cx.g);
+    let phase = crate::control::step::combat_of(cx.g, seat);
+    let r = cx.g.regions();
+    let scope = u.obj.to_u32();
+    r.ce.iter().enumerate().any(|(k, rec)| {
+        rec.scope == scope
+            && rec.dur_kind == dur::END_OF_COMBAT_OF
+            && !gx_state::zone::bit(r.ce_free, k)
+            && gx_view::ce::is_that_combat(rec.until, phase, u.controller)
+    })
 }
 
 /// Whether an effect says `u` attacks a named player if able (CR 508.1d).
@@ -360,7 +424,13 @@ impl Pref {
         self.best > 0
     }
 
-    fn obeyed(&self, t: u32) -> u8 {
+    /// The most requirements a target with no cost obeys.
+    pub(super) const fn best(&self) -> u8 {
+        self.best
+    }
+
+    /// The requirements that attacking `t` obeys.
+    pub(super) fn obeyed(&self, t: u32) -> u8 {
         if t < TARGET_OBJ {
             let s = t as usize;
             let goads = self.total - self.goads.get(s).copied().unwrap_or(0);
@@ -417,7 +487,7 @@ fn collect_attack_players<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
             .ce_free
             .get(k / 32)
             .is_some_and(|w| w & (1 << (k % 32)) != 0);
-        if free || rec.scope != me {
+        if free || rec.scope != me || dur::asleep(rec.dur_kind) {
             continue;
         }
         let marked = prog
@@ -444,14 +514,16 @@ pub(super) fn pref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 ) -> Pref {
     let mut p = Pref {
         base: u8::from(must_attack(cx, u)),
-        target_reqs: active.attack_target_reqs(u),
+        target_reqs: active.attack_target_reqs(cx, u),
         ..Pref::default()
     };
     if p.base != 0 {
         let v = cx.d.view();
+        let r = cx.g.regions();
+        let patches = &*r.patches;
         let g = checks::goads(
-            &cx.g.regions(),
-            (&v, cx.env.derive.prog),
+            &r,
+            (&v, cx.env.derive.prog, patches),
             (u.obj, u.controller),
             active.goaded(),
         );
@@ -471,7 +543,7 @@ pub(super) fn pref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         if s != usize::from(seat)
             && live & (1 << s) != 0
             && active.may_attack(cx, u, checks::Defending::Player(s as u8))
-            && checks::is_zero(&active.attack_cost(u, checks::Defending::Player(s as u8)))
+            && (active.attack_cost(cx, u, checks::Defending::Player(s as u8))).free()
         {
             p.best = p.best.max(p.obeyed(s as u32));
         }
@@ -482,13 +554,7 @@ pub(super) fn pref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         for slot in super::members(walkers, 0) {
             if let Some(w) = super::unit(cx, slot)
                 && Active::of_walker(&w).is_none_or(|d| active.may_attack(cx, u, d))
-                && checks::is_zero(&active.attack_cost(
-                    u,
-                    checks::Defending::Permanent {
-                        seat: w.controller,
-                        walker: true,
-                    },
-                ))
+                && free_to(cx, active, u, &w)
             {
                 p.best = p.base;
                 break;
@@ -497,6 +563,22 @@ pub(super) fn pref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     best_objects(cx, u, walkers, active, &mut p);
     p
+}
+
+/// Whether an attack of `u` on the planeswalker `w` has no cost (CR 508.1d).
+fn free_to<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    active: &Active,
+    u: &Unit,
+    w: &Unit,
+) -> bool {
+    let at = checks::Defending::Permanent {
+        seat: w.controller,
+        walker: true,
+        ctl: w.controller,
+        slot: w.obj.slot,
+    };
+    active.attack_cost(cx, u, at).free()
 }
 
 /// CR 508.1d: an object an effect names obeys that requirement when it is a
@@ -513,13 +595,7 @@ fn best_objects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if super::members(walkers, 0).any(|w| w == slot)
             && let Some(w) = super::unit(cx, slot)
             && Active::of_walker(&w).is_none_or(|d| active.may_attack(cx, u, d))
-            && checks::is_zero(&active.attack_cost(
-                u,
-                checks::Defending::Permanent {
-                    seat: w.controller,
-                    walker: true,
-                },
-            ))
+            && free_to(cx, active, u, &w)
         {
             p.best = p.best.max(p.obeyed(TARGET_OBJ + slot as u32));
         }

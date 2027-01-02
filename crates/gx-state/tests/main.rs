@@ -88,6 +88,7 @@ files! {
     stack_ability_counters_emit = "stack_ability_counters_emit.rs",
     staged_kind_mask = "staged_kind_mask.rs",
     staged_shuffle = "staged_shuffle.rs",
+    stickers = "stickers.rs",
     store_header = "store_header.rs",
     store_objref = "store_objref.rs",
     store_rng = "store_rng.rs",
@@ -100,5 +101,6 @@ files! {
     undo_rollback = "undo_rollback.rs",
     w9_lki_find = "w9_lki_find.rs",
     write_sets = "write_sets.rs",
+    wrong_switches = "wrong_switches.rs",
     zone_move = "zone_move.rs",
 }

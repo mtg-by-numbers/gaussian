@@ -1,0 +1,74 @@
+# CR 614.1c, 603.3: a real {2}{B} 3/3 creature (Oracle id
+# d3f4aa87-a89e-43f8-abc3-712e6bf08889) enters tapped and triggers from its
+# owner's graveyard whenever they cast a noncreature spell, allowing them to
+# pay {B} to return it to hand. A creature spell does not trigger it; a first
+# noncreature spell declines {B}; a second noncreature spell pays {B} to return
+# it to hand; casting it from hand puts it onto the battlefield tapped.
+scenario real-enters-tapped-noncreature-cast-gy-return-d3f4aa87
+cites 614.1c 603.3
+source cr-rule 614.1c
+seats 2
+format duel
+tag oracle replacement tapped graveyard trigger return
+def "Stand-in Horror" oracle d3f4aa87-a89e-43f8-abc3-712e6bf08889
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 graveyard "Stand-in Horror" as @horr
+card p1 hand "Stand-in Bear" as @crea
+card p1 hand "Stand-in Bolt" as @nc1
+card p1 hand "Stand-in Bolt" as @nc2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {1}{G}{R}{R}{B}{2}{B}
+turn p1 main1
+priority p1
+
+[actions]
+# 1. Creature spell does not trigger @horr in graveyard.
+p1 cast @crea
+p1 pass
+p2 pass
+
+[expect]
+zone @crea battlefield
+zone @horr graveyard
+
+[actions]
+# 2. First noncreature spell triggers @horr: decline paying {B}.
+p1 cast @nc1 target p2
+p1 pass
+p2 pass
+p1 choose no
+p1 pass
+p2 pass
+
+[expect]
+zone @horr graveyard
+life p2 17
+
+[actions]
+# 3. Second noncreature spell triggers @horr: pay {B} to return @horr to hand.
+p1 cast @nc2 target p2
+p1 pass
+p2 pass
+p1 choose yes
+p1 pass
+p2 pass
+
+[expect]
+zone @horr hand
+life p2 14
+
+[actions]
+# 4. Cast @horr for {2}{B}: enters the battlefield tapped.
+p1 cast @horr
+p1 pass
+p2 pass
+
+[expect]
+zone @horr battlefield
+tapped @horr
+power @horr 3
+toughness @horr 3

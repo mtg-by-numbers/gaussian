@@ -1,0 +1,64 @@
+# CR 603.3, 603.3d, 611.3a: a real {2}{G} 3/1 creature (Oracle id
+# d151c8ed-58bf-4b82-a993-1d81f789aa0e) puts a +1/+1 counter on a target
+# creature on entry and gives trample to creatures its controller controls that
+# have counters on them. Putting the counter on an ally 3/3 makes it a 4/4 with
+# trample (while a counterless ally and an opponent's creature with a counter
+# do not gain trample), and it tramples 2 excess damage past a 2/2 blocker.
+scenario real-etb-counter-team-trample-d151c8ed
+cites 603.3 603.3d 611.3a
+source cr-rule 603.3
+seats 2
+format duel
+tag oracle trigger counter trample combat
+def "Stand-in Doctor" oracle d151c8ed-58bf-4b82-a993-1d81f789aa0e
+def "Stand-in Elk" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Doctor" as @doc
+card p1 battlefield "Stand-in Elk" as @elk
+card p1 battlefield "Stand-in Bear" as @plain
+card p2 battlefield "Stand-in Bear" as @foe_c counter +1/+1 1
+card p2 battlefield "Stand-in Bear" as @blocker
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {2}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @doc
+p1 pass
+p2 pass
+p1 choose target @elk
+p1 pass
+p2 pass
+
+[expect]
+zone @doc battlefield
+counter @elk +1/+1 1
+power @elk 4
+toughness @elk 4
+has-keyword @elk trample
+not-keyword @plain trample
+not-keyword @foe_c trample
+
+[actions]
+# Combat: 4/4 trample @elk attacks into 2/2 @blocker -> 2 to blocker, 2 trample to p2.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @elk p2
+p1 attack done
+p1 pass
+p2 pass
+p2 block @blocker @elk
+p2 block done
+p1 pass
+p2 pass
+p1 choose 2
+
+[expect]
+zone @blocker graveyard
+zone @elk battlefield
+life p2 18

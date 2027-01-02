@@ -1,0 +1,69 @@
+# A real {2}{R} instant (Oracle id 40a41774-fe50-438d-85e4-7f2beb29fb82) costs {2} less to cast if it is night (CR
+# 731.1), read as its total cost is determined (CR 601.2f): not by day. It deals 3 damage to any target.
+scenario an-instant-costs-less-while-it-is-night
+cites 601.2f 731.1
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost reduce oracle
+def "Card A" oracle 40a41774-fe50-438d-85e4-7f2beb29fb82
+def "Stand-in Wolf" oracle 10be1b27-bc9f-4c6e-ac85-f1fa8b2a34d6
+def "Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 hand "Card A" as @spell2
+card p4 hand "Stand-in Wolf" as @wolf
+card p3 battlefield "Wurm" as @wurm
+mana p4 {2}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 main1
+priority p4
+
+[actions]
+p4 cast @wolf
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass-to p1 upkeep
+p1 op ADD_MANA p1 74496
+
+[expect]
+day-night day
+not-castable @spell
+
+[actions]
+p1 pass-to p2 upkeep
+p1 op ADD_MANA p1 140032
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+day-night night
+castable @spell
+
+[actions]
+p1 cast @spell target p2
+p1 cast @spell2 target @wurm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wurm graveyard
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+pool p1 0
+life p2 37

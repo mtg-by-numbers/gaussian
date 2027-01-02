@@ -11,7 +11,7 @@ use crate::lower::{Refusal, null};
 use crate::toggle;
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::arith::Expr;
-use gx_ir::effect::{Body, Counter, Effect};
+use gx_ir::effect::{Body, Effect, KeywordAct};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Prop, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
@@ -89,12 +89,9 @@ fn evolve() -> Ability {
             of(Prop::Toughness, ObjRef::Source),
         ));
     }
-    let counter = Effect::AddCounters {
-        on: ObjSet::One(ObjRef::Source),
-        counter: Counter::PlusOne,
-        // The wrong compile puts two counters (CR 702.100a).
-        count: Num::Fixed(1 + i32::from(toggle::on("evolve-two-counters"))),
-    };
+    // The wrong compile puts two counters (CR 702.100a).
+    let n = Num::Fixed(1 + i32::from(toggle::on("evolve-two-counters")));
+    let counter = Effect::KeywordAct(Box::new(KeywordAct::Evolve(n)));
     let no_if = toggle::on("evolve-if-dropped");
     let effect = if no_if || toggle::on("evolve-no-resolution-test") {
         counter

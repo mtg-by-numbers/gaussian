@@ -1,0 +1,48 @@
+# Card A (Oracle id 50343947) prevents damage between creatures that share a colour. Two colourless creatures have none
+# to share, so the one that attacks deals its damage to the one that blocks (CR 105.2). Two green ones do not.
+scenario two-real-colourless-creatures-share-no-colour-and-hurt-each-other
+cites 105.2 615.1
+source cr-rule 105.2
+seats 4
+format commander
+tag prevention damage combat color oracle multiplayer
+def "Stand-in Accord" oracle 50343947-d127-4479-9c1b-8f5040a97afb
+def "Stand-in Bauble" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Stand-in Titan" oracle f90fe86c-5cca-483b-93c2-6e856fa01c88
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p4 battlefield "Stand-in Accord"
+card p1 battlefield "Stand-in Bauble" as @a
+card p2 battlefield "Stand-in Titan" as @v
+card p4 battlefield "Stand-in Bear" as @g1
+card p3 battlefield "Stand-in Bear" as @g2
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @v @a
+p1 pass-to p1 main2
+
+[expect]
+damage @v 1
+
+[actions]
+p1 op DEAL_DAMAGE @g1 @g2 1
+
+[expect]
+damage @g2 0

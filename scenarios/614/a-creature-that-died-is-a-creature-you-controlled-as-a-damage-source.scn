@@ -1,0 +1,36 @@
+# Four seats. A real creature (Oracle id 84a3ebc2-5c38-40ef-b5f4-62a92cbca493) dies, and its
+# trigger has it deal 1 damage. It is read as it last existed on the battlefield, under p1
+# (CR 608.2h, 609.7), so p1's real static (Oracle id 60654004-7d9a-47ac-a70d-b246dd1728d3),
+# which adds 1 to the damage of a source of its type "you control", applies: 2 damage.
+scenario a-creature-that-died-is-a-creature-you-controlled-as-a-damage-source
+cites 614.1a 608.2h 609.7
+source cr-rule 614.1a
+seats 4
+format commander
+tag replace damage cycling oracle
+def "Stand-in Adder" oracle 60654004-7d9a-47ac-a70d-b246dd1728d3
+def "Stand-in Traveller" oracle 84a3ebc2-5c38-40ef-b5f4-62a92cbca493
+
+[setup]
+card p1 battlefield "Stand-in Adder"
+card p1 battlefield "Stand-in Traveller" as @card
+mana p1 {R}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @card
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @card graveyard
+life p3 38

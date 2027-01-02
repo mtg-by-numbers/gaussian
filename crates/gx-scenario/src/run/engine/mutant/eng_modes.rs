@@ -30,6 +30,11 @@ group! {
     /// The waiting triggers of a source that has left forget which modes the
     /// others chose (CR 700.2b, 603.10a).
     DepartedSourceModesForgotten,
+    /// "Choose one at random" takes the first mode that can be chosen, whatever was drawn
+    /// (CR 700.2b, 603.3c).
+    RandomModeTakesFirst,
+    /// "Choose up to X" offers any number of modes, whatever X is (CR 700.2).
+    ModesUpToXUnbounded,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -42,6 +47,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TriggerChoosesOneMode, "trigger-chooses-one-mode"),
     (M::TriggerModeOfferedAgain, "trigger-mode-offered-again"),
     (M::DepartedSourceModesForgotten, "departed-source-modes-forgotten"),
+    (M::RandomModeTakesFirst, "random-mode-takes-first"),
+    (M::ModesUpToXUnbounded, "modes-up-to-x-unbounded"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -98,6 +105,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-modal-trigger-of-a-departed-source-remembers-a-mode-chosen-before-it-left",
         ],
     ),
+    (
+        M::RandomModeTakesFirst,
+        &["700.2b"],
+        &[
+            "a-real-mode-chosen-at-random-is-known-before-it-resolves",
+            "a-real-attack-draws-one-of-four-modes",
+            "a-real-upkeep-makes-one-of-three-tokens-at-random",
+        ],
+    ),
+    (
+        M::ModesUpToXUnbounded,
+        &["700.2"],
+        &[
+            "a-real-entry-chooses-up-to-x-of-four-modes",
+            "a-real-entry-with-x-one-may-choose-one-mode-or-none",
+            "a-real-entry-chooses-as-many-modes-as-cards-in-a-graveyard",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -119,4 +144,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TriggerChoosesOneMode, "gx-core::control::trigger::modes"),
     (M::TriggerModeOfferedAgain, "gx-core::control::trigger::modes"),
     (M::DepartedSourceModesForgotten, "gx-core::control::trigger::targets"),
+    (M::RandomModeTakesFirst, "gx-core::control::trigger::modes"),
+    (M::ModesUpToXUnbounded, "gx-core::control::trigger::modes"),
 ];

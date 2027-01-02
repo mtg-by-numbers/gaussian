@@ -1,0 +1,73 @@
+# CR 702.154c, 608.2h: four seats; another creature with enlist attacks and taps a 2/2, which is destroyed
+# before the triggers resolve; the attacker still gets +2/+0, gains double strike from 32620b26 and draws a card.
+scenario a-real-enlist-soldier-still-gives-double-strike-after-enlisted-creature-dies
+cites 702.154c
+source cr-rule 702.154c
+seats 4
+format commander
+tag combat trigger keyword oracle multiplayer
+def "Banner Soldier" oracle 32620b26-10b9-47a7-bfa7-ca590ab5fa50
+def "Grove Marshal" oracle cbac75c6-6006-4025-b893-8828965b5f97
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Quick Cut" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Banner Soldier" as @sol
+card p1 battlefield "Grove Marshal" as @m
+card p1 battlefield "Moss Bear" as @h
+card p2 hand "Quick Cut" as @cut
+card p2 battlefield "Peak" as @r1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @m p2
+p1 attack done
+p1 choose @h
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 1
+p1 pass
+p2 cast @cut target @h pay @r1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @h graveyard
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+power @m 4
+has-keyword @m double-strike
+count p1 hand 1
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 32

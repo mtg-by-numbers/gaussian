@@ -1,0 +1,41 @@
+# A card is put into its owner's graveyard from the library and may be put onto the battlefield (Oracle id
+# dc65bb62-4ba2-4ec1-b3b9-9c51e64cbfc8): it is still there, so the player is asked, says yes and has it (CR
+# 608.2d).
+scenario a-card-put-into-the-graveyard-from-the-library-still-there-is-asked-about-and-returned
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag oracle trigger multiplayer
+def "It" oracle dc65bb62-4ba2-4ec1-b3b9-9c51e64cbfc8
+
+[setup]
+card p1 library "It" as @it
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @it graveyard
+
+[expect]
+new-object @it
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @it battlefield
+controller @it p1

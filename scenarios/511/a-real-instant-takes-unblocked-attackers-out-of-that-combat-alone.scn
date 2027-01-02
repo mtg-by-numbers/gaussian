@@ -1,0 +1,83 @@
+# CR 511.3, 603.7b, 506.4. In p1's combat an instant has p1 choose the blocks and takes each unblocked attacker out of
+# combat: @a is blocked, @b is untapped and deals nothing. In a second combat of the turn that is over, and @b, unblocked
+# again, deals its damage.
+scenario a-real-instant-takes-unblocked-attackers-out-of-that-combat-alone
+cites 511.3
+source cr-rule 511.3
+seats 4
+format commander
+tag trigger combat block extra oracle multiplayer
+def "Open Fray" oracle 93fc1ff8-6ef0-42a2-b090-ba95b6f3c98e
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Low Wall" oracle 08e6c786-d553-4c23-9137-cfad84146739
+
+[setup]
+card p1 hand "Open Fray" as @m
+card p1 battlefield "Plain Cub" as @a
+card p1 battlefield "Plain Cub" as @b
+card p2 battlefield "Low Wall" as @w
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 op ADD_MANA p1 598784
+p1 cast @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op ADD_STEP 33410 p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 block @w @a
+
+[expect]
+blocked @a
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+untapped @b
+tapped @a
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose done
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 38

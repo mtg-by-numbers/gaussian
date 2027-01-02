@@ -11,7 +11,7 @@
 use crate::arith::History;
 use crate::cost::{Cost, ManaCost};
 use crate::effect::Body;
-use crate::filter::{Filter, ObjSet, PlayerSet, Zone};
+use crate::filter::{Filter, PlayerSet, Zone};
 use crate::keyword::Keyword;
 pub use crate::shield::{CounterRider, DamageClass, DamageThen, FromThen, RedirectTo};
 use crate::value::Cmp;
@@ -45,10 +45,18 @@ pub enum Step {
     DeclareBlockers,
     /// Either main phase (CR 505.1): only a delayed trigger that waits for the next one.
     NextMain,
+    // SIGN (gx-b70e, #7927): appended last.
+    /// The second main phase of the turn, by count (CR 505.1b).
+    SecondMain,
+    // given abilities (D-LABEL append)
+    /// The cleanup step (CR 514).
+    Cleanup,
 }
 
 mod trigger_event;
-pub use trigger_event::TriggerEvent;
+pub use trigger_event::{
+    Alone, ObjectDeed, PlayedFrom, PlayerDeed, StickerKind, TriggerEvent, WholeAttack,
+};
 
 /// An activation condition (CR 602.5b): the ability may be begun only while
 /// it holds.
@@ -182,12 +190,18 @@ pub enum ActCond {
     /// spell's opponent condition is (CR 602.5b, 102.2, 800.4a).
     Opponent(crate::flow::Cond),
     // SIGN: #2729 (D-LABEL append)
-    /// "Activate only if there are `n` or more card types among cards in your
-    /// graveyard" (delirium): the cards of the activator's own graveyard show
-    /// at least `n` different card types among them as the ability is begun,
-    /// each type counted once however many cards have it (CR 602.5b, 205.2a,
-    /// 404.1).
-    YardTypes(u8),
+    /// "Activate only if there are `n` or more [card or permanent] types
+    /// among cards in your graveyard" (delirium): the cards of the activator's
+    /// own graveyard show at least `n` different types of `prop` among them as
+    /// the ability is begun, each type counted once however many cards have it
+    /// (CR 602.5b, 205.2a, 110.4, 404.1).
+    YardTypes {
+        /// `CardTypes` (all card types) or `PermanentTypes` (the six permanent
+        /// types, CR 110.4).
+        prop: crate::arith::DistinctProp,
+        /// How many different types.
+        n: u8,
+    },
     // SIGN: #2729 (D-LABEL append)
     /// The activator's permanents passing `filter` show at least `n`
     /// different values of `prop` among them as the ability is begun: names
@@ -267,6 +281,40 @@ pub enum ActCond {
     // fam-conditions (D-LABEL append)
     /// Only if the activator has the city's blessing (CR 702.131c, 602.5b).
     CitysBlessing,
+    /// Only for a player who does not control the source: "only your opponents may activate this
+    /// ability" (CR 602.2, 102.3), with [`Limits::any_player`].
+    ByAnOpponent,
+    // conditions, appended (D-LABEL append)
+    /// At least one of two counts of this turn's events passes (CR 602.5, 500.4), each a
+    /// [`ActCond::TurnHistory`] or an [`ActCond::Watched`]: "if you've scried or surveilled this turn".
+    Either(Box<ActCond>, Box<ActCond>),
+    /// Some player still in the game, the activator among them, passes the count of the cards in a hand or
+    /// a graveyard, written as the activator's own ([`ActCond::CardsIn`] or its [`ActCond::Not`]; CR 602.5,
+    /// 102.1).
+    SomePlayer(Box<ActCond>),
+    /// An opponent controls permanents passing `filter`, more than `by` more of them than the activator does
+    /// (CR 602.5, 102.2, 109.5). `filter` names neither a controller nor a zone.
+    OpponentLeads {
+        /// The lead that is not enough.
+        by: u8,
+        /// What each counted permanent must be.
+        filter: Filter,
+    },
+    /// The activator has completed a dungeon in this game (CR 602.5, 309.7).
+    DungeonCompleted,
+    /// "One mana of any colour among" the objects passing `filter`: the activator's permanents, the cards
+    /// of their graveyard, or the cards in exile linked to the source (CR 105.2, 106.1). The compiler gives one
+    /// ability for each colour, offered while it is there, and one that adds nothing while none is (CR
+    /// 106.5). `filter` names neither a controller, an owner nor a zone.
+    ColourAmong {
+        /// The battlefield, a graveyard or exile.
+        zone: Zone,
+        /// What each object must be.
+        filter: Filter,
+    },
+    /// Only as an instant: when the activator has priority, which nobody has who pays a cost (CR 602.5e,
+    /// 605.3a).
+    AsInstant,
 }
 
 /// Timing limits of an activated ability (CR 602.5).
@@ -284,16 +332,60 @@ pub struct Limits {
     pub any_player: bool,
     /// Only once, for the object's life (CR 602.5b, 400.7).
     pub once: bool,
+    /// The keyword the ability is printed as, which a trigger may name.
+    pub sort: Option<AbilitySort>,
+}
+
+/// A sort of activated ability that a trigger or a cost change may name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AbilitySort {
+    /// Its cost has a loyalty symbol (CR 606.1); never on [`Limits`], the cost says it.
+    Loyalty,
+    /// Boast (CR 702.142a).
+    Boast,
+    /// Exhaust (CR 702.177a).
+    Exhaust,
+    /// Power-up (CR 702.193a).
+    PowerUp,
+    /// Outlast (CR 702.107a).
+    Outlast,
+    /// A mana ability with `{T}` in its cost that made mana, "taps it for mana" (CR 106.12, 106.12a); never on
+    /// [`Limits`].
+    TappedForMana,
+    /// Equip (CR 702.6a); never on [`Limits`], the keyword says it.
+    Equip,
+    /// Ninjutsu, commander ninjutsu among it (CR 702.49a, 702.49d).
+    Ninjutsu,
+    /// Plotting a card from a hand, a special action and no ability (CR 116.2k, 702.170a): named by a cost change alone.
+    Plot,
+}
+
+/// What a player would do that [`Repl::Deed`] replaces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Deed {
+    /// Get energy counters (CR 107.14, 122.1).
+    GetEnergy,
+    /// Mill cards (CR 701.17a).
+    Mill,
+    /// Begin an extra turn (CR 500.7).
+    ExtraTurn,
+}
+
+/// The number that takes the place of a deed's own (CR 614.1a).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Another {
+    /// That many times as many.
+    Times(u8),
+    /// So many more.
+    Plus(u8),
+    /// None: it doesn't happen (CR 614.6, 614.10).
+    None,
 }
 
 /// A replacement or prevention effect on the battlefield that is not how a
 /// permanent enters (CR 614.1, 614.1a, 615.1).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Repl {
-    /// "Prevent all combat damage that would be dealt to this permanent":
-    /// combat damage only, recipient the source, the whole amount (CR 615.1,
-    /// 510.2).
-    PreventCombatDamageToSelf,
     /// "If you would gain life, you gain that much plus `n` instead": the
     /// event's amount plus `n`, to the same player (CR 614.1a).
     GainLifePlus(u8),
@@ -334,9 +426,8 @@ pub enum Repl {
         /// Combat damage, noncombat damage or both (CR 120.2).
         kind: DamageClass,
     },
-    /// "Objects passing the filter enter tapped": another object's entering
-    /// is modified (CR 614.1c, 614.12). M1P-0d.
-    EntersTapped(Filter),
+    /// What enters is changed: tapped, with more counters, exiled instead (CR 614.1, 614.12).
+    Entering(Box<crate::enter::Changed>),
     /// "If an object passing `objects` would be put into a graveyard from
     /// anywhere, put it into `to` instead" (CR 614.1a). M1P-0d.
     ToGraveyardInstead {
@@ -344,6 +435,8 @@ pub enum Repl {
         objects: Filter,
         /// Where it goes instead.
         to: crate::effect::Destination,
+        /// Not a card discarded to pay for its own cycling: "and it wasn't cycled" (CR 702.29a).
+        uncycled: bool,
     },
     /// "If this would be put into a graveyard from anywhere, (reveal it and)
     /// shuffle it into its owner's library instead" (CR 614.1a, 113.6,
@@ -444,10 +537,16 @@ pub enum Repl {
     /// A static change of damage no other variant names (`shield::DamageEdit`).
     DamageEdit(Box<crate::shield::DamageEdit>),
     // SIGN: #4986 energy replacement, appended
-    /// "If you would get one or more {E}, you get `n` times that many {E}
-    /// instead": the seat energy counters an `AddCounters` row puts on its
-    /// controller, times `n` (CR 107.14, 614.1a, 122.1).
-    GetEnergyTimes(u8),
+    /// "If a player would do that, they do another number of it instead", or none of it
+    /// (CR 614.1a): one event however many it is of.
+    Deed {
+        /// The players whose deed is replaced.
+        players: crate::filter::PlayerSet,
+        /// What they would do.
+        deed: Deed,
+        /// What they do instead.
+        to: Another,
+    },
     // #2394 RS-614-17d (D-LABEL append)
     /// "Cards passing `cards` (in `from`) can't enter the battlefield": a
     /// "can't" effect on an entering object (CR 614.17d, 614.17c), `from`
@@ -463,6 +562,11 @@ pub enum Repl {
     /// that many are created instead": each creation row of the controller
     /// is repeated `n` times, each copy a token of its own (CR 614.1a, 111.1).
     TokensTimes(u8),
+    /// The same of tokens created under any player's control.
+    AnyTokensTimes(u8),
+    /// Tokens an opponent would create are created under the replacement's controller instead
+    /// (CR 614.1a, 111.2, 616.1b).
+    TokensUnderYou,
     // #4800 (D-LABEL append; SIGN)
     /// "If one or more tokens would be created under your control, those
     /// tokens plus an additional `token` are created instead" (`instead`
@@ -496,6 +600,9 @@ pub enum Repl {
     /// the event as it was. Each face is a token of count one, as in
     /// [`Repl::TokensChange`].
     TokensMay(Vec<Box<crate::tokens::CreateTokens>>),
+    /// An optional replacement of the first tokens the controller creates in a turn: as many copies of
+    /// the permanent the source is attached to (CR 614.1a, 616.1, 707.2).
+    FirstTokensCopyHost,
     // #4800 (D-LABEL append; SIGN)
     /// "If a token of `kind` would be created under your control, one of each
     /// of these tokens is created instead", for each such token: the first face
@@ -523,9 +630,6 @@ pub enum Repl {
         /// What the prevention is followed by.
         then: crate::shield::DamageThen,
     },
-    /// "Objects passing the filter enter untapped": another object's entering
-    /// is modified, whatever tapped it (CR 614.1c, 614.12, 616.1).
-    EntersUntapped(Filter),
     // #2726 (D-LABEL append)
     /// "If a source (a spell) you control would deal damage to an opponent,
     /// prevent that damage" and then `then`, by the amount prevented: one
@@ -607,6 +711,12 @@ pub enum Repl {
         /// Which step is skipped (CR 502, 503, 504).
         step: Step,
     },
+    /// You skip your combat phases, each of them or only the next one (CR 500.11, 614.10): what an effect gives a
+    /// player for a time ([`crate::effect::SeatAbility`]).
+    SkipCombat {
+        /// Only the next one, which uses it up.
+        next: bool,
+    },
     /// "If a player would gain life, that player gains none, or loses that much
     /// life, instead" (CR 119.3, 614.1a).
     GainLifeInstead {
@@ -634,7 +744,65 @@ pub enum Repl {
         later: bool,
         /// What that player does in place of the one draw.
         instead: DrawnInstead,
+        /// They may ("you may skip that draw instead", CR 614.10): declined, the card is drawn.
+        optional: bool,
     },
+    /// A move to a graveyard that goes to exile instead, and what is done with it: "exile it with a
+    /// counter on it instead", "exile it instead and you gain life" (CR 614.1a, 614.6). All of it is
+    /// one modified event and no trigger.
+    MovedThen {
+        /// The move, a [`Repl::DiesInstead`] or [`Repl::ToGraveyardInstead`] to exile.
+        moved: Box<Repl>,
+        /// What is done, in printed order: "that much" is the power of the object that moves (CR 608.2h).
+        then: Vec<crate::shield::BodyStep>,
+    },
+    /// A [`Repl::ToGraveyardInstead`] whose object is revealed first (CR 701.20a).
+    Revealed(Box<Repl>),
+    /// A card you discard as a spell or ability a player of `by` controls causes it: you may reveal it and put it
+    /// on top of your library instead of anywhere else (CR 614.1a, 701.9a, 701.20a).
+    MayDiscardOnTop {
+        /// Whose spell or ability causes the discard, relative to you.
+        by: crate::filter::Relation,
+    },
+    /// This event does not happen, and you follow these instructions instead (CR 614.6).
+    TextInstead(Replaced, Box<crate::effect::Body>),
+    /// The permanent goes to exile whatever zone it would go to from the battlefield (CR 614.1a, 614.6).
+    LeavesExiled,
+    /// A spell that passes goes there instead of to a graveyard as it resolves (CR 608.2n, 614.1a). One that
+    /// is countered or has no legal target does not resolve.
+    AsResolves(Filter, ResolvesTo),
+    /// "If you would roll one or more dice, instead roll that many dice plus one and ignore the
+    /// lowest roll" (CR 706.2b, 706.6).
+    RollExtraDieLowest,
+}
+
+/// Where a spell goes instead of to a graveyard as it resolves ([`Repl::AsResolves`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ResolvesTo {
+    /// Exile.
+    Exile,
+    /// Exile, and it may be cast from there at its controller's next upkeep: the spell has rebound (CR 702.88a).
+    Rebound,
+}
+
+/// The event in whose place a text is followed ([`Repl::TextInstead`]).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Replaced {
+    /// You lose the game (CR 104.3).
+    YourLoss,
+    /// One of these permanents is destroyed (CR 701.8a). The text names it as [`ObjRef::EventOther`].
+    ///
+    /// [`ObjRef::EventOther`]: crate::filter::ObjRef::EventOther
+    Destroyed(Filter),
+    /// You scry (CR 701.22a): "that many" is how many cards.
+    YourScry,
+    /// One of these permanents explores (CR 701.44a), named as a destroyed one is.
+    Explores(Filter),
+    /// One of these permanents connives (CR 701.50a), named as a destroyed one is.
+    Connives(Filter),
+    /// One of these players draws this many cards or more by one instruction (CR 121.2a, 616.1g). The text is that
+    /// player's: "that many" is how many cards, and the permanent's controller is named through it.
+    Draws(PlayerSet, u8),
 }
 
 /// What replaces one draw of a player ([`Repl::DrawInstead`]).
@@ -651,6 +819,9 @@ pub enum DrawnInstead {
     // fam-replace (appended)
     /// This is done in its place, a fixed number of it (CR 614.6).
     Step(crate::shield::BodyStep),
+    /// The player who would draw follows these instructions: they may ask, look at cards and read
+    /// what they did (CR 121.6, 614.11).
+    Run(Box<crate::effect::Body>),
 }
 
 /// One ability of a face.
@@ -703,8 +874,9 @@ pub enum Ability {
     Replacement(Repl),
     /// The spell can't be countered (CR 101.2): a static ability of the card
     /// on the stack, lowered from the `Scoped` static that names it, and read
-    /// by the `COUNTER` op.
-    CantBeCountered,
+    /// by the `COUNTER` op; with a condition, only while it holds, asked as something would counter
+    /// the spell (CR 611.3a).
+    CantBeCountered(Option<Box<crate::flow::Cond>>),
     /// An ability preceded by anchor word `word`: it functions only while its
     /// object's word choice is `word` (CR 607.2m, 614.12b). The index counts
     /// the words of the face's [`Choose::Word`] from 0.
@@ -780,10 +952,10 @@ pub struct DelayedTrigger {
     pub event: TriggerEvent,
     /// Its own targets and effects (CR 603.7c).
     pub body: crate::effect::Body,
-    /// The creating ability's target the event must name ("when that
-    /// creature dies this turn", CR 603.7c), as its target index; the
-    /// object, not its characteristics, so a later change does not matter.
-    pub subject: Option<u8>,
+    /// The object of the creating ability the event must name ("when that
+    /// creature dies this turn", CR 603.7c): the object, not its
+    /// characteristics, so a later change does not matter.
+    pub subject: Option<Followed>,
     /// It triggers only the first time its event occurs (CR 603.7b).
     pub once: bool,
     /// The trigger has no turn limit and waits for its event's next
@@ -801,6 +973,50 @@ pub struct DelayedTrigger {
     /// The number the trigger keeps (CR 603.7c), read as the creating ability resolves
     /// (CR 608.2h) and named in the body by `Expr::EventAmount`.
     pub number: Option<crate::value::Value>,
+    /// It lasts for the rest of the game, keeps the card of the source, and is made only the first
+    /// time a spell of this name resolves under this controller (CR 702.192a): with `next`, and
+    /// with nothing else kept.
+    pub first: bool,
+    /// The one turn it waits for, where that is not the turn it is made in (CR 603.7a, 603.7b): with
+    /// `once` and `next`, and with no number kept.
+    pub waits: Option<Waits>,
+    /// It lasts for "this combat" alone (CR 511.3, 603.7b): without `next`, `first` and `waits`.
+    pub combat: bool,
+}
+
+/// The object of the creating ability that the event of a delayed trigger is about (CR 603.7c).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Followed {
+    /// Its target of this index.
+    Target(u8),
+    /// The token its effect of this index made; of several, a trigger for each.
+    Created(u8),
+    /// Each object its effect of this index acted on: a trigger for each.
+    Affected(u8),
+    /// Its target of this index, as what the damage of the event is dealt to (CR 120.3).
+    Damaged(u8),
+}
+
+/// The one turn a delayed trigger waits for. When that turn has no such event, or never comes, it does
+/// not trigger at all (CR 500.11, 603.7b).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Waits {
+    /// The extra turn that the instruction before it added: "at the beginning of that turn's end step"
+    /// (CR 500.7).
+    ExtraTurn,
+    /// The next turn of its controller: "at the beginning of the end step on your next turn".
+    YourNextTurn,
+    /// The next turn, whoever's it is: "at the beginning of the next turn's upkeep". A step added to
+    /// this turn is not in it (CR 500.10).
+    NextTurn,
+    /// The next turn with such a step of the player it keeps ([`DelayedTrigger::player`]), this turn included:
+    /// "at the beginning of their next upkeep".
+    TheirStep,
+    /// The next turn of the player it keeps: "at the beginning of the end step of that player's next turn".
+    TheirNextTurn,
+    /// Haunt (CR 702.55c): `Delayed.source` becomes the single live exiled card held in `hold`
+    /// (empty `hold` creates no delayed trigger).
+    Haunt,
 }
 
 impl TriggerEvent {
@@ -824,6 +1040,7 @@ impl TriggerEvent {
         match self {
             Self::Attacks(Filter::AllOf(v)) => matches!(&v[..], [_, f] if at(f)),
             Self::AttacksPlayer { .. }
+            | Self::AttacksAlone(_, Alone::Player)
             | Self::AttacksEnchantedPlayer { .. }
             | Self::AttacksEachDefender { .. } => true,
             _ => false,

@@ -1,0 +1,48 @@
+# As an enchantment enters, the hand of the target player is exiled face down and that player draws as many cards. Once
+# the enchantment is in the graveyard its owner's text returns the exiled cards to their owner's hand (CR 406.3, 607.2a).
+scenario a-target-players-hand-is-exiled-face-down-and-returns-with-the-enchantment
+cites 406.3 607.2a
+source cr-rule 406.3
+seats 2
+format duel
+tag replace entry counter oracle
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Theft" oracle 6f01c124-0518-428c-9efe-7f3741f3c109
+
+[setup]
+card p1 hand "Theft" as @t
+card p1 hand "Bear" as @own
+card p2 hand "Bear" as @b
+card p2 hand "Bear" as @c
+mana p1 {U}{2}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @t
+p1 pass
+p2 pass
+p1 choose p2
+p1 pass
+p2 pass
+
+[expect]
+zone @b exile
+zone @c exile
+hidden-from @b p1
+hidden-from @b p2
+zone @own hand
+count p2 hand 2
+
+[actions]
+p1 op DESTROY @t
+p1 pass
+p2 pass
+
+[expect]
+zone @t graveyard
+zone @b hand
+zone @c hand
+count p2 hand 4

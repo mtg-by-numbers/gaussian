@@ -14,7 +14,7 @@ gx_alloc::install!();
 use std::sync::OnceLock;
 
 use gx_front::census::Schema;
-use gx_front::json;
+use gx_front::json::{self, Value};
 use gx_front::lower;
 use gx_front::ogram::{self, FaceRec};
 use gx_ir::ability::Ability;
@@ -285,6 +285,34 @@ fn a_zone_change_history_lowers_only_its_two_shapes() {
     }
 }
 
+/// CR 701.8a, 109.5: "a noncreature permanent under your control was destroyed by a spell or ability an opponent
+/// controlled" is a watch of the player's own; any other cause, player or event refuses.
+#[test]
+fn a_destruction_by_an_opponent_lowers_to_the_controllers_watch() {
+    let base = r#"{"args":{"event":{"Caused":{"cause":{"args":{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"},"kind":"ControlledBy"},"event":{"Object":{"event":"Destroyed","objects":{"args":[{"args":{"args":"Creature","kind":"CardType"},"kind":"Not"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}],"kind":"AllOf"}}}}},"measure":"Occurrences","window":"ThisTurn"},"kind":"EventHistory"}"#;
+    let lower = |s: &str| {
+        let v = json::parse(s.as_bytes()).expect("parses");
+        lower::filter::number(&v)
+    };
+    let want = Expr::Watched {
+        edge: WatchEdge::DestroyedByOpponent,
+        filter: Box::new(Filter::Not(Box::new(Filter::Type(CardType::Creature)))),
+    };
+    assert_eq!(lower(base), Ok(Num::Expr(Box::new(want))));
+    let opponents = r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#;
+    let you = r#"{"args":{"kind":"AbilityController"},"kind":"One"}"#;
+    for (from, to) in [
+        (opponents, you),
+        (opponents, r#"{"kind":"All"}"#),
+        (you, r#"{"kind":"All"}"#),
+        (you, opponents),
+        ("Destroyed", "Countered"),
+    ] {
+        assert!(base.contains(from), "{from}");
+        assert!(lower(&base.replacen(from, to, 1)).is_err(), "{to} refuses");
+    }
+}
+
 /// CR 700.4: "a creature died under your control this turn" is the
 /// controller's own controlled-death tally, not every seat's owner tally; a
 /// creature they own counts in the owner's (CR 404.1), and the filter's other
@@ -304,9 +332,16 @@ fn a_death_under_your_control_lowers_to_the_controllers_tally() {
     let own = Expr::TurnHistory(PlayerSet::One(PlayerRef::You), History::CreaturesDied);
     let owned = base.replacen("ControlledBy", "OwnedBy", 1);
     assert_eq!(lower(&owned), Ok(Num::Expr(Box::new(own))));
+    // CR 608.2h: exiled from under the player's control, whoever owns it.
+    let exiled = Expr::Watched {
+        edge: WatchEdge::LeftTo(Zone::Exile),
+        filter: Box::new(Filter::Type(CardType::Creature)),
+    };
+    let to_exile = base.replacen("Graveyard", "Exile", 1);
+    assert_eq!(lower(&to_exile), Ok(Num::Expr(Box::new(exiled))));
     for (from, to) in [
         (r#""AbilityController""#, r#""TargetPlayer""#),
-        (r#""Graveyard""#, r#""Exile""#),
+        (r#""Graveyard""#, r#""Hand""#),
     ] {
         assert!(base.contains(from), "{from}");
         assert!(
@@ -593,11 +628,12 @@ fn the_real_faces_read_the_count_and_the_triggers_lower() {
         assert!(dbg.contains("n: Expr(TurnHistory(One(You), TokensCreated))"), "{dbg}");
     }
     // #5512: the count of the Treasures the controller created this turn is
-    // read; the card stays refused by its other abilities (the activation's
-    // event, a mana-spent filter), never by the token count.
+    // read. Its other ability asks for the mana spent to activate it, which the
+    // compiler refuses (CR 602.2b), so the card lowers and is not on.
     if let Some(r) = real("7446c013") {
-        let why = r.expect_err("7446c013 stays refused by its other abilities");
-        assert!(why.iter().all(|w| !w.contains("history token")), "{why:?}");
+        let l = r.unwrap_or_else(|why| panic!("7446c013: {why:?}"));
+        let dbg = format!("{:?}", l.card.abilities);
+        assert!(dbg.contains("ManaSpent"), "{dbg}");
     }
     for id in ["c232d974", "17bd7ef7", "77cf4fb1"] {
         let Some(r) = real(id) else { return };
@@ -781,4 +817,92 @@ fn expanded_turn_history_shapes_lower() {
     let mismatch = r#"{"kind":"Triggered","args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[]},"event":{"Player":{"event":"EntersUnderControl","objects":{"kind":"AllOf","args":[{"kind":"CardType","args":"Permanent"},{"kind":"ControlledBy","args":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}}]},"players":{"kind":"All"}}},"intervening_if":{"kind":"Compare","args":{"left":{"kind":"EventHistory","args":{"event":{"ZoneChange":{"from":null,"objects":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"EventSubject"}}},{"kind":"Not","args":{"kind":"SameObject","args":{"kind":"EventSubject"}}}]},"to":"Battlefield"}},"measure":"Occurrences","window":"ThisTurn"}},"test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual","value":{"kind":"Constant","args":1}}}}},"limits":{"per_turn":null,"total":null}}}"#;
     let mm_val = json::parse(mismatch.as_bytes()).expect("parses");
     assert!(lower::ability::ability(&mm_val).is_err(), "mismatched EntersUnderControl filter must not be bumped");
+}
+
+/// The objects of `parts` that a zone change moved to `to` this turn, counted.
+fn moved_this_turn(from: &str, to: &str, parts: &[&str]) -> String {
+    format!(
+        r#"{{"kind":"EventHistory","args":{{"event":{{"ZoneChange":{{"from":{from},"objects":{},"to":"{to}"}}}},"measure":"Occurrences","window":"ThisTurn"}}}}"#,
+        all_of(parts)
+    )
+}
+
+/// A triggered ability on `event` with the condition `test` and one instruction, or none.
+fn trigger(event: &str, test: &str, instruction: &str) -> Value {
+    let s = format!(
+        r#"{{"kind":"Triggered","args":{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{instruction}]}},"event":{event},"intervening_if":{test},"limits":{{"per_turn":null,"total":null}}}}}}"#
+    );
+    json::parse(s.as_bytes()).expect("parses")
+}
+
+/// CR 400.7, 603.4: a permanent on the battlefield as the end step begins has not died, so "another" that
+/// died is any that died. Of a card in a graveyard that is not so, and "none other" stays refused.
+#[test]
+fn another_that_died_is_any_that_died_for_a_permanent_as_a_step_begins() {
+    let another = r#"{"args":{"args":{"kind":"Source"},"kind":"SameObject"},"kind":"Not"}"#;
+    let goblin = sub("Goblin");
+    let test = |op: &str, n: u8, parts: &[&str]| {
+        let left = moved_this_turn("\"Battlefield\"", "Graveyard", parts);
+        format!(
+            r#"{{"kind":"Compare","args":{{"left":{left},"test":{{"kind":"Compare","args":{{"comparison":"{op}","value":{{"kind":"Constant","args":{n}}}}}}}}}}}"#
+        )
+    };
+    let end = r#"{"Turn":{"players":{"kind":"One","args":{"kind":"AbilityController"}},"point":"EndStepBegins"}}"#;
+    let life = r#"{"kind":"Effect","args":{"operation":{"kind":"GainLife","args":{"amount":{"kind":"Constant","args":1},"players":{"kind":"One","args":{"kind":"AbilityController"}}}},"result":4294967295}}"#;
+    let of = |c: &str| trigger(end, c, life);
+    let with = of(&test("GreaterOrEqual", 1, &[&goblin, YOURS, another]));
+    let plain = of(&test("GreaterOrEqual", 1, &[&goblin, YOURS]));
+    let read = lower::ability::ability(&with);
+    assert!(read.is_ok(), "{read:?}");
+    assert_eq!(read, lower::ability::ability(&plain));
+    let none = of(&test("Equal", 0, &[&goblin, YOURS, another]));
+    assert!(lower::ability::ability(&none).is_err());
+    let yard = Value::Obj(vec![
+        ("kind".into(), Value::Str("Scoped".into())),
+        (
+            "args".into(),
+            Value::Obj(vec![
+                ("ability".into(), with),
+                ("zones".into(), Value::Arr(vec![Value::Str("Graveyard".into())])),
+            ]),
+        ),
+    ]);
+    let why = lower::ability::ability(&yard).expect_err("the card itself may have died");
+    assert_eq!(why, "shape:another died, of a card elsewhere");
+}
+
+/// CR 608.2h: "for each other Goblin that entered" as a Goblin enters is one less than all of them; as
+/// another kind enters it is not, and stays refused.
+#[test]
+fn the_others_like_the_object_that_entered_are_all_less_one() {
+    let itself = r#"{"args":{"args":{"kind":"EventSubject"},"kind":"SameObject"},"kind":"Not"}"#;
+    let of = |entering: &str| {
+        let event = format!(
+            r#"{{"Player":{{"event":"EntersUnderControl","objects":{},"players":{{"kind":"All"}}}}}}"#,
+            all_of(&[&sub(entering), YOURS])
+        );
+        let n = moved_this_turn("null", "Battlefield", &[&sub("Goblin"), YOURS, itself]);
+        let put = format!(
+            r#"{{"kind":"Effect","args":{{"operation":{{"kind":"PutCounters","args":{{"placements":[{{"amount":{n},"kind":{{"PowerToughness":[1,1]}},"recipients":{{"kind":"Objects","args":{{"kind":"One","args":{{"kind":"EventSubject"}}}}}},"selection":null}}]}}}},"result":4294967295}}}}"#
+        );
+        lower::ability::ability(&trigger(&event, "null", &put))
+    };
+    let got = format!("{:?}", of("Goblin").expect("lowers"));
+    assert!(got.contains("Sub") && got.contains("Entered") && !got.contains("Another"), "{got}");
+    assert!(of("Elf").is_err());
+}
+
+/// CR 708.3: a permanent is asked whether it entered face down, and only as it entered.
+#[test]
+fn a_face_down_entry_is_a_watch_and_a_face_down_death_is_not() {
+    let down = r#"{"args":"FaceDown","kind":"State"}"#;
+    let creature = r#"{"args":"Creature","kind":"CardType"}"#;
+    assert_eq!(
+        zone_count("null", "Battlefield", &all_of(&[creature, down, YOURS])),
+        watched(
+            WatchEdge::Entered,
+            Filter::AllOf(vec![Filter::Type(CardType::Creature), Filter::FaceDown])
+        )
+    );
+    assert!(zone_count("\"Battlefield\"", "Graveyard", &all_of(&[creature, down, YOURS])).is_err());
 }

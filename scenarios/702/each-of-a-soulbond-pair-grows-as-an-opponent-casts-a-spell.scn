@@ -1,0 +1,74 @@
+# Both of a pair with a soulbond creature (bf9a6242) trigger as an opponent casts a spell: each
+# gets a +1/+1 counter. Their controller's own spell gives none.
+scenario each-of-a-soulbond-pair-grows-as-an-opponent-casts-a-spell
+cites 702.95b
+source cr-rule 702.95b
+seats 4
+format commander
+tag oracle multiplayer static trigger cast
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Bond Spider" oracle 172b94a0-2801-4623-aed8-902591c2d591
+def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Bond Steed" oracle bf9a6242-b608-46ef-a059-7e757dd52e9b
+
+[setup]
+card p1 battlefield "Bond Steed" as @s
+card p1 hand "Moss Bear" as @a
+mana p1 {1}{G}{R}
+card p1 hand "Spark" as @m
+card p2 hand "Spark" as @k
+mana p2 {R}
+card p3 battlefield "Bond Spider" as @o
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 cast @m target @o
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @s +1/+1 0
+counter @a +1/+1 0
+
+[actions]
+p1 pass
+p2 cast @k target @o
+p1 order 0
+
+[expect]
+count p1 stack 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+counter @s +1/+1 1
+counter @a +1/+1 1

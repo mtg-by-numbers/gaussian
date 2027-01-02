@@ -1,0 +1,31 @@
+# The first spell of the turn has two instances of cascade (Oracle id ad9b7fbc-61c8-43ee-a65c-99206fd1e4df) and gets one more
+# (Oracle id b1c346a4-fc9b-474a-9d51-cac168e363fa): each triggers on its own (CR 702.85c; ruling of 2020-08-07).
+scenario a-real-first-spell-with-two-cascades-gets-a-third
+cites 702.85c
+source cr-rule 702.85c
+seats 4
+format commander
+tag keyword multiplayer oracle cascade trigger
+def "Five Colours" oracle b1c346a4-fc9b-474a-9d51-cac168e363fa
+def "Twin Cascader" oracle ad9b7fbc-61c8-43ee-a65c-99206fd1e4df
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Five Colours" as @e
+card p1 hand "Twin Cascader" as @twin
+card p1 library "Moss Bear" as @a
+mana p1 {5}{G}{U}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @twin
+
+[expect]
+zone @twin stack
+events TriggerPend 3
+decision p1 trigger-order

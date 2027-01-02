@@ -1,0 +1,35 @@
+# A real enchantment (Oracle id 180ba940), board 1 of 2, played on its own text and rulings.
+scenario a-real-enchantment-180ba940-1
+cites 608.1 608.3
+source cr-rule 608.1
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle 180ba940-2b11-4953-b7ce-74847e1aebfd
+def "Stand-in B" oracle ec49dfcf-d16d-4621-af4b-4a6f09043221
+def "Stand-in C" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+
+[setup]
+autopay
+mana p1 {G}{1}
+card p1 battlefield "Card Under Test" as @s
+card p1 library "Stand-in B" as @l1
+card p1 library "Stand-in C" as @l2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @l1 as top-limited
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l1 battlefield
+not-castable-as @l2 top-limited
+decision p1 priority

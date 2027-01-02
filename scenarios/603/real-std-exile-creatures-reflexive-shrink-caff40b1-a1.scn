@@ -1,0 +1,79 @@
+# Four seats. CR 603.12, 603.3: a real 3/3 flying Specter (Oracle id
+# caff40b1-28d1-4ef6-90d1-51a1dc06cbcd) triggers on entry to optionally exile
+# one or more creature cards from its controller's graveyard, with a reflexive
+# trigger giving each other creature -X/-X until end of turn. An instant in the
+# graveyard is not offered; exiling two creature cards puts the reflexive
+# trigger on the stack, killing a 2/2, shrinking a 3/3 to 1/1, and sparing the
+# Specter itself.
+scenario real-std-exile-creatures-reflexive-shrink-caff40b1-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger reflexive exile shrink multiplayer
+def "Stand-in Specter" oracle caff40b1-28d1-4ef6-90d1-51a1dc06cbcd
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Centaur" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Stand-in Specter" as @spec
+card p1 graveyard "Stand-in Bear" as @g1
+card p1 graveyard "Stand-in Bear" as @g2
+card p1 graveyard "Stand-in Bolt" as @ginst
+card p2 battlefield "Stand-in Bear" as @foe2
+card p3 battlefield "Stand-in Centaur" as @foe3
+mana p1 {3}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spec
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @g1
+offered choose @g2
+not-offered choose @ginst
+
+[actions]
+p1 choose @g1
+p1 choose @g2
+
+[expect]
+zone @g1 exile
+zone @g2 exile
+count p1 stack 1
+power @foe2 2
+power @foe3 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @foe2 graveyard
+power @foe3 1
+toughness @foe3 1
+power @spec 3
+toughness @spec 3

@@ -1,0 +1,35 @@
+# The stand-in of Oracle id db6174d7 would make itself a Swamp, but the one of Oracle id 94fac5fe makes it a Mountain
+# and takes that ability (CR 305.7). Its own effect waits for that and is gone (CR 613.8a), so the one of Oracle
+# id d2d477a5, which makes creatures of Swamps, does not reach it, and the one of Oracle id 55f3c721 taps nothing.
+scenario stand-in-db6174d7-is-no-swamp-under-an-effect-that-takes-its-ability-and-enters-untapped
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag static entry tapped land subtype oracle multiplayer
+def "Stand-in db6174d7" oracle db6174d7-211d-4817-b8e4-8384594c83f9
+def "Stand-in 94fac5fe" oracle 94fac5fe-97d5-4c12-a80c-8efff9d853ae
+def "Stand-in d2d477a5" oracle d2d477a5-f055-4d47-a852-26e8239f2a01
+def "Stand-in 55f3c721" oracle 55f3c721-e13a-406e-bc8e-d6cdc91ac477
+
+[setup]
+card p1 battlefield "Stand-in 94fac5fe"
+card p1 battlefield "Stand-in d2d477a5"
+card p2 battlefield "Stand-in 55f3c721"
+card p1 hand "Stand-in db6174d7" as @w
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @w
+
+[expect]
+zone @w battlefield
+subtype @w Mountain
+not-subtype @w Swamp
+not-type @w creature
+untapped @w

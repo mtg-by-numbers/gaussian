@@ -1,0 +1,227 @@
+# CR 122.1, 107.1, 508.1c, 509.1b, 611.3a: a creature with a static condition on the parity of the
+# counters on it can attack or block only when that count is even (zero is even). Its first-main
+# trigger first puts a +1/+1 counter on it and then draws two cards if the count is odd. Two copies
+# at two seats each answer for their own controllers and counters; a copy that changes controller
+# follows its new controller, and one that left the battlefield stops working.
+scenario a-real-creature-attacks-or-blocks-only-with-an-even-number-of-counters-and-draws-on-odd
+cites 509.1b 107.1 611.3a
+source cr-rule 509.1b
+seats 4
+format commander
+tag oracle counters static combat trigger multiplayer
+def "Stand-in Sab" oracle 07e15387-f346-4fa0-b556-d1c52d4acc07
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Sab" as @sab counter +1/+1 1
+card p1 battlefield "Stand-in Bear" as @mine
+card p2 battlefield "Stand-in Sab" as @rival
+card p2 battlefield "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers
+not-offered attack @sab p2
+offered attack @mine p2
+
+[actions]
+p1 attack @mine p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers
+offered block @rival @mine
+offered block @bear @mine
+
+[actions]
+p2 block @rival @mine
+p2 block done
+p1 pass-to p1 main2
+
+[expect]
+zone @mine graveyard
+counter @sab +1/+1 1
+
+[actions]
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+counter @rival +1/+1 1
+count p2 hand 3
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers
+not-offered attack @rival p1
+offered attack @bear p1
+
+[actions]
+p2 attack done
+p2 pass-to p2 main2
+p2 op ADD_COUNTERS @rival +1/+1 2
+
+[expect]
+counter @rival +1/+1 3
+
+[actions]
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @sab +1/+1 2
+count p1 hand 1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers
+offered attack @sab p2
+
+[actions]
+p1 attack done
+p1 pass-to p1 main2
+p1 op ADD_COUNTERS @sab +1/+1 2
+
+[expect]
+counter @sab +1/+1 4
+
+[actions]
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+counter @rival +1/+1 4
+count p2 hand 4
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers
+offered attack @rival p1
+
+[actions]
+p2 attack @rival p1
+p2 attack done
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 blockers
+offered block @sab @rival
+
+[actions]
+p1 block @sab @rival
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p2 main2
+
+[expect]
+zone @rival battlefield
+zone @sab battlefield
+counter @sab +1/+1 4
+
+[actions]
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @sab +1/+1 5
+count p1 hand 4
+
+[actions]
+p1 op EXILE @rival
+p1 op ADD_COUNTERS @sab +1/+1 1
+p1 op EXCHANGE_CONTROL @sab @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @sab p2
+controller @bear p1
+zone @rival exile
+counter @sab +1/+1 6
+
+[actions]
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+counter @sab +1/+1 7
+count p2 hand 7
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+not-offered attack @sab p1
+
+[actions]
+p2 pass-to p2 main2
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 op EXILE @sab
+
+[expect]
+zone @sab exile

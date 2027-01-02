@@ -90,4 +90,8 @@ pub mod pool {
     pub const PILES: u16 = 16;
     /// The pile pool free mask (u32 words).
     pub const PILES_FREE: u16 = 17;
+    /// The stickers on objects (16 bytes each, at `16 x row`; 15, CR 123.3).
+    pub const STICKERS: u16 = 18;
+    /// The sticker free mask (u32 words).
+    pub const STICKERS_FREE: u16 = 19;
 }

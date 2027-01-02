@@ -1,0 +1,86 @@
+# Four seats. CR 603.3, 603.12 (ruling 2026-01-27): a real 5/4 trample
+# legendary Crocodile (Oracle id ee9b606a-a1fe-43c8-84d0-9bf7b012cc75) enters
+# with a hexproof counter and triggers on combat damage to a player to
+# optionally remove a counter from itself, with a reflexive trigger destroying
+# target artifact or enchantment that player controls. Trampling over a 2/2
+# deals 3 damage to p2; removing the hexproof counter fires the reflexive
+# trigger offering p2's artifact (not p3's) and destroys it.
+scenario real-std-croc-trample-remove-counter-reflexive-ee9b606a-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger combat-damage reflexive counter destroy multiplayer
+def "Stand-in Croc" oracle ee9b606a-a1fe-43c8-84d0-9bf7b012cc75
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bauble" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+
+[setup]
+card p1 battlefield "Stand-in Croc" as @croc counter hexproof 1
+card p2 battlefield "Stand-in Bear" as @blk
+card p2 battlefield "Stand-in Bauble" as @p2art
+card p3 battlefield "Stand-in Bauble" as @p3art
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @croc p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @blk @croc
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+
+[expect]
+life p2 37
+zone @blk graveyard
+count p1 stack 1
+counter @croc hexproof 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered target @p2art
+not-offered target @p3art
+
+[actions]
+p1 choose target @p2art
+
+[expect]
+counter @croc hexproof 0
+count p1 stack 1
+zone @p2art battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @p2art graveyard
+zone @p3art battlefield

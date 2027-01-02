@@ -28,6 +28,7 @@ fn spirit(abilities: Vec<Ability>) -> TokenFace {
         pt: Some((1, 1)),
         abilities,
         back: None,
+        tapped: false,
     }
 }
 

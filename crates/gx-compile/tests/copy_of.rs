@@ -62,6 +62,8 @@ fn a_copy_change_compiles_to_copy_value_and_a_part() {
             from_regs: true,
             live: None,
             block: None,
+            end_cost: None,
+            trigger_again: false,
         })
     );
     // The part's two registers are live at the effect: eight scalar registers.

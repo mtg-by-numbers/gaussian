@@ -13,6 +13,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
+use super::super::super::super::super::modes::several::by_kick;
 use super::super::super::super::super::modes::{all_modes, extra_of, target_range};
 use super::super::super::super::super::{FLAGS, MAX_MODES, flag};
 use super::super::super::Asker;
@@ -90,7 +91,15 @@ pub(in crate::control::cast) fn kicks<
     let mut refuses = |cx: &mut Ctx<'_, '_, J, L, G, C>, times: u8| {
         let more = plus([0; 8], &rec.pips, times);
         if !rec.entwine() {
-            return no_targets(cx, &mut q, more);
+            // CR 700.2: a paid cost can ask for every mode, or for none.
+            let least = by_kick(prog, spell.routine, true).map(|p| p.least());
+            return match least {
+                Some(0) => Ok(false),
+                Some(all) if all == spell.modes => {
+                    q.refuses(cx, 0..spell.targets.len().min(8), (more, 0))
+                }
+                _ => no_targets(cx, &mut q, more),
+            };
         }
         let pick = prog.mode_pick(spell.routine);
         let all = extra_of(prog, spell.routine, pick, all_modes(spell));
@@ -113,7 +122,8 @@ pub(in crate::control::cast) fn kicks<
     Ok(lo)
 }
 
-/// Whether the targets that a promised gift adds cannot be paid for (CR 702.174a, 702.174m).
+/// Whether the targets that a gift adds once `promised`, or those of its spell without a promise,
+/// cannot be paid for (CR 702.174a, 702.174m).
 #[inline(never)]
 pub(in crate::control::cast) fn gift<
     J: Journal,
@@ -124,12 +134,13 @@ pub(in crate::control::cast) fn gift<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     (o, spell): (ObjRef, &Spell<'_>),
+    promised: bool,
 ) -> Result<bool, StepError> {
     if unread() || !spell.targets.iter().any(|t| t.gift_only) {
         return Ok(false);
     }
     let then = Then {
-        gift: true,
+        gift: promised,
         ..Then::SAME
     };
     match Asking::then_before_x(cx, (f, o), spell, then) {
@@ -152,10 +163,6 @@ pub(in crate::control::cast) fn only_cost<
     f: FrameRef,
     (o, spell): (ObjRef, &Spell<'_>),
 ) -> Result<Option<bool>, StepError> {
-    // A kicker, still to come, can take a target away (CR 702.33g).
-    if unread() || spell.targets.iter().any(|t| t.unkicked_only) {
-        return Ok(None);
-    }
     let at = f.at as usize + FLAGS;
     let fl = cx.read(at, 1);
     let mut no = [false; 2];
@@ -163,10 +170,29 @@ pub(in crate::control::cast) fn only_cost<
         if alt == 1 {
             cx.set(at, 1, fl | u64::from(flag::ALT))?;
         }
-        let q = Asking::then_before_x(cx, (f, o), spell, Then::SAME);
-        let r = q.map_or(Ok(false), |mut q| no_targets(cx, &mut q, [0; 8]));
+        let r = refused(cx, f, (o, spell));
         cx.set(at, 1, fl)?;
         *no = r?;
     }
     Ok((no[0] != no[1]).then_some(no[0]))
+}
+
+/// Whether the cost that frame `f` names now can surely not be paid with what the targets add (CR 601.2f, 601.2h).
+#[inline(never)]
+pub(in crate::control::cast) fn refused<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (o, spell): (ObjRef, &Spell<'_>),
+) -> Result<bool, StepError> {
+    // A kicker, still to come, can take a target away (CR 702.33g).
+    if unread() || spell.targets.iter().any(|t| t.unkicked_only) {
+        return Ok(false);
+    }
+    let q = Asking::then_before_x(cx, (f, o), spell, Then::SAME);
+    q.map_or(Ok(false), |mut q| no_targets(cx, &mut q, [0; 8]))
 }

@@ -30,19 +30,30 @@ fn a_clash_with_a_won_step_lowers_to_one_node() {
     let won = format!(r#"[{{"instructions":[{DRAW}]}}]"#);
     let e = clash(YOU, THEIRS, &won, r#"[{"instructions":[]}]"#).expect("lowers");
     let [Effect::KeywordAct(k)] = e.as_slice() else { panic!("one effect, got {e:?}") };
-    let KeywordAct::Clash(win) = &**k else { panic!("a clash, got {k:?}") };
+    let KeywordAct::Clash { won: win, .. } = &**k else { panic!("a clash, got {k:?}") };
     assert!(matches!(win.as_slice(), [Effect::Draw(..)]), "{win:?}");
+}
+
+/// "Clash; otherwise, draw a card": the step of a clash not won is held apart.
+#[test]
+fn a_clash_keeps_what_is_done_otherwise() {
+    let lost = format!(r#"[{{"instructions":[{DRAW}]}}]"#);
+    let e = clash(YOU, THEIRS, "[]", &lost).expect("lowers");
+    let [Effect::KeywordAct(k)] = e.as_slice() else { panic!("one effect, got {e:?}") };
+    let KeywordAct::Clash { with, won, lost } = &**k else { panic!("a clash, got {k:?}") };
+    assert_eq!(*with, None);
+    assert!(won.is_empty() && matches!(lost.as_slice(), [Effect::Draw(..)]), "{lost:?}");
 }
 
 /// A clash with nothing on a win still lowers: the clash itself is done.
 #[test]
 fn a_clash_with_no_won_step_lowers_empty() {
     let e = clash(YOU, THEIRS, "[]", "[]").expect("lowers");
-    assert!(matches!(e.as_slice(), [Effect::KeywordAct(k)] if **k == KeywordAct::Clash(Vec::new())));
+    assert!(matches!(e.as_slice(), [Effect::KeywordAct(k)]
+        if **k == KeywordAct::Clash { with: None, won: Vec::new(), lost: Vec::new() }));
 }
 
-/// Another clasher, another set of opponents, an "otherwise" step and two won
-/// blocks refuse by name.
+/// Another clasher, another set of opponents and two won blocks refuse by name.
 #[test]
 fn shapes_the_node_cannot_hold_refuse_by_name() {
     let won = format!(r#"[{{"instructions":[{DRAW}]}}]"#);
@@ -51,15 +62,20 @@ fn shapes_the_node_cannot_hold_refuse_by_name() {
     let shape = |s: &str| Err(format!("shape:{s}"));
     assert_eq!(clash(other, THEIRS, &won, none), shape("clash players"));
     assert_eq!(clash(YOU, r#"{"kind":"All"}"#, &won, none), shape("clash players"));
-    assert_eq!(clash(YOU, THEIRS, &won, &won), shape("clash otherwise"));
     let two = format!(r#"[{{"instructions":[{DRAW}]}},{{"instructions":[{DRAW}]}}]"#);
     assert_eq!(clash(YOU, THEIRS, &two, none), shape("clash won"));
+    assert_eq!(clash(YOU, THEIRS, &won, &two), shape("clash lost"));
 }
 
 /// The release's cards whose one blocker was `Operation::Clash` (census of
 /// release `s240-g0.22.4-r4`, main c2352e893d), each with the refusal it keeps
 /// (`None`: it lowers with the clash).
-const SINGLE: [(&str, Option<&str>); 23] = [
+const SINGLE: [(&str, Option<&str>); 24] = [
+    // "Clash with defending player": held off until a player who has left does not make all others clash.
+    (
+        "317ab0b3-1163-4893-a881-4c397feb213d",
+        Some("engine:a clash with a player who has left the game is with every player (CR 701.30b)"),
+    ),
     ("02f35851-c1be-4162-a6f8-7897325555a7", None),
     ("09e84398-7782-48d0-8411-9055d253395c", None),
     ("0a0be326-643f-449f-a7ff-13b5ae569f20", None),
@@ -72,13 +88,13 @@ const SINGLE: [(&str, Option<&str>); 23] = [
     ("3c5e269e-1baa-4b40-8e0f-1763ac85dc6b", None),
     ("4a3fba0c-50b1-4139-834e-c8fc8e1315bb", None),
     // "If you win, ...; otherwise, ...".
-    ("7f527852-bf7d-43a3-be0b-784c73ed88aa", Some("shape:clash otherwise")),
+    ("7f527852-bf7d-43a3-be0b-784c73ed88aa", None),
     ("81641cf1-2dcf-4cd3-ab92-7f5e8e20cb84", None),
     ("819351c6-b0d6-42dc-9bd9-d1a3851aad7c", None),
     ("8e353b5f-0692-430e-9558-59818275b13b", None),
     ("97b0b719-d948-4671-97ba-1b2be8cc55e4", None),
     ("9b3b81cf-f020-4e1e-95c7-db44ca153dc1", None),
-    ("9c966ba3-3408-4bdd-a4cf-97c9183e1115", Some("shape:clash otherwise")),
+    ("9c966ba3-3408-4bdd-a4cf-97c9183e1115", None),
     ("af64ce09-b7d9-4db9-905e-c4356f242ced", None),
     ("b420e429-9dec-4993-a45f-3458795e5cbe", None),
     ("bdec1d22-2f89-424b-b48f-46c9158943af", None),
@@ -88,12 +104,10 @@ const SINGLE: [(&str, Option<&str>); 23] = [
 ];
 
 /// Cards beside a clash that keep a refusal by name: the outcome read after
-/// the clash, and the trigger on winning one (#4760, PR 2); pool cards only.
-const KEPT: [(&str, &str); 4] = [
-    ("0e2a283b-c06a-4b54-a627-5b4959318b1a", "Condition::Outcome"),
-    ("229b1e23-8e91-46e8-b0c3-1c5b2c9411da", "Condition::Outcome"),
-    ("317ab0b3-1163-4893-a881-4c397feb213d", "PlayerEvent::WinsClash"),
-    ("6d19e2bb-2e5f-4e55-bb86-de01ea35263d", "PlayerEvent::WinsClash"),
+/// the clash, and the triggers on one (#4760, PR 2); pool cards only.
+const KEPT: [(&str, &str); 2] = [
+    ("0e2a283b-c06a-4b54-a627-5b4959318b1a", "PlayerEvent::Clashes"),
+    ("229b1e23-8e91-46e8-b0c3-1c5b2c9411da", "PlayerEvent::Clashes"),
 ];
 
 #[test]
@@ -111,7 +125,7 @@ fn real_clash_cards_lower_or_refuse_by_name() {
             None => {
                 let l = lowered.unwrap_or_else(|| panic!("{id} lowers: {:?}", refusals(id)));
                 let text = format!("{:?}", l.card);
-                assert!(text.contains("Clash("), "{id} holds a clash");
+                assert!(text.contains("Clash {"), "{id} holds a clash");
             }
             Some(why) => {
                 assert!(lowered.is_none(), "{id} must not lower");

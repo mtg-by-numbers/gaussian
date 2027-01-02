@@ -6,13 +6,13 @@
 
 use super::super::Walk;
 use crate::ce::linked;
+use crate::chars::scope::board::Board;
 use crate::chars::values::Values;
-use crate::chars::{
-    ChEntry, ch_flag, creature_types_of, field, has_subtype, party, sig, sig_of, subtypes,
-};
+use crate::chars::{ChEntry, field, has_subtype, party, shared, sig, sig_of};
 use crate::derive;
-use gx_prog::count::{COUNT_OPPONENTS, amount, amount_each, amount_of, counts_filter, of_it};
-use gx_prog::filter::host_ref::share_type;
+use gx_prog::count::{
+    COUNT_OPPONENTS, amount, amount_each, amount_of, counts_filter, counts_unspent, of_it,
+};
 use gx_prog::filter::values;
 use gx_prog::subtype_kinds::ty::CREATURE;
 use gx_state::store::d06_layers::CeEntry;
@@ -33,6 +33,11 @@ impl Walk<'_, '_> {
                 .max()
                 .unwrap_or(0),
             amount::HANDS => who.map(|s| self.hand_cards(zone::hand(s))).sum(),
+            // Engine point (CR 104.3, wrong): the players still in the game.
+            amount::PLAYERS if n != 0 && gx_state::mutant::on("lost-players-are-the-living") => {
+                n * who.count() as i32
+            }
+            amount::PLAYERS if n != 0 => n * self.f.left.count_ones() as i32,
             amount::PLAYERS => who.count() as i32,
             amount::YARDS => who.filter(|&s| self.held(zone::graveyard(s)) >= n).count() as i32,
             amount::PARTY if who.any(|s| s == usize::from(ctl)) => {
@@ -40,16 +45,18 @@ impl Walk<'_, '_> {
             }
             amount::ON_HOST => self.on_host(arg, e),
             // One for each object the part changes: [`Self::amount_of_it`].
+            _ if counts_unspent(arg) => derive::unspent(self.f, usize::from(ctl)) as i32,
             _ if counts_filter(arg) => self.filtered_size(arg, ctl, e),
             _ if amount_each(arg) => 0,
             what => self.linked(what, arg as u8, e),
         }
     }
 
-    /// The amount the word `arg` names for the object `it` the part changes ([`amount_each`]).
+    /// The amount the word `arg` names for the object `it` the part changes ([`amount_each`]), `ctl` the
+    /// controller of the part's effect.
     #[cold]
     #[inline(never)]
-    pub(super) fn amount_of_it(&self, arg: u64, it: usize) -> i32 {
+    pub(super) fn amount_of_it(&self, arg: u64, ctl: u8, it: usize) -> i32 {
         let id = arg as u8;
         if amount_of(arg) == amount::COUNTERS_ON_IT {
             return self.counters_on(id, it);
@@ -63,23 +70,37 @@ impl Walk<'_, '_> {
                 v.add(self.prog, &own, false)
                     .map_or(0, |()| v.number().min(10) as i32)
             }
-            of_it::SHARING_TYPE => {
-                let types = |e: &ChEntry| {
-                    let all = e.flags & ch_flag::ALL_CREATURE_TYPES != 0;
-                    creature_types_of(self.prog, subtypes(self.prog, e), all)
-                };
-                let its = types(&own);
-                self.count_if(CREATURE, 0, 0, |w, si| {
-                    let itself = si == it && !gx_state::mutant::on("sharing-size-counts-itself");
-                    !itself && share_type(&types(w), &its)
-                })
-            }
+            of_it::SHARING_TYPE | of_it::SHARING => self.sharing(arg, ctl, (it, &own)),
             of_it::MANA_VALUE => i32::from(own.mana_value),
             of_it::COLOURS => {
                 (field(sig_of(&own), sig::COLOURS, 8) as u8 & 0x1F).count_ones() as i32
             }
+            // CR 702.179f: the speed of the effect's controller, the fixed id being the
+            // property code.
+            id if id == gx_prog::filter::prop::SPEED => {
+                if gx_state::mutant::on("speed-static-number-unread") {
+                    0
+                } else {
+                    self.f
+                        .seats
+                        .get(usize::from(ctl))
+                        .map_or(0, |s| i32::from(s.speed))
+                }
+            }
             _ => 0,
         }
+    }
+
+    /// The creatures that share a property with `own`, the object in slot `it`, itself left out (CR
+    /// 109.3, 201.2a, 205.3m): `arg` says which property and whose ([`gx_prog::count::sharing_word`]).
+    fn sharing(&self, arg: u64, ctl: u8, (it, own): (usize, &ChEntry)) -> i32 {
+        let (property, yours) = gx_prog::count::sharing_of(arg);
+        // Engine point (CR 109.4): wrong, everybody's creatures count.
+        let yours = yours && !gx_state::mutant::on("sharing-size-any-controller");
+        self.count_if(CREATURE, yours.into(), ctl, |w, si| {
+            let itself = si == it && !gx_state::mutant::on("sharing-size-counts-itself");
+            !itself && shared::in_common(self.prog, property, own, w)
+        })
     }
 
     /// The permanents that pass the filter beside `e`'s static, or what they add together, counted as a condition counts them
@@ -157,11 +178,16 @@ impl Walk<'_, '_> {
         self.f.seats.get(s).map_or(0, |x| x.life)
     }
 
-    /// The cards in zone `z` (CR 402.1, 404.1).
+    /// The cards in zone `z` (CR 108.2, 402.1, 404.1).
     pub(in crate::chars::scope) fn held(&self, z: u8) -> i32 {
-        zone::header_of(self.f.index, z)
-            .and_then(|h| self.f.zones.get(h))
-            .map_or(0, |z| z.len.into())
+        zone::cards_in(
+            self.f.order,
+            self.f.zones,
+            self.f.index,
+            self.f.slots,
+            z,
+            self.f.n,
+        ) as i32
     }
 
     /// The cards exiled with `e`'s source under `link` (CR 607.2a), or their power or toughness
@@ -176,6 +202,8 @@ impl Walk<'_, '_> {
             .filter(|w| !creatures || field(sig_of(w), sig::TYPES, 16) as u16 & CREATURE != 0)
             .map(|w| match what {
                 amount::LINKED => 1,
+                // Engine point (CR 604.3a): wrong, each card adds 1 and not its power.
+                amount::LINKED_POWER if gx_state::mutant::on("linked-power-counts-cards") => 1,
                 amount::LINKED_POWER | amount::LINKED_CREATURE_POWER => w.power.into(),
                 amount::LINKED_TOUGHNESS | amount::LINKED_CREATURE_TOUGHNESS => w.toughness.into(),
                 _ => 0,

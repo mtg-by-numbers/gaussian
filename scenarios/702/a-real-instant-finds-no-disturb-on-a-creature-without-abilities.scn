@@ -1,0 +1,62 @@
+# CR 613.1f, 608.2b: a creature that loses all abilities in response has no disturb, and the spell that aims at it does
+# nothing. A second one can't aim at it: the enchantments are its only targets.
+scenario a-real-instant-finds-no-disturb-on-a-creature-without-abilities
+cites 702.146a
+source cr-rule 702.146a
+seats 4
+format commander
+tag layer keyword oracle multiplayer
+def "Banishing Word" oracle b43e25d8-1c8b-4316-84f3-c4ec6f77092e
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Pale Watch" oracle 600db821-4210-4996-a3f7-e05a143e50c2
+def "Plain Garb" oracle c1cbbda0-e02b-4b9c-8669-ea87ca629520
+def "Stand-in Hymn" oracle e3886fe8-9b76-4613-8891-4ec74657c087
+
+[setup]
+autopay
+card p1 hand "Banishing Word" as @e
+card p1 hand "Banishing Word" as @e2
+card p1 battlefield "White Field" x 4
+card p2 battlefield "Pale Watch" as @d
+card p2 battlefield "Stand-in Hymn" as @g
+card p2 hand "Plain Garb" as @r
+card p2 battlefield "Blue Isle" x 2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 choose target @d
+p1 pass
+p2 cast @r
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @d battlefield
+zone @r battlefield
+zone @e graveyard
+
+[actions]
+p1 cast @e2
+
+[expect]
+decision p1 choose
+offered target @g
+offered target @r
+not-offered target @d

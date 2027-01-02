@@ -86,6 +86,8 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         // the kind instead of naming a `Keyword::<name>` kind.
         K::Protection(_) => None, // 702.16a: the colours of a protection mask
         K::ProtectionFrom(_) => None, // 702.16a: the objects a quality matches
+        K::ProtectionKeeps(..) => None, // 702.16n: the quality and the Auras it leaves
+        K::ProtectionOutsideIdentity => None, // 702.16a, 903.4: the colours a commander lacks
         K::Landwalk(_) => None,   // 702.14a: the basic land types walked
         K::Enchant(_) => None,    // 702.5a: the hosts the Aura may enchant
         K::Equip(_) => None,      // 702.6a: the equip mana cost
@@ -142,6 +144,7 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::SplitSecond => None, // 702.61a
         // CR 702.22: banding arrives as a `Mechanic` node (`gx-front::lower::mech`).
         K::Banding => None, // 702.22a
+        K::Word(_) => None, // a marker beside the abilities of its keyword
         // CR 702.52a: dredge arrives as a `Mechanic` node (`gx-front::lower::mech`).
         K::Dredge(_) => None, // 702.52a: the card count
         // CR 702.47a: splice arrives as a `Mechanic` node (`gx-front::lower::mech`).
@@ -204,6 +207,8 @@ fn a_parameterised_keyword_has_no_front_name_and_no_row() {
     let parameterised = [
         Keyword::Protection(0),
         Keyword::ProtectionFrom(Box::new(gx_ir::filter::Filter::Any)),
+        Keyword::ProtectionKeeps(Box::new(gx_ir::filter::Filter::Any), gx_ir::keyword::KeptAuras::All),
+        Keyword::ProtectionOutsideIdentity,
         Keyword::Landwalk(0),
         Keyword::Enchant(gx_ir::keyword::Hosts {
             types: 0,
@@ -211,9 +216,9 @@ fn a_parameterised_keyword_has_no_front_name_and_no_row() {
         }),
         Keyword::Equip(gx_ir::cost::ManaCost::default()),
         Keyword::Fortify(gx_ir::cost::ManaCost::default()),
-        Keyword::Morph(gx_ir::cost::ManaCost::default()),
-        Keyword::Megamorph(gx_ir::cost::ManaCost::default()),
-        Keyword::Disguise(gx_ir::cost::ManaCost::default()),
+        Keyword::Morph(Box::default()),
+        Keyword::Megamorph(Box::default()),
+        Keyword::Disguise(Box::default()),
         Keyword::Ward(gx_ir::cost::ManaCost::default()),
         Keyword::WardLife(1),
         Keyword::WardCost(Box::default()),

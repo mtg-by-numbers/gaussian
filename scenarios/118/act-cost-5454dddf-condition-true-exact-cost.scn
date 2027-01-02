@@ -1,0 +1,43 @@
+# CR 118.7a, 602.2b, 601.2f: controlling a creature with a +1/+1 counter reduces 5454dddf from {3}{W} to {1}{W}, keeping {W}.
+scenario act-cost-5454dddf-condition-true-exact-cost
+cites 118.7a 602.2b 601.2f
+source cr-rule 118.7a
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle 5454dddf-c6e5-4b0d-b96d-4904c13606dc
+def "Plain Scorpion" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "White Gem" oracle 824597b8-c89a-47ec-8526-7efc6e24ef0e
+
+[setup]
+card p1 battlefield "Cost Subject" as @src counter +1/+1 1
+card p2 battlefield "Plain Scorpion" as @tgt
+card p1 hand "White Gem" as @gem
+mana p1 {1}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+not-offered activate @src 0
+
+[actions]
+p1 cast @gem
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @gem
+p1 activate @src target @tgt
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+tapped @src
+tapped @tgt

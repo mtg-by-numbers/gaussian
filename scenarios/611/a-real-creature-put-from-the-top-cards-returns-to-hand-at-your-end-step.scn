@@ -1,0 +1,56 @@
+# An instant (Oracle id 15692698-ef57-4672-bf76-5fe4a00c693a) puts a creature card from the top four of the
+# library onto the battlefield and gives that permanent an ability that returns it to its owner's hand at the
+# end step. No other creature has the ability (CR 608.2c, 611.2c).
+scenario a-real-creature-put-from-the-top-cards-returns-to-hand-at-your-end-step
+cites 611.2c
+source cr-rule 611.2c
+seats 3
+format commander
+tag library grant hand oracle multiplayer
+def "Card A" oracle 15692698-ef57-4672-bf76-5fe4a00c693a
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Elder Bear" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+
+[setup]
+card p1 hand "Card A" as @s
+card p1 library "Bear" as @a
+card p1 library "Elder Bear" as @b
+card p1 battlefield "Bear" as @o
+mana p1 {W}{U}{C}{C}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p1 choose @a
+p1 choose ordered-ordinals 1 2 3
+
+[expect]
+zone @a battlefield
+zone @b library
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @a hand
+zone @o battlefield

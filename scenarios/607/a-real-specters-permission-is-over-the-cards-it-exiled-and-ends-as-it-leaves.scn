@@ -1,0 +1,81 @@
+# CR 607.2a, 400.7, 305.1. Four seats. Two Specters of p1 (Oracle id 4ce83f8c) each exile the top card of the library of
+# the player they hit: p2's land and p3's creature card. p1 may play the land and cast the spell, p2 and p3 may not.
+# One Specter leaves and comes back: it is a new object, which exiled nothing, so its card stays in exile and may not
+# be cast. The other's land is still played, as p1's one land of the turn, under p1's control.
+scenario a-real-specters-permission-is-over-the-cards-it-exiled-and-ends-as-it-leaves
+cites 607.2a 400.7 305.1
+source cr-rule 607.2a
+seats 4
+format commander
+tag exile permission cast oracle multiplayer
+def "Stand-in Specter" oracle 4ce83f8c-b27e-4e5b-b19b-76b66aaa904b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Specter" as @s
+card p1 battlefield "Stand-in Specter" as @t
+card p1 battlefield "Green Grove" x 3
+card p1 hand "Green Grove" as @own
+card p2 battlefield "Green Grove" x 3
+card p2 library "Green Grove" as @land
+card p3 battlefield "Green Grove" x 3
+card p3 library "Stand-in Bear" as @bear
+card p4 library "Stand-in Bear" as @other
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s p2
+p1 attack @t p3
+p1 pass-to p1 blockers
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main2
+
+[expect]
+life p2 38
+life p3 38
+zone @land exile
+zone @bear exile
+playable @land
+playable @own
+castable-impulse @bear
+
+[actions]
+p1 op MOVE @t hand
+p1 op MOVE @t battlefield
+
+[expect]
+zone @bear exile
+not-castable-impulse @bear
+playable @land
+
+[actions]
+p1 play @land
+
+[expect]
+zone @land battlefield
+controller @land p1
+not-playable @own

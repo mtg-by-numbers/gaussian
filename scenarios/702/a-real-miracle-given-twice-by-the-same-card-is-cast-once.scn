@@ -1,0 +1,78 @@
+# Two permanents that are the same card, both p1's, each give a sorcery card in p1's hand miracle (CR 113.2c). Each is
+# an ability of its own: p1 is asked for each, reveals the card twice, and two triggers go on the stack. The card is cast for {2} once.
+scenario a-real-miracle-given-twice-by-the-same-card-is-cast-once
+cites 702.94a 113.2c
+source cr-rule 702.94a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Old Teller" oracle 61a41cf1-60cc-45ba-aa98-493c14e87d9d
+def "Stand-in Two" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+def "Stand-in Bell" oracle fc8032e9-c83a-4cf9-92e1-b1d2d9642695
+def "Two Kings" oracle 7c9c3060-ca9d-4868-84c6-2a95b0fa8885
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Bell" as @b
+card p1 battlefield "Two Kings"
+card p1 battlefield "Old Teller" as @g
+card p1 battlefield "Old Teller" as @h
+card p1 library "Stand-in Two" as @m
+mana p1 {W}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+decision p1 priority main1
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+zone @m stack
+stack 2
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @m graveyard
+stack 0

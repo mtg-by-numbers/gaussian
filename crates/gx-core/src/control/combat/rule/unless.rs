@@ -17,6 +17,7 @@
 use gx_state::event::emit::{class_level, is_solved};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, status};
 use gx_view::ce::part::{Op, Static, static_cond, zone_bit};
 use gx_view::chars::{self, ch_flag};
@@ -106,9 +107,54 @@ pub(super) fn restricted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             .filter(|e| e.flags & ch_flag::LOST_ALL == 0)
             .and_then(|_| chars::ability_face(prog, chars::copies(v.ce_orders), &slot, v.chars, si))
     };
-    let Some((card, face)) = face else {
+    let Some(at) = face else {
         return false;
     };
+    fails(cx, u, bit, (at, &slot, n_seats), cache)
+        || gx_state::event::emit::patch::any_part(cx.g.regions().patches_free)
+            && lower_fails(cx, u, bit, (&slot, n_seats), cache)
+}
+
+/// [`restricted`] by the components under the top of the merged permanent `u` (CR 702.140e), whose slot
+/// is `slot`.
+#[cold]
+#[inline(never)]
+fn lower_fails<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    u: &Unit,
+    bit: u8,
+    (slot, n): (&Slot, usize),
+    cache: &mut Option<Cache>,
+) -> bool {
+    let prog = cx.env.derive.prog;
+    for nth in 0.. {
+        let at = {
+            let v = cx.d.view();
+            let patches = &*cx.g.regions().patches;
+            let at = (chars::copies(v.ce_orders), patches);
+            let si = usize::from(u.obj.slot);
+            chars::lower_ability_faces(prog, at, slot, v.chars, si).nth(nth)
+        };
+        let Some(at) = at else {
+            break;
+        };
+        if fails(cx, u, bit, (at, slot, n), cache) {
+            return true;
+        }
+    }
+    false
+}
+
+/// [`restricted`] by the statics of one face `at` of `u`.
+#[inline(always)]
+fn fails<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    u: &Unit,
+    bit: u8,
+    ((card, face), slot, n_seats): ((u16, u8), &Slot, usize),
+    cache: &mut Option<Cache>,
+) -> bool {
+    let prog = cx.env.derive.prog;
     let level = if prog.has_class_levels() {
         class_level(slot.ctl_base)
     } else {
@@ -126,8 +172,7 @@ pub(super) fn restricted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         if cases && !solved && prog.static_requires_solved(card, face, i) {
             continue;
         }
-        if gx_view::emblem::static_zones(st.zones, &slot, prog, n_seats) & zone_bit::BATTLEFIELD
-            == 0
+        if gx_view::emblem::static_zones(st.zones, slot, prog, n_seats) & zone_bit::BATTLEFIELD == 0
         {
             continue;
         }

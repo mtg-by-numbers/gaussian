@@ -23,11 +23,29 @@ pub(crate) fn with_origin(sig: u128, from: u8, owner: Option<u8>) -> u128 {
     };
     let sig = sig | from_bits << sig::CAST_FROM;
     match owner {
-        Some(o) => {
-            (sig & !(0xff << sig::OWNER)) | u128::from(seat_bit(usize::from(o))) << sig::OWNER
-        }
+        Some(o) => owned(sig, o),
         None => sig,
     }
+}
+
+/// Whether a card of `owner` cast from the zone of code `from` leaves the hand of `caster`: a card in a
+/// hand is its owner's (CR 108.3, 402.1).
+pub(super) fn own_hand(from: u8, owner: Option<u8>, caster: u8) -> bool {
+    from == crate::exec::zone_code::HAND && !gx_state::facts::anothers_hand(owner, caster)
+}
+
+/// [`with_origin`] for what asks whether `caster` casts a spell from "their hand" (CR 101.2, 601.3): the hand
+/// of another player sets no zone.
+pub(super) fn with_own_origin(sig: u128, from: u8, owner: Option<u8>, caster: u8) -> u128 {
+    if from == crate::exec::zone_code::HAND && !own_hand(from, owner, caster) {
+        return sig;
+    }
+    with_origin(sig, from, None)
+}
+
+/// `sig` of a card of `owner` (CR 108.3).
+pub(crate) fn owned(sig: u128, owner: u8) -> u128 {
+    (sig & !(0xff << sig::OWNER)) | u128::from(seat_bit(usize::from(owner))) << sig::OWNER
 }
 
 /// `sig` of the card in `slot`, with the zone it would be cast from and its owner (CR 601.2a, 404.1).

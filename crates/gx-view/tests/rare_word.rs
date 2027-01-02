@@ -173,6 +173,20 @@ fn the_word_has_the_wide_rule_bit_for_a_rule_that_binds_more_than_its_controller
     assert!(of(kind::HAND_SIZE, false));
 }
 
+#[test]
+fn the_word_has_the_cost_instead_bit_for_such_a_cost_and_no_other_player_rule() {
+    let of = |kind, masked| {
+        let rule = [PlayerRule {
+            kind,
+            ..PlayerRule::NONE
+        }];
+        Rules { rule, masked }.rare() & rare::COST_INSTEAD != 0
+    };
+    assert!(of(kind::COST_INSTEAD, true));
+    assert!(!of(kind::PLAY_LIMITED, true));
+    assert!(of(kind::PLAY_LIMITED, false));
+}
+
 /// A program in which `ops` is the text of an ability that a card gives another object, served by its
 /// routine only, or of a spell; `masked` is whether it has [`Program::card_masks`].
 struct Picks {
@@ -245,4 +259,19 @@ fn the_word_has_the_source_pick_bit_for_a_shield_of_a_chosen_source() {
         assert!(!of(form, false, false), "{form:#x}: nothing says which cards there are");
     }
     assert!(!of(0, false, true));
+}
+
+/// CR 601.3: a rule that lets a player play cards from exile brings its bit, any other rule does not.
+#[test]
+fn the_word_has_the_exile_bit_for_a_permission_over_exile() {
+    let of = |kind, masked| {
+        let rule = [PlayerRule {
+            kind,
+            ..PlayerRule::NONE
+        }];
+        Rules { rule, masked }.rare() & rare::PLAY_EXILE != 0
+    };
+    assert!(of(kind::PLAY_FROM_EXILE, true));
+    assert!(!of(kind::PLAY_FROM_TOP, true));
+    assert!(of(kind::PLAY_FROM_TOP, false));
 }

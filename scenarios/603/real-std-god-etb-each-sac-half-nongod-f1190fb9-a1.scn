@@ -1,0 +1,79 @@
+# Four seats. CR 603.3, 101.4 (ruling 2025-06-06): a real 5/5 indestructible
+# legendary God (Oracle id f1190fb9-72a2-48f8-bc2d-61240f1e9119) triggers on
+# entry so each player sacrifices half the non-God creatures they control
+# rounded down, choosing in turn order then sacrificing simultaneously. With 1
+# Bear under p1 (floor 0), 3 Bears under p2 (floor 1), and 2 Bears under p3
+# (floor 1), p2 and p3 each choose one Bear, both are sacrificed, and the God
+# gets two +1/+1 counters to become 7/7.
+scenario real-std-god-etb-each-sac-half-nongod-f1190fb9-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger enters sacrifice apnap round-down multiplayer
+def "Stand-in God" oracle f1190fb9-72a2-48f8-bc2d-61240f1e9119
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in God" as @god
+card p1 battlefield "Stand-in Bear" as @p1b
+card p2 battlefield "Stand-in Bear" as @p2a
+card p2 battlefield "Stand-in Bear" as @p2b
+card p2 battlefield "Stand-in Bear" as @p2c
+card p3 battlefield "Stand-in Bear" as @p3a
+card p3 battlefield "Stand-in Bear" as @p3b
+mana p1 {B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @god
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @p2a
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose @p3a
+
+[expect]
+zone @p1b battlefield
+zone @p2a graveyard
+zone @p2b battlefield
+zone @p2c battlefield
+zone @p3a graveyard
+zone @p3b battlefield
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @god +1/+1 2
+power @god 7
+toughness @god 7

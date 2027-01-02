@@ -1,0 +1,38 @@
+# p2 has 2608df54 in the opening hand and begins the game with it on the battlefield.
+scenario a-real-enchantment-that-stops-prevention-begins-the-game-in-play
+cites 103.6
+source cr-rule 103.6
+seats 4
+format commander
+start game
+tag game start oracle multiplayer
+def "Card A" oracle 2608df54-dfbe-417d-aef5-49afbdfb03da
+
+[setup]
+card p1 library "Filler Card" x 12
+card p2 library "Card A" as @b
+card p2 library "Filler Card" x 11
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10 11 12
+
+[actions]
+p1 keep
+p2 keep
+p3 keep
+p4 keep
+
+[expect]
+decision p2 choose
+offered choose @b
+
+[actions]
+p2 choose @b
+
+[expect]
+zone @b battlefield
+decision p1 priority upkeep

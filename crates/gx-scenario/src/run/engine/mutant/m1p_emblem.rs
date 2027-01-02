@@ -13,6 +13,8 @@ group! {
     /// The ability an emblem gives to lands works in the command zone, as the emblem's own do,
     /// so no land has it (wrong, CR 113.6, 114.4).
     LandAbilityWorksInCommand,
+    /// The controller of the ability gets the emblem it gives to another player (wrong, CR 114.2).
+    EmblemForItsMaker,
 }
 
 /// No wrong lowering is rule-wide: each is claim-scoped to its scenarios.
@@ -28,6 +30,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-planeswalkers-static-emblem-outlives-its-maker",
             "a-real-planeswalkers-triggered-emblem-outlives-its-maker",
             "a-second-real-emblem-stacks-with-the-first",
+            "a-real-emblem-prevents-all-but-one-of-each-sources-damage",
         ],
     ),
     (
@@ -47,6 +50,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-emblem-gives-mountains-an-ability-that-deals-damage",
         ],
     ),
+    (
+        M::EmblemForItsMaker,
+        &["114.2"],
+        &[
+            "a-real-emblem-is-the-targeted-opponents-own",
+            "a-real-emblem-copies-the-spells-of-the-player-who-got-it",
+            "a-real-emblem-makes-each-attacker-of-its-owner-bigger",
+        ],
+    ),
 ];
 
 /// The module each wrong lowering breaks.
@@ -54,6 +66,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RealEmblemNoneMade, "gx-front::lower::lanes::emblem"),
     (M::RealEmblemAbilityInert, "gx-front::lower::lanes::emblem"),
     (M::LandAbilityWorksInCommand, "gx-compile::tokens"),
+    (M::EmblemForItsMaker, "gx-compile::routine::emblem"),
 ];
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle` and
@@ -63,5 +76,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::RealEmblemNoneMade => "emblem-none-made",
         M::RealEmblemAbilityInert => "emblem-ability-inert",
         M::LandAbilityWorksInCommand => "emblem-given-ability-in-command",
+        M::EmblemForItsMaker => "emblem-for-its-maker",
     }
 }

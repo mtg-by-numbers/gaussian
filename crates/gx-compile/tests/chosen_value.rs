@@ -67,21 +67,30 @@ fn a_player_choice_says_whether_the_chooser_is_offered() {
     }
 }
 
-/// A face that chooses a type and a colour as it enters is refused by name.
+/// CR 614.12, 607.2: a face keeps two choices of two kinds as it enters. It has one place for each kind, so
+/// a second choice of a kind it has already, with another meaning, is refused, and so is a third kind.
 #[test]
-fn two_different_entry_choices_are_refused() {
-    let mut rows = Rows::default();
+fn two_entry_choices_are_of_two_kinds_and_there_is_no_third() {
     let st = Subtypes::default();
-    let one = |c| Entry {
-        choose: Some(c),
-        ..Entry::default()
+    let asks = |list: &[Choose]| {
+        let mut rows = Rows::default();
+        for &c in list {
+            let e = Entry {
+                choose: Some(c),
+                ..Entry::default()
+            };
+            row(&e, &st, &mut rows)?;
+        }
+        Ok::<_, String>(rows.entry().choose)
     };
-    row(&one(Choose::CreatureType), &st, &mut rows).expect("the first");
-    row(&one(Choose::CreatureType), &st, &mut rows).expect("the same twice");
-    assert_eq!(
-        row(&one(Choose::Colour), &st, &mut rows).unwrap_err(),
-        "engine:enter choices"
-    );
+    let (kin, colour) = (Choose::CreatureType, Choose::Colour);
+    assert_eq!(asks(&[kin, kin]), Ok([kind::TYPE, kind::NONE]), "the same twice");
+    assert_eq!(asks(&[kin, colour]), Ok([kind::TYPE, kind::COLOUR]));
+    assert_eq!(asks(&[colour, Choose::Opponent]), Ok([kind::COLOUR, kind::PLAYER]));
+    let refused = Err("engine:enter choices".to_owned());
+    assert_eq!(asks(&[colour, Choose::Opponent, kin]), refused, "three kinds");
+    assert_eq!(asks(&[Choose::Player, Choose::Opponent]), refused);
+    assert_eq!(asks(&[colour, Choose::ColourExcept(Colour::W)]), refused);
 }
 
 fn atoms_of(f: &pf::Filter) -> Vec<(u8, u8, i16)> {
@@ -349,9 +358,8 @@ fn the_four_chosen_cards_compile() {
 
 /// CR 105.3, 607.2d, 613.1e: "is the chosen color" (set or add) compiles to a
 /// layer-5 `Op::ChosenColor` part whether or not the release marks it
-/// characteristic-defining; two of the three lowered pool cards compile in full
-/// and the third (an aura whose trigger adds mana of the chosen colour) stops
-/// at `engine:tapped for mana shape`.
+/// characteristic-defining; all three lowered pool cards (including the aura
+/// whose trigger adds mana of the chosen colour) compile in full.
 #[test]
 fn static_chosen_colour_compiles_and_pool_cards_compile() {
     use gx_compile::cda::CHOSEN_COLOUR;
@@ -383,26 +391,15 @@ fn static_chosen_colour_compiles_and_pool_cards_compile() {
         println!("chosen_value: SKIP: {}", ogram::ABSENT);
         return;
     };
-    const COMPILE_IDS: [&str; 2] = [
+    const COMPILE_IDS: [&str; 3] = [
         "410b7faf-365c-4b73-a64d-bddbe49cfded",
         "4634fd4e-5b38-4cfb-ab73-bf3b14b3bdee",
+        "c63402b2-1f8c-4004-82d8-48ea26bfe3fc",
     ];
-    const MANA_TRIG_ID: &str = "c63402b2-1f8c-4004-82d8-48ea26bfe3fc";
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let schema = Schema::new(&rel.schema).expect("schema");
     let mut seen = 0;
-    let mut saw_aura = false;
     rel.faces(|f, _| {
-        if f.oracle_id == MANA_TRIG_ID {
-            saw_aura = true;
-            let card = lower::judge(&schema, f).expect("aura lowers").card;
-            assert_eq!(
-                compile(&card, &st).err().as_deref(),
-                Some("engine:tapped for mana shape"),
-                "{MANA_TRIG_ID}"
-            );
-            return;
-        }
         let Some(id) = COMPILE_IDS.iter().find(|i| **i == f.oracle_id) else {
             return;
         };
@@ -411,6 +408,107 @@ fn static_chosen_colour_compiles_and_pool_cards_compile() {
         assert_eq!(compile(&card, &st).map(|_| ()), Ok(()), "{id}");
     })
     .expect("faces decode");
-    assert_eq!(seen, 2);
-    assert!(saw_aura);
+    assert_eq!(seen, COMPILE_IDS.len());
+}
+
+/// CR 607.2d, 603.2: a step's row names the chosen player with a seat byte of its own, and the
+/// filter "the chosen player controls" is one atom.
+#[test]
+fn the_chosen_player_is_a_seat_byte_and_an_atom() {
+    use gx_ir::ability::{Step, TriggerEvent};
+    use gx_ir::filter::{PlayerRef, PlayerSet, Relation};
+    let upkeep = |p| Card {
+        types: vec![CardType::Artifact],
+        abilities: vec![Ability::Triggered {
+            event: TriggerEvent::Step { step: Step::Upkeep, players: PlayerSet::One(p) },
+            body: Body::default(),
+        }],
+        ..Card::default()
+    };
+    let st = Subtypes::default();
+    let seat = |p| compile(&upkeep(p), &st).expect("compiles").triggers[0].seat;
+    assert_eq!(seat(PlayerRef::Chosen), gx_prog::spell::seat::CHOSEN_PLAYER);
+    assert_ne!(seat(PlayerRef::You), seat(PlayerRef::Chosen));
+    let theirs = Filter::Controller(Relation::ChosenPlayer);
+    let f = filter::compile_with(&theirs, Site::Static, &st, filter::fills::SCOPE).expect("compiles");
+    assert_eq!(atoms_of(&f), [(atom::CHOSEN_PLAYER, cmp::EQ, 1)]);
+    let owned = Filter::Owner(Relation::ChosenPlayer);
+    assert!(filter::compile_with(&owned, Site::Static, &st, filter::fills::SCOPE).is_err());
+}
+
+/// CR 608.2c, 603.7c, 611.2a: a choice made as something resolves is gone with it. A delayed trigger on damage
+/// keeps the card name as its number; any other lasting reader of the choice is refused by name.
+#[test]
+fn a_name_chosen_in_a_resolution_is_kept_or_refused() {
+    use gx_ir::ability::{DelayedTrigger, TriggerEvent};
+    use gx_ir::continuous::Duration;
+    use gx_ir::costred::{CostMod, Scale, Who};
+    use gx_ir::effect::SeatAbility;
+    use gx_ir::enter::CardNames;
+    use gx_ir::filter::{PlayerRef, PlayerSet};
+    use gx_ir::value::Value;
+    let spell = |choice: Effect, then: Effect| {
+        compile(
+            &Card {
+                types: vec![CardType::Sorcery],
+                abilities: vec![Ability::Spell(Body {
+                    effects: vec![choice, then],
+                    ..Body::default()
+                })],
+                ..Card::default()
+            },
+            &Subtypes::default(),
+        )
+    };
+    let cheaper = |f: Filter| {
+        Effect::SeatAbility(Box::new(SeatAbility {
+            seat: PlayerRef::You,
+            ability: Ability::CostMod(Box::new(CostMod {
+                of: gx_ir::costred::Priced::Spells,
+                who: Who::All,
+                spells: f,
+                pips: vec![(None, 1)],
+                increase: false,
+                scale: Scale::Fixed,
+                coloured_only: false,
+                cond: None,
+            })),
+            until: Duration::EndOfTurn,
+            next_spell: false,
+        }))
+    };
+    let on_cast = |f: Filter| {
+        Effect::DelayedTrigger(Box::new(DelayedTrigger {
+            event: TriggerEvent::Cast {
+                players: PlayerSet::One(PlayerRef::You),
+                spells: f,
+            },
+            body: Body {
+                effects: vec![Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Fixed(1))],
+                ..Body::default()
+            },
+            subject: None,
+            once: false,
+            next: false,
+            hold: None,
+            player: None,
+            number: None,
+            first: false,
+            waits: None,
+            combat: false,
+        }))
+    };
+    let name = || Effect::ChooseCardName(PlayerRef::You, CardNames::default());
+    for (choice, f) in [
+        (name(), Filter::ChosenName),
+        (Effect::ChooseCreatureType(None), Filter::ChosenType),
+    ] {
+        for then in [cheaper(f.clone()), on_cast(f)] {
+            let got = spell(choice.clone(), then);
+            assert_eq!(got.err().as_deref(), Some(filter::CHOSEN_SITE));
+        }
+    }
+    let creature = Filter::Type(CardType::Creature);
+    assert!(spell(name(), cheaper(creature.clone())).is_ok());
+    assert!(spell(name(), on_cast(creature)).is_ok());
 }

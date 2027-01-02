@@ -73,10 +73,13 @@ group! {
     /// A "can't win" effect stops the win of the last seat left once every
     /// opponent has left the game (CR 104.2a).
     CantWinStopsLastSeat,
+    /// Exchanging life totals, or one with a size, exchanges nothing (CR 701.12c).
+    ExchangeLifeIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
+    (M::ExchangeLifeIgnored, "exchange-life-ignored"),
     (M::GameGoesOn, "game-goes-on"),
     (M::ConcessionNextSeatLeaves, "concession-next-seat-leaves"),
     (M::WinGoesToNextSeat, "win-goes-to-next-seat"),
@@ -108,6 +111,7 @@ pub const POINTS: &[(M, &str)] = &[
 /// The rule-wide engine points, each with the CR ids whose scenarios must
 /// fail on it (a replaced fixture's rows, kept).
 pub const ALL: &[(M, &[&str])] = &[
+    (M::ExchangeLifeIgnored, &["701.12", "701.12c"]),
     (M::GameGoesOn, &["104.1"]),
     (M::ConcessionNextSeatLeaves, &["104.3a"]),
     (M::WinGoesToNextSeat, &["104.2"]),
@@ -121,7 +125,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::LossLeavesNextSeat, &["104.5"]),
     (M::DamageLossToNextSeat, &["119.2"]),
     (M::SetLifeUpIsALoss, &["119.5"]),
-    (M::ExchangeHalfHappens, &["119.7", "119.8"]),
     (M::GainReplacementTwice, &["119.10"]),
     (M::FirstDrawKept, &["103.8a"]),
     (M::FirstTurnToSeatOne, &["103.8"]),
@@ -132,6 +135,17 @@ pub const ALL: &[(M, &[&str])] = &[
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    // Scoped: other citers of 119.7 stop a gain of life and exchange nothing.
+    (
+        M::ExchangeHalfHappens,
+        &["119.7", "119.8"],
+        &[
+            "an-exchange-cannot-lower-a-seat-that-cannot-lose",
+            "an-exchange-cannot-raise-a-seat-that-cannot-gain",
+            "a-real-artifact-exchanges-the-life-of-two-players-or-nothing",
+            "a-real-plant-exchanges-nothing-when-no-life-can-be-gained",
+        ],
+    ),
     (
         M::CantWinStopsLastSeat,
         &["104.2a"],
@@ -182,6 +196,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
+    (M::ExchangeLifeIgnored, "event"),
     (M::GameGoesOn, "gx-core::control::game"),
     (M::ConcessionNextSeatLeaves, "gx-core::control::game"),
     (M::WinGoesToNextSeat, "gx-core::exec"),

@@ -1,0 +1,55 @@
+# Both copies of a doubled state trigger leave the stack while the state still
+# holds. The state trigger is then free to trigger again (CR 603.8), and the
+# ability that makes it trigger an additional time still applies, so it is
+# pended two more times (CR 603.2d).
+scenario a-state-trigger-pends-twice-again-once-its-copies-leave
+cites 603.2d 603.8
+source cr-rule 603.8
+seats 4
+format duel
+tag trigger state stack
+def "Lone Shrine" enchantment ability "Stub No Creatures"
+def "Echo Banner" artifact triggers-again "enchantment you-control"
+def "Lone Recruit" creature 1/1
+
+[setup]
+card p1 battlefield "Lone Shrine" as @shrine
+card p1 battlefield "Echo Banner" as @banner
+card p1 battlefield "Lone Recruit" as @recruit
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @recruit graveyard
+p1 order 0
+
+[expect]
+decision p1 priority main1
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+count p1 stack 1
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 2
+count p1 stack 0
+events TriggerPend 4
+decision p1 trigger-order

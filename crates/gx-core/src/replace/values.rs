@@ -14,13 +14,17 @@ pub(super) fn amount(ev: &Event) -> u32 {
         Some(K::MarkDamage | K::DamageDealt) => ev.c(),
         Some(K::GainLife | K::LoseLife) => ev.b,
         Some(K::AddCounters | K::RemoveCounters) => ev.c() >> 8,
+        // How many cards a player is about to scry or to draw.
+        Some(K::Act) if super::drawn::is_about_to(ev) => ev.c() >> 8,
         _ => 0,
     }
 }
 
 const _: () = assert!(
     routine::ZONE_BATTLEFIELD == crate::exec::zone_code::BATTLEFIELD as u16
+        && routine::ZONE_HAND == crate::exec::zone_code::HAND as u16
         && routine::ZONE_EXILE == crate::exec::zone_code::EXILE as u16
+        && routine::ZONE_JUNKYARD == crate::exec::zone_code::JUNKYARD as u16
 );
 
 /// What a [`routine::PREVENT`] row of argument `arg` leaves of `n` damage
@@ -36,6 +40,14 @@ fn unprevented(n: u32, arg: u16) -> u32 {
             n - n / 2
         } else {
             n / 2
+        }
+    } else if arg == routine::HALF_DOWN {
+        // The prevented half is rounded down, so the rest is rounded up.
+        // Wrong engine (scenario mutant `PreventHalfRoundedUp`): the prevented half rounds up.
+        if gx_state::mutant::on("prevent-half-rounded-up") {
+            n / 2
+        } else {
+            n - n / 2
         }
     } else {
         // Engine point (CR 615.1): the last point is never prevented.
@@ -152,6 +164,7 @@ pub(super) fn redirect_zone<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, code: 
         z::GRAVEYARD => zone::graveyard(owner),
         z::EXILE => zone::exile(n),
         z::COMMAND => zone::command(n),
+        z::JUNKYARD => zone::junkyard(owner),
         _ => return None,
     })
 }

@@ -4,7 +4,8 @@
 //! A trigger on a creature attacking you, or you or a planeswalker you
 //! control, lowers to [`TriggerEvent::AttacksDefender`]; one attacking an
 //! opponent, or a player when only you control it, to the plain
-//! [`TriggerEvent::Attacks`] of a creature that attacks one. They read the
+//! [`TriggerEvent::Attacks`] of a creature that attacks one; one attacking a player alone, to
+//! [`TriggerEvent::AttacksAlone`]. They read the
 //! `Attack` event spec's `attackers` filter, `by` null (no test on the
 //! attacking player) and `defenders` the ability's own controller, alone or
 //! with the planeswalkers that player controls. Every other shape refuses:
@@ -21,15 +22,12 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::filter::{filter, player_set};
-use super::{Refusal, args, kind, shape};
+use super::{Refusal, args, field, kind, shape};
 use crate::json::Value;
 use core::cell::Cell;
-use gx_ir::ability::TriggerEvent;
+use gx_ir::ability::{Alone, TriggerEvent};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Relation};
 use gx_ir::flow::Cond;
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "atkdef/6";
 
 /// The keys an `Attack` event reads; any other non-inert key refuses
 /// (`shape:attack key`).
@@ -41,11 +39,15 @@ const NONE: u8 = 0;
 const DEFENDER: u8 = 1;
 /// [`IN_BODY`]: a batch of attackers no creature blocks (CR 509.1h, 603.2c).
 const UNBLOCKED: u8 = 2;
+/// [`IN_BODY`]: a trigger on what its controller does in an opponent's turn ([`in_opponents_turn`]).
+const THEIR_TURN: u8 = 3;
 
 std::thread_local! {
     /// Whether the ability being lowered is a batched attack-defender trigger
     /// (CR 508.3a, 603.2c): read only by `ControllerOf(EventSubject)`.
     static IN_BODY: Cell<u8> = const { Cell::new(NONE) };
+    /// Whether the next body is one of [`THEIR_TURN`].
+    static THEIRS: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Restores the previous [`IN_BODY`] flag when dropped, so an early `?` return
@@ -74,6 +76,7 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
         TriggerEvent::AttacksUnblocked(_) if crate::toggle::on("unblocked-batch-per-attacker") => {
             UNBLOCKED
         }
+        _ if THEIRS.take() => THEIR_TURN,
         _ => NONE,
     };
     let _guard = InBodyGuard(IN_BODY.with(|c| c.replace(on)));
@@ -84,7 +87,36 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
 /// `ControllerOf(EventSubject)` is the attacking player
 /// ([`PlayerRef::ActivePlayer`]).
 pub fn reads_event_subject() -> bool {
-    IN_BODY.with(Cell::get) != NONE
+    matches!(IN_BODY.with(Cell::get), DEFENDER | UNBLOCKED)
+}
+
+/// Runs `f`, which lowers the body of a trigger on the event `ev`. Where the event is your own
+/// first cast in the turn of an opponent, the only player beside you is the one whose turn it is, so "that player" is
+/// the active player (CR 102.1, 608.2c), though the release writes the word for the player of the event, who is you.
+pub fn in_opponents_turn<T>(ev: &Value, f: impl FnOnce() -> T) -> T {
+    let theirs = ev.get("Filtered").is_some_and(|x| {
+        super::period::of_opponents(field(x, "condition")) && by_you(field(x, "event"))
+    });
+    // Wrong lowering (scenario mutant): that player is you.
+    THEIRS.set(theirs && !crate::toggle::on("their-turn-names-you"));
+    let out = f();
+    THEIRS.set(false);
+    out
+}
+
+/// Whether the event `ev`, or the one it counts, is something the ability's controller does.
+fn by_you(ev: &Value) -> bool {
+    let Some([(k, x)]) = ev.obj() else {
+        return false;
+    };
+    let who = field(x, "players");
+    k == "NthEachTurn" && by_you(field(x, "event"))
+        || kind(who) == Some("One") && kind(args(who)) == Some("AbilityController")
+}
+
+/// Whether "that player" is the one whose turn it is ([`in_opponents_turn`]).
+pub fn reads_turn_player() -> bool {
+    IN_BODY.with(Cell::get) == THEIR_TURN
 }
 
 /// Whether the body being lowered is a batch of unblocked attackers' (CR 509.1h,
@@ -228,9 +260,23 @@ fn attack(a: &Value) -> Result<TriggerEvent, Refusal> {
             attackers: filter(field(a, "attackers"))?,
         });
     }
-    // A test on the attacking player is another event ("a [player] attacks").
+    // CR 508.3c: "you attack with [a creature]" is that creature of yours attacking.
     if !super::null(a.get("by")) {
-        return Err(shape("attack by"));
+        return attacks_with_a(a);
+    }
+    // CR 508.1b, 603.2: "attacks a player alone", any player.
+    if let Some([(k, set)]) = field(a, "defenders").obj()
+        && k == "PlayersAttackedAlone"
+    {
+        if player_set(set)? != PlayerSet::All {
+            return Err(shape("attack defenders"));
+        }
+        let attacker = filter(field(a, "attackers"))?;
+        return Ok(TriggerEvent::AttacksAlone(attacker, Alone::Player));
+    }
+    // CR 508.3a, 603.2d: "a creature attacking", whomever it attacks.
+    if field(a, "defenders").str() == Some("Any") {
+        return Ok(TriggerEvent::Attacks(filter(field(a, "attackers"))?));
     }
     let walkers = match field(a, "defenders").obj() {
         Some([(k, set)]) if k == "Players" || k == "PlayersAndPlaneswalkers" => {
@@ -246,6 +292,35 @@ fn attack(a: &Value) -> Result<TriggerEvent, Refusal> {
         attackers: filter(field(a, "attackers"))?,
         walkers,
     })
+}
+
+/// "Whenever [a player] attacks with [a creature]" (CR 508.3c): a creature of that player attacks, once
+/// for each (CR 603.2c). With one of either of two kinds or both ("this creature and/or your commander") it is
+/// one event for the declaration. A named defender refuses, as does any player but you and your opponents.
+fn attacks_with_a(a: &Value) -> Result<TriggerEvent, Refusal> {
+    let attackers = field(a, "attackers");
+    let by = player_set(field(a, "by"));
+    if field(a, "defenders").str() != Some("Any") {
+        return Err(shape("attack by"));
+    }
+    // Wrong lowering (scenario mutant): one event for each such creature.
+    let each = crate::toggle::on("attack-with-either-is-heard-of-each");
+    if kind(attackers) == Some("AnyOf") && !each {
+        return Ok(TriggerEvent::AttacksWith {
+            players: by?,
+            attackers: filter(attackers)?,
+            min: 1,
+        });
+    }
+    let whose = match by {
+        Ok(PlayerSet::One(PlayerRef::You)) => Relation::You,
+        Ok(PlayerSet::Opponents(PlayerRef::You)) => Relation::Opponent,
+        _ => return Err(shape("attack by")),
+    };
+    Ok(TriggerEvent::Attacks(super::filter::and(
+        filter(attackers)?,
+        Filter::Controller(whose),
+    )))
 }
 
 /// "Attacks one of your opponents", or a planeswalker one controls when `walkers` (CR 508.3a,
@@ -267,8 +342,8 @@ fn attacks_other(
     match players {
         PlayerSet::Opponents(PlayerRef::You) => {}
         PlayerSet::All if mine && !walkers => {}
-        // The creature this is attached to, whoever controls it: any player, no planeswalker.
-        PlayerSet::All if !walkers && attackers == Filter::SameObject(ObjRef::AttachedToSource) => {
+        // Creatures whoever controls them, as the one this is attached to: any player, no planeswalker.
+        PlayerSet::All if !walkers => {
             let each = [Relation::You, Relation::Opponent].map(Filter::AttackingPlayer);
             return Ok(TriggerEvent::Attacks(Filter::AllOf(vec![
                 attackers,
@@ -287,9 +362,4 @@ fn attacks_other(
         Filter::AttackingPlayer(Relation::Opponent)
     };
     Ok(TriggerEvent::Attacks(Filter::AllOf(vec![attackers, at])))
-}
-
-/// The member `k` of `v`, or null.
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
 }

@@ -1,0 +1,54 @@
+# A creature with fabricate enters while no counter can be put on creatures (CR 702.123a, 608.2d, 614.17b): the
+# counters can't be chosen, so nobody is asked and the two tokens are made. Without that rule the choice is there.
+scenario a-real-fabricate-creature-that-cant-have-counters-makes-tokens
+cites 614.17b 702.123a
+source cr-rule 614.17b
+seats 4
+format commander
+tag choose counter token oracle
+def "Stand-in Smith" oracle 1782bfd7-7d8f-4ed2-9d45-ba9adb41e996
+def "Stand-in Stillness" oracle f0b4331b-ddd3-4f11-ba16-67c651c8954c
+
+[setup]
+card p1 hand "Stand-in Smith" as @a
+card p1 hand "Stand-in Smith" as @b
+card p4 battlefield "Stand-in Stillness" as @still
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+counter @a +1/+1 0
+count p1 battlefield 3
+
+[actions]
+p1 op DESTROY @still
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+count p1 battlefield 4

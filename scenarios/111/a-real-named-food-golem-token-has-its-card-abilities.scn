@@ -1,0 +1,69 @@
+# CR 111.11: a token made by a card's name alone has that card's characteristics (Oracle ids
+# 5ea93956, 10b8d4c7).
+scenario a-real-named-food-golem-token-has-its-card-abilities
+cites 111.11
+source cr-rule 111.11
+seats 4
+format commander
+tag token oracle multiplayer
+def "Monarch" oracle 5ea93956-085d-409b-bd95-dd669fa69eeb
+def "Golem" oracle 10b8d4c7-7553-4d76-b643-d98b80701e13
+def "Forest Land" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Monarch" as @m
+card p1 battlefield "Forest Land" as @l1
+card p1 battlefield "Forest Land" as @l2
+card p1 battlefield "Forest Land" as @l3
+await @t "Golem"
+mana p1 {G}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 upkeep
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+tokens p1 1 artifact
+tokens p1 1 creature
+stats @t 1 1
+colourless @t
+mana-value @t 1
+has-type @t artifact
+has-type @t creature
+subtype @t Food
+subtype @t Golem
+has-keyword @t haste
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @t ability 1 pay @l1 pay @l2
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 43
+stale @t
+tokens p1 0

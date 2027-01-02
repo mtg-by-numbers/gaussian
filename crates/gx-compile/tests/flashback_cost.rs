@@ -95,10 +95,20 @@ fn non_mana_flashback_legs_compile_to_flashback_records() {
     );
 }
 
+/// CR 702.34a: a cost with no part but mana is a record of its mana alone.
+#[test]
+fn a_flashback_of_mana_alone_is_one_record_without_a_leg() {
+    let rows = row(vec![mana()]).unwrap();
+    let [record] = rows.records[..] else {
+        panic!("not one record: {:?}", rows.records);
+    };
+    assert!(record.flashback());
+    assert_eq!((record.pips, record.alt.kind), ([0, 0, 0, 1, 0, 0, 0, 2], 0));
+}
+
 #[test]
 fn invalid_flashback_costs_are_refused() {
     assert!(row(vec![mana(), CostPart::PayLife(Value::Fixed(0))]).is_err());
-    assert!(row(vec![mana()]).is_err());
     assert!(
         row(vec![CostPart::TapUntapped {
             count: 5,

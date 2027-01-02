@@ -1,0 +1,81 @@
+# The caster of a real creature (Oracle id 22a33139-a730-4792-9dd5-2c0f99f96855) is one mana short and says yes
+# to the evidence. The creature that makes mana for a card exiled from the graveyard is offered the land card
+# alone, since the other two are just the evidence (CR 118.3, 701.59b).
+scenario the-mana-of-a-real-creature-spell-takes-the-card-that-its-evidence-can-spare
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Evidence Stand-in" oracle 22a33139-a730-4792-9dd5-2c0f99f96855
+def "Test Tender" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Evidence Stand-in" as @s
+card p1 battlefield "Test Tender" as @tender
+card p1 graveyard "Grey Howler" as @five
+card p1 graveyard "Small Elf" as @one
+card p1 graveyard "Plain Forest" as @land
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @s
+
+[actions]
+p1 cast @s
+
+[expect]
+offered choose yes
+offered choose no
+
+[actions]
+p1 choose yes
+p1 activate @tender ability 1
+
+[expect]
+offered choose @land
+not-offered choose @one
+not-offered choose @five
+
+[actions]
+p1 choose @land
+
+[expect]
+offered choose @five
+offered choose @one
+not-offered choose done
+
+[actions]
+p1 choose @five
+p1 choose @one
+
+[expect]
+zone @s stack
+zone @land exile
+zone @five exile
+zone @one exile
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s battlefield
+power @s 2
+life p1 42

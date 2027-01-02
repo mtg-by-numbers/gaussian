@@ -60,19 +60,24 @@ fn an_optional_forage_is_the_optional_payment_of_the_forage_cost() {
     assert!(matches!(got.as_slice(), [Effect::Pay(_), _]), "{got:?}");
 }
 
+/// Refused as a part of a cost, by the shape of the action (CR 118.12), or by the player who would do it.
+fn refused(r: &str) -> bool {
+    r.contains("CostPart::PlayerAction") || r.starts_with("shape:") || r == "PlayerRef::Opponent"
+}
+
 /// Another actor, a second instruction in the action and a different action keep the refusal.
 #[test]
 fn every_other_action_keeps_its_refusal() {
     let opp = r#"{"kind":"Opponent"}"#;
     let other = action_part(&[forage_as(opp)], YOU);
     let r = lowered(&[pay(&other, true), if_paid(&gain(2))]).expect_err("an opponent's forage");
-    assert!(r.contains("CostPart::PlayerAction"), "{r}");
+    assert!(refused(&r), "{r}");
     let two = action_part(&[forage_as(YOU), gain(1)], YOU);
     let r = lowered(&[pay(&two, true), if_paid(&gain(2))]).expect_err("a forage and a gain");
-    assert!(r.contains("CostPart::PlayerAction"), "{r}");
+    assert!(refused(&r), "{r}");
     let by = action_part(&[forage_as(YOU)], opp);
     let r = lowered(&[pay(&by, true), if_paid(&gain(2))]).expect_err("an opponent's action");
-    assert!(r.contains("CostPart::PlayerAction"), "{r}");
+    assert!(refused(&r), "{r}");
 }
 
 /// The two real creatures that may forage when they enter lower in full.

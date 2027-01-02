@@ -1,0 +1,35 @@
+# A real instant (Oracle id 2679d0dd), board 2 of 4, played on its own text and rulings.
+scenario a-real-instant-2679d0dd-2
+cites 608.1
+source cr-rule 608.1
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle 2679d0dd-ba30-4a1c-b6a0-b3ac6c790496
+def "Stand-in B" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 hand "Card Under Test" as @e
+card p2 battlefield "Stand-in B" as @j counter loyalty 5
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e mode 0 target @j
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @j loyalty 1
+life p2 40
+decision p1 priority

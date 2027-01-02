@@ -199,6 +199,63 @@ fn select_granted(
     })
 }
 
+/// The ability a printed line with none of its own names: the `n`-th the object was given, or the one it
+/// was given ("as long as ..., it has \"...\"" on that line, CR 113.10a). An object with no activated ability
+/// at all has none on that line, however it is counted (CR 602.1); else, and where another line is a
+/// special action (`acts`, CR 116.2), what is meant is not known.
+fn select_inert(
+    prog: &super::super::Prog,
+    view: &gx_view::derive::View<'_>,
+    slot: usize,
+    (face, acts): ((u16, u8), bool),
+    n: usize,
+    chosen: Option<u8>,
+    producing: Option<u8>,
+) -> super::super::Printed {
+    use super::super::Printed;
+    let own = gx_view::act_sets::own_count(prog, face.0, face.1);
+    let nth = (own == 0).then_some(n).into_iter().chain([0]);
+    let given: Vec<Ability<'_>> = gx_view::act_sets::granted_abilities(prog, view, slot).collect();
+    let many = granted_groups(&given).len();
+    for at in nth.filter(|&at| at > 0 || n == 0 || many == 1) {
+        if let Some(hit) = select_granted(prog, view, slot, face, at, chosen, producing) {
+            return hit;
+        }
+    }
+    let any = gx_view::act_sets::ability_at(prog, view, Some(face), slot, 0).is_some();
+    if own == 0 && many == 0 && !any && !acts {
+        Printed::Absent
+    } else {
+        Printed::Other
+    }
+}
+
+/// The ability `slot` has from the card `from`, the `n`-th (from 0) that card gives (CR 113.10a), or the
+/// `n`-th of all it was given where it gave them to itself.
+pub(in crate::run::engine) fn select_given_by(
+    prog: &super::super::Prog,
+    view: &gx_view::derive::View<'_>,
+    (slot, face): (usize, Option<(u16, u8)>),
+    (from, itself): (u16, bool),
+    n: usize,
+    chosen: Option<u8>,
+    producing: Option<u8>,
+) -> super::super::Printed {
+    use super::super::Printed;
+    let own = face.map_or(0, |(c, f)| gx_view::act_sets::own_count(prog, c, f));
+    let given: Vec<Ability<'_>> = gx_view::act_sets::granted_abilities(prog, view, slot).collect();
+    let by = |g: &core::ops::Range<usize>| {
+        gx_bench::real::ability_split(given[g.start].effect.routine).is_some_and(|(c, _)| c == from)
+    };
+    let groups = granted_groups(&given);
+    let group = groups.into_iter().filter(|g| itself || by(g)).nth(n);
+    match group.map(|g| pick_in_group(&given, g, chosen, producing)) {
+        Some(Some(j)) => u8::try_from(usize::from(own) + j).map_or(Printed::Missing, Printed::Past),
+        Some(None) => Printed::NoColour,
+        None => Printed::Absent,
+    }
+}
+
 /// Resolves a printed-ability line on a compiled token row (a card id past the
 /// fixture's cards, CR 111.1, 111.3): `n` counts the token's own activated
 /// abilities (with split mana abilities of one line merged via
@@ -217,6 +274,15 @@ fn select_token(
     let own: Vec<Ability<'_>> = (0..gx_view::act_sets::MAX_ABILITIES)
         .map_while(|i| prog.ability(card, face, i))
         .collect();
+    let statics = prog.statics(card, face).len();
+    let triggers = (0..u8::MAX)
+        .take_while(|&i| prog.trigger(card, face, i).is_some())
+        .count();
+    let non_act = statics + triggers;
+    if n < non_act {
+        return Printed::Other;
+    }
+    let n = n - non_act;
     let groups = granted_groups(&own);
     if let Some(group) = groups.get(n).cloned() {
         return match pick_in_group(&own, group, chosen, producing) {
@@ -305,12 +371,8 @@ pub(in crate::run::engine) fn select_printed(
     }
     match (line, producing) {
         (PrintedLine::Line(r), _) if r.is_empty() => {
-            if gx_view::act_sets::own_count(prog, card, face) == 0 {
-                select_granted(prog, view, slot, (card, face), n, chosen, producing)
-                    .unwrap_or(Printed::Other)
-            } else {
-                Printed::Other
-            }
+            let acts = book.has_special(card, face);
+            select_inert(prog, view, slot, ((card, face), acts), n, chosen, producing)
         }
         // CR 106.7: no type named, on a line whose ability asks what could be
         // produced: the ability that adds none of them.

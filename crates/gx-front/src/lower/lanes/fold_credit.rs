@@ -1,6 +1,6 @@
 //! `gx-front::lower::lanes::fold_credit`: the census credit of an ability a
 //! lane lowered from a copy in which some instructions were folded into one
-//! (#3536). Helper of `m1p_impulse` and `reveal_top`; it lowers no parser
+//! (#3536). Helper of `player_rule::top` and `reveal_top`; it lowers no parser
 //! kind of its own.
 //!
 //! A fold makes the copy's instruction list shorter than the original's, so
@@ -13,13 +13,13 @@
 //!
 //! | Lane | Folded instruction | Originals |
 //! |---|---|---|
-//! | `m1p_impulse` | `ImpulseExile`, alone or the one body instruction of a loop or a choice | the exile, the pick when there was one, the permission ([`impulse`]) |
+//! | `player_rule::top` | `ImpulseExile`, alone or the one body instruction of a loop or a choice | the exile, the pick when there was one, the permission ([`impulse`]) |
 //! | `reveal_top` | the `If` of a pick of the revealed card, or the `If`/`Optional` of an optional top-card look/reveal | the `ChooseObjects` and its `Move`, or the `PayCost` and its `If` ([`pick`]) |
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
 use super::Hooks;
-use super::m1p_impulse::OP;
+use crate::lower::player_rule::top::OP;
 use super::reveal_top::{LOOK_TOP, PAY_OP};
 use crate::fields::{Mark, mark, read_rewritten};
 use crate::json::Value;
@@ -27,25 +27,22 @@ use crate::lower::Refusal;
 use crate::lower::ability::ability as lower_ability;
 use gx_ir::ability::Ability;
 
-/// The parser kinds this lane lowers: none.
-pub const KINDS: &[&str] = &[];
-
 /// This lane's hooks: none; the folding lanes ask [`lowered`].
 pub const HOOKS: Hooks = Hooks::NONE;
 
 /// Matched fold span: original instructions consumed, plus an optional inner
 /// `(orig_sub, copy_sub)` instruction pair to align recursively.
-pub(super) type Match<'a> = (usize, Option<(&'a [Value], &'a [Value])>);
+pub(in crate::lower) type Match<'a> = (usize, Option<(&'a [Value], &'a [Value])>);
 
 /// How many original instructions, from the first of `rest`, the copy's
 /// instruction `c` stands for, plus an optional inner `(orig_sub, copy_sub)`
 /// pair to align recursively; `None` when it stands for one, unfolded.
-pub(super) type Folded = for<'a> fn(c: &'a Value, rest: &'a [Value]) -> Option<Match<'a>>;
+pub(in crate::lower) type Folded = for<'a> fn(c: &'a Value, rest: &'a [Value]) -> Option<Match<'a>>;
 
 /// The shared lowering of `copy`, a lane's rewrite of `a` with instructions
 /// folded as `folded` says; once it lowers, each member of `a` whose
 /// counterpart the lowering read is read.
-pub(super) fn lowered(a: &Value, copy: &Value, folded: Folded) -> Result<Ability, Refusal> {
+pub(in crate::lower) fn lowered(a: &Value, copy: &Value, folded: Folded) -> Result<Ability, Refusal> {
     let since = mark();
     let out = lower_ability(copy);
     if out.is_ok() {
@@ -75,9 +72,9 @@ fn impulse_op(x: &Value) -> Option<&Value> {
     (raw_kind(o) == Some(OP)).then(|| raw(o, "args"))?
 }
 
-/// `m1p_impulse`'s fold: the exile, a pick when there was one, and the
+/// `player_rule::top`'s fold: the exile, a pick when there was one, and the
 /// permission, alone or as the one body instruction of a loop or a choice.
-pub(super) fn impulse<'a>(c: &'a Value, _: &'a [Value]) -> Option<Match<'a>> {
+pub(in crate::lower) fn impulse<'a>(c: &'a Value, _: &'a [Value]) -> Option<Match<'a>> {
     let body = || raw(raw(c, "args")?, "body").and_then(|b| raw(b, "instructions"));
     let one = match body().and_then(Value::arr) {
         Some([x]) => impulse_op(x),

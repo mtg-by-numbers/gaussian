@@ -1,0 +1,65 @@
+# Four seats. A real Vehicle (Oracle id b636a16d-f5ca-443d-8e6f-a2c240700c36) attacks: each
+# creature that crewed it this turn is exiled (CR 702.122c), and those cards return tapped in the
+# next end step.
+scenario a-real-vehicle-exiles-its-crew-until-the-end-step
+cites 702.122c
+source cr-rule 702.122c
+seats 4
+format commander
+tag multiplayer oracle trigger attack cost
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Card" oracle b636a16d-f5ca-443d-8e6f-a2c240700c36
+
+[setup]
+card p1 battlefield "Stand-in Card" as @v
+card p1 battlefield "Moss Bear" as @w0
+card p1 battlefield "Moss Bear" as @w1
+card p1 battlefield "Moss Bear" as @w2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @v
+p1 choose @w0
+p1 choose @w1
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @v p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w0 exile
+zone @w1 exile
+zone @w2 battlefield
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w0 battlefield
+tapped @w0
+zone @w1 battlefield
+untapped @w2

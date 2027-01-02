@@ -1,0 +1,34 @@
+# The loss of abilities was there before the creature that gives encore to a card in a graveyard: the card has
+# none until the loss is gone.
+scenario a-real-given-encore-is-not-there-under-an-older-loss-of-abilities
+cites 611.3a 613.8a
+source cr-rule 611.3a
+seats 4
+format commander
+tag oracle multiplayer
+engine-only "both permanents stand there in their order of time, and the loss leaves by an op: how it leaves is not what the card in the graveyard reads"
+def "Wire Hand" oracle c51078d9-a53a-49ae-9658-2bc00cce2b81
+def "Sea Bird" oracle aeb6cb00-e8bd-4610-aa39-29663d9c9160
+def "Grey Quiet" oracle c1cbbda0-e02b-4b9c-8669-ea87ca629520
+
+[setup]
+autopay
+card p1 battlefield "Grey Quiet" as @hush
+card p1 battlefield "Wire Hand" as @giver
+card p1 graveyard "Sea Bird" as @card
+mana p1 {W}{W}{W}{W}{W}{U}{U}{U}{B}{B}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @card
+
+[actions]
+p1 op DESTROY @hush
+
+[expect]
+offered activate @card

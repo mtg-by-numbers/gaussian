@@ -37,6 +37,8 @@ group! {
     SizeOfEachReadOnce,
     /// "Each other creature that shares a type with it" counts the creature itself (CR 205.3m).
     SharingSizeCountsItself,
+    /// "Each other creature you control that shares a type with it" counts everybody's (CR 109.4).
+    SharingSizeAnyController,
     /// "Each Aura and Equipment attached to it" counts the Auras alone (CR 301.5, 303.4).
     OnHostFirstSubtypeOnly,
     /// "For every seven cards", "half the number of" is not divided (CR 107.1a).
@@ -74,6 +76,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::NegativeBonusNotZero, "negative-bonus-not-zero"),
     (M::SizeOfEachReadOnce, "size-of-each-read-once"),
     (M::SharingSizeCountsItself, "sharing-size-counts-itself"),
+    (M::SharingSizeAnyController, "sharing-size-any-controller"),
     (M::OnHostFirstSubtypeOnly, "on-host-first-subtype-only"),
     (M::SizeCountNotDivided, "size-count-not-divided"),
     (M::StaticSizeFilterIgnored, "static-size-filter-ignored"),
@@ -139,8 +142,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-equipment-gives-the-power-of-the-card-it-exiled", "a-real-size-adds-the-size-of-the-creature-card-it-exiled"],
     ),
     (M::NegativeBonusNotZero, &["107.1b"], &["a-real-bonus-by-a-negative-number-is-by-zero"]),
-    (M::SizeOfEachReadOnce, &["613.4c"], &["a-real-size-counts-the-counters-on-each-object-it-changes", "a-real-size-counts-the-other-creatures-that-share-a-type", "a-real-size-counts-the-creature-types-of-each-object", "a-real-size-counts-the-mana-value-or-the-colours-of-its-host", "a-real-static-makes-artifacts-and-enchantments-as-big-as-their-mana-value", "a-real-static-makes-five-enchantments-creatures-as-big-as-their-mana-value"]),
-    (M::SharingSizeCountsItself, &["613.4c"], &["a-real-size-counts-the-other-creatures-that-share-a-type"]),
+    (M::SizeOfEachReadOnce, &["613.4c"], &["a-real-equipment-counts-its-controllers-creatures-of-a-type-of-its-host", "a-real-aura-counts-twice-every-other-creature-of-a-type-of-its-host", "a-real-artifact-counts-the-namesakes-of-each-of-your-creatures", "a-real-size-counts-the-counters-on-each-object-it-changes", "a-real-size-counts-the-other-creatures-that-share-a-type", "a-real-size-counts-the-creature-types-of-each-object", "a-real-size-counts-the-mana-value-or-the-colours-of-its-host", "a-real-static-makes-artifacts-and-enchantments-as-big-as-their-mana-value", "a-real-static-makes-five-enchantments-creatures-as-big-as-their-mana-value"]),
+    (M::SharingSizeCountsItself, &["613.4c", "704.5j"], &["a-real-size-counts-the-other-creatures-that-share-a-type", "a-real-equipment-counts-its-controllers-creatures-of-a-type-of-its-host", "a-real-aura-counts-twice-every-other-creature-of-a-type-of-its-host", "a-real-artifact-counts-the-namesakes-of-each-of-your-creatures", "a-real-artifact-keeps-two-legends-and-counts-each-for-the-other"]),
+    (M::SharingSizeAnyController, &["613.4c"], &["a-real-equipment-counts-its-controllers-creatures-of-a-type-of-its-host", "a-real-artifact-counts-the-namesakes-of-each-of-your-creatures"]),
     (M::OnHostFirstSubtypeOnly, &["613.4c"], &["a-real-size-counts-the-auras-and-equipment-on-its-host"]),
     (M::SizeCountNotDivided, &["613.4c"], &["a-real-size-counts-every-seven-cards-and-half-the-forests"]),
     (M::EachOtherCountsItself, &["613.4c"], &["a-real-size-counts-each-other-permanent-of-its-own-kind", "a-real-power-counts-each-other-skeleton-its-controller-controls"]),
@@ -163,6 +167,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::NegativeBonusNotZero, "gx-view::derive"),
     (M::SizeOfEachReadOnce, "gx-view::derive"),
     (M::SharingSizeCountsItself, "gx-view::derive"),
+    (M::SharingSizeAnyController, "gx-view::derive"),
     (M::OnHostFirstSubtypeOnly, "gx-view::derive"),
     (M::SizeCountNotDivided, "gx-view::derive"),
     (M::EachOtherCountsItself, "gx-front::lower::statics"),

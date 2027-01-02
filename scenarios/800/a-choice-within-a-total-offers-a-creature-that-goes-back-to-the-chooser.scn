@@ -1,0 +1,63 @@
+# CR 800.4a, 613.1b: the leaver's control effect on the chooser's creature ends
+# with the departure, while the chooser picks creatures within a total. The
+# creature is theirs again and is offered; nothing was exiled by the leaver.
+scenario a-choice-within-a-total-offers-a-creature-that-goes-back-to-the-chooser
+cites 800.4a
+source cr-rule 800.4a
+seats 4
+format commander
+tag multiplayer leave control choice
+def "Stand-in Tether" oracle 5912546a-acc2-448c-b042-64bdac5ec129
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Verdict" oracle 7a3569a0-a55f-40c9-9588-92db35e26567
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p2 battlefield "Stand-in Bear" as @mine
+card p1 battlefield "Stand-in Tether" attached @mine as @tether
+card p2 battlefield "Stand-in Bear" as @b1
+card p2 battlefield "Stand-in Bear" as @b2
+card p3 battlefield "Stand-in Bear" controller p1 as @lent
+card p2 hand "Stand-in Verdict" as @verdict
+card p2 battlefield "Stand-in Plains" x 3
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @verdict
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @mine p1
+decision p2 choose
+not-offered choose @mine
+
+[actions]
+p1 concede
+
+[expect]
+lost p1
+stale @tether
+zone @lent exile
+offered choose @b1
+decision p2 choose
+offered choose @mine
+offered choose @b1
+
+[actions]
+p2 choose @mine
+p2 choose @b1
+
+[expect]
+zone @mine battlefield
+controller @mine p2
+zone @b1 battlefield
+zone @b2 graveyard

@@ -1,0 +1,54 @@
+# Two permanents each counter a spell aimed at a creature of their type unless its controller pays {2}. The
+# caster pays for the first trigger and has nothing left for the second: they can't pay, are not asked to, and
+# the spell is countered (CR 118.12a, 118.3).
+scenario a-real-spell-two-watchers-heard-is-paid-for-once-and-countered-by-the-other
+cites 118.12a
+source cr-rule 118.12a
+seats 2
+format duel
+tag trigger target stack oracle
+def "Stand-in Watcher" oracle 458ca9f4-4622-48e1-9ca1-6a8117188973
+def "Stand-in Sliver" oracle 06e0459f-d691-4470-884a-27c09b6612d2
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Stand-in Watcher" as @w1
+card p1 battlefield "Stand-in Watcher" as @w2
+card p1 battlefield "Stand-in Sliver" as @s
+card p2 hand "Stand-in Growth" as @g
+mana p2 {G}{2}
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+
+[actions]
+p2 cast @g target @s
+p1 choose ordered-ordinals 1 2
+
+[expect]
+count p1 stack 2
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 1
+
+[expect]
+pool p2 0
+zone @g stack
+count p1 stack 1
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+zone @g graveyard
+stack 0
+decision p2 priority main1

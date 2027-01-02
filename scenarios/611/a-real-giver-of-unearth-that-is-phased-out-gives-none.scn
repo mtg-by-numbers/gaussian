@@ -1,0 +1,48 @@
+# While the creature that gives the creature cards of a graveyard unearth (Oracle id 48054407-b5e1-431c-ad03-c12a31d0d9a8) is phased
+# out it is treated as though it did not exist (CR 702.26b), and no card has unearth; when it has phased in they have it again.
+scenario a-real-giver-of-unearth-that-is-phased-out-gives-none
+cites 611.3a 702.26b
+source cr-rule 611.3a
+seats 4
+format commander
+tag keyword multiplayer oracle unearth static phasing
+def "Grave King" oracle 48054407-b5e1-431c-ad03-c12a31d0d9a8
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Grave King" as @giver
+card p1 graveyard "Moss Bear" as @bear
+mana p1 {B}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @bear
+
+[actions]
+p1 op PHASE_OUT @giver
+
+[expect]
+not-offered activate @bear
+
+[actions]
+p1 op PHASE_IN @giver
+
+[expect]
+offered activate @bear
+
+[actions]
+p1 activate @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+has-keyword @bear haste
+pool p1 1

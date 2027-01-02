@@ -1,0 +1,78 @@
+# A creature of the second player comes back from exile while the second player is
+# choosing (the first player, whose enchantment had exiled it, concedes; CR 610.3,
+# 800.4a). It is offered and not chosen, so it is sacrificed with the others
+# (CR 608.2e, 608.2h).
+scenario a-creature-back-with-the-chooser-and-not-chosen-is-sacrificed-with-the-rest
+cites 608.2h 610.3
+source cr-rule 608.2h
+seats 4
+format commander
+tag exile return concede oracle multiplayer
+def "Stand-in Lamp" oracle f90b00f6-36e0-4988-9409-57297483a952
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Verdict" oracle 7a3569a0-a55f-40c9-9588-92db35e26567
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 hand "Stand-in Lamp" as @lamp
+card p2 battlefield "Stand-in Bear" as @x
+card p2 battlefield "Stand-in Bear" as @b1
+card p2 battlefield "Stand-in Bear" as @b2
+card p2 hand "Stand-in Verdict" as @verdict
+card p2 battlefield "Stand-in Plains" x 3
+card p1 battlefield "Stand-in Plains" x 4
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @lamp
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x exile
+
+[actions]
+p1 pass-to p2 main1
+p2 cast @verdict
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @b1
+not-offered choose @x
+
+[actions]
+p2 choose @b1
+p1 concede
+
+[expect]
+lost p1
+zone @x battlefield
+controller @x p2
+decision p2 choose
+offered choose @b2
+offered choose @x
+
+[actions]
+p2 choose @b2
+
+[expect]
+zone @b1 battlefield
+zone @b2 battlefield
+zone @x graveyard

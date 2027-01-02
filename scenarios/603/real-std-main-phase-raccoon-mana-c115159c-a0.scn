@@ -1,0 +1,68 @@
+# Four seats. CR 603.3 (rulings 2024-07-26): a real 2/4 legendary Raccoon
+# (Oracle id c115159c-6991-4812-b3b6-6ed80221cab4) triggers at the start of its
+# controller's first main phase to add red or green mana for each Raccoon its
+# controller controls. The trigger uses the stack rather than being a mana
+# ability, ignores an opponent's Raccoon, and allows choosing a mix of red and
+# green across two controlled Raccoons.
+scenario real-std-main-phase-raccoon-mana-c115159c-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger main-phase mana subtype multiplayer
+def "Stand-in Leader" oracle c115159c-6991-4812-b3b6-6ed80221cab4
+def "Stand-in Raccoon" oracle 68f36dfa-bbd2-4860-b09b-37e35136be72
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Leader" as @ldr
+card p1 battlefield "Stand-in Raccoon" as @ally
+card p2 battlefield "Stand-in Raccoon" as @foe
+card p1 hand "Stand-in Bolt" as @bolt
+card p1 hand "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 draw
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+p1 choose 1
+
+[expect]
+pool p1 2
+castable @bolt
+castable @bear
+
+[actions]
+p1 cast @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+pool p1 0

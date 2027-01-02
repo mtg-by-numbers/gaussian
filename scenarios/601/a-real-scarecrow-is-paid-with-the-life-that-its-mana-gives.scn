@@ -1,0 +1,33 @@
+# With 1 life the 2 life are there only after the lantern was tapped for mana: it gives 1 life. Then the lantern itself
+# is the artifact that is given up (CR 601.2g, 601.2h).
+scenario a-real-scarecrow-is-paid-with-the-life-that-its-mana-gives
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast cost graveyard oracle
+def "Stand-in Scarecrow" oracle 730d02c7-2f8a-47d3-99f0-e4ada7f6255c
+def "Kind Lantern" oracle 1b3d7fce-e9fe-4176-9d9a-472415826cdd
+
+[setup]
+life p1 1
+card p1 graveyard "Stand-in Scarecrow" as @c
+card p1 battlefield "Kind Lantern" as @lamp
+mana p1 {B}{2}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @c yard-cost
+
+[actions]
+p1 cast @c as yard-cost
+p1 activate @lamp ability 0
+p1 choose @lamp
+
+[expect]
+life p1 0
+zone @lamp graveyard
+zone @c stack

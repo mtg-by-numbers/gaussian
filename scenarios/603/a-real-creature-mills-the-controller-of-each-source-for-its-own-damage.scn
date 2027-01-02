@@ -1,0 +1,58 @@
+# Four seats. A real creature (b9ed0081-7eda-4ff9-ac2d-bcdc29a22d9f) of p1 is dealt damage twice: 3 by p2's real instant
+# (4457ed35-7c10-48c8-9776-456485fdf070), so p2 mills three cards; 1 by p3's real creature (7efd5d62-6da2-428a-98e3-5b842f668656), so p3 mills one.
+scenario a-real-creature-mills-the-controller-of-each-source-for-its-own-damage
+cites 603.1 608.2h
+source cr-rule 603.1
+seats 4
+format commander
+tag trigger damage oracle multiplayer
+def "Card Bell" oracle b9ed0081-7eda-4ff9-ac2d-bcdc29a22d9f
+def "Card Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Card Fan" oracle 7efd5d62-6da2-428a-98e3-5b842f668656
+
+[setup]
+card p1 battlefield "Card Bell" as @s
+card p2 hand "Card Bolt" as @b
+card p3 battlefield "Card Fan" as @f
+mana p2 {R}
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @b target @s
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p2 library 1
+count p2 graveyard 4
+
+[actions]
+p1 pass
+p2 pass
+p3 activate @f target @s
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p3 library 3
+count p3 graveyard 2
+count p1 library 4
+count p2 library 1

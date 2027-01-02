@@ -1,0 +1,92 @@
+# Four seats. Two creatures of the chosen colour deal damage to the same player
+# in one combat damage event: the enchantment triggers once for each creature
+# and each trigger deals damage to its own creature (CR 603.2, 603.2c). A
+# creature of another colour in the same event triggers nothing and survives.
+scenario two-chosen-colour-creatures-in-one-event-each-take-their-own-damage
+cites 603.1 105.1
+source cr-rule 603.1
+seats 4
+format commander
+tag oracle trigger damage combat multiplayer
+def "Stand-in Equity" oracle c7986014-30e0-4999-ab95-b86620471419
+def "Stand-in Red Goblin" oracle 30997b43-fc13-41d3-8064-1ccc2cb6fd2b
+def "Stand-in Red Raider" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+def "Stand-in Dark Rat" oracle bca13a12-6723-4a5e-8f1b-21646a8b3e7e
+def "Stand-in Home Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+card p1 hand "Stand-in Equity" as @e
+card p2 battlefield "Stand-in Red Goblin" as @r1
+card p2 battlefield "Stand-in Red Raider" as @r2
+card p2 battlefield "Stand-in Dark Rat" as @blk
+card p1 battlefield "Stand-in Home Bear" as @home
+mana p1 {1}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 5
+priority p1
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose R
+
+[expect]
+zone @e battlefield
+chosen-colour @e R
+decision p1 priority main1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @r1 p1
+p2 attack @r2 p1
+p2 attack @blk p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 block done
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 37
+zone @r1 graveyard
+zone @r2 graveyard
+zone @blk battlefield

@@ -1,0 +1,58 @@
+# p1 and p2 each have a creature (Oracle id 278e51fe) that has them and an opponent draw a card each in
+# place of that opponent's draw of two or more cards. A spell (Oracle id 6d42dff5) of p1 has each player
+# draw two. p1's draw is replaced by p2's effect and p2's by p1's; p3 and p4 choose p1's. An effect isn't
+# applied to the draws it made.
+scenario two-players-with-the-same-effect-both-draw-two-cards
+cites 614.5 121.2a
+source cr-rule 614.5
+seats 4
+format commander
+tag oracle replace draw multiplayer
+def "Toll Cat" oracle 278e51fe-3cd9-4c82-bd81-2164771f8611
+def "Shared Pages" oracle 6d42dff5-97ec-4768-b112-84a3584d0b87
+
+[setup]
+card p1 battlefield "Toll Cat" as @c
+card p2 battlefield "Toll Cat" as @d
+card p1 hand "Shared Pages" as @w
+mana p1 {1}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 choose
+count p1 hand 2
+count p2 hand 2
+count p3 hand 0
+count p4 hand 0
+
+[actions]
+p3 choose @c
+
+[expect]
+decision p4 choose
+count p1 hand 3
+count p2 hand 2
+count p3 hand 1
+count p4 hand 0
+
+[actions]
+p4 choose @c
+
+[expect]
+zone @w graveyard
+count p1 hand 4
+count p2 hand 2
+count p3 hand 1
+count p4 hand 1

@@ -1,0 +1,74 @@
+# CR 111.11: a token made by a card's name alone has that card's characteristics (Oracle ids
+# fd769cfb, ea152809).
+scenario a-real-named-demon-token-takes-a-creature-or-seven-life
+cites 111.11
+source cr-rule 111.11
+seats 4
+format commander
+tag token oracle multiplayer
+def "Walker" oracle fd769cfb-668c-4557-a907-c6c17539c96a
+def "Demon Lord" oracle ea152809-85a2-4fde-8251-3b1f267e4443
+def "Weird" oracle 550811ca-0995-4886-aa8c-5cee118aa54f
+
+[setup]
+card p1 battlefield "Walker" as @w counter loyalty 5
+card p1 battlefield "Weird" as @x
+await @t "Demon Lord"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+stats @t 7 7
+colour @t B
+mana-value @t 7
+has-keyword @t flying
+has-keyword @t trample
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @x
+
+[expect]
+zone @x graveyard
+life p1 40
+live @t
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 33

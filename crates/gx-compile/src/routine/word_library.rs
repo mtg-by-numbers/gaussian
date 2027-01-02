@@ -117,14 +117,22 @@ pub(super) fn line(
 }
 
 /// A word that cannot be arranged here: compiled as any other move, but never where the text gives
-/// you the order.
+/// you the order or a place under other cards.
 fn unordered(d: Destination) -> Option<Result<(), Refusal>> {
-    (d == Destination::LibraryTopYourOrder).then(|| Err("compile:order of a library move".into()))
+    // Scoped wrong compile (CR 401.4): the objects move one by one, unarranged.
+    if crate::toggle::on("library-owners-unasked") {
+        return None;
+    }
+    matches!(
+        d,
+        Destination::LibraryTopYourOrder | Destination::LibraryFromTop(_)
+    )
+    .then(|| Err("compile:order of a library move".into()))
 }
 
 /// `Move(s, d)` of a set of objects, any owners, to the top or bottom of their
 /// libraries: one `MOVE_SET`, then each owner's order choice. `None` when `s`
-/// is one object or the registers are taken, and the move is compiled as any
+/// is one object, but a top card you looked at, or the registers are taken, and the move is compiled as any
 /// other.
 pub(super) fn together(
     s: &ObjSet,
@@ -137,6 +145,10 @@ pub(super) fn together(
     if let (ObjSet::RunWord, _) | (ObjSet::One(_), false) = (s, t.batched) {
         return None;
     }
+    // One card is in no order; you may have looked at it.
+    if let ObjSet::Top(_) = s {
+        return super::m1p::look::looked_to_bottom(s, d, c, t).transpose();
+    }
     // Permanents, or a word of targets; a whole hand or graveyard is
     // [`put_from_hand::order_moved`]'s.
     let several = match s {
@@ -146,7 +158,6 @@ pub(super) fn together(
         ObjSet::Zone { zone, .. } => *zone == Zone::Battlefield,
         _ => false,
     };
-    // Scoped wrong compile (CR 401.4): the objects move one by one, unarranged.
     if !several
         || t.batched
         || t.this_way.read()
@@ -158,7 +169,7 @@ pub(super) fn together(
     let from = t.lines.len();
     let done = move_and_order(s, d, zone, c, t);
     for l in t.lines.iter_mut().skip(from) {
-        *l = l.replace(" s", " s@L");
+        *l = in_dead_sets(l);
     }
     Some(done)
 }
@@ -225,7 +236,9 @@ fn each_owner(zone: u16, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
     t.lines.push(format!("LE r{n}, r{n}, #1"));
     let skip = t.pc();
     t.lines.push(String::new());
-    put_from_hand::one_by_one((zone, 0, None), (&any, &format!("r{seat}")), (k, n), t);
+    let whose = format!("r{seat}");
+    let zone = beneath_what_stays(zone, (1, &arranged), &whose, t)?;
+    put_from_hand::one_by_one((zone, 0, None), (&any, &whose), (k, n), t);
     let next_seat = t.pc();
     t.lines.push(format!("NEXT #{seats_head}"));
     t.lines[skip] = format!("JUMP_IF r{n}, #{next_seat}");
@@ -247,7 +260,9 @@ pub(super) fn gathered(
     if t.this_way.read() || sacrifice::names_set(t, 0) || sacrifice::names_set(t, 1) {
         return unordered(d);
     }
-    let owner = arranger(d, &[first], t)?;
+    let Some(owner) = arranger(d, &[first], t) else {
+        return several_owners((d, zone), k, c, t);
+    };
     c.library = true;
     t.lines.push(format!("MOVE_SET s@W{k}@, #{zone}, #0"));
     if crate::toggle::on("target-word-library-no-order") {
@@ -255,6 +270,38 @@ pub(super) fn gathered(
     }
     t.lines.push(format!("SET_OP s0, s@W{k}@, #1"));
     Some(order(zone, owner, c, t))
+}
+
+/// [`gathered`] for cards that may have several owners: each arranges their own (CR 401.4).
+fn several_owners(
+    (d, zone): (Destination, u16),
+    k: usize,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Option<Result<(), Refusal>> {
+    if t.batched || sacrifice::names_set(t, 2) {
+        return unordered(d);
+    }
+    // Scoped wrong compile (CR 401.4): the objects move one by one, unarranged.
+    if crate::toggle::on("library-owners-unasked") {
+        return None;
+    }
+    c.library = true;
+    t.lines.push(format!("MOVE_SET s@W{k}@, #{zone}, #0"));
+    let from = t.lines.len();
+    t.lines.push(format!("SET_OP s0, s@W{k}@, #1"));
+    let done = each_owner(zone, c, t);
+    for l in t.lines.iter_mut().skip(from) {
+        *l = in_dead_sets(l);
+    }
+    Some(done)
+}
+
+/// Line `l` with the set registers 0 to 2 written as `s@L0` to `s@L2` ([`place`]).
+fn in_dead_sets(l: &str) -> String {
+    (0..3).fold(l.to_owned(), |l, i| {
+        l.replace(&format!(" s{i}"), &format!(" s@L{i}"))
+    })
 }
 
 /// The one player who owns every target of `word` (CR 108.3): "you", or the
@@ -271,11 +318,13 @@ fn common_owner(word: &[u8], t: &Text<'_>) -> Option<PlayerRef> {
     word.iter().all(|&i| of(i) == Some(first)).then_some(first)
 }
 
-/// The `MOVE_SET` zone operand of the top or bottom of a library.
+/// The `MOVE_SET` zone operand of a place in a library.
 fn zone_of(d: Destination) -> Option<u16> {
     match d {
         Destination::LibraryTop | Destination::LibraryTopYourOrder => Some(0),
         Destination::LibraryBottom => Some(256),
+        // Objects put third from the top together are arranged there too (CR 401.4, 401.7).
+        Destination::LibraryFromTop(n) => dest::from_top(n).ok(),
         _ => None,
     }
 }
@@ -296,7 +345,51 @@ fn order(zone: u16, owner: PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Res
     }
     let seat = super::player(&owner, t)?;
     let k = t.reg()?;
+    let zone = if (zone >> 8) as u8 > FROM_TOP {
+        let library = filter_ref(c, &Filter::Zone(Zone::Library), t)?;
+        beneath_what_stays(zone, (0, &library), &seat, t)?
+    } else {
+        zone
+    };
     put_from_hand::order_in_library(zone, 0, &seat, k, c, t)
+}
+
+/// The position code "as many cards above it as its low bits say" (`position::FROM_TOP`).
+const FROM_TOP: u8 = 0x80;
+
+/// The place where the cards of set `s`, put into `seat`'s library at `zone`, are arranged: `zone`, or for a place
+/// counted from the top a register with the smaller of that number and the cards that were there before, those of
+/// filter `library` less the set (CR 401.4, 401.7). Without it a card moved among the others would pass them.
+fn beneath_what_stays(
+    zone: u16,
+    (s, library): (u8, &str),
+    seat: &str,
+    t: &mut Text<'_>,
+) -> Result<u16, Refusal> {
+    // Wrong compile (CR 401.4): the place is counted over the cards that are arranged too.
+    let short = crate::toggle::on("library-place-counts-the-arranged");
+    if (zone >> 8) as u8 <= FROM_TOP || short {
+        return Ok(zone);
+    }
+    let above = t.reg()?;
+    let mark = t.next;
+    let (card, own) = (t.reg()?, t.reg()?);
+    t.lines.push(format!("LOAD r{above}, #0"));
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines
+        .push(format!("GET r{own}, r{card}, #{}", prop::OWNER));
+    t.lines.push(format!("EQ r{own}, r{own}, {seat}"));
+    t.lines.push(format!("ADD r{above}, r{above}, r{own}"));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    t.lines[head] = format!("FOR_EACH_OBJ r{card}, {library}, #{end}");
+    t.lines.push(format!("COUNT_SET r{own}, s{s}, #0"));
+    t.lines.push(format!("SUB r{above}, r{above}, r{own}"));
+    t.lines
+        .push(format!("MIN r{above}, r{above}, #{}", zone >> 8 & 0x7F));
+    t.next = mark;
+    Ok((dest::BENEATH | u16::from(above)) << 8 | zone & 0xFF)
 }
 
 fn put(

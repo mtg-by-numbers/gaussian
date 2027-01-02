@@ -1,0 +1,62 @@
+# Four seats. A real creature (Oracle id a0380b63-58ef-4545-beec-6ad307bbc21b) has its controller exile the
+# top two cards of their library in place of a draw, and play them this turn. In the draw step p1 exiles a
+# real land and a real spell (c81ca8ff-92f3-481e-82f7-0673b6c74ea0). In their main phase they play the land
+# and cast the spell (CR 614.11), whose draw exiles two more.
+scenario a-real-draw-replaced-by-an-exile-of-two-lets-both-be-played-this-turn
+cites 614.11
+source cr-rule 614.11
+seats 4
+format commander
+tag replace draw oracle multiplayer
+def "Card A" oracle a0380b63-58ef-4545-beec-6ad307bbc21b
+def "Card C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Card D" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 library "Card C" as @land
+card p1 library "Card D" as @spell
+card p1 library "Filler Card" as @l1
+card p1 library "Filler Card" as @l2
+card p1 library "Filler Card" as @l3
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority draw
+zone @land exile
+zone @spell exile
+count p1 hand 0
+library p1 @l1 @l2 @l3
+events Draw 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 play @land
+p1 activate @land
+p1 cast @spell as impulse
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @land battlefield
+zone @spell graveyard
+zone @l1 exile
+zone @l2 exile
+library p1 @l3
+events Draw 0

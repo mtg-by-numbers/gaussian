@@ -1,0 +1,101 @@
+# Spells that players cast from their hands are exiled with the artifact as they resolve (CR 607.2a, 614.1a), also those of another player. With
+# four of them one is chosen at random at the upkeep of its player, who may cast it for nothing (CR 608.2g). With three nothing triggers.
+scenario a-real-artifact-casts-one-of-four-spells-it-exiled-as-they-resolved
+cites 607.2a 603.4
+source cr-rule 607.2a
+seats 4
+format commander
+tag faces oracle
+def "Four Prism" oracle 60a63eb4-b0f7-4930-9bf6-afd42261d4d0
+def "Small Spark" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+tape pick 4 0
+card p1 battlefield "Four Prism" as @a
+card p1 hand "Small Spark" as @k1
+card p1 hand "Small Spark" as @k2
+card p1 hand "Small Spark" as @k3
+card p2 hand "Small Spark" as @k4
+mana p1 {R}{R}{R}
+mana p2 {R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k1 target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @k2 target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @k3 target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @k1 exile
+zone @k3 exile
+
+[actions]
+p1 pass
+p2 cast @k4 target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @k4 exile
+life p3 32
+
+[actions]
+p1 pass-to p1 upkeep
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 choose p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p4 38

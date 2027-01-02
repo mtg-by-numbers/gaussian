@@ -29,6 +29,7 @@ fn reads(f: &Filter) -> bool {
             Filter::EnteredThisTurn
                 | Filter::WasDealtDamageThisTurn
                 | Filter::AttackedThisTurn
+                | Filter::ThisTurn(_)
                 | Filter::DealtDamageThisTurn
                 | Filter::ActivatedThisTurn
                 | Filter::ArrivedThisTurn(_)

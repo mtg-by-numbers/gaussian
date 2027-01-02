@@ -1,0 +1,59 @@
+# Four seats. The real sorcery (Oracle id 9e73f938-0aa4-4639-a97a-f7e68f645623), cast by the second
+# player, who controls no planeswalker of the named subtype: they pick the fourth player, who
+# chooses two of the four target cards. Those stay in the graveyard, the other two go to hand, and
+# the spell is exiled (CR 608.2h, 608.2d).
+scenario a-real-spell-lets-an-opponent-keep-two-of-four-cards-in-the-graveyard
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag graveyard opponent-choice decision oracle multiplayer
+def "Dusk Accord" oracle 9e73f938-0aa4-4639-a97a-f7e68f645623
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 hand "Dusk Accord" as @x
+card p2 graveyard "Moss Bear" as @a
+card p2 graveyard "Moss Bear" as @b
+card p2 graveyard "Moss Bear" as @c
+card p2 graveyard "Moss Bear" as @d
+card p2 graveyard "Moss Bear" as @e
+mana p2 {2}{B}
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @x target @a target @b target @c target @d
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose p1
+offered choose p4
+not-offered choose p2
+
+[actions]
+p2 choose p4
+
+[expect]
+decision p4 choose
+offered choose @a
+offered choose @d
+not-offered choose @e
+not-offered choose done
+
+[actions]
+p4 choose @b
+p4 choose @d
+
+[expect]
+zone @a hand
+zone @c hand
+zone @b graveyard
+zone @d graveyard
+zone @e graveyard
+zone @x exile
+decision p2 priority main1

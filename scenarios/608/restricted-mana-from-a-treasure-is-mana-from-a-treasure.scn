@@ -1,0 +1,56 @@
+# A real creature (Oracle id f9217532-f7cf-4436-b476-72d97a3147dc) lets a Treasure make mana for instant
+# and sorcery spells alone. That mana says all the same where it came from (CR 106.6): the caster of a
+# real sorcery (Oracle id abf8264e-d020-4939-8092-83469b1a2244) chooses the card.
+scenario restricted-mana-from-a-treasure-is-mana-from-a-treasure
+cites 608.2h 106.6
+source cr-rule 608.2h
+seats 4
+format commander
+tag mana cast oracle multiplayer
+def "Evidence Stand-in" oracle abf8264e-d020-4939-8092-83469b1a2244
+def "Prism Drake" oracle f9217532-f7cf-4436-b476-72d97a3147dc
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Gem Cache" oracle c34c17c7-3827-49a2-be25-67f44fdfe150
+
+[setup]
+autopay
+mana p1 {R}
+card p1 hand "Gem Cache" as @g1
+card p1 hand "Evidence Stand-in" as @h
+card p1 battlefield "Prism Drake" as @d
+card p2 hand "Ash Bear" as @bear
+card p2 hand "Small Elf" as @elf
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @t1 "Treasure"
+
+[actions]
+p1 activate @t1 ability 7
+
+[expect]
+tokens p1 1
+
+[actions]
+p1 cast @h target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @elf

@@ -1,0 +1,68 @@
+# Four seats. p2's spell targets a real creature of p1's (6933a7bf-10ed-46c8-a49c-ce200bce3eea). In response p1 returns the enchanting creature's Aura
+# (090d88a9-7f2d-4bd1-a30a-7c48d05068be) by destroying it first, then the creature dies: it was not enchanted as it last existed, and p1 draws one card.
+scenario a-real-creature-whose-aura-left-before-it-died-draws-one-card
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Rayne" oracle 6933a7bf-10ed-46c8-a49c-ce200bce3eea
+def "Card Aura" oracle 090d88a9-7f2d-4bd1-a30a-7c48d05068be
+def "Card Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Card Bounce" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Card Naturalize" oracle bdb3ca68-ec1f-4e16-81cc-d23f8f52c728
+
+[setup]
+card p1 battlefield "Card Rayne" as @w
+card p1 battlefield "Card Aura" attached @w as @u
+card p2 hand "Card Bounce" as @k
+card p1 hand "Card Naturalize" as @n
+card p1 hand "Card Bolt" as @o
+mana p2 {U}
+mana p1 {1}{G}{R}
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @k target @w
+
+[expect]
+stack 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @n target @u
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @o target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w graveyard
+zone @u graveyard
+stack 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose yes
+
+[expect]
+stack 1
+count p1 hand 1

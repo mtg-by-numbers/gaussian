@@ -1,0 +1,94 @@
+# Four seats. CR 603.3 (rulings 2024-02-02): a real {1}{U}{B} 1/4 flying
+# creature with disguise {1}{U/B}{U/B} (Oracle id
+# b759e8a6-8dd0-48ce-8816-e45b35a79895) triggers when turned face up to look at
+# the top two library cards, putting one in hand and one in graveyard. Casting
+# one copy face up does not trigger; casting a second copy face down and
+# turning it face up via special action on p2's turn triggers and splits the
+# top two cards between hand and graveyard.
+scenario real-std-disguise-turn-up-look-two-b759e8a6-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger disguise turn-face-up opponent-turn
+def "Stand-in Agent" oracle b759e8a6-8dd0-48ce-8816-e45b35a79895
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Stand-in Agent" as @up_cast
+card p1 hand "Stand-in Agent" as @fd_cast
+card p1 battlefield "Stand-in Shore" as @u1
+card p1 battlefield "Stand-in Shore" as @u2
+card p1 battlefield "Stand-in Shore" as @u3
+card p1 library "Stand-in Bear" as @top1
+card p1 library "Stand-in Bolt" as @top2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{U}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @up_cast
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @up_cast battlefield
+face-up @up_cast
+stack 0
+
+[actions]
+p1 cast @fd_cast as face-down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @fd_cast battlefield
+face-down @fd_cast
+stack 0
+
+[actions]
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+p1 activate @u1
+p1 activate @u2
+p1 activate @u3
+p1 play @fd_cast up
+p1 choose 0
+p1 choose 0
+
+[expect]
+face-up @fd_cast
+power @fd_cast 1
+toughness @fd_cast 4
+has-keyword @fd_cast flying
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @top1
+offered choose @top2
+
+[actions]
+p1 choose @top1
+
+[expect]
+zone @top1 hand
+zone @top2 graveyard

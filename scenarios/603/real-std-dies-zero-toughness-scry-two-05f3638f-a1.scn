@@ -1,0 +1,78 @@
+# CR 603.10a, 704.5f: a real {2}{U} 2/3 creature (Oracle id
+# 05f3638f-3c66-47bb-8a82-ad173e152573) triggers when it dies to scry 2. On an
+# opponent's turn, activating its own +1/-1 ability three times reduces its
+# toughness to 0 so state-based actions put it into the graveyard, triggering
+# scry 2 so p1 bottoms the top card and keeps the second card on top. Four
+# seats.
+scenario real-std-dies-zero-toughness-scry-two-05f3638f-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger dies scry
+def "Stand-in Merfolk" oracle 05f3638f-3c66-47bb-8a82-ad173e152573
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Merfolk" as @merf
+card p1 library "Stand-in Bear" as @top1
+card p1 library "Stand-in Bolt" as @top2
+card p1 library "Stand-in Wood" as @top3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @merf ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @merf ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @merf ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @merf graveyard
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+offered choose @top1
+offered choose @top2
+offered choose done
+
+[actions]
+p1 choose @top1
+p1 choose done
+
+[expect]
+library p1 @top2 @top3

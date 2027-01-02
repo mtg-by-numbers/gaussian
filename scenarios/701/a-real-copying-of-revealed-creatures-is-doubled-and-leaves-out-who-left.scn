@@ -1,0 +1,50 @@
+# Four seats, one of which has left the game: that player reveals nothing (CR 800.4a). A real
+# sorcery (Oracle id c96ed5b2-6286-4f54-becb-c07f54335e63) finds a card whose front face is a creature
+# and one whose back face alone is: only the first is a creature card in a library (CR 712.8a),
+# and the copy has its front face up. A real enchantment doubles the tokens (CR 614.1a).
+scenario a-real-copying-of-revealed-creatures-is-doubled-and-leaves-out-who-left
+cites 701.20b
+source cr-rule 701.20b
+seats 4
+format commander
+tag multiplayer oracle reveal library token copy face
+def "Stand-in Echo" oracle c96ed5b2-6286-4f54-becb-c07f54335e63
+def "Stand-in Scholar" oracle edd531b9-f615-4399-8c8c-1c5e18c4acbf
+def "Stand-in Abbey" oracle 04eeb9ad-5c59-411b-8809-db8349838588
+def "Stand-in Lives" oracle 84dc94b2-95fb-4d53-aaa2-191cb645639f
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Echo" as @x
+mana p1 {2}{U}
+card p1 battlefield "Stand-in Lives" as @lives
+card p1 library "Stand-in Abbey" as @a
+card p1 library "Filler Card" x 5
+card p2 library "Stand-in Scholar" as @b
+card p2 library "Filler Card" x 5
+card p3 library "Stand-in Bear" as @c
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 6
+await-copy @tb @b
+turn p1 main1
+priority p1
+
+[actions]
+p3 concede
+p1 cast @x
+p1 pass
+p2 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+lost p3
+zone @x graveyard
+tokens p1 2 creature
+count p1 battlefield 3
+stats @tb 1 1
+subtype @tb Human
+subtype @tb Spirit
+not-subtype @tb Insect
+zone @a library
+zone @b library

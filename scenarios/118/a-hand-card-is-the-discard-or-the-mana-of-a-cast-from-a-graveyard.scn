@@ -1,0 +1,31 @@
+# The seat has 2 life, so the card in hand is the only way to pay, and it cannot make mana too.
+scenario a-hand-card-is-the-discard-or-the-mana-of-a-cast-from-a-graveyard
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag oracle
+def "Card 0" oracle 72177c93-ed1f-47bd-99a6-ad229a292d46
+def "Card 1" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card 2" oracle ba95f24d-42da-48ce-bcf1-1b7c4b3c45b5
+def "Card 3" oracle 776341cb-d2ec-423f-9250-92dc8bd8d503
+def "Card 4" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card 5" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Card 0" as @r
+card p2 battlefield "Card 1" as @t
+card p1 battlefield "Card 2" as @i
+card p1 graveyard "Card 3" as @a
+card p1 battlefield "Card 4" as @l1
+card p1 hand "Card 5" as @x
+life p1 2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @a grave-limited

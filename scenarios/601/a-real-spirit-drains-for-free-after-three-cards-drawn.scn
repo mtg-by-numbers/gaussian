@@ -1,0 +1,56 @@
+# CR 118.7, 118.7c, 601.2f, 602.5b: {4}{B} less makes {4}{B} nothing once p1 drew three cards this turn; the three cards p2 drew are not of p1. Each opponent
+# loses 2 life, p1 gains 2, and it is once each turn.
+scenario a-real-spirit-drains-for-free-after-three-cards-drawn
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag activated-ability cost colour history oracle multiplayer
+def "Thirst Spirit" oracle 5973d8f6-242c-4014-b66e-aa5c78440be7
+def "Old Memory" oracle 550c74d4-1fcb-406a-b02a-639a760a4380
+
+[setup]
+card p1 battlefield "Thirst Spirit" as @k
+card p1 hand "Old Memory" x 1 as @one
+card p1 hand "Old Memory" x 1 as @two
+mana p1 {U}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @k 0
+
+[actions]
+p1 cast @two target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @k 0
+
+[actions]
+p1 activate @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42
+life p2 38
+life p3 38
+life p4 38
+not-offered activate @k 0

@@ -49,8 +49,68 @@ pub const MAGIC: [u8; 4] = *b"GXB1";
 /// another thing (3: the permission to play a card is a row of the program; 4: a
 /// name word holds two name ids, and a permanent keeps the excess damage of the turn;
 /// 5: no mark on a card says that it may be cast this turn, and an entry's questions, the first tap
-/// of a turn and who put counters on an object have marks).
-pub const HISTORY_REV: u16 = 5;
+/// of a turn and who put counters on an object have marks; 6: no mark gives a suspended card's spell haste, a
+/// waiting phase counts its equals, and a chosen card name and the seat an object enters under are links;
+/// 7: a last-known row keeps an ability that left the stack and the blockers of an attacker, a delayed trigger
+/// its source as it left, a pair of creatures and a chosen number are links, and a draw may wait for the
+/// routine that runs in its place; 8: turn rules have a second page, crewing, saddling, the first card of a
+/// melded permanent and "can't be countered" are links, an effect may last until the end of a later turn or a
+/// step, a last-known row says how many faces its object had, and one mark waits for every price of entering;
+/// 9: a phase, a turn and a delayed trigger carry a tag, an effect may last while its source stays tapped or until
+/// a player's next combat phase ends, the history row keeps what was so in earlier turns, an ability's linked
+/// card, a card type and odd or even are links, and a seat's copy numbers its face-down cards anew; 10: a card's
+/// word says which alternative cost was paid and whether it was milled or discarded this turn, an effect may leave
+/// keywords out, the seats in whose last turn a creature attacked are a link, and blockers may be declared by
+/// another player; 11: a last-known row says whether its object was equipped, enchanted or modified, a rule for the
+/// rest of the game is an effect and no mark, the counters and the tapped state a spell enters with are links, and a
+/// check of state-based actions may stand after a text that took the place of one; 12: a turn counts its main phases,
+/// the points a permanent was dealt this turn are links by seat, and a waiting mark says what enters blocks; 13: the
+/// uses of an ability in a turn are counted in rows by the ability, one for each bit of the count; 14: a choice in a loop over the players names the
+/// set with what the players before picked, and a set may collect what a batch deals damage to; 15: a set may collect
+/// what a batch puts counters on, and a staged row that adds a patch may carry the whole patch while a replacement waits; 16: the
+/// cost plan of an activation holds the kinds of counter its player said and the permanent they leave, a targets run
+/// may hold a player past the eighth target, a card's word says that a spell was cast by its own card's permission,
+/// and an exile of cards one by one may wait for its player's word before each; 17: the way
+/// a choice of costs is paid is its number; 18: a choice names where the votes before it are held, a land play
+/// says which permission it uses, and a permanent that has dealt damage has a link; 19: a
+/// unit of restricted mana names a row of the program, a cast says that it is made with retrace, and an effect may last
+/// until its player pays for its end; 20: a cast says which way of casting its card was given it uses, a token is
+/// linked to the ability that created it, and an object's marks of the turn say that it was declared as a blocker; 21: a
+/// spell keeps which kinds of source its mana came from, a cost row counts for the next spell of its player alone, the
+/// question about a card drawn first names the permanent that asks, a creature that enters attacking may wait for the
+/// player it attacks, an added phase that was used gives its place back, and
+/// what holds in the next turn or combat phase of its object's controller asks who that is by then; 22: stickers on
+/// objects have rows of their own and a player has tickets, a use of a permission to play is an act, and a permanent
+/// says whose pool holds the mana it made; 23: ten kinds of counter are given to the names that the game's cards use,
+/// the class of mana of a chosen creature type says what kinds of source it came from, a step that ends holds the
+/// player asked what unspent mana becomes and the answer, a waiting shield may be about what its text names, keep a
+/// last-known row as its source or name the chosen source in the place of its maker, and a last-known row may hold the
+/// stickers of its object; 24: a permanent keeps the choice of an ability that a copy effect gave it, with the number
+/// of that effect; 25: the copiable values of a merged permanent name the cards under its top by patches, so what copies
+/// it has them, a waiting frame keeps the patches of its targets' images, a last-known row says how often its object had
+/// mutated, a waiting miracle and its cast say that the card was given it, a delayed trigger may end with the combat
+/// phase and may follow what damage is dealt to, a spell says that it was cast by its own permission as though it had
+/// flash, and a delayed trigger may sacrifice what that spell became; 26: a spell may have counters that its permanent
+/// enters with under a condition, link 0x7FC7, the facts of a cast say what was controlled as it was made beside its
+/// one optional cost, a secret answer may be a player, kept as the bit of the seat, or a word, by its number from 1,
+/// and its link says that it is a player, a question for new targets of a copy says how many seats lie between its
+/// controller and that of its original, an ability on the stack keeps the object that gave it while its cost is paid,
+/// the cards exiled to craft a permanent are linked to it, and a waiting move into exile says that its card goes on an
+/// adventure; 27: a delayed trigger may bring a permanent that phased out back tapped, the row of an effect that adds to
+/// damage keeps by how much, and the row of an effect on what a player or their permanents are dealt keeps that player;
+/// 28: a creature keeps the players it was declared as an attacker against this turn, a permanent the ability that
+/// triggered and triggers only once, a question about a given miracle the permanent that gives it, and the order said so
+/// far of merged cards that go into a library is one number; 29: a creature keeps which creatures it blocked in each
+/// combat phase of the turn, the last phase it attacked and blocked in and that it became blocked, a tally is kept of a
+/// player's own last turn, an effect lasts for an added combat phase, and a move to a hand says that one card of each
+/// permanent counts; 30: an attacker whose attacked permanent left combat has no target and says whether that was a
+/// planeswalker, a card in a graveyard keeps the combat phase it was put there in, and the mark of what a creature
+/// enlisted stays until the combat phase ends; 31: an effect lasts while the permanent it affects stays tapped, or
+/// sleeps until an added turn begins and lasts through it, a delayed trigger says that it waits only while the card
+/// that made it stays in exile, and a spell, like an ability, keeps the row of what its cost sacrificed, on the stack
+/// and in the copy that is held of it once it left; 32: a permanent says that it is harnessed, and a waiting trigger
+/// on cards milled takes in the cards of a later part of the same mill).
+pub const HISTORY_REV: u16 = 32;
 /// The CR edition the engine follows, as yyyymmdd: `tools/spike/pins.toml`'s
 /// `[cr] effective` (docs/README.md "Pins"). Decode refuses any other (F28).
 pub const CR_EDITION: u32 = 20_261_106;

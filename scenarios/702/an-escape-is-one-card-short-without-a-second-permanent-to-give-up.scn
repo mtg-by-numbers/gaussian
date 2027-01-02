@@ -1,0 +1,29 @@
+# Escape costs {2}{U} and three other cards of the graveyard, where two lie. A creature exiles one of them
+# for {U}, and an enchantment is given up for the rest of the mana. Nothing gives the creature up, so the
+# third card is missing (CR 118.3, 601.2h, 702.138a; #6746).
+scenario an-escape-is-one-card-short-without-a-second-permanent-to-give-up
+cites 702.138a 118.3
+source cr-rule 702.138a
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle ddd053ea-5b91-4def-a003-2e297a170d99
+def "Card B" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+def "Card C" oracle 5e1b400f-ec5c-4703-bf30-65bb16bd3ca6
+def "Card D" oracle 756b4bc9-6f3f-4eae-b6b0-63c94ed8482f
+def "Card E" oracle 34909cf0-780d-4bc7-9926-9f7625b8f200
+
+[setup]
+autopay
+card p1 battlefield "Card A" as @b0
+card p1 battlefield "Card B" as @b1
+card p1 graveyard "Card C" as @g0
+card p1 graveyard "Card D" as @g1
+card p1 graveyard "Card E" as @g2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @g0 escape

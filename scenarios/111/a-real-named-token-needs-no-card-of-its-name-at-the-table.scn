@@ -1,0 +1,29 @@
+# CR 111.11: a token made by a card's name alone has that card's characteristics (Oracle ids
+# 724bcd6b, 445dd350).
+scenario a-real-named-token-needs-no-card-of-its-name-at-the-table
+cites 111.11
+source cr-rule 111.11
+seats 4
+format commander
+tag token oracle multiplayer
+def "Walker" oracle 724bcd6b-4deb-49c0-aa0e-1245bb40dd56
+
+[setup]
+card p1 battlefield "Walker" as @w counter loyalty 7
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 artifact
+zone @w graveyard

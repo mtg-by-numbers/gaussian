@@ -1,0 +1,82 @@
+# The cards that would go to an opponent's graveyard are exiled with p1's creature, which lets p1 play them: a spell for life
+# equal to its mana value and for no mana, a land for nothing.
+scenario a-real-demon-casts-the-cards-it-exiled-for-life-equal-to-their-mana-value
+cites 118.3 607.2a
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Eater" oracle cae3ec72-436d-4086-9dcb-17b3d92ad5c4
+def "Stand-in Mill" oracle 446a9d7e-9c1a-4e83-8342-2ed5acae2eed
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Vision" oracle 9728dec9-d482-4c7a-8cdc-44d010dc878d
+def "Stand-in Giant" oracle d6d72f5f-8f5d-4180-b514-f22ff5482902
+
+[setup]
+card p1 battlefield "Stand-in Eater" as @src
+card p1 hand "Stand-in Mill" as @mill
+card p2 library "Stand-in Bear" as @a
+card p2 library "Stand-in Forest" as @l
+card p2 library "Stand-in Ring" as @r
+card p2 library "Stand-in Vision" as @v
+card p2 library "Stand-in Giant" as @g
+card p3 battlefield "Stand-in Bear" as @p3s
+mana p1 {U}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @mill target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+zone @l exile
+castable-as @a held-cost
+castable-as @r held-cost
+castable-as @g held-cost
+castable-as @g held-cost-other
+not-castable-impulse @a
+playable @l
+
+[actions]
+p1 cast @a as held-cost
+
+[expect]
+life p1 38
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+p1 play @l
+p1 cast @g as held-cost-other target p3
+
+[expect]
+zone @a battlefield
+controller @a p1
+zone @l battlefield
+life p1 36
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 38
+zone @g exile
+castable-face @g 0
+not-castable-as @g held-cost

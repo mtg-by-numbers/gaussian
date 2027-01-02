@@ -45,6 +45,7 @@ use gx_view::derive::{Buffer, View, ViewId};
 pub(crate) mod zones;
 
 use super::{CKIND, DEST, FILTER, Pick, REG, SEAT, SET, byte, has, set_bytes};
+use crate::control::activate::SLOT_WORDS;
 use crate::control::{Ctx, FrameKind, FrameRef, GameStore, StepError};
 
 /// `ckind` bit on a `LIBRARY` choice: a pair search, `n` in the `filter` byte.
@@ -185,19 +186,22 @@ pub(super) fn deliver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 /// the searcher `seat` looks at the whole library. For a look's choice, `within` is
 /// the frame byte offset of the set register of the looked-at cards: only
 /// they are candidates, and nothing more is looked at (CR 701.20e: the
-/// routine's `LOOK_AT` ops showed them).
+/// routine's `LOOK_AT` ops showed them). `search_top` is the top-cards limit of a
+/// real search, asked once by the caller that knows it is one (`library_resolve`);
+/// a look or a kept set passes `None` and asks nothing of the rules.
 pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
     (seat, owner): (u8, u8),
     (f, fcx): (&pf::Filter, &FilterCx),
     within: Option<usize>,
+    search_top: Option<usize>,
 ) -> Result<(), StepError> {
-    mark(cx, at, own(owner), (f, fcx), within, None)?;
+    mark(cx, at, own(owner), (f, fcx), within, None, search_top)?;
     if within.is_some() {
         return Ok(());
     }
-    look_at_library(cx, seat, owner)
+    look_at_library(cx, seat, owner, search_top)
 }
 
 /// Starts a pair choice: the frame at `at` keeps `n`, its filter count.
@@ -217,6 +221,7 @@ pub(crate) fn mark_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     zones: Zones,
     j: usize,
     (f, fcx): (&pf::Filter, &FilterCx),
+    search_top: Option<usize>,
 ) -> Result<(), StepError> {
     let dest = usize::from(cx.read(usize::from(at) + DEST, 2) as u16);
     let tail = dest + FrameResolve::SIZE;
@@ -224,7 +229,7 @@ pub(crate) fn mark_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         return Err(StepError::BadFrame(dest as u16));
     }
     let reg = tail + set_tail::SETS + (1 + j) * (cx.g.regions().slots.len() / 8);
-    mark(cx, at, zones, (f, fcx), None, Some(reg))
+    mark(cx, at, zones, (f, fcx), None, Some(reg), search_top)
 }
 
 /// The zone numbers a search looks through (the library's repeated for one that is not searched).
@@ -233,6 +238,55 @@ pub(crate) type Zones = [u8; 3];
 /// The one zone of a search of `seat`'s own library.
 pub(crate) const fn own(seat: u8) -> Zones {
     [zone::library(seat as usize); 3]
+}
+
+/// The zones [`in_search_zones`] takes a card from, each once.
+fn searched(zones: Zones, within: bool, seats: usize) -> impl Iterator<Item = u8> {
+    let [a, b, c] = zones;
+    let any_library = move |z: u8| within && z < zone::battlefield(seats) && z.is_multiple_of(3);
+    let named = [
+        Some(a),
+        (b != a).then_some(b),
+        (c != a && c != b).then_some(c),
+    ];
+    let libraries = if within { 0..seats } else { 0..0 };
+    (libraries.map(zone::library)).chain(
+        named
+            .into_iter()
+            .flatten()
+            .filter(move |&z| !any_library(z)),
+    )
+}
+
+/// Whether `sl` is a card in one of `zones`, or in any library for a look-set pick (`within`).
+fn in_search_zones(
+    sl: &gx_state::store::d01_store_identity_zones::Slot,
+    zones: Zones,
+    within: bool,
+    seats: usize,
+) -> bool {
+    // Most slots are in no such zone, so that is asked first.
+    (zones.contains(&sl.zone)
+        || (within && sl.zone < zone::battlefield(seats) && sl.zone.is_multiple_of(3)))
+        && !zone::no_card(sl, seats)
+}
+
+/// Whether `slot` of `zone_n` is among the top `n` cards of that library. Any zone that is not a library
+/// has no top to be beyond.
+fn within_top<G: EmitStore + ?Sized>(g: &G, zone_n: u8, slot: usize, n: usize) -> bool {
+    let r = g.regions_ref();
+    let Some(owner) = (0..r.n).find(|&s| zone::library(s) == zone_n) else {
+        return true;
+    };
+    zone::cards(
+        r.order,
+        r.zones,
+        r.index,
+        r.slots,
+        (zone::library(owner), r.slots.len()),
+    )
+    .take(n)
+    .any(|s| usize::from(s) == slot)
 }
 
 /// Writes the slots of `zones` that pass `f` as bits into the
@@ -244,6 +298,7 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (f, fcx): (&pf::Filter, &FilterCx),
     within: Option<usize>,
     reg: Option<usize>,
+    search_top: Option<usize>,
 ) -> Result<(), StepError> {
     cx.pull(ViewId::Chars)?;
     // CR 608.2h: the values the routine computed before the search.
@@ -255,83 +310,114 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let base = usize::from(at) + SET + set_bytes(s);
     let prog = cx.env.derive.prog;
     let seats = cx.g.regions().n;
-    let mut word = 0u64;
-    for i in 0..s {
-        // Most slots hold another seat's card or one that is in no library. A look's set is
-        // the cards it names wherever their library is: an opponent may separate the cards
-        // of yours that were revealed (CR 700.3, 700.3c).
-        let here = cx.g.regions().slots.get(i).is_some_and(|sl| {
-            zones.contains(&sl.zone)
-                || (within.is_some() && sl.zone < zone::battlefield(seats) && sl.zone % 3 == 0)
-        });
-        let looked = here && within.is_none_or(|w| byte(cx.g, w + i / 8) & (1 << (i % 8)) != 0);
-        // CR 508.1b: a card in a library is not attacking, and the atom is
-        // read from the combat table once per slot anyway.
-        let defender = if looked && f.reads_defender() {
-            let v = cx.d.view();
-            crate::control::combat::defender_code(&cx.g.regions(), &v, i, fcx.controller, f)
-        } else {
-            0
-        };
-        let hit = looked && {
-            let v = cx.d.view();
+    // Most slots hold a card that is in no searched zone, so the zones' own lists are walked and not
+    // every slot. A look's set is the cards it names wherever their library is: an opponent may
+    // separate the cards of yours that were revealed (CR 700.3, 700.3c).
+    let mut hits = [0u64; SLOT_WORDS.div_ceil(2)];
+    for z in searched(zones, within.is_some(), seats) {
+        for idx in 0.. {
             let r = cx.g.regions();
-            r.slots.get(i).is_some_and(|sl| {
-                let o = ObjRef {
-                    slot: i as u16,
-                    incarnation: sl.incarnation,
-                };
-                chars::get(&v, i).is_some_and(|e| {
-                    let mut c = chars::candidate(prog, &e, o.to_u32(), f, Some(sl));
-                    c.defender = defender;
-                    crate::facts::fill_turn_history(&mut c, f, &r, i);
-                    // CR 122.1: the count of counters on the card.
-                    chars::fill_counters(&mut c, f, r.counter_spill, Some(sl));
-                    chars::fill_worn(
-                        &mut c,
-                        f,
-                        (&v, prog),
-                        (r.slots, r.counter_spill),
-                        (i, fcx.controller),
-                    );
-                    // CR 702.29b: a card in a library "has cycling".
-                    chars::fill_printed(&mut c, f, prog, Some(sl));
-                    chars::fill_family(&mut c, f, v.chars_spill, prog, &e); // CR 702.51a
-                    pf::test(f, &c, fcx)
+            let Some(&slot) = zone::segment(r.order, r.zones, r.index, z).get(idx) else {
+                break;
+            };
+            let i = usize::from(slot);
+            let here =
+                cx.g.regions()
+                    .slots
+                    .get(i)
+                    .is_some_and(|sl| in_search_zones(sl, zones, within.is_some(), seats));
+            let looked = here
+                && within.is_none_or(|w| byte(cx.g, w + i / 8) & (1 << (i % 8)) != 0)
+                && search_top.is_none_or(|n| {
+                    let z = cx.g.regions_ref().slots.get(i).map_or(0, |sl| sl.zone);
+                    // Engine point `search-top-ignored`: wrong, the whole searched library is offered.
+                    gx_state::mutant::on("search-top-ignored") || within_top(&*cx.g, z, i, n)
+                });
+            // CR 508.1b: a card in a library is not attacking, and the atom is
+            // read from the combat table once per slot anyway.
+            let defender = if looked && f.reads_defender() {
+                let v = cx.d.view();
+                crate::control::combat::defender_code(&cx.g.regions(), &v, i, fcx.controller, f)
+            } else {
+                0
+            };
+            let hit = looked && {
+                let v = cx.d.view();
+                let shared = crate::filter_cx::shared::bit(f, cx.g, (&v, prog), (i, fcx)); // CR 109.3
+                let r = cx.g.regions();
+                r.slots.get(i).is_some_and(|sl| {
+                    let o = ObjRef {
+                        slot: i as u16,
+                        incarnation: sl.incarnation,
+                    };
+                    chars::get(&v, i).is_some_and(|e| {
+                        let mut c = chars::candidate(prog, &e, o.to_u32(), f, Some(sl));
+                        c.defender = defender;
+                        crate::facts::fill_turn_history(&mut c, f, &r, i);
+                        // CR 122.1: the count of counters on the card.
+                        chars::fill_counters(&mut c, f, r.counter_spill, Some(sl));
+                        chars::fill_worn(
+                            &mut c,
+                            f,
+                            (&v, prog),
+                            (r.slots, r.counter_spill),
+                            (i, fcx.controller),
+                        );
+                        // CR 702.29b: a card in a library "has cycling".
+                        chars::fill_printed(&mut c, f, prog, r.patches, Some(sl));
+                        chars::fill_family(&mut c, f, v.chars_spill, prog, &e); // CR 702.51a
+                        c.worn |= shared;
+                        pf::test(f, &c, fcx)
+                    })
                 })
-            })
-        };
-        word |= u64::from(hit) << (i % 64);
-        if i % 64 == 63 || i + 1 == s {
-            let w = i / 64 * 8;
-            if let Some(r) = reg {
-                if cx.read(r + w, 8) != word {
-                    cx.set(r + w, 8, word)?;
-                }
-                let cands = cx.read(base + w, 8);
-                if cands | word != cands {
-                    cx.set(base + w, 8, cands | word)?;
-                }
-            } else if word != 0 {
-                cx.set(base + w, 8, word)?;
+            };
+            if let Some(w) = hits.get_mut(i / 64) {
+                *w |= u64::from(hit) << (i % 64);
             }
-            word = 0;
+        }
+    }
+    keep(cx, hits.iter().take(s.div_ceil(64)), base, reg)
+}
+
+/// Writes what a search found, `hits`, a word of 64 slots at a time and the lowest first: into the
+/// candidate set at `base`, and for one filter of a pair into its register `reg` as well, which
+/// they replace.
+fn keep<'h, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    hits: impl Iterator<Item = &'h u64>,
+    base: usize,
+    reg: Option<usize>,
+) -> Result<(), StepError> {
+    for (j, &word) in hits.enumerate() {
+        let w = j * 8;
+        if let Some(r) = reg {
+            if cx.read(r + w, 8) != word {
+                cx.set(r + w, 8, word)?;
+            }
+            let cands = cx.read(base + w, 8);
+            if cands | word != cands {
+                cx.set(base + w, 8, cands | word)?;
+            }
+        } else if word != 0 {
+            cx.set(base + w, 8, word)?;
         }
     }
     Ok(())
 }
 
-/// Copies up to `out.len()` object refs `seat` does not know from `owner`'s library starting
+/// Copies up to `out.len()` object refs `seat` does not know from the zone `of` starting
 /// at `offset`, returning `(written, next_offset, has_more)`.
-fn library_unknown_chunk<G: EmitStore>(
+fn unknown_chunk<G: EmitStore>(
     g: &mut G,
-    (seat, owner): (u8, u8),
+    (seat, of): (u8, u8),
     offset: usize,
+    limit: usize,
     out: &mut [u32],
 ) -> (usize, usize, bool) {
     let r = g.regions();
-    let seg = zone::segment(r.order, r.zones, r.index, zone::library(usize::from(owner)));
-    let slice = seg.get(offset..).unwrap_or(&[]);
+    let seg = zone::segment(r.order, r.zones, r.index, of);
+    let end = seg.len().min(limit);
+    let slice = seg.get(offset..end).unwrap_or(&[]);
     let take = slice.len().min(out.len());
     let bit = 1u32 << seat;
     let mut len = 0usize;
@@ -353,17 +439,30 @@ fn library_unknown_chunk<G: EmitStore>(
         }
     }
     let next = offset + take;
-    (len, next, next < seg.len())
+    (len, next, next < end)
 }
 
-/// The searcher `seat` looks at every card in `owner`'s library (CR 701.23a, 401.2): one
-/// `LookAt` row per card in zone order that `seat` does not already know, in
-/// one batch, so the seat view shows it the whole library for the choice and
-/// no other seat sees it.
+/// The searcher `seat` looks at every card in `owner`'s library ([`look_at_zone`]), up to the
+/// top-cards limit `search_top` of a real search (`None` for every look that is not one).
 pub(crate) fn look_at_library<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     owner: u8,
+    search_top: Option<usize>,
+) -> Result<(), StepError> {
+    let limit = search_top.unwrap_or(usize::MAX);
+    look_at_zone(cx, seat, (owner, zone::library(usize::from(owner))), limit)
+}
+
+/// The searcher `seat` looks at every card in `of`, the library or hand of `owner` (CR 701.23a,
+/// 400.2, 401.2): one `LookAt` row per card in zone order that `seat` does not already know, in
+/// one batch, so the seat view shows it the whole zone for the choice and
+/// no other seat sees it.
+pub(crate) fn look_at_zone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (owner, of): (u8, u8),
+    limit: usize,
 ) -> Result<(), StepError> {
     // Engine point `search-shows-library-to-all`: every seat looks (the wrong engine for CR 701.23a).
     let bit = if gx_state::mutant::on("search-shows-library-to-all") {
@@ -378,7 +477,7 @@ pub(crate) fn look_at_library<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     let mut offset = 0usize;
     let mut objs = [0u32; 128];
     loop {
-        let (len, next, more) = library_unknown_chunk(cx.g, (seat, owner), offset, &mut objs);
+        let (len, next, more) = unknown_chunk(cx.g, (seat, of), offset, limit, &mut objs);
         offset = next;
         if len > 0 {
             let b = match batch {
@@ -400,39 +499,9 @@ pub(crate) fn look_at_library<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     Ok(())
 }
 
-/// Marks the candidates of the frame at `at` for a scry or surveil: the
-/// cards of `seat`'s library at the positions in `mask` (bit `p`: the `p`th
-/// card from the top; CR 701.22a, 701.25a).
-pub(crate) fn begin_top<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    at: u16,
-    seat: u8,
-    mask: u8,
-) -> Result<(), StepError> {
-    let s = cx.g.regions().slots.len();
-    let base = usize::from(at) + SET + set_bytes(s);
-    for p in 0..8usize {
-        if mask >> p & 1 == 0 {
-            continue;
-        }
-        let slot = {
-            let r = cx.g.regions();
-            zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat)))
-                .get(p)
-                .copied()
-        };
-        let Some(slot) = slot.map(usize::from).filter(|&i| i < s) else {
-            continue;
-        };
-        let w = base + slot / 64 * 8;
-        let v = cx.read(w, 8) | 1 << (slot % 64);
-        cx.set(w, 8, v)?;
-    }
-    Ok(())
-}
-
 /// Marks the cards at `slots` as the candidates of the frame at `at`: the
-/// cards a mulligan bottomed, still to be ordered (CR 103.5).
+/// cards a mulligan bottomed, still to be ordered (CR 103.5), or the top cards of a library that a
+/// scry, a surveil or a manifest dread offers.
 pub(crate) fn begin_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,

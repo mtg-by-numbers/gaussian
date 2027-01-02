@@ -10,6 +10,8 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md).
 
+use super::super::on_stack::Reads;
+use super::super::origin::target_match::records;
 use super::{Active, MAX_ACTIVE};
 use crate::control::{Ctx, GameStore, StepError};
 use gx_prog::costmod::{CostMod, flag};
@@ -123,6 +125,14 @@ impl Active {
             *slot = r.of(prog).filter(|m| m.flags & flag::TARGETING != 0);
         }
         mods
+    }
+
+    /// What the kept rows and the words of face `at` read of a target to say what it does to the cost.
+    pub(super) fn reads(&self, prog: &dyn Program, at: (u16, u8)) -> Reads {
+        let own = records(prog, at.0, at.1);
+        let words = own.recs.iter().take(own.n).map(|r| &r.alt.filter);
+        let rows = self.targeting(prog);
+        Reads::of((rows.iter().flatten()).map(|m| &m.filter).chain(words))
     }
 
     /// How much mana a target takes off the cost by each kept row: less than 0 for one that adds,

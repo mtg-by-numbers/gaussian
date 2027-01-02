@@ -17,7 +17,7 @@ pub(super) fn holds(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> bool 
 }
 
 /// The compare `v code k` for a plain comparison `code`.
-fn compare(code: u8, v: i16, k: i16) -> bool {
+pub fn compare(code: u8, v: i16, k: i16) -> bool {
     match code {
         cmp::EQ => v == k,
         cmp::NE => v != k,
@@ -25,19 +25,39 @@ fn compare(code: u8, v: i16, k: i16) -> bool {
         cmp::LE => v <= k,
         cmp::GT => v > k,
         cmp::GE => v >= k,
+        cmp::ODD => v & 1 == 1,
+        cmp::EVEN => v & 1 == 0,
         _ => false,
     }
 }
 
 /// Whether the candidate bears the name an atom of names asks for (CR 201.2a): of the source's
-/// meld partner (CR 701.42b), the source's own (201.5), or the card name `value` names (201.4).
+/// meld partner (CR 701.42b), the source's own (201.5) or the one chosen for it (607.2d), or the card
+/// name `value` names (201.4).
 fn bears_name(a: &Atom, c: &Candidate, cx: &FilterCx) -> (i16, i16) {
+    if a.kind == atom::NAME_IS && a.value == atom::NO_NAME {
+        // CR 201.2a: nothing shares "no name", so [`shares`] can't say it.
+        return (i16::from(c.name == 0), 1);
+    }
     let want = match a.kind {
         atom::MELD_PARTNER => cx.meld_name,
+        atom::SOURCE_NAME if a.value == atom::NAME_CHOSEN => cx.chosen_name,
         atom::SOURCE_NAME => cx.source_name,
         _ => u32::from(a.value as u16),
     };
     (i16::from(shares(c.name, want)), 1)
+}
+
+/// Whether the candidate has the quality the source chose (CR 607.2d): a card type, or an odd or
+/// even mana value, 0 being even (CR 202.3). With none chosen it has none.
+fn has_chosen(a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
+    if a.value == i16::from(atom::quality::PARITY) {
+        cx.chosen_parity == c.mana_value & 1
+    } else {
+        ((c.sig >> sig::TYPES) as u16)
+            .checked_shr(u32::from(cx.chosen_card_type))
+            .is_some_and(|t| t & 1 != 0)
+    }
 }
 
 /// Whether the candidate has a colour or a card type in common with the earlier
@@ -62,6 +82,8 @@ fn shares_sig(a: &Atom, c: &Candidate, cx: &FilterCx) -> (i16, i16) {
     }
     let (shift, bits) = if a.kind == atom::SHARES_COLOUR {
         (sig::COLOURS, atom::SHARED_COLOURS)
+    } else if a.value & atom::OF_PERMANENT_TYPE != 0 {
+        (sig::TYPES, atom::PERMANENT_TYPES)
     } else {
         (sig::TYPES, atom::SHARED_TYPES)
     };
@@ -80,13 +102,24 @@ fn is_target_host(a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
 }
 
 /// CR 303.4, 701.3a: whether `c` is controlled by the player the source is
-/// attached to, a player host (slot `0x8000 | seat`, incarnation 0).
-fn enchanted_player(c: &Candidate, cx: &FilterCx) -> bool {
-    let ctl = (c.sig >> sig::CTL) as u8;
+/// attached to, a player host (slot `0x8000 | seat`, incarnation 0); owned by them for [`atom::OF_OWNER`].
+fn enchanted_player(c: &Candidate, cx: &FilterCx, whose: i16) -> bool {
+    let by = if whose == atom::OF_OWNER {
+        sig::OWNER
+    } else {
+        sig::CTL
+    };
+    let ctl = (c.sig >> by) as u8;
     cx.attached >> 16 == 0
         && cx.attached as u16 & !7 == 0x8000
         && ctl != 0
         && ctl.trailing_zeros() == u32::from(cx.attached as u16 & 7)
+}
+
+/// Whether the player the source chose controls `c` (CR 607.2d, 109.4).
+fn chosen_players(c: &Candidate, cx: &FilterCx) -> bool {
+    let ctl = (c.sig >> sig::CTL) as u8;
+    ctl != 0 && ctl.trailing_zeros() == u32::from(cx.chosen_player)
 }
 
 /// The arms of [`lhs`] few programs ask, kept out of its body.
@@ -99,6 +132,11 @@ fn rare_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
         atom::GOADED => (i16::from(c.defender & defender::GOADED != 0), 1),
         // CR 208.1, 107.1b: both numbers may be negative.
         atom::POWER_OVER_TOUGHNESS => (c.power.saturating_sub(c.toughness), a.value),
+        atom::POWER_PLUS_TOUGHNESS => (c.power.saturating_add(c.toughness), a.value),
+        // CR 208.4b.
+        atom::BASE_POWER => (c.base_size().0, a.value),
+        atom::BASE_TOUGHNESS => (c.base_size().1, a.value),
+        atom::POWER_OVER_BASE => (c.power.saturating_sub(c.base_size().0), a.value),
         // CR 506.7: the attacker's row says an effect required it to attack.
         atom::HAD_TO_ATTACK => (i16::from(defender::had_to(c.defender)), 1),
         // CR 508.7a: "attacked you this combat as declared": the declared
@@ -136,6 +174,22 @@ fn is_target_seat(k: u16, seats: u8, cx: &FilterCx) -> bool {
 /// Evaluates a per-object this-turn history or inverse attachment atom; `None`
 /// for any other atom kind.
 #[inline]
+fn attached_to_event_player(c: &Candidate, cx: &FilterCx) -> bool {
+    cx.event_player != NO_EVENT_PLAYER && c.attached_to == (0x8000 | u32::from(cx.event_player))
+}
+
+#[inline]
+/// The bit a worn, stack, pair or attached-permanent atom reads (CR 700.9, 301.5, 303.4):
+/// the attachment descriptor's atom is one bit, the others name the mask in `value`.
+fn worn_bit(a: &Atom, c: &Candidate) -> bool {
+    let mask = if a.kind == atom::HAS_ATTACHED {
+        super::atom::worn::HAS_ATTACHED
+    } else {
+        a.value as u8
+    };
+    c.worn & mask != 0
+}
+
 fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
     match a.kind {
         // CR 301.5, 303.4, 608.2c: candidate is attached to the ability's source.
@@ -152,6 +206,10 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
             i16::from(cx.event_object != 0 && c.attached_to == cx.event_object),
             1,
         )),
+        // CR 303.4, 603.2: candidate is attached to the player the event names.
+        atom::ATTACHED_TO_PLAYER => Some((i16::from(attached_to_event_player(c, cx)), 1)),
+        // Checked out-of-line by `gx-core::target` / `gx-view::chars::scope`.
+        atom::SEAT_QUALITY | atom::CONTROLLER_HAS => Some((1, 1)),
         // CR 301.5, 303.4, 608.2h: the candidate is the host of target `value`.
         atom::TARGET_HOST => Some((i16::from(is_target_host(a, c, cx)), 1)),
         atom::MELD_PARTNER | atom::NAME_IS | atom::SOURCE_NAME => Some(bears_name(a, c, cx)),
@@ -189,25 +247,37 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
         | atom::COMMON_COLOUR
         | atom::ALIKE => Some(shares_sig(a, c, cx)),
         // CR 702.51a: a keyword family of the candidate's face.
-        atom::FAMILY => Some((i16::from(c.family & a.value as u8 != 0), 1)),
+        atom::FAMILY => Some((i16::from(super::family::holds(c.family, a.value)), 1)),
         // CR 700.9, 301.5, 303.4: a state of the candidate's attachment chain.
-        // CR 113.7: a fact of an object on the stack, in the same byte.
-        atom::WORN | atom::STACK_FACT => Some((i16::from(c.worn & a.value as u8 != 0), 1)),
+        // CR 113.7, 702.95b: a fact of an object on the stack or of a pair, in the same byte.
+        atom::WORN | atom::STACK_FACT | atom::PAIRED | atom::HAS_ATTACHED => {
+            Some((i16::from(worn_bit(a, c)), 1))
+        }
+        // CR 607.2a: the source exiled it.
+        // CR 607.2a, 508.1, 120.2a: one bit, since no permanent is a card in exile and no filter asks
+        // for two of them.
+        atom::EXILED_WITH
+        | atom::ATTACKED_LAST_TURN
+        | atom::HAS_DEALT
+        | atom::DONE_THIS_TURN
+        | atom::COMBAT_HISTORY
+        | atom::STICKERED => Some((i16::from(c.worn & atom::worn::EXILED_WITH != 0), 1)),
+        atom::CHOSEN_QUALITY => Some((i16::from(has_chosen(a, c, cx)), 1)),
+        // CR 601.2a, 707.10: the cast-from fact of the facts word.
+        atom::WAS_CAST => Some((i16::from(c.was_cast), a.value)),
         // CR 508.1b, 506.4c: the player, or a planeswalker that player controls.
-        atom::ATTACKING_SEAT_OR_WALKER => Some((
-            if a.value == i16::from(defender::OTHER) {
-                defender::other_or_walker(c.defender)
-            } else {
-                defender::seat_or_walker(c.defender)
-            },
-            1,
-        )),
+        atom::ATTACKING_SEAT_OR_WALKER if a.value == i16::from(defender::OTHER) => {
+            Some((defender::other_or_walker(c.defender), 1))
+        }
+        atom::ATTACKING_SEAT_OR_WALKER => Some((defender::seat_or_walker(c.defender), 1)),
         // CR 509.1g, 509.1h, 509.2, 603.2, 608.2h: candidate is blocked by, or blocks, the
-        // ability's source, or blocks the object, or attacks the player, the event names.
+        // ability's source, or blocks the object, or attacks the player, the event names, or
+        // attacks the player the source chose (607.2d).
         atom::BLOCKED_BY_SOURCE
         | atom::BLOCKING_SOURCE
         | atom::BLOCKING_EVENT_OBJECT
-        | atom::ATTACKING_EVENT_PLAYER => {
+        | atom::ATTACKING_EVENT_PLAYER
+        | atom::ATTACKING_CHOSEN_PLAYER => {
             Some((i16::from(c.blocked_by & super::blocked_by::SOURCE != 0), 1))
         }
         // CR 509.1g, 509.1h, 509.2, 115.3: candidate is blocked by, or blocks, earlier
@@ -237,8 +307,8 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
 const fn bit_lhs(a: &Atom, c: &Candidate) -> Option<(i16, i16)> {
     // CR 400.7, 404.1: put into its graveyard this turn, from `value`'s zone or any.
     if a.kind == atom::ARRIVED_THIS_TURN {
-        let code = (c.blocked_by >> super::blocked_by::ARRIVED_SHIFT) as i16;
-        return Some(((code != 0 && (a.value == 0 || code == a.value)) as i16, 1));
+        let is = super::blocked_by::arrived_is(c.blocked_by, a.value);
+        return Some((is as i16, 1));
     }
     if a.kind == atom::HOST {
         let mask = a.value as u8;
@@ -287,6 +357,7 @@ const fn turn_history_lhs(kind: u8, bits: u8) -> Option<(i16, i16)> {
         atom::ACTIVATED_THIS_TURN => turn_history::ACTIVATED,
         atom::WAS_DEALT_DAMAGE_BY_SOURCE => turn_history::DAMAGED_BY_SOURCE,
         atom::DEALT_DAMAGE_TO_EVENT_OBJECT => turn_history::DEALT_TO_EVENT,
+        atom::CREWED => turn_history::CREWED,
         _ => return None,
     };
     Some(((bits & mask != 0) as i16, 1))
@@ -302,13 +373,7 @@ pub(super) fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<
         atom::TOUGHNESS => (c.toughness, a.value),
         // Fits: `mana_value` is a u8 (0..=255).
         atom::MANA_VALUE => (c.mana_value as i16, a.value),
-        // An id is never 0, the empty cell.
-        atom::SUBTYPE => (
-            i16::from(a.value != 0 && c.subtypes.contains(&(a.value as u16))),
-            1,
-        ),
-        // CR 205.3: any id of the run.
-        atom::SUBTYPE_IN => (i16::from(f.subs_hit(a.value, &c.subtypes)), 1),
+        atom::SUBTYPE | atom::SUBTYPE_IN => (i16::from(f.has_subtype(a, &c.subtypes)), 1),
         atom::SOURCE => (i16::from(cx.source != 0 && c.obj == cx.source), 1),
         // CR 400.7, 400.7e, 704.5d: the new object the source became in its
         // public destination zone, compared by full ObjRef (incarnation
@@ -333,7 +398,9 @@ pub(super) fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<
             i16::from(
                 cx.chosen_type != 0
                     && (c.subtypes.contains(&cx.chosen_type)
-                        || c.subtypes.contains(&super::ALL_CREATURE_SUBTYPE)),
+                        // CR 205.3i, 702.73a: every creature type is no land type.
+                        || a.value != atom::LAND_TYPE
+                            && c.subtypes.contains(&super::ALL_CREATURE_SUBTYPE)),
             ),
             1,
         ),
@@ -346,6 +413,8 @@ pub(super) fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<
             ),
             1,
         ),
+        // CR 607.2d, 109.4: `NO_CHOSEN_PLAYER` is past every seat.
+        atom::CHOSEN_PLAYER => (i16::from(chosen_players(c, cx)), 1),
         // Event-group membership is checked by iterating the group run itself;
         // once a member is yielded, this atom trivially passes.
         atom::EVENT_GROUP => (1, 1),
@@ -369,7 +438,7 @@ pub(super) fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<
             ),
             1,
         ),
-        atom::ENCHANTED_PLAYER => (i16::from(enchanted_player(c, cx)), 1),
+        atom::ENCHANTED_PLAYER => (i16::from(enchanted_player(c, cx, a.value)), 1),
         // CR 603.2: "that player controls", the event's player. With no such player it is 2:
         // not equal to 1, and at least 1 for "the opponent named" before one is (601.2c).
         atom::EVENT_PLAYER if cx.event_player == NO_EVENT_PLAYER => (2, 1),
@@ -410,6 +479,10 @@ pub(super) fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<
         atom::BLOCKED
         | atom::GOADED
         | atom::POWER_OVER_TOUGHNESS
+        | atom::POWER_PLUS_TOUGHNESS
+        | atom::BASE_POWER
+        | atom::BASE_TOUGHNESS
+        | atom::POWER_OVER_BASE
         | atom::HAD_TO_ATTACK
         | atom::ATTACKED_CONTROLLER_THIS_COMBAT
         | atom::TARGET_REF => return rare_lhs(a, c, cx),

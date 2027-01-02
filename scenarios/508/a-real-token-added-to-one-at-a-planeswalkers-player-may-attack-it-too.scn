@@ -1,0 +1,65 @@
+# CR 508.4, 614.1a: a creature (38515f89) makes a token for each opponent, attacking that player or a planeswalker they
+# control, and a second permanent (f15b3b76) adds one of another kind for each. p3 has a planeswalker (cc2b6e58): p1
+# is asked for both tokens at p3, and each time p3 alone and their planeswalker are offered.
+scenario a-real-token-added-to-one-at-a-planeswalkers-player-may-attack-it-too
+cites 508.4
+source cr-rule 508.4
+seats 4
+format commander
+tag combat attack token replacement oracle multiplayer
+def "Stand-in Cathar" oracle 38515f89-348b-4cf3-b7bd-1f6fe4ce2fba
+def "Stand-in General" oracle f15b3b76-d38a-48db-bb44-3296183c8641
+def "Mind Sage" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Stand-in Cathar" as @c
+card p1 battlefield "Stand-in General" as @g sick
+card p3 battlefield "Mind Sage" as @w counter loyalty 5
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose p3
+not-offered choose p2
+not-offered choose p4
+
+[actions]
+p1 choose p3
+
+[expect]
+decision p1 choose
+offered choose p3
+not-offered choose p2
+not-offered choose p4
+
+[actions]
+p1 choose @w
+
+[expect]
+decision p1 priority
+stack 0
+tokens p1 6 creature
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 30
+life p3 39
+life p4 38
+counter @w loyalty 4

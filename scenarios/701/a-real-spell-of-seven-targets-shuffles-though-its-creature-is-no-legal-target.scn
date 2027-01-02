@@ -1,0 +1,59 @@
+# A real instant (Oracle id 9c0f7cdc-9095-40ae-bf83-75a5ffda72b9) with two of its four modes chosen: two counters on
+# a creature of p2, and a player shuffles up to three target cards from their graveyard into their library. In response
+# a real instant (Oracle id 24882fa2-3fe9-4c1b-aa3d-0e6488b9db27) gives p2's permanents hexproof, so the creature gets no
+# counter, and the other mode still happens (CR 701.24a, 608.2b). Four seats.
+scenario a-real-spell-of-seven-targets-shuffles-though-its-creature-is-no-legal-target
+cites 701.24a
+source cr-rule 701.24a
+seats 4
+format commander
+tag modal target oracle multiplayer
+def "Card A" oracle 9c0f7cdc-9095-40ae-bf83-75a5ffda72b9
+def "Card B" oracle 24882fa2-3fe9-4c1b-aa3d-0e6488b9db27
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @spell
+mana p1 {1}{G}{U}
+card p2 battlefield "Plain Bear" as @c
+card p2 hand "Card B" as @veil
+mana p2 {1}{G}
+card p3 graveyard "Plain Bear" as @g1
+card p3 graveyard "Plain Bear" as @g2
+card p3 graveyard "Plain Bear" as @g3
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10 11
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 choose 2
+p1 choose 3
+p1 choose target @c
+p1 choose target p3
+p1 choose target @g1
+p1 choose target @g2
+p1 choose done
+p1 pass
+p2 cast @veil
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @c battlefield
+counter @c +1/+1 0
+zone @g1 library
+zone @g2 library
+zone @g3 graveyard
+count p3 library 11

@@ -1,0 +1,59 @@
+# CR 115.7a, 603.2. p2 aims a spell at p3 and p4 changes its target to p1, who controls the artifact with Oracle id
+# 98709d61: p1 becomes the target of p2's spell, and p2 has no mana to pay with.
+scenario a-real-change-of-a-target-to-a-player-makes-them-a-target
+cites 115.7a 603.2
+source cr-rule 115.7a
+seats 4
+format commander
+tag trigger target oracle multiplayer
+def "Card A" oracle 98709d61-4da4-4d3a-a654-bb2a7a0edb6b
+
+def "Card C" oracle 29d828fa-a813-48f6-8dcb-43f6047b88a3
+
+def "Card R" oracle 74a7d880-5a49-412b-af4d-0b4cdb8453ee
+
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p2 hand "Card C" as @c
+card p4 hand "Card R" as @r
+mana p2 {U}
+mana p4 {U}{U}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass
+p2 cast @c target p3
+p2 pass
+p3 pass
+p4 cast @r target @c
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+[expect]
+events TriggerPend 0
+decision p4 choose
+
+[actions]
+p4 choose target p1
+[expect]
+events TriggerPend 1
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+zone @c graveyard
+count p1 graveyard 0
+count p3 graveyard 0
+stack 0

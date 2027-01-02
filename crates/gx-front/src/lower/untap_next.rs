@@ -59,18 +59,21 @@ fn asks(f: &Filter, one: &Filter) -> bool {
     f == one || matches!(f, Filter::AllOf(v) if v.iter().any(|f| asks(f, one)))
 }
 
-/// "`set` don't untap during `p`'s next untap step" (CR 502.3, 611.2a).
+/// "`set` don't untap during `p`'s next untap step" (CR 502.3, 611.2a, 611.2c).
 fn skip_seats(a: &Value, p: &Value, c: &Value, set: ObjSet) -> Result<Effect, Refusal> {
     let refused = || shape("untap next changes");
-    if a.get("evaluation").and_then(Value::str) != Some("LiveObjects") {
-        return Err(refused());
-    }
+    let live = match a.get("evaluation").and_then(Value::str) {
+        Some("LiveObjects") => true,
+        Some("Snapshot") => false,
+        _ => return Err(refused()),
+    };
     let who = super::filter::player_ref(p)?;
     if !skips_untap(c, p) {
         // "Their" step is `p`'s only if `p` controls every one of them.
         let rel = match who {
             PlayerRef::You => Relation::You,
             PlayerRef::Target(k) => Relation::TargetPlayer(k),
+            PlayerRef::Bound(k) => Relation::Bound(k),
             _ => return Err(refused()),
         };
         let ObjSet::Zone { filter, .. } = &set else {
@@ -83,7 +86,11 @@ fn skip_seats(a: &Value, p: &Value, c: &Value, set: ObjSet) -> Result<Effect, Re
             _ => return Err(refused()),
         }
     }
-    Ok(Effect::SkipSeatsNextUntap(who, set))
+    Ok(if live {
+        Effect::SkipSeatsNextUntap(who, set)
+    } else {
+        Effect::SkipSeatsNextUntapSnapshot(who, set)
+    })
 }
 
 /// Whether `c` is `Rule(UntapStep { behavior: Skip, players: One(p) })`

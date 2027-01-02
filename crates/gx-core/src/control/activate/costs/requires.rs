@@ -153,6 +153,23 @@ pub(in crate::control::activate) fn outlasts<
     have >= need
 }
 
+/// CR 602.2, 102.3: "only your opponents may activate this ability", read for who now controls the
+/// source; the offers and the admission of an answer both reach it.
+fn not_controller<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+) -> bool {
+    // Engine point: the controller is offered too.
+    if gx_state::mutant::on("opponents-only-controller-too") {
+        return true;
+    }
+    cx.env.cond_fields |= gx_state::event::chars_field::CHARS_CONTROLLER;
+    cx.pull(ViewId::Chars).is_ok()
+        && gx_view::chars::get(&cx.d.view(), usize::from(slot))
+            .is_some_and(|e| e.controller() != seat)
+}
+
 /// CR 602.5b, 102.1: "activate only during your turn", its upkeep, a turn that is not yours, or
 /// a combat timing window (CR 506.8g).
 fn turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -195,6 +212,10 @@ fn mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return life(cx, seat, l.n);
     }
     if l.n & leg::YOUR_TURN != 0 {
+        // The whole `n`: a combat window's code uses the low bits too.
+        if l.n == leg::YOUR_TURN | spell_legs::NOT_CONTROLLER {
+            return not_controller(cx, seat, slot);
+        }
         return turn(cx, seat, l.n);
     }
     if l.n & leg::CARDS_IN != 0 {
@@ -216,6 +237,12 @@ fn mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // CR 702.131c, 602.5b: "activate only if you have the city's blessing".
         if l.n & leg::BLESSING != 0 {
             return crate::trigger::cond::blessed_row(cx.g, seat);
+        }
+        // CR 309.7, 602.5: "activate only if you've completed a dungeon".
+        if l.n & leg::DUNGEON != 0 {
+            let done = cx.g.regions().seat_facts.get(usize::from(seat));
+            return done.is_some_and(|f| f.dungeons_done > 0)
+                || gx_state::mutant::on("act-dungeon-ignored");
         }
         // Engine point (CR 702.178b): a max speed ability functions only from
         // the battlefield, not from the zone its own text names.
@@ -253,7 +280,7 @@ fn mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Whether the this-turn tally the leg names (`gx_prog::spell::tally::
 /// history_filter`), read for `seat` or summed over every seat, compares with
-/// `l.n & 0xFF` as the leg says (CR 602.5b, 500.4). An id the row does not
+/// `l.n & 0xFF` as the leg says (CR 602.5, 500.4), or the second one that it names does. An id the row does not
 /// hold never holds. The read is the one a trigger's condition makes.
 fn history<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -265,24 +292,28 @@ fn history<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if gx_state::mutant::on("act-history-ignored") {
         return true;
     }
-    let Some((id, op)) = tally::history_of(&l.filter) else {
-        return false;
-    };
-    let want = i64::from(l.n & 0xFF);
-    gx_prog::spell::tally::assert_read(cx.env.derive.prog.tally_reads(), id);
     let prog = cx.env.derive.prog;
-    crate::exec::tally::read_own(cx.g, prog, (usize::from(seat), id), slot).is_some_and(|n| {
-        let n = i64::from(n);
-        match op {
-            cmp::EQ => n == want,
-            cmp::NE => n != want,
-            cmp::LT => n < want,
-            cmp::LE => n <= want,
-            cmp::GT => n > want,
-            cmp::GE => n >= want,
-            _ => false,
-        }
-    })
+    let mut one = |(id, op, want): tally::Asked| {
+        tally::assert_read(prog.tally_reads(), id);
+        let have = crate::exec::tally::read_own(cx.g, prog, (usize::from(seat), id), slot);
+        have.is_some_and(|n| {
+            let (n, want) = (i64::from(n), i64::from(want));
+            match op {
+                cmp::EQ => n == want,
+                cmp::NE => n != want,
+                cmp::LT => n < want,
+                cmp::LE => n <= want,
+                cmp::GT => n > want,
+                cmp::GE => n >= want,
+                _ => false,
+            }
+        })
+    };
+    // Engine point (CR 602.5): of two tallies both must pass.
+    if gx_state::mutant::on("act-either-needs-both") {
+        return tally::asked(l).all(one);
+    }
+    tally::asked(l).any(&mut one)
 }
 
 /// Notes the characteristics a count or a match of the leg's filter reads
@@ -333,7 +364,7 @@ pub(super) fn leg_reads(l: &Leg) -> FieldMask {
 
 /// Whether `seat` has at least `n & 0xFF` cards (exactly that many with
 /// [`leg::EXACT`]) in their graveyard, or their hand with [`leg::IN_HAND`]
-/// (CR 602.5b, 404.1, 402.1): the zone's segment length, every card counted.
+/// (CR 602.5b, 404.1, 402.1).
 fn cards_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -355,8 +386,8 @@ fn cards_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         zone::graveyard(usize::from(seat))
     };
-    let have = zone::segment(r.order, r.zones, r.index, z).len();
     let want = usize::from(n & 0xFF);
+    let have = zone::cards_from(r.order, r.zones, r.index, r.slots, (z, r.n), want);
     if n & leg::EXACT != 0 {
         have == want
     } else if n & spell_legs::CARDS_FEWER != 0 {
@@ -547,15 +578,17 @@ fn opponent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return one(cx, seat);
     }
     let n = crate::exec::seats(cx.g).min(8) as u8;
-    let asked = (l.n & tally::ACT_HISTORY != 0)
-        .then(|| tally::history_of(&l.filter))
-        .flatten();
+    // CR 102.1: "a player" is the activator too. Engine point: their own cards are not asked about.
+    let anyone = l.n & leg::CARDS_IN != 0
+        && l.n & spell_legs::ANYONE != 0
+        && !gx_state::mutant::on("act-some-player-skips-activator");
+    let asked = tally::asked(l).next();
     (0..n).any(|o| {
         let gone = match asked {
-            Some((id, _)) => crate::exec::tally::forgets(cx.g, cx.env.derive.prog, o, id),
+            Some((id, ..)) => crate::exec::tally::forgets(cx.g, cx.env.derive.prog, o, id),
             None => crate::exec::each::left(cx.g, o),
         };
-        o != seat && !gone && one(cx, o)
+        (o != seat || anyone) && !gone && one(cx, o)
     })
 }
 
@@ -569,11 +602,14 @@ fn opponent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// - `REQUIRES_POWERS`: they show `l.n` or more different powers.
 /// - `REQUIRES_YARD`: there are `l.n` or more of them; with
 ///   [`spell_legs::YARD_TYPES`], they show `l.n & 0xFF` or more different card
-///   types (delirium, CR 205.2a); with [`spell_legs::YARD_AND_BOARD`], the
+///   types (delirium, CR 205.2a), or with [`spell_legs::YARD_PERMANENT_TYPES`]
+///   permanent types only (CR 110.4); with [`spell_legs::YARD_AND_BOARD`], the
 ///   activator's permanents that pass count with the graveyard's cards,
 ///   `l.n & 0xFF` or more together (CR 404.1).
 /// - `REQUIRES_POWERS` with [`spell_legs::DIFF_NAMES`] or
 ///   [`spell_legs::DIFF_COLOURS`]: [`different`].
+/// - `REQUIRES_POWERS` or `REQUIRES_YARD` with [`spell_legs::AMONG`]: [`among`], also of the
+///   cards exiled with the source ([`with_source`]).
 ///
 /// The passing slots are collected into a fixed set first; nothing allocates.
 #[cold]
@@ -584,8 +620,14 @@ fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     slot: u16,
     l: &Leg,
 ) -> bool {
-    let set = super::fit_set(cx, l, (seat, slot, false, None, None));
+    let set = match l.filter.exiled_with() {
+        Some(link) => with_source(cx, slot, link),
+        None => super::fit_set(cx, l, (seat, slot, false, None, None)),
+    };
     let v = cx.d.view();
+    if spell_legs::among(l) {
+        return among(&v, &set, l.n);
+    }
     let power = |si: usize| i64::from(gx_view::chars::power(&v, si).unwrap_or(0));
     match l.kind {
         spell_legs::REQUIRES_POWER_SUM => {
@@ -612,22 +654,7 @@ fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             super::members(&set, 0).filter(|&a| first(a)).count() >= usize::from(l.n)
         }
         _ if l.n & spell_legs::YARD_TYPES != 0 => {
-            // CR 205.2a: each card's types, folded as a static's delirium
-            // folds them; one type counts once however many cards have it.
-            // Engine point: counts the cards, not the types among them.
-            let have = if gx_state::mutant::on("act-yard-types-counts-cards") {
-                super::members(&set, 0).count()
-            } else {
-                let types = |si: usize| {
-                    gx_view::chars::get(&v, si).map_or(0, |e| {
-                        gx_view::chars::sig::type_bits(u128::from_le_bytes(e.signature))
-                    })
-                };
-                super::members(&set, 0)
-                    .fold(0u32, |m, si| m | types(si))
-                    .count_ones() as usize
-            };
-            have >= usize::from(l.n & 0xFF)
+            yard_types(cx, l, &set) >= usize::from(l.n & 0xFF)
         }
         _ if l.n & spell_legs::YARD_AND_BOARD != 0 => {
             // CR 404.1: the graveyard's cards, then the permanents. Engine
@@ -667,6 +694,36 @@ fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
+/// The tips of `YARD_TYPES` (CR 205.2a, 110.4): the different card or permanent
+/// types among the cards of `set`, each counted once.
+fn yard_types<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    l: &Leg,
+    set: &super::super::super::combat::SlotSet,
+) -> usize {
+    // Engine point: counts the cards, not the types among them.
+    if gx_state::mutant::on("act-yard-types-counts-cards") {
+        return super::members(set, 0).count();
+    }
+    let v = cx.d.view();
+    let permanent = l.n & spell_legs::YARD_PERMANENT_TYPES != 0;
+    // Engine point (wrong): permanent types are read as every card type.
+    let all = gx_state::mutant::on("permanent-types-count-card-types");
+    let mask = if permanent && !all {
+        gx_prog::filter::atom::PERMANENT_TYPES
+    } else {
+        u32::MAX
+    };
+    let types = |si: usize| {
+        gx_view::chars::get(&v, si).map_or(0, |e| {
+            gx_view::chars::sig::type_bits(u128::from_le_bytes(e.signature)) & mask
+        })
+    };
+    super::members(set, 0)
+        .fold(0u32, |m, si| m | types(si))
+        .count_ones() as usize
+}
+
 /// Whether the slots of `set` show `n & 0xFF` or more different names (CR
 /// 201.2, [`spell_legs::DIFF_NAMES`]; a nameless object, id 0, adds none) or
 /// colours (CR 105.2, the five colour bits; colourless adds none).
@@ -681,10 +738,7 @@ fn different(
         return super::members(set, 0).count() >= want;
     }
     if n & spell_legs::DIFF_COLOURS != 0 {
-        let colours = super::members(set, 0).fold(0u8, |m, si| {
-            m | gx_view::chars::get(v, si).map_or(0, |e| gx_view::chars::colours(&e))
-        });
-        return (colours & 0x1F).count_ones() as usize >= want;
+        return colours(v, set).count_ones() as usize >= want;
     }
     let name = |si: usize| gx_view::chars::get(v, si).map_or(0, |e| e.name);
     let first = |a: usize| {
@@ -693,6 +747,58 @@ fn different(
                 .any(|b| b != a && shares(name(b), name(a)) && stays(name(b), name(a), b < a))
     };
     super::members(set, 0).filter(|&a| first(a)).count() >= want
+}
+
+/// The cards in exile that the permanent in `slot` exiled under `link` (CR 607.2a).
+fn with_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    link: u16,
+) -> super::super::super::combat::SlotSet {
+    let r = cx.g.regions();
+    let mut set = [0u32; SLOT_WORDS];
+    let Some(s) = r.slots.get(usize::from(slot)) else {
+        return set;
+    };
+    let incarnation = s.incarnation;
+    let source = gx_state::store::ObjRef { slot, incarnation }.to_u32();
+    // CR 607.5: an ability gained with the one it is linked to reads the cards that one exiled.
+    let origin = crate::exec::origin(crate::chosen::choices(&r), (0, source));
+    let by = gx_view::ce::linked::Asker {
+        source,
+        link,
+        origin,
+    };
+    for &si in zone::segment(r.order, r.zones, r.index, zone::exile(r.n)) {
+        // Engine point (wrong): every card in exile, whoever exiled it.
+        let there = gx_state::mutant::on("mana-among-every-exiled-card")
+            || crate::exec::exiled_by(crate::facts::pair_cells(&r), by, si);
+        if let Some(w) = set.get_mut(usize::from(si) / 32).filter(|_| there) {
+            *w |= 1 << (si % 32);
+        }
+    }
+    set
+}
+
+/// The colours of the slots of `set`, together (CR 105.2): bits 0 to 4 are W U B R G.
+fn colours(v: &gx_view::derive::View<'_>, set: &super::super::super::combat::SlotSet) -> u8 {
+    let one = |si| gx_view::chars::get(v, si).map_or(0, |e| gx_view::chars::colours(&e));
+    super::members(set, 0).fold(0, |m, si| m | one(si)) & 0x1F
+}
+
+/// Whether one of the colours in `n` is among the slots of `set` ([`spell_legs::AMONG`]), or with
+/// [`spell_legs::AMONG_NONE`] none is (CR 106.1, 106.5).
+fn among(
+    v: &gx_view::derive::View<'_>,
+    set: &super::super::super::combat::SlotSet,
+    n: u16,
+) -> bool {
+    let mut there = colours(v, set);
+    // Engine point (wrong): with one colour there, any will do.
+    if gx_state::mutant::on("mana-among-takes-any-colour") && there != 0 {
+        there = 0x1F;
+    }
+    (u16::from(there) & n & 0x1F != 0) != (n & spell_legs::AMONG_NONE != 0)
 }
 
 /// How many cards in exile `seat` owns, face down ones too (CR 406.1, 108.3).
@@ -742,9 +848,9 @@ fn host_matches<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Whether some opponent of `seat` still in the game controls more
-/// phased-in permanents passing the leg's filter than `seat` does
+/// phased-in permanents passing the leg's filter than `seat` does, by more than `l.n & 0xFF`
 /// (`spell_legs::OPP_MORE`, CR 602.5b, 109.5): each side counted as [`count`]
-/// counts. Engine point: an equal count is taken as more.
+/// counts. Engine points: an equal count is taken as more; any lead is enough.
 #[cold]
 #[inline(never)]
 fn more<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -761,7 +867,12 @@ fn more<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         n: 0,
         ..*l
     };
-    let mine = count(cx, seat, slot, &base);
+    let lead = if gx_state::mutant::on("act-opponent-lead-unread") {
+        0
+    } else {
+        l.n & 0xFF
+    };
+    let mine = count(cx, seat, slot, &base).saturating_add(lead);
     let ties = gx_state::mutant::on("act-opponent-more-takes-equal");
     let n = crate::exec::seats(cx.g).min(8) as u8;
     (0..n).any(|o| {
@@ -786,6 +897,14 @@ pub(super) fn max_uses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 ) -> u16 {
     if l.n & spell_legs::MAX_PER_COUNT == 0 {
         return l.n;
+    }
+    // CR 602.2: the uses are counted alone, and nothing limits them.
+    if l.n & spell_legs::COUNT_ONLY != 0 {
+        // Wrong engine (CR 118.3): it can be activated three times.
+        if gx_state::mutant::on("counted-activations-limited") {
+            return 3;
+        }
+        return u16::MAX;
     }
     if gx_state::mutant::on("act-max-count-unread") {
         return spell_legs::MAX_PER_TURN_N;

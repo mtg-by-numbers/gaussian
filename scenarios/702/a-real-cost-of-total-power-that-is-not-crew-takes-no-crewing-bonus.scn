@@ -1,0 +1,65 @@
+# Four seats. The ability of a real creature (Oracle id 87aa466e-7985-40ff-bef6-dcae35fe0106) taps creatures of
+# total power 10, and an Aura (Oracle id 5d47e820) makes it a Vehicle with crew 5. Two others have power 6 and 2,
+# and the second counts for 2 more when it crews a Vehicle; this cost of the Vehicle crews nothing (CR 702.122a,
+# 702.122b), so the total is 8. With a third of power 2 the cost can be paid.
+scenario a-real-cost-of-total-power-that-is-not-crew-takes-no-crewing-bonus
+cites 702.122b
+source cr-rule 702.122b
+seats 4
+format commander
+tag multiplayer oracle trigger attack cost
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Colossus" oracle 87aa466e-7985-40ff-bef6-dcae35fe0106
+def "Old Wurm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Stand-in Fox" oracle 8576201b-186d-4e28-97d4-deb344f14436
+def "Stand-in Hull" oracle 5d47e820-913f-441a-a6cc-37ab3181d79a
+
+[setup]
+card p1 battlefield "Stand-in Colossus" as @x
+card p1 battlefield "Stand-in Hull" attached @x as @u
+card p1 battlefield "Old Wurm" as @w
+card p1 battlefield "Stand-in Fox" as @f
+card p1 hand "Moss Bear" as @b
+mana p1 {1}{G}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+
+[expect]
+subtype @x Vehicle
+not-offered activate @x 0
+
+[actions]
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @x 0
+
+[actions]
+p1 activate @x ability 0
+p1 choose @w
+p1 choose @f
+
+[expect]
+not-offered choose done
+
+[actions]
+p1 choose @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @w
+tapped @f
+tapped @b

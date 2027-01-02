@@ -1,0 +1,53 @@
+# p2's untapped artifact lets each player untap one land in their untap step and no more (CR 502.3, 101.2). p1 chooses
+# which of its tapped lands untaps, and has to choose one. The creature is under no limit and untaps unasked.
+scenario a-real-limit-on-what-untaps-lets-the-active-player-choose-which
+cites 502.3 101.2
+source cr-rule 502.3
+seats 4
+format commander
+tag static untap turn choice multiplayer oracle
+def "Stand-in Orb" oracle 1dcbd583-3388-4b34-a7cd-131648aa6abd
+def "Green Field" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Stand-in Orb" as @orb
+card p1 battlefield "Green Field" as @one tapped
+card p1 battlefield "Green Field" as @two tapped
+card p1 battlefield "Green Field" as @three tapped
+card p1 battlefield "Green Field" as @awake
+card p1 battlefield "Stand-in Bear" as @bear tapped
+card p3 battlefield "Green Field" as @theirs tapped
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 choose
+offered choose @one
+offered choose @two
+offered choose @three
+not-offered choose @awake
+not-offered choose @bear
+not-offered choose @theirs
+not-offered choose done
+
+[actions]
+p1 choose @two
+
+[expect]
+decision p1 priority upkeep
+untapped @two
+tapped @one
+tapped @three
+untapped @bear
+tapped @theirs

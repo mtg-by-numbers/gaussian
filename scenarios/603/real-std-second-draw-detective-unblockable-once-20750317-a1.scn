@@ -1,0 +1,91 @@
+# CR 603.3: a real {1}{W}{U} 3/3 Detective (Oracle id
+# 20750317-061b-4b65-9fc8-43477fcd7a21) triggers only on p1's second card drawn
+# each turn to make target Detective unblockable this turn. The first draw does
+# not trigger it; the second draw triggers and targets another Detective (not a
+# non-Detective) so p2's blocker cannot block it; a third draw does not trigger
+# again. Four seats.
+scenario real-std-second-draw-detective-unblockable-once-20750317-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger draw second-card unblockable
+def "Stand-in Inspector" oracle 20750317-061b-4b65-9fc8-43477fcd7a21
+def "Stand-in Detective" oracle 1c371003-e4f0-4d7c-b021-273176772f97
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Opt" oracle 713332c1-5bd8-400f-bfff-c1ca0697a043
+
+[setup]
+card p1 battlefield "Stand-in Inspector" as @insp sick
+card p1 battlefield "Stand-in Detective" as @det
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 hand "Stand-in Opt" as @o1
+card p1 hand "Stand-in Opt" as @o2
+card p1 hand "Stand-in Opt" as @o3
+card p2 battlefield "Stand-in Bear" as @blk
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {U}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @o1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+count p1 stack 0
+
+[actions]
+p1 cast @o2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+decision p1 choose
+offered choose @det
+offered choose @insp
+not-offered choose @bear
+
+[actions]
+p1 choose @det
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @o3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+count p1 stack 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @det p2
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @blk @det
+offered block @blk @bear

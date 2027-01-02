@@ -270,17 +270,26 @@ fn the_compiles_rule_bits_are_the_views() {
     let spare = ch_flag::RULE_SPARE_SHIFT;
     assert_eq!(CANT_UNTAP >> spare, u16::from(ch_flag::spare::CANT_UNTAP));
     use gx_compile::rule::{BE_BLOCKED, BLOCKED_BY_ALL, IGNORE_DEFENDER, TOUGHNESS_DAMAGE};
-    assert_eq!(BLOCKED_BY_ALL >> spare, u16::from(ch_flag::spare::BLOCKED_BY_ALL));
+    assert_eq!(
+        BLOCKED_BY_ALL >> spare,
+        u16::from(ch_flag::spare::BLOCKED_BY_ALL)
+    );
     assert_eq!(BE_BLOCKED >> spare, u16::from(ch_flag::spare::BE_BLOCKED));
-    assert_eq!(IGNORE_DEFENDER >> spare, u16::from(ch_flag::spare::IGNORE_DEFENDER));
-    assert_eq!(TOUGHNESS_DAMAGE >> spare, u16::from(ch_flag::spare::TOUGHNESS_DAMAGE));
+    assert_eq!(
+        IGNORE_DEFENDER >> spare,
+        u16::from(ch_flag::spare::IGNORE_DEFENDER)
+    );
+    assert_eq!(
+        TOUGHNESS_DAMAGE >> spare,
+        u16::from(ch_flag::spare::TOUGHNESS_DAMAGE)
+    );
     assert_eq!(
         gx_compile::rule::CANT_ACTIVATE >> spare,
         u16::from(ch_flag::spare::CANT_ACTIVATE)
     );
     assert_eq!(
-        gx_compile::rule::CREW_BONUS >> spare,
-        u16::from(ch_flag::spare::CREW_BONUS)
+        gx_compile::rule::CANT_MAKE_MANA >> spare,
+        u16::from(ch_flag::spare::CANT_MAKE_MANA)
     );
     assert_eq!(gx_compile::rule::LIVE_SEAT, ch_flag::RULE_LIVE_SEAT);
     assert_eq!(gx_compile::rule::LIVE_EXCLUDE, ch_flag::RULE_LIVE_EXCLUDE);

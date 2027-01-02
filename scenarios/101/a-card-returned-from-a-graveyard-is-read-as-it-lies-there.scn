@@ -1,0 +1,36 @@
+# Four seats. All lands on the battlefield are creatures, and creature cards in graveyards can't enter the battlefield.
+# An effect that returns a land card and a creature card brings back the land alone.
+scenario a-card-returned-from-a-graveyard-is-read-as-it-lies-there
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag zones layer oracle prohibition
+engine-only "the returns are ops: which card may enter is the fact, and a cast adds nothing"
+def "Shut Crypt" oracle 753cb2b2-24ce-484f-a2d0-be6fd2c67ebd
+def "Yard Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Waking Land" oracle 30e99293-3212-4e3f-b543-b1c7c416575d
+def "Living Grove" oracle e996cd67-739c-40f4-b276-0042acf26c71
+
+[setup]
+card p2 battlefield "Shut Crypt"
+card p3 battlefield "Waking Land"
+card p1 graveyard "Yard Forest" as @forest
+card p1 graveyard "Living Grove" as @grove
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+zone @forest graveyard
+
+[actions]
+p1 op MOVE @forest battlefield
+p1 op MOVE @grove battlefield
+
+[expect]
+zone @forest battlefield
+zone @grove graveyard

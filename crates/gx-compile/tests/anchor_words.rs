@@ -35,19 +35,17 @@ fn the_word_entry_sets_its_flag() {
     )
     .expect("the entry compiles");
     assert_eq!(rows.entry().choose, [kind::WORD, kind::NONE]);
-    // A face that chooses a word and a colour is refused by name.
-    assert_eq!(
-        row(
-            &Entry {
-                choose: Some(Choose::Colour),
-                ..Entry::default()
-            },
-            &Subtypes::default(),
-            &mut rows
-        )
-        .unwrap_err(),
-        "engine:enter choices"
-    );
+    // CR 614.12: a word and a colour are two choices of one entry; there is no third.
+    let mut then = |c: Choose| {
+        let entry = Entry {
+            choose: Some(c),
+            ..Entry::default()
+        };
+        row(&entry, &Subtypes::default(), &mut rows)
+    };
+    then(Choose::Colour).expect("a second choice of another kind");
+    assert_eq!(then(Choose::Player).unwrap_err(), "engine:enter choices");
+    assert_eq!(rows.entry().choose, [kind::WORD, kind::COLOUR]);
 }
 
 /// A triggered ability at the end step, gaining 2, optionally behind an
@@ -154,8 +152,8 @@ fn an_anchored_static_is_refused_and_a_condition_is_kept() {
 }
 
 /// The pool's two-word cards that the front lowers: the one whose two anchors
-/// are triggered abilities compiles, and the one that anchors a static ability
-/// refuses by name (CR 607.2m). The rest never reach the compiler: each keeps
+/// are triggered abilities compiles, and so do those that anchor a static
+/// ability or a permission (CR 607.2m, 611.3a). The rest never reach the compiler: each keeps
 /// the refusal of a kind its own body still needs (measured at the pinned
 /// release, `the_two_word_cards_of_the_pool_lower` in `gx-front`).
 #[test]
@@ -167,9 +165,10 @@ fn the_lowered_two_word_cards_compile() {
         println!("anchor_words: SKIP: {}", ogram::ABSENT);
         return;
     };
-    // The two the front lowers; every other card of the fourteen is refused
+    // The three the front lowers; every other card of the fourteen is refused
     // before the compiler sees it.
-    const LOWERED: [&str; 2] = [
+    const LOWERED: [&str; 3] = [
+        "295a831c-490e-42ba-afc1-dab3524a4f0c",
         "4d819d35-5cd3-48f1-a77a-b7c3ff82c62e",
         "e7af31ff-fa1b-4225-b3bc-fde80ac72d0a",
     ];
@@ -188,12 +187,12 @@ fn the_lowered_two_word_cards_compile() {
             .card;
         match compile(&card, &st) {
             Ok(_) => compiled += 1,
-            Err(r) => assert_eq!(r, "shape:anchor word on Static", "{}", f.oracle_id),
+            Err(r) => panic!("{} refuses: {r}", f.oracle_id),
         }
     })
     .expect("faces decode");
-    assert_eq!(seen, 2, "both lowered cards are in the release");
-    assert_eq!(compiled, 1, "one anchors only triggered abilities");
+    assert_eq!(seen, 3, "the lowered cards are in the release");
+    assert_eq!(compiled, 3, "anchored triggers, static abilities and permissions");
 }
 
 /// CR 607.2m, 611.2a: each trigger row holds the effects of its own text, an anchored one and
@@ -230,4 +229,30 @@ fn an_anchored_trigger_holds_its_own_effects() {
     };
     assert_eq!((first.len(), second.len()), (1, 1));
     assert_ne!(first, second);
+}
+
+/// CR 607.2m, 603.2d: an anchored ability that makes others trigger again is that row with the word.
+#[test]
+fn an_anchored_extra_trigger_row_carries_the_word() {
+    let again = Ability::TriggersAgain(Box::new(gx_ir::again::TriggersAgain {
+        sources: Filter::Type(CardType::Creature),
+        causes: vec![TriggerEvent::Attacks(Filter::Type(CardType::Creature))],
+        condition: None,
+        never: false,
+        granted: false,
+    }));
+    let st = Subtypes::default();
+    let plain = compile(&card(again.clone()), &st).expect("compiles");
+    let a = Ability::Anchored {
+        word: 1,
+        ability: Box::new(again),
+    };
+    let r = compile(&card(a), &st).expect("compiles");
+    assert_eq!(plain.again[0].word, None);
+    let want = gx_prog::again::Again {
+        word: Some(1),
+        ..plain.again[0]
+    };
+    assert_eq!(r.again, [want]);
+    assert!(r.triggers.is_empty());
 }

@@ -39,6 +39,7 @@ mod decode;
 mod entry;
 mod legal;
 mod packed;
+mod ran;
 mod rebuild;
 mod stage;
 pub(super) use buried::translate_buried;
@@ -49,11 +50,15 @@ pub(super) use entry::counters::options as counter_options;
 pub(super) use entry::devour::picked as entry_picked;
 pub(super) use entry::entry_except;
 use entry::entry_run;
+pub(super) use entry::price::most_life;
 pub(super) use entry::tribute::options as tribute_options;
+pub(crate) use entry::tucked;
 pub(super) use entry::{ahead_chapters, asked_link};
-pub(super) use entry::{copy_choice, copy_options, host_choice, hosts};
+pub(super) use entry::{copy_choice, copy_options, host_choice, hosts, subject};
 use legal::{chance_cost, check_entry, own_open};
 pub use legal::{choices, enumerate, has_own_cand};
+pub(crate) use ran::{already, amount as damage_before, cause, replaced, resolves};
+pub(in crate::control) use ran::{ended, is_routine};
 pub(crate) use rebuild::Waiting;
 pub(super) use rebuild::{Keys, entry_replace_frame, rebuilt};
 use stage::{payload_need, put_rows};
@@ -73,6 +78,12 @@ pub const ENTRY: u16 = 2;
 /// replacements of the entering counters modify the chosen number, not a
 /// placeholder. After the last such answer phase 1 runs on the batch.
 pub const AHEAD: u16 = 3;
+
+/// The frame's stage: a routine is to be run in place of the draw at the cursor (CR 614.6, 614.11; [`ran`]).
+pub const RUN: u16 = 4;
+
+/// The frame's stage: that routine runs in the frame above; once it is done phase 1 goes on behind the draw.
+pub const RAN: u16 = 5;
 
 /// `ReplaceFrame.chosen` bit 0: the entering object's own entry (`OWN_ENTRY`)
 /// is one of the open CR 616.1e candidates at `cursor`.
@@ -249,6 +260,34 @@ pub fn suspend<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     suspend_step::<J, L, G>((CHOOSE, false), g, d, log, rows, open, payload)
 }
 
+/// Moves the staged batch `rows` into a new `Replace` frame that runs the routine at row `cursor` in place of
+/// a draw (CR 614.6, 614.11; [`ran`]).
+#[cold]
+#[inline(never)]
+pub(crate) fn suspend_run<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    rows: &mut Rows<'_>,
+    (batch, cursor): (u16, usize),
+    payload: &[u16],
+) -> Result<act::Acted, act::ActError>
+where
+    G::Derived: gx_view::derive::Buffer,
+{
+    ran::name(&*d, rows, cursor)?;
+    let open = Open {
+        batch,
+        cursor,
+        cand: repl_index::EMPTY,
+        own_cand: false,
+        decider: 0,
+    };
+    let frame = suspend_step::<J, L, G>((RUN, false), g, d, log, rows, &open, payload)
+        .map_err(act::ActError::Frame)?;
+    Ok(act::Acted::waits(rows, frame, batch))
+}
+
 /// Moves the staged batch `rows` into a new `Replace` frame at its entry
 /// stage (CR 614.1c, 614.12) and returns its offset: the batch waits while
 /// each entering permanent's controller answers its "as this enters, choose
@@ -310,7 +349,7 @@ pub fn suspend_ahead<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
 /// before the token (a sacrifice, CR 702.82a) come first and still meet phase 1.
 fn asked(step: u16, rows: &[gx_state::event::Event], cursor: usize) -> Option<usize> {
     match step {
-        CHOOSE => Some(cursor),
+        CHOOSE | RUN | RAN => Some(cursor),
         AHEAD if cursor & repl::TURN != 0 => {
             Some(entry::turns::place(cursor).saturating_sub(1)).filter(|&i| i < rows.len())
         }
@@ -439,8 +478,12 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         packed::check(cx.g, f)?;
     }
     let o = Off::at(G::SLOTS);
-    if matches!(cx.read(f.at as usize + o.step(), 1) as u16, ENTRY | AHEAD) || own_open(cx.g, f) {
-        return entry_run(cx, f);
+    match cx.read(f.at as usize + o.step(), 1) as u16 {
+        ENTRY | AHEAD => return entry_run(cx, f),
+        RUN => return ran::begin(cx, f),
+        RAN => return ran::go_on(cx, f),
+        _ if own_open(cx.g, f) => return entry_run(cx, f),
+        _ => {}
     }
     let mut seat = cx.read(f.at as usize + o.decider(), 1) as u8;
     // Engine point (CR 616.1e): the active player orders, not the affected one.
@@ -491,7 +534,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         amount: (arg >> 16) as u8,
     };
     let buried = buried::before(cx, f)?;
-    match answer_frame(cx, f, chosen) {
+    match check_entry(cx, f, chosen).and_then(|()| answer_frame(cx, f, chosen)) {
         Ok(acted) => {
             super::sba::resumed(cx, acted)?;
             if let (act::Acted::Done { .. }, Some(b)) = (acted, buried) {
@@ -566,7 +609,19 @@ fn under_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, T>
     body: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>) -> Result<T, act::ActError>,
 ) -> Result<T, act::ActError> {
     let m = guard::<J, L, G>(cx.g, cx.log).map_err(|e| act::ActError::Batch(e.into()))?;
-    match body(cx) {
+    let held = if patches_live(cx) {
+        hold_replace_patches(cx)
+    } else {
+        Ok(None)
+    };
+    let run = match held {
+        Ok(held) => body(cx).and_then(|t| match held {
+            None => Ok(t),
+            Some(bits) => refer_patches(cx, bits, 1).map(|()| t),
+        }),
+        Err(e) => Err(e),
+    };
+    match run {
         Ok(t) => {
             commit_guard::<J, L, G>(cx.g, cx.log, m)
                 .map_err(|e| act::ActError::Batch(EmitError::Mark(e)))?;
@@ -579,13 +634,73 @@ fn under_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, T>
     }
 }
 
-/// Validates `chosen`, replaces the rest of the batch from the frame's rows
+/// Whether any copy patch is in use, so that the waiting frame may hold one.
+#[inline(always)]
+fn patches_live<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> bool {
+    let r = cx.g.regions();
+    gx_state::event::emit::patch::any_live(r.patches_free, r.patches.len())
+}
+
+/// One more hold (`cause` 0) or one less (1) on each patch in `bits`.
+#[cold]
+#[inline(never)]
+fn refer_patches<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    bits: [u64; 4],
+    cause: u8,
+) -> Result<(), act::ActError> {
+    let mut ids = [0u8; gx_state::event::emit::MAX_PATCHES];
+    let n = gx_state::event::emit::ids_from_bits(bits, &mut ids);
+    for &id in ids.iter().take(n) {
+        let ev = gx_state::event::Event::new(gx_state::event::EventKind::PatchRef, 0)
+            .with_c(u32::from(id))
+            .with_cause(cause);
+        cx.emit(&ev).map_err(act::ActError::Frame)?;
+    }
+    Ok(())
+}
+
+/// Puts one more hold on the external store patches of the active `Replace` frame (on top, or right below a
+/// `Choose` frame) and returns them, so popping it before re-pushing or committing cannot drop a patch to 0 refs
+/// (CR 707.2, 800.4a). `None` when it holds none.
+#[cold]
+#[inline(never)]
+fn hold_replace_patches<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<Option<[u64; 4]>, act::ActError> {
+    let f = match cx.top() {
+        Some(t) if t.kind == FrameKind::Replace => Some(t),
+        Some(t) if t.kind == FrameKind::Choose => {
+            cx.frame(t.below).filter(|b| b.kind == FrameKind::Replace)
+        }
+        _ => None,
+    };
+    let Some(f) = f else {
+        return Ok(None);
+    };
+    let r = cx.g.regions();
+    let bits = gx_state::event::emit::replace_frame_patches(
+        r.slots.len(),
+        r.frames,
+        usize::from(f.at),
+        usize::from(f.size),
+    );
+    if !gx_state::event::emit::has_replace_patches(&bits) {
+        return Ok(None);
+    }
+    refer_patches(cx, bits, 0)?;
+    Ok(Some(bits))
+}
+
+/// With a `chosen` that the caller has checked ([`check_entry`], which
+/// writes nothing), replaces the rest of the batch from the frame's rows
 /// (phase 1, which writes nothing), then pops the frame and finishes the
 /// batch or pushes the next choice's frame under one undo mark (07 "Flow").
-/// Nothing is written when `chosen` is not a candidate, when the index pull
-/// fails (it is what makes 07's entry numbering hold; it does not check it,
-/// see [`check_numbering`]), or when phase 1 fails; a refused phase 3 rolls
-/// the pop back (W4-11).
+/// Nothing is written when the index pull fails (it is what makes 07's entry
+/// numbering hold; it does not check it, see [`check_numbering`]), or when
+/// phase 1 fails; a refused phase 3 rolls the pop back (W4-11).
 fn answer_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -594,7 +709,6 @@ fn answer_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if cx.env.derive.prog.has_chance_rows() {
         return answer_chance(cx, f, chosen);
     }
-    check_entry(cx, f, chosen)?;
     check_numbering(cx)?;
     let mut rows = repl::take_rows(&mut cx.env.derive.work)?;
     let out = answer_with(cx, f, chosen, &mut rows);
@@ -609,7 +723,6 @@ fn answer_chance<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     f: FrameRef,
     chosen: Chosen,
 ) -> Result<act::Acted, act::ActError> {
-    check_entry(cx, f, chosen)?;
     let (cost, ch) = chance_cost(cx, f, chosen)?;
     check_numbering(cx)?;
     let mut rows = repl::take_rows(&mut cx.env.derive.work)?;
@@ -684,26 +797,30 @@ fn carry_on<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<act::Acted, act::ActError> {
     under_mark(cx, |cx| {
         cx.pop().map_err(act::ActError::Frame)?;
+        if let Some(cut) = repl::drawn::cut(rows, next) {
+            let env = &mut *cx.env;
+            let via = crate::act::shuffle::Via::new(&mut *env.chance);
+            return act::draw_on::<J, L, G>(
+                cx.g,
+                cx.d,
+                cx.log,
+                &mut env.derive,
+                rows,
+                (batch, cut),
+                (&*env.staging, Some(&via)),
+            );
+        }
         match next {
-            Phase1::Choose { cursor, .. } if repl::drawn::waits(rows, cursor) => {
-                let env = &mut *cx.env;
-                let via = crate::act::shuffle::Via::new(&mut *env.chance);
-                act::draw_on::<J, L, G>(
-                    cx.g,
-                    cx.d,
-                    cx.log,
-                    &mut env.derive,
-                    rows,
-                    (batch, cursor),
-                    (&*env.staging, Some(&via)),
-                )
-            }
             Phase1::Choose {
                 cursor,
                 cand,
                 own_cand,
                 decider,
             } => {
+                if decider == repl::drawn::ROUTINE {
+                    let at = (batch, cursor);
+                    return suspend_run::<J, L, G>(cx.g, cx.d, cx.log, rows, at, cx.env.staging);
+                }
                 let open = Open {
                     batch,
                     cursor,
@@ -724,11 +841,8 @@ fn carry_on<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             Phase1::Done => {
                 // An Aura's host choice (CR 303.4f) waits here with or without
                 // a program entry.
-                if rows
-                    .rows()
-                    .iter()
-                    .any(crate::act::entering::chosen::pending)
-                {
+                let choice = act::entering::chosen::pending;
+                if act::tucks(cx.g, rows) || rows.rows().iter().any(choice) {
                     let frame =
                         suspend_entry::<J, L, G>(cx.g, cx.d, cx.log, rows, batch, cx.env.staging)
                             .map_err(act::ActError::Frame)?;

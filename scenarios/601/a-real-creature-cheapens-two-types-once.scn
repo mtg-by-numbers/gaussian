@@ -1,0 +1,45 @@
+# A real creature (Oracle id b84dedfd) takes {1} off Treefolk spells and Shaman spells: a creature of every
+# type, both of them, costs {1} less and not {2} less; a plain one costs all.
+scenario a-real-creature-cheapens-two-types-once
+cites 601.2f 118.7
+source cr-rule 601.2f
+seats 4
+format commander
+tag cost cast static oracle
+def "Stand-in Source" oracle b84dedfd-4020-444f-ac5a-54c65c0d0378
+def "Stand-in Shifter" oracle 338f0ab6-f744-4e5a-a358-05e71b93758d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Seedlings" oracle 87285539-29c8-4cc7-a22c-4a4b96a61e82
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+card p1 hand "Stand-in Shifter" as @h
+card p1 hand "Stand-in Bear" as @b
+card p1 hand "Stand-in Seedlings" as @t
+mana p1 {G}{G}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @t
+castable @h
+
+[actions]
+p1 cast @t
+
+[expect]
+pool p1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable @h
+not-castable @b

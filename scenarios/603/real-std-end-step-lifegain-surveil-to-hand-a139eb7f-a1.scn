@@ -1,0 +1,132 @@
+# Four seats. CR 603.4, 603.3 (rulings 2026-08-21): a real {1}{W} 2/1 lifelink
+# Kor Cleric (Oracle id a139eb7f-3853-490c-a839-35d0e5aed7b5) triggers at the
+# beginning of its controller's end step if they gained life this turn,
+# surveilling 1 and putting the card into hand if put into the graveyard with
+# mana value at most the life gained this turn (X=0). With no life gained on
+# turn 1, it does not trigger; after lifelink deals 2 combat damage on turn 2,
+# surveilling an {X}{G}{G} Hydra (mana value 2 <= 2) puts it into hand, while
+# on turn 3 surveilling a mana-value-4 creature leaves it in the graveyard.
+scenario real-std-end-step-lifegain-surveil-to-hand-a139eb7f-a1
+cites 603.4 603.3
+source cr-rule 603.4
+seats 4
+format commander
+tag oracle standard multiplayer trigger intervening-if end-step lifelink surveil
+def "Stand-in Cleric" oracle a139eb7f-3853-490c-a839-35d0e5aed7b5
+def "Stand-in Hydra" oracle 01dbf1bc-ca62-4fb6-959c-ef7c0dc03bb0
+def "Stand-in Croc" oracle 028fa430-722d-45aa-b415-3f84076091a9
+
+[setup]
+card p1 battlefield "Stand-in Cleric" as @cleric
+card p1 library "Filler Card" as @draw_t2
+card p1 library "Stand-in Hydra" as @mv2_x
+card p1 library "Filler Card" as @draw_t3
+card p1 library "Stand-in Croc" as @mv4
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @cleric p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42
+life p2 38
+
+[actions]
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @mv2_x
+
+[actions]
+p1 choose @mv2_x
+
+[expect]
+decision p1 choose
+offered choose @mv2_x
+
+[actions]
+p1 choose @mv2_x
+
+[expect]
+zone @mv2_x hand
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @cleric p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @mv4
+
+[expect]
+zone @mv4 graveyard

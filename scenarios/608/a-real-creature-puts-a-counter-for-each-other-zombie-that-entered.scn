@@ -1,0 +1,71 @@
+# Four seats. p1 controls a real creature (a62e6cf4-1adb-4c28-b24b-91287bb23e96). The first spell of p1's turn makes nothing. The second is a Zombie
+# (1e775053-ab50-4cf7-8eef-e19a6eb79e1b): a token is created first, a Zombie with no other before it. Then the spell resolves, and one
+# other Zombie has entered: one +1/+1 counter.
+scenario a-real-creature-puts-a-counter-for-each-other-zombie-that-entered
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Warlock" oracle a62e6cf4-1adb-4c28-b24b-91287bb23e96
+def "Card Zrat" oracle 1e775053-ab50-4cf7-8eef-e19a6eb79e1b
+def "Card Kob" oracle 61023b48-0433-4993-9534-308c08cef07e
+
+[setup]
+card p1 battlefield "Card Warlock" as @w
+card p1 hand "Card Kob" as @k
+card p1 hand "Card Zrat" as @z
+mana p1 {1}{B}
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+count p1 battlefield 2
+
+[actions]
+p1 cast @z
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+count p1 battlefield 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+power @z 3
+counter @z +1/+1 1
+counter @w +1/+1 0

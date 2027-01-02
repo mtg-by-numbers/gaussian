@@ -15,13 +15,9 @@
 use super::lanes::m1_t15::{cards, effect_op, matched};
 use super::lanes::m1_thisway::with;
 use crate::json::Value;
-use crate::lower::{Refusal, args, kind};
+use crate::lower::{Refusal, args, field, kind};
 use gx_ir::effect::{ChooseCards, Effect};
 use gx_ir::filter::{ObjSet, PlayerSet, Zone};
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// The result `v` names as `Selected(r)`.
 fn selected(v: &Value) -> Option<i64> {

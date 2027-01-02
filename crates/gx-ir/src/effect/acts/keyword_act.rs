@@ -2,8 +2,13 @@
 //! (CR 701): keyword actions the engine performs as one action. Later actions
 //! append a variant here.
 
-use crate::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet};
+use crate::filter::{Designation, ObjRef, ObjSet, PlayerRef, PlayerSet};
+use crate::flow::Cond;
 use crate::value::Value;
+
+/// The binding of the player the controller clashes with (CR 701.30b), and of whether the
+/// controller won: apart from every loop's, which count from 0, and every bound number's.
+pub const CLASHED: u8 = 250;
 
 /// One keyword action (CR 701).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -30,13 +35,24 @@ pub enum KeywordAct {
     /// attached to them (CR 702.26g). A set that names none does nothing, and
     /// a member that is gone is skipped.
     PhaseOut(ObjSet),
+    /// The objects of the set phase out until the source leaves the battlefield (CR 610.4): their
+    /// untap step does not phase them in (CR 610.4a), and nothing happens when the source has left
+    /// already (CR 610.4b, 610.4c).
+    PhaseOutUntilLeaves {
+        /// What phases out.
+        objects: ObjSet,
+        /// They are tapped as they phase in this way.
+        tapped: bool,
+    },
     /// The player manifests, cloaks or manifests dread (`kind`) the top of
-    /// their own library, `count` times, one card at a time (CR 701.40a,
+    /// their own library or of `library`'s, `count` times, one card at a time (CR 701.40a,
     /// 701.40e, 701.58a, 701.58e, 701.62a). The player is also the controller
     /// of each new permanent; `count` is read once (CR 608.2h).
     Manifest {
         /// The acting player, whose library is used.
         who: PlayerRef,
+        /// The other player whose library is used instead (CR 701.40a); never for manifest dread.
+        library: Option<PlayerRef>,
         /// Which of the three actions.
         kind: ManifestKind,
         /// How many times; a number below one does nothing.
@@ -88,10 +104,18 @@ pub enum KeywordAct {
     /// one opponent, and only those two players clash. Both reveal the top
     /// card of their library; then each, in turn order from the active player,
     /// may put theirs on the bottom (CR 701.30c); then the cards move together.
-    /// The effects run only when the controller's card has the greater mana
-    /// value: "if you win" (CR 701.30d). A tie is won by nobody. With no
-    /// opponent left nothing happens.
-    Clash(Vec<crate::effect::Effect>),
+    /// With no opponent left nobody wins.
+    Clash {
+        /// The one player to clash with, "defending player" or a target;
+        /// `None`: the opponent the controller chooses.
+        with: Option<crate::filter::PlayerRef>,
+        /// Done only when the controller's card has the greater mana value: "if you win"
+        /// (CR 701.30d). A tie is won by nobody. Both lists read the other player as
+        /// `PlayerRef::Bound(CLASHED)`.
+        won: Vec<crate::effect::Effect>,
+        /// Done when the controller does not win, "otherwise".
+        lost: Vec<crate::effect::Effect>,
+    },
     // SIGN: gx-d99c #5152 list 095, appended
     /// During the next turn of `player`, the creatures that player controls attack
     /// `object` if able (CR 508.1d, 611.2a, 500.1).
@@ -161,8 +185,14 @@ pub enum KeywordAct {
         chooser: PlayerRef,
         /// The players to choose from.
         from: PlayerSet,
+        /// Of those, only the players of whom this is true, whom it names by the bound number before it ("a player
+        /// with the most life or tied for most life").
+        only: Option<(u8, Cond)>,
         /// Whether chance picks, and nobody chooses.
         at_random: bool,
+        /// What that player gains control of, or gets onto the battlefield, when the choice is made only for
+        /// that: with none of it left the choice would do nothing, so nobody is asked (CR 608.2d).
+        gains: Option<ObjSet>,
     },
     // 12-27, keywords (appended)
     /// The turn ends (CR 725.1): the stack is exiled, with what is resolving, and the turn goes
@@ -181,6 +211,39 @@ pub enum KeywordAct {
     /// with a time counter and the suspended cards they own they choose any number, and put one
     /// time counter on each chosen or take one off it.
     TimeTravel,
+    /// A copy of the card the delayed trigger keeps ([`crate::ability::DelayedTrigger::first`]) is
+    /// made in exile, owned by the controller, who may cast it without paying its mana cost
+    /// (CR 702.192a, 707.12).
+    CastKeptCard,
+    /// The ability's source is paired with a creature of the set (CR 702.95a, 702.95b): with the one
+    /// object it names, or with one its controller picks from a set of permanents, or none.
+    Pair(ObjSet),
+    /// Each permanent of the set gets the designation: saddled until the end of the turn (CR 702.171a,
+    /// 702.171b), or harnessed while it stays on the battlefield (CR 701.64a).
+    Become(Designation, ObjSet),
+    /// The player did this act (CR 603.2): what a trigger on the act hears, and nothing else happens.
+    Did(PlayerRef, crate::ability::PlayerDeed),
+    /// `n` +1/+1 counters are put on the ability's source, which evolves when one or more are (CR 702.100a,
+    /// 702.100b).
+    Evolve(Value),
+    /// The player opens an Attraction (CR 701.51b).
+    OpenAttraction(PlayerRef),
+    /// The player rolls to visit their Attractions (CR 701.52a).
+    RollToVisit(PlayerRef),
+    /// The ability's source keeps this choice, in place of the last one: what its static abilities
+    /// read as the last chosen value (CR 607.2d). One that has left keeps nothing (CR 400.7).
+    KeepChosen(KeptChoice),
+}
+
+/// What [`KeywordAct::KeepChosen`] keeps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum KeptChoice {
+    /// A player.
+    Player(PlayerRef),
+    /// The word at this place of the two offered.
+    Word(u8),
+    /// The card name the instruction before chose.
+    Name,
 }
 
 /// The three face-down actions of [`KeywordAct::Manifest`].
@@ -204,4 +267,6 @@ pub enum AttachHost {
     Among(ObjSet),
     /// Each object of the set, one after the other. One that is gone takes nothing.
     Each(ObjSet),
+    /// This player, whom an Aura may enchant (CR 303.4h, 702.5d).
+    Player(PlayerRef),
 }

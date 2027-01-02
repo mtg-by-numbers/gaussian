@@ -1,0 +1,45 @@
+# A graveyard of mana value 5 can't give evidence 6: the caster of a real creature (Oracle id
+# 22a33139-a730-4792-9dd5-2c0f99f96855) isn't asked, the spell is cast, and its trigger does
+# nothing at all. The spell itself, on the stack, is no part of the evidence.
+scenario a-real-creature-spell-asks-for-no-evidence-one-below-its-total
+cites 701.59b 701.59a 701.59c
+source cr-rule 701.59b
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Evidence Stand-in" oracle 22a33139-a730-4792-9dd5-2c0f99f96855
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Evidence Stand-in" as @hero
+card p1 graveyard "Grey Howler" as @five
+card p1 graveyard "Plain Forest" as @land
+mana p1 {G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @hero
+
+[actions]
+p1 cast @hero
+
+[expect]
+decision p1 priority
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hero battlefield
+count p1 stack 0
+zone @five graveyard

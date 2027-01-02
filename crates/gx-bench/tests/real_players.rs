@@ -278,6 +278,8 @@ fn instant(effects: Vec<Effect>) -> Lowered {
         name: "stub".into(),
         kinds: Default::default(),
         card: gx_front::ir::card::Card {
+            lights: 0,
+            stickers: None,
             types: vec![CardType::Instant],
             supertypes: vec![],
             subtypes: vec![],

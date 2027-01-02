@@ -1,14 +1,14 @@
-//! `gx-front::lower::lanes::evsubj_ref`: "that creature", the object a
-//! trigger's event is about, named by an effect in the trigger's body (CR
-//! 603.2, 608.2h).
+//! `gx-front::lower::lanes::evsubj_ref`: a trigger's intervening "if" about the object its event is
+//! about (CR 603.4). The object itself, named in the trigger's body, is `filter::obj_ref`'s.
 //!
 //! | Parser shape | IR | CR |
 //! |---|---|---|
-//! | `ObjectRef::EventSubject`, while the body of a single-object trigger is lowered ([`evsubj::in_body`]) | `ObjRef::EventSubject` | 603.2, 608.2h |
-//! | `ObjectRef::EventSubject` anywhere else | `None`: the shared lowering's refusal | |
-//!
-//! | an intervening "if" about the event's object, `ObjectMatches(EventSubject, f)`, on an enters, a turned-face-up, an attacks or a leaves-the-battlefield trigger ([`moment`]) | `f` conjoined onto the event's `objects` (tested when the event occurs), and the body wrapped in an `If` that tests the object again on resolution ([`retest`], [`left_retest`]) | 603.4, 603.10a, 608.2h, 208.1 |
+//! | an intervening "if" about the event's object, `ObjectMatches(EventSubject, f)`, on an enters, a turned-face-up, an attacks, a cast, a land-played, a loss-of-control or a leaves-the-battlefield trigger ([`moment`]) | `f` conjoined onto the event's `objects` (tested when the event occurs), and the body wrapped in an `If` that tests the object again on resolution ([`retest`], [`left_retest`]) | 603.4, 603.10a, 608.2h, 208.1 |
+//! | an intervening "if you're the defending player" on an attacks trigger ([`defended`]) | a test of the source's controller on the event, and the body in an `If` that asks the player again | 508.5, 603.4 |
 //! | an intervening "if there are at least N other ..." than the event's object, on an enters trigger whose event asks no less of the object ([`others`], [`beside`]) | a test on the event for N + 1 of the set, and the body in an `If` that counts the set without the object | 603.4, 608.2h |
+//!
+//! "If you cast it" on such a trigger is [`Filter::WasCast`] where the event already names your
+//! object (CR 601.2a); elsewhere it is refused.
 //!
 //! The compiler reads the reference as the one member of the trigger's event
 //! group (`routine::evmember`): a live member now, a member that left as it
@@ -19,29 +19,19 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::triggered as shared_triggered;
 use crate::lower::filter::filter as lower_filter;
-use crate::lower::{args, evsubj, kind, shape};
+use crate::lower::{args, kind, shape};
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::effect::Effect;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, Prop};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Prop, Relation};
 use gx_ir::flow::Cond;
 use gx_ir::arith::Expr;
 use gx_ir::value::{Cmp, Value as Num};
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[];
-
-/// This lane's hooks: the object reference and a trigger's intervening
-/// "if" on its subject.
+/// This lane's hook: a trigger's intervening "if" on its subject.
 pub const HOOKS: Hooks = Hooks {
-    obj_ref: Some(obj_ref),
     triggered: Some(triggered),
     ..Hooks::NONE
 };
-
-/// `EventSubject` inside a single-object trigger's body.
-fn obj_ref(v: &Value) -> Answer<ObjRef> {
-    (kind(v) == Some("EventSubject") && evsubj::in_body()).then_some(Ok(ObjRef::EventSubject))
-}
 
 /// When the event's object is asked about, which settles how the "if" is tested again.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -63,6 +53,9 @@ fn moment(ev: &Value) -> Option<Moment> {
         "ZoneChange" if is("to", "Battlefield") => Some(Moment::Here),
         "ZoneChange" if is("from", "Battlefield") => Some(Moment::Left),
         "Player" if is("event", "EntersUnderControl") => Some(Moment::Here),
+        // CR 603.4: a spell can change, or be countered, before the ability resolves; so can a land.
+        "Spell" if is("event", "Cast") => Some(Moment::Here),
+        "Player" if is("event", "PlaysLand") || is("event", "LosesControl") => Some(Moment::Here),
         "Object" if is("event", "TurnsFaceUp") || is("event", "Attacks") => Some(Moment::Here),
         "AnyOf" => {
             let all = a.arr()?.iter().map(moment).collect::<Option<Vec<_>>>()?;
@@ -88,8 +81,11 @@ pub(super) fn subject_filter(ii: &Value) -> Option<&Value> {
 /// turn or not.
 fn objects_of(event: &mut TriggerEvent) -> Option<&mut Filter> {
     match event {
-        TriggerEvent::OnceEachTurn(e) => objects_of(e),
-        TriggerEvent::ZoneChange { objects, .. } => Some(objects),
+        TriggerEvent::OnceEachTurn(e) | TriggerEvent::OnceEver(e) => objects_of(e),
+        TriggerEvent::ZoneChange { objects, .. }
+        | TriggerEvent::PlaysLand { objects, .. }
+        | TriggerEvent::ControlChange { objects, .. } => Some(objects),
+        TriggerEvent::Cast { spells, .. } => Some(spells),
         TriggerEvent::TurnedFaceUp(objects) | TriggerEvent::Attacks(objects) => Some(objects),
         _ => None,
     }
@@ -109,7 +105,14 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
         Some(shared_triggered(&Value::Obj(x.obj()?.iter().map(null).collect()), ev))
     };
     if let Some(f) = subject_filter(test) {
+        // How a spell was cast is another reader's: what was paid for it never changes.
+        if ev.get("Spell").is_some() && crate::fields::attempt(|| lower_filter(f).ok()).is_none() {
+            return None;
+        }
         return Some(tested(f, at, rest()?));
+    }
+    if is_defended(test) {
+        return Some(rest()?.and_then(defended));
     }
     let (set, n) = others(test).filter(|_| at == Moment::Here)?;
     Some(beside(&set, n, rest()?))
@@ -141,7 +144,7 @@ fn others(test: &Value) -> Option<(Value, i32)> {
 
 /// The members of the `AllOf` that filters the `Zone` set `set`.
 fn body_filter(set: &mut Value) -> Option<&mut Value> {
-    use super::m1_t4::field_mut;
+    use crate::lower::total_word::field_mut;
     field_mut(field_mut(field_mut(set, "args")?, "filter")?, "args")
 }
 
@@ -201,7 +204,13 @@ fn tested(
     at: Moment,
     rest: Result<Ability, crate::lower::Refusal>,
 ) -> Result<Ability, crate::lower::Refusal> {
-    let f = lower_filter(f)?;
+    // "If you cast it": the fact has no caster, so it stands only beside "your object" below.
+    let by_you = crate::lower::cast_filter::cast_by_you(f);
+    let f = if by_you {
+        Filter::WasCastByYou
+    } else {
+        lower_filter(f)?
+    };
     let again = match at {
         Moment::Here => Some(retest(&f)?),
         Moment::Left => left_retest(&f)?,
@@ -213,6 +222,13 @@ fn tested(
         return Err(shape("event subject beside another intervening if"));
     }
     let objects = objects_of(&mut event).ok_or_else(|| shape("event subject condition"))?;
+    // CR 601.2a, 110.2a: no effect that is lowered takes a spell, or a permanent as it enters (once
+    // one is, this line is wrong and "you cast" needs the caster), so a permanent that entered
+    // under your control and was cast is one you cast. It is not asked again who
+    // controls it: a permanent taken after it entered is still one you cast (CR 603.4).
+    if by_you && !members(objects).contains(&&Filter::Controller(Relation::You)) {
+        return Err(shape("cast by you of another's object"));
+    }
     // Scoped wrong lowering (CR 603.4): the test on resolution is dropped.
     if let Some(cond) = again.filter(|_| !crate::toggle::on("subject-if-not-retested")) {
         body.effects = vec![Effect::If {
@@ -225,6 +241,48 @@ fn tested(
     if !crate::toggle::on("subject-if-not-tested-at-event") {
         *objects = Filter::AllOf(vec![std::mem::replace(objects, Filter::Any), f]);
     }
+    Ok(Ability::Triggered { event, body })
+}
+
+/// Whether the intervening "if" `test` asks that you be the defending player for the attacker the
+/// event is about (CR 508.5).
+fn is_defended(test: &Value) -> bool {
+    crate::lower::players::took::is_you(test).is_some_and(|who| {
+        kind(who) == Some("DefendingPlayerOf") && kind(args(who)) == Some("EventSubject")
+    })
+}
+
+/// The triggered ability `a` under "if you're the defending player" (CR 603.4, 508.5): you control
+/// its source as the creature attacks, so that is asked of the source's controller; as it resolves
+/// you may not any more, so the player is asked (`players::took`).
+fn defended(a: Ability) -> Result<Ability, crate::lower::Refusal> {
+    let Ability::Triggered { event, mut body } = a else {
+        return Err(shape("event subject condition"));
+    };
+    if matches!(body.effects.first(), Some(Effect::Intervening(_))) {
+        return Err(shape("event subject beside another intervening if"));
+    }
+    let theirs = Filter::Controller(Relation::DefendingPlayerOf(ObjRef::EventSubject));
+    let asked = Cond::Is(ObjRef::Source, theirs);
+    let then = std::mem::take(&mut body.effects);
+    // Scoped wrong lowering (CR 603.4): the test when the event occurs is dropped.
+    if !crate::toggle::on("subject-if-not-tested-at-event") {
+        body.effects.push(Effect::Intervening(Cond::OnEvent(Box::new(asked))));
+    }
+    // Scoped wrong lowering (CR 603.4): the test on resolution is dropped.
+    if crate::toggle::on("subject-if-not-retested") {
+        body.effects.extend(then);
+        return Ok(Ability::Triggered { event, body });
+    }
+    let defends = Cond::Kept(PlayerRef::DefendingPlayerOf(ObjRef::EventSubject));
+    body.effects.extend([
+        Effect::KeepPlayer(PlayerRef::You),
+        Effect::If {
+            cond: defends,
+            then,
+            otherwise: Vec::new(),
+        },
+    ]);
     Ok(Ability::Triggered { event, body })
 }
 
@@ -257,9 +315,22 @@ fn retest(f: &Filter) -> Result<Cond, crate::lower::Refusal> {
         Filter::Compare(p, cmp, n) => compared(*p, *cmp, n),
         Filter::AllOf(xs) => Cond::All(all(xs)?),
         Filter::AnyOf(xs) => Cond::Any(all(xs)?),
-        f if own(f) => Cond::EventSubjectIs(f.clone()),
+        // CR 201.2a, 301.5: what it has in common with a set is asked anew, one set at a time, and so
+        // is what it is attached to.
+        f if own(f) || shares(f) || matches!(f, Filter::AttachedToMatching(_)) => {
+            Cond::EventSubjectIs(f.clone())
+        }
         _ => return Err(shape("event subject condition")),
     })
+}
+
+/// Whether `f` asks if the object has something in common with an object of a set, or has nothing.
+fn shares(f: &Filter) -> bool {
+    match f {
+        Filter::Not(x) => shares(x),
+        Filter::SharesWithSet(..) | Filter::SharesWithOther(..) => true,
+        _ => false,
+    }
 }
 
 /// The resolution test of the subject filter `f` for an object that left: `None` when `f` asks
@@ -280,6 +351,8 @@ fn own(f: &Filter) -> bool {
         Filter::AllOf(xs) | Filter::AnyOf(xs) => xs.iter().all(own),
         Filter::Not(x) => own(x),
         Filter::Compare(_, _, Num::Fixed(_))
+        | Filter::WasCast
+        | Filter::WasCastByYou
         | Filter::Type(_)
         | Filter::Supertype(_)
         | Filter::Subtype(_)
@@ -292,6 +365,7 @@ fn own(f: &Filter) -> bool {
         | Filter::Enchanted
         | Filter::Equipped
         | Filter::Counters { value: Num::Fixed(_), .. } => true,
+        Filter::CombatHistory(h) => h.with.is_none(),
         _ => false,
     }
 }

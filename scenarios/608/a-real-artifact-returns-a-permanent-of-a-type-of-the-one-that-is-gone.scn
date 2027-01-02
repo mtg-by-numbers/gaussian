@@ -1,0 +1,68 @@
+# The bear that came is destroyed before the ability resolves. It was a creature as it last existed, so another creature may
+# be returned and an enchantment may not.
+scenario a-real-artifact-returns-a-permanent-of-a-type-of-the-one-that-is-gone
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle multiplayer type return trigger
+def "Odd Turnstile" oracle 5cd2fd32-4da2-40eb-b003-c0b9a9ec91c1
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Plain Cat" oracle 014d00fc-434a-4b06-84b2-afd930677d61
+def "Kin Whispers" oracle 5c5d1a62-3b83-4812-82bb-d95b39b990b4
+def "Short End" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 battlefield "Odd Turnstile" as @t
+card p1 hand "Plain Bear" as @n
+card p1 battlefield "Plain Cat" as @c
+card p1 battlefield "Kin Whispers" as @f
+card p2 hand "Short End" as @k
+mana p1 {1}{G}
+mana p2 {1}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 cast @k target @n
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 1
+zone @n graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @c
+not-offered choose @f
+
+[actions]
+p1 choose @c
+
+[expect]
+zone @c hand
+zone @f battlefield

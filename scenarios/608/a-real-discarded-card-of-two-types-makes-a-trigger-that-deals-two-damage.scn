@@ -1,0 +1,46 @@
+# As combat begins on their turn, the controller of a creature (Oracle id
+# f434590f-3a5d-47dd-8ed0-d2a43a521f86) discards an artifact creature card. The trigger that makes deals 2
+# damage: the card has two card types (CR 603.12, 608.2h).
+scenario a-real-discarded-card-of-two-types-makes-a-trigger-that-deals-two-damage
+cites 608.2h
+source cr-rule 603.12
+seats 3
+format commander
+tag discard damage trigger combat oracle multiplayer
+def "Card A" oracle f434590f-3a5d-47dd-8ed0-d2a43a521f86
+def "Tin Bear" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Four Bear" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p1 hand "Tin Bear" as @a
+card p2 battlefield "Four Bear" as @x
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose @a
+p1 choose target @x
+
+[expect]
+zone @a graveyard
+stack 1
+damage @x 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+damage @x 2
+stack 0

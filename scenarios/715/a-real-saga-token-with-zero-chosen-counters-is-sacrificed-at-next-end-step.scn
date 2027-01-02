@@ -1,0 +1,84 @@
+# A Saga token made by a real double-faced permanent's back face may be given
+# no additional lore counters (zero is in the range from zero to three), and a
+# delayed trigger sacrifices it at the beginning of that player's next end
+# step (CR 715.2b, 603.7).
+scenario a-real-saga-token-with-zero-chosen-counters-is-sacrificed-at-next-end-step
+cites 715.2b
+source cr-rule 715.2b
+seats 4
+format commander
+tag oracle saga delayed
+def "Stand-in 54ca5904" oracle 54ca5904-9099-497a-9684-101656025487
+def "Stand-in Target" oracle 83f426db-3b25-4407-afd0-0465e3900c24
+
+[setup]
+card p1 battlefield "Stand-in 54ca5904" as @c back-face counter lore 0
+card p1 battlefield "Stand-in Target" as @t
+await-copy @tok @t
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @c lore 1
+
+[expect]
+decision p1 choose
+offered target @t
+
+[actions]
+p1 choose target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered amount 0..3
+
+[actions]
+p1 choose 0
+
+[expect]
+counter @tok lore 1
+count p1 stack 1
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 enchantment
+life p1 38
+life p2 38
+life p3 38
+life p4 38
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0
+count p1 battlefield 2

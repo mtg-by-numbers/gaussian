@@ -1,0 +1,70 @@
+# Four seats. CR 605.3b: a real Planet land with station (Oracle id
+# 4fa826ca-d361-4391-ad0d-989ebcfa4a91) enters tapped and taps to add {R}
+# without using the stack. On the turn it is played its tap mana ability is
+# unavailable; after untapping on p1's next turn it adds {R} without using the
+# stack to cast a red instant (not a blue instant) while its station ability
+# remains offered even while tapped.
+scenario real-std-planet-land-tap-red-mana-4fa826ca-a1
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle mana land planet station multiplayer
+def "Stand-in Planet" oracle 4fa826ca-d361-4391-ad0d-989ebcfa4a91
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Cantrip" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Planet" as @planet
+card p1 hand "Stand-in Bolt" as @red
+card p1 hand "Stand-in Cantrip" as @blue
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @planet
+
+[expect]
+tapped @planet
+not-offered activate @planet 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+untapped @planet
+offered activate @planet 0
+
+[actions]
+p1 activate @planet ability 0
+
+[expect]
+tapped @planet
+stack 0
+pool p1 1
+castable @red
+not-castable @blue
+offered activate @planet 1
+
+[actions]
+p1 cast @red target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37

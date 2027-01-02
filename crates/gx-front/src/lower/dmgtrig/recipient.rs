@@ -5,18 +5,19 @@
 //! recipient as `ObjectRef::Damage(Recipient)`. The trigger row names one object, so such
 //! an ability lowers as the same event about its recipient: the recipient is the
 //! event's object, "that creature", and the source is the ability's own source
-//! (CR 113.7a) wherever the event's source filter admits nothing else.
+//! (CR 113.7a) wherever the event's source filter admits nothing else, and the event's other
+//! object ([`ObjRef::EventOther`]) where it may be any source, as it is beside a tested recipient
+//! that the body does not read.
 //!
-//! Refused by name: a body that reads a source that is not the ability's own,
-//! beside the recipient (`shape:damage trigger names both objects`) or beside a
-//! tested recipient it does not read (`shape:damage trigger names its source`).
+//! Refused by name: damage of several sources at once whose one source is named
+//! (`shape:damage trigger names its source`).
 //!
 //! Design: [08-triggers.md](../../../../../docs/hld/08-triggers.md#algorithms); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use super::{Per, field};
 use crate::json::Value;
 use crate::lower::filter::filter;
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::{Refusal, args, kind, replace_nodes, shape};
 use gx_ir::filter::{Filter, ObjRef};
 
 /// A node `{kind: k, args: a}`, without `args` when there is none.
@@ -51,22 +52,13 @@ fn names(v: &Value, test: &dyn Fn(&Value) -> bool) -> bool {
 }
 
 /// `v` with each node `map` answers for replaced.
-fn replaced(v: &Value, map: &dyn Fn(&Value) -> Option<Value>) -> Value {
-    if own_scope(v) {
-        return v.clone();
-    }
-    if let Some(x) = map(v) {
-        return x;
-    }
-    match v {
-        Value::Obj(m) => Value::Obj(
-            m.iter()
-                .map(|(k, x)| (k.clone(), replaced(x, map)))
-                .collect(),
-        ),
-        Value::Arr(a) => Value::Arr(a.iter().map(|x| replaced(x, map)).collect()),
-        _ => v.clone(),
-    }
+pub(in crate::lower) fn replaced(v: &Value, map: &dyn Fn(&Value) -> Option<Value>) -> Value {
+    replace_nodes(v, &mut |v| {
+        if own_scope(v) {
+            return Some(v.clone());
+        }
+        map(v)
+    })
 }
 
 /// `v` with its member `k` set to `x`.
@@ -92,21 +84,23 @@ fn about_recipient(x: &Value, ev: &Value) -> Option<Result<(Value, Value), Refus
     let own = kind(sources) == Some("SameObject") && kind(args(sources)) == Some("Source");
     let other = !own && names(x, &source);
     if !names(x, &recipient) {
-        // The row of a tested recipient names the recipient, never the source. (One
-        // that tests its source too has no row: `gx-compile` refuses the event.)
+        // The row of a tested recipient names the recipient, and the source beside it. One
+        // that tests its source too is about the source.
         let any = kind(field(field(d, "recipients"), "Objects")) == Some("Any");
         let row = matches!(
             filter(sources),
             Ok(Filter::Any | Filter::SameObject(ObjRef::AttachedToSource))
         );
-        return (other && !any && row).then(|| Err(shape("damage trigger names its source")));
+        if !other || any || !row {
+            return None;
+        }
     }
     // One occurrence names one recipient; damage grouped by its source does not.
     if super::per(d) == Some(Per::Source) {
         return Some(Err(shape("damage recipients of one source")));
     }
-    if other {
-        return Some(Err(shape("damage trigger names both objects")));
+    if other && super::per(d) != Some(Per::SourceRecipient) {
+        return Some(Err(shape("damage trigger names its source")));
     }
     // Wrong lowering (CR 603.2): "that creature" is the source of the damage.
     let other_side = crate::toggle::on("damaged-object-as-source");
@@ -117,7 +111,10 @@ fn about_recipient(x: &Value, ev: &Value) -> Option<Result<(Value, Value), Refus
                 None,
             ))
         } else if source(v) {
-            Some(node("Source", None))
+            Some(match other {
+                true => node("Damage", Some(Value::Str("Source".into()))),
+                false => node("Source", None),
+            })
         } else {
             None
         }

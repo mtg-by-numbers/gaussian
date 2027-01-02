@@ -50,16 +50,62 @@ fn blob_ts_valued_link_ids_match_core_marks() {
     }
 }
 
-/// The rows whose owner canonical order leaves out are the two that say something of a seat (CR 611.2a). A
+/// The rows whose owner canonical order leaves out are those that say something of a seat (CR 611.2a). A
 /// choice made once a game has its owner's own history, so it is none of them.
 #[test]
 fn blob_seat_rule_link_ids_match_core_marks() {
-    use gx_core::marks::link::{GAME_RULE, UNTAP_SKIP};
+    use gx_core::marks::link::UNTAP_SKIP;
     for id in 0..=u16::MAX {
         assert_eq!(
             gx_blob::canon::is_seat_rule_link(id),
-            id == GAME_RULE || id == UNTAP_SKIP,
+            id == UNTAP_SKIP,
             "link id {id:#06X}"
         );
     }
+}
+
+/// `gx-blob::canon::frames` mirrors the frame kind bytes and frame-layout
+/// constants of `gx-core::control` (`gx-blob` sits below `gx-core` in the crate
+/// graph). Pin every one of the 16 `FrameKind`s and the activation/miracle
+/// constants equal so a change in `gx-core` breaks this test immediately.
+#[test]
+fn blob_frame_kinds_match_core_control() {
+    use gx_blob::canon::frames as b;
+    use gx_core::control::FrameKind as F;
+    use gx_state::event::emit as e;
+
+    let expected: [(F, u8); 16] = [
+        (F::Game, e::GAME_KIND),
+        (F::Turn, e::TURN_KIND),
+        (F::Step, e::STEP_KIND),
+        (F::Priority, e::PRIORITY_KIND),
+        (F::Cast, e::CAST_KIND),
+        (F::Activate, e::ACTIVATE_KIND),
+        (F::Resolve, e::RESOLVE_KIND),
+        (F::Choose, e::CHOOSE_KIND),
+        (F::TriggerOrder, b::TRIGGER_ORDER_KIND),
+        (F::Sba, b::SBA_KIND),
+        (F::Replace, e::REPLACE_KIND),
+        (F::DeclareAttackers, b::ATTACKERS_KIND),
+        (F::DeclareBlockers, b::BLOCKERS_KIND),
+        (F::CombatDamage, b::DAMAGE_KIND),
+        (F::Subgame, b::SUBGAME_KIND),
+        (F::Melee, b::MELEE_KIND),
+    ];
+    assert_eq!(expected.len(), F::ALL.len());
+    for (kind, got) in expected {
+        assert_eq!(kind as u8, got, "{kind:?}");
+    }
+    assert_eq!(
+        b::ACTIVATE_NO_STACK,
+        gx_core::control::activate::flag::NO_STACK
+    );
+    assert_eq!(
+        b::MIRACLE_CARD_OFFSET,
+        gx_state::store::d04_control_stack::FrameChoose::SIZE + 4
+    );
+    assert_eq!(
+        gx_blob::canon::SNEAK_ALT_COST,
+        u64::from(gx_prog::casting::alt::SNEAK)
+    );
 }

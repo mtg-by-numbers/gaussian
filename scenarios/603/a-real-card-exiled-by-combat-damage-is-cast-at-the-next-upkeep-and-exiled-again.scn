@@ -1,0 +1,59 @@
+# CR 603.7c, 608.2g, 614.1a. The creature's combat damage exiles a sorcery card from p1's graveyard. At the beginning of p1's
+# next upkeep p1 casts that card for nothing, though it is a sorcery, and it goes to exile, not to the graveyard.
+scenario a-real-card-exiled-by-combat-damage-is-cast-at-the-next-upkeep-and-exiled-again
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag trigger cast exile upkeep oracle multiplayer
+def "Hero Pack" oracle 3d5c98ff-fcf1-42bd-9533-2648791a4f45
+def "Hot Spike" oracle 2837888c-bfa8-4955-9334-0605ad409f7e
+
+[setup]
+card p1 battlefield "Hero Pack" as @p
+card p1 graveyard "Hot Spike" as @h
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @p p2
+p1 pass-to p1 damage
+
+[expect]
+life p2 36
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h exile
+
+[actions]
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @h
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+zone @h exile
+stack 0

@@ -1,6 +1,5 @@
 //! `gx-oracle::vizier::case::named`: the choose answers that name a dungeon or a
-//! card of the case, or divide an amount (CR 701.49, 400.11, 601.2d, 603.3d), and
-//! the ability another object grants.
+//! card of the case, or divide an amount (CR 701.49, 400.11, 601.2d, 603.3d).
 
 use super::{Act, Reader, uns};
 use crate::vizier::Refusal;
@@ -30,9 +29,10 @@ impl Reader<'_> {
             return None;
         }
         match (d.as_str(), v) {
-            // A venture's dungeon has no row in the program: no real dungeon lowers
-            // (CR 309.2, 701.49; `refuse_free_venture`), so there is nothing to name.
-            ("dungeon", Tok::Str(_)) => Some(Err(uns("engine:dungeon-not-lowered", s))),
+            ("dungeon", Tok::Str(name)) => Some(Ok(Act::ChooseDungeon {
+                by,
+                name: name.clone(),
+            })),
             // A card outside this game, named by its card and not by an object
             // (CR 400.11).
             ("component", Tok::Str(_)) => Some(Err(Refusal::unsupported(
@@ -61,27 +61,4 @@ impl Reader<'_> {
         }
         Ok(Act::ChooseDivision { by, shares })
     }
-}
-
-/// The refusal of `activate $x ability granted $g slot N ...`: an ability `$g`
-/// gives `$x` (CR 113.1a). `None` for any other form.
-pub(super) fn granted_ability(rest: &[Tok]) -> Option<Refusal> {
-    let [
-        Tok::Alias(_),
-        Tok::Word(a),
-        Tok::Word(g),
-        Tok::Alias(from),
-        Tok::Word(slot),
-        Tok::Int(n),
-        ..,
-    ] = rest
-    else {
-        return None;
-    };
-    (a == "ability" && g == "granted" && slot == "slot").then(|| {
-        Refusal::unsupported(
-            "action:activate-granted",
-            format!("ability {n} granted by ${from}"),
-        )
-    })
 }

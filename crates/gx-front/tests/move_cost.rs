@@ -9,7 +9,7 @@
 gx_alloc::install!();
 
 use gx_front::json::{Value, parse};
-use gx_front::lower::{ability, families};
+use gx_front::lower::{ability};
 use gx_ir::cost::CostPart;
 use gx_ir::effect::Destination;
 use gx_ir::filter::{ObjRef, ObjSet};
@@ -37,11 +37,6 @@ const SOURCE: &str = r#"{"args":{"kind":"Source"},"kind":"One"}"#;
 fn part(dest: &str, choose: &str, objects: &str) -> Result<CostPart, String> {
     let c = ability::cost(&json(&cost(dest, choose, objects)))?;
     c.parts.into_iter().nth(2).ok_or_else(|| "no part".into())
-}
-
-#[test]
-fn the_move_cost_kind_is_lowered() {
-    assert!(families::lowered("CostPart::Move"));
 }
 
 #[test]

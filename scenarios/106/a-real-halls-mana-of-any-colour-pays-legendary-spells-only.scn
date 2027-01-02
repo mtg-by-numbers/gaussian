@@ -1,0 +1,48 @@
+# A real land b3e28bcf-0ed0-4406-b615-68ddc55b349a taps for {C}, or with {1} for two mana in any
+# combination of colours spent only on legendary spells. One {W} and one {G} pay a {1}{W}
+# legendary creature, not a {1}{W} Cat; the ability of a legendary creature is no spell and is not
+# paid (CR 106.6, 205.4).
+scenario a-real-halls-mana-of-any-colour-pays-legendary-spells-only
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Hall" oracle b3e28bcf-0ed0-4406-b615-68ddc55b349a
+def "Stand-in Hero" oracle 1e4cf4a4-50a4-4856-bf7e-20899e8affd1
+def "Stand-in Cat" oracle 0eabe5e9-cb03-4481-9360-5e79eccd0631
+
+[setup]
+card p1 battlefield "Stand-in Hall" as @hall
+card p1 battlefield "Stand-in Hero" as @hero
+card p1 hand "Stand-in Hero" as @legend
+card p1 hand "Stand-in Cat" as @cat
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {3}
+turn p1 main1
+priority p1
+
+[expect]
+castable @legend
+not-castable @cat
+
+[actions]
+p1 activate @hall ability 1
+p1 choose 0
+p1 choose 4
+
+[expect]
+pool p1 4
+castable @legend
+not-castable @cat
+not-offered activate @hero
+
+[actions]
+p1 cast @legend
+
+[expect]
+zone @legend stack
+pool p1 2

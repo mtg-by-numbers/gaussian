@@ -1,0 +1,64 @@
+# At the beginning of combat p2 pays two for the ability of the planeswalker of p1 (Oracle id 3321c134), so
+# its creatures may attack that one and the other of its subtype (CR 508.1c, 608.2c).
+scenario a-real-planeswalker-is-attacked-only-by-who-paid
+cites 508.1c
+source cr-rule 508.1c
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Stand-in Architect" oracle 3321c134-bf5b-4f63-8035-fca0bbdfa86b
+def "Stand-in Walker" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+def "Stand-in Ranger" oracle 186b4def-4fff-4a2b-bcbf-5318b0ac5fa9
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wall" oracle cd4cadb4-3156-49bd-b36e-12ba5c85938b
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Architect" as @arch counter loyalty 5
+card p1 battlefield "Stand-in Walker" as @kin counter loyalty 3
+card p1 battlefield "Stand-in Ranger" as @ranger counter loyalty 3
+card p3 battlefield "Stand-in Walker" as @far counter loyalty 3
+card p2 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Wall" as @wall
+card p2 battlefield "Stand-in Forest" as @f1
+card p2 battlefield "Stand-in Forest" as @f2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 activate @f1
+p2 activate @f2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose yes
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers
+offered attack @bear @arch
+offered attack @bear @kin
+offered attack @bear @ranger
+offered attack @bear @far
+offered attack @bear p1
+not-offered attack @wall p1
+
+[actions]
+p2 attack @bear @arch
+
+[expect]
+attacking @bear

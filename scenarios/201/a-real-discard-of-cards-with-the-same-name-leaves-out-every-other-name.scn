@@ -1,0 +1,54 @@
+# The Sphinx's cost has its player discard two cards that are no lands and have the same name. Two Bears, two Shamblers and
+# two lands are in the hand: after one Bear only the other can be picked (CR 201.2a). Four cards are drawn.
+scenario a-real-discard-of-cards-with-the-same-name-leaves-out-every-other-name
+cites 201.2a
+source cr-rule 201.2a
+seats 4
+format commander
+tag cost discard names oracle multiplayer
+def "Test Sphinx" oracle 690df8d2-9538-4c51-b730-cee09ad0ef1c
+def "Test Bear" oracle bb52b3c3-09f0-4506-b7c0-250ab0b91866
+def "Test Shambler" oracle 17ae652c-b1c7-4dde-ae9e-50b9e286776c
+def "Test Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Test Sphinx" as @s
+card p1 hand "Test Bear" as @a
+card p1 hand "Test Bear" as @a2
+card p1 hand "Test Shambler" as @b
+card p1 hand "Test Shambler" as @b2
+card p1 hand "Test Land" as @l
+card p1 hand "Test Land"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s
+
+[expect]
+offered choose @b
+not-offered choose @l
+
+[actions]
+p1 choose @a
+
+[expect]
+offered choose @a2
+not-offered choose @b
+not-offered choose @b2
+
+[actions]
+p1 choose @a2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+zone @a2 graveyard
+count p1 hand 8

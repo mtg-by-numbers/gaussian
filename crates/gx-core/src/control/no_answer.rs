@@ -9,7 +9,8 @@
 //! target it has (CR 707.10c).
 //!
 //! The net hides nothing: each time it holds, the monitor of offers notes it (clause 3 of
-//! `R-OFF-4`), so the checks that arm the monitors fail on whatever offered the play.
+//! `R-OFF-4`), so the checks that arm the monitors fail on whatever offered the play. Only a
+//! departure in the middle of the announcement excuses it (CR 800.4g).
 //!
 //! Cost: one comparison for each question asked, nothing else until a list is empty.
 
@@ -18,7 +19,7 @@ use gx_state::mutant::monitor::{armed, note};
 use gx_state::rng::ChanceSource;
 
 use super::monitor::{self, Id};
-use super::{Ctx, FrameKind, FrameRef, GameStore, StepError, activate, cast, trigger};
+use super::{Ctx, FrameKind, FrameRef, GameStore, StepError, activate, cast, leave, trigger};
 
 /// Ends the announcement whose question at `f` lists no answer; whether it did.
 /// False for a frame that announces nothing: its question is posed as it is, and the
@@ -29,6 +30,11 @@ pub(super) fn end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<bool, StepError> {
+    let watched = monitor::LIVE && armed() & Id::OfferList.bit() != 0;
+    // A player who left in the middle took the last answer along: nothing wrong was offered (CR 800.4g).
+    let left = watched
+        && matches!(f.kind, FrameKind::Cast | FrameKind::Activate)
+        && leave::gone_since(cx, usize::from(f.at));
     match f.kind {
         FrameKind::Cast => {
             if !cast::keep_unlisted(cx, f)? {
@@ -44,7 +50,7 @@ pub(super) fn end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         _ => return Ok(false),
     }
     // What led here offered a play that cannot be finished: ended, but never unseen.
-    if monitor::LIVE && armed() & Id::OfferList.bit() != 0 {
+    if watched && !left {
         note(Id::OfferList as u8, 3, f.kind as u32);
     }
     Ok(true)

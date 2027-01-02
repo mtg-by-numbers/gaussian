@@ -1,0 +1,53 @@
+# Four seats. CR 602.2b, 608.1: a real {B}{G} 2/3 reach Spider (Oracle id
+# ad50214c-4d0e-4f95-9098-fd7d64dbf7f4) has an activated ability costing
+# {4}{B}{G}, tapping, and sacrificing itself to create 1/1 flying Insect
+# creature tokens equal to the number of card types among cards in its
+# controller's graveyard. With a land, an instant, and an artifact already in
+# graveyard, sacrificing the Spider as a cost adds the fourth card type
+# (creature) before resolution, creating four 1/1 flying Insect tokens.
+scenario real-std-spider-sac-card-types-insects-ad50214c-a2
+cites 602.2b 608.1
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle standard multiplayer activated sacrifice graveyard card-types tokens
+def "Stand-in Spider" oracle ad50214c-4d0e-4f95-9098-fd7d64dbf7f4
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bauble" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+
+[setup]
+card p1 battlefield "Stand-in Spider" as @spid
+card p1 graveyard "Stand-in Wood" as @gy_land
+card p1 graveyard "Stand-in Bolt" as @gy_inst
+card p1 graveyard "Stand-in Bauble" as @gy_art
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{B}{G}
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @spid 0
+
+[actions]
+p1 activate @spid ability 0
+
+[expect]
+zone @spid graveyard
+pool p1 0
+stack 1
+tokens p1 0 creature
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 4 creature
+token @in1 "1/1 Insect"
+has-keyword @in1 flying

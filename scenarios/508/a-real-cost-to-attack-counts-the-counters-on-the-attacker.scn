@@ -1,0 +1,66 @@
+# p2 has a creature (Oracle id ff6b52b7-ae3c-465b-b10e-901160e5230e): each creature with counters pays {1} for each counter on it, of any kind, to attack p2
+# or a planeswalker of p2 (CR 508.1h). A creature without a counter, and an attack on another player, cost nothing.
+scenario a-real-cost-to-attack-counts-the-counters-on-the-attacker
+cites 508.1h 508.1i
+source cr-rule 508.1h
+seats 4
+format commander
+tag oracle combat cost multiplayer
+def "Kind Warden" oracle ff6b52b7-ae3c-465b-b10e-901160e5230e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Stone" oracle 376ee366-e082-402f-b4db-6592fcfcacd2
+def "Timber Guide" oracle 04f2c320-dfcc-440a-9e24-3c2083d74e7c
+
+[setup]
+card p2 battlefield "Kind Warden" as @x
+card p2 battlefield "Timber Guide" as @w counter loyalty 5
+card p1 battlefield "Stand-in Bear" as @three counter +1/+1 1 counter charge 2
+card p1 battlefield "Stand-in Bear" as @one counter +1/+1 1
+card p1 battlefield "Stand-in Bear" as @none
+card p1 battlefield "Green Stone" as @s1
+card p1 battlefield "Green Stone" as @s2
+card p1 battlefield "Green Stone" as @s3
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+done-offered
+offered attack @none p2
+offered attack @one p2
+offered attack @three @w
+
+[actions]
+p1 attack @three @w
+
+[expect]
+not-offered attack @one p2
+not-offered attack @one @w
+offered attack @one p3
+offered attack @none p2
+
+[actions]
+p1 attack @none p2
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 activate @s1
+p1 activate @s2
+p1 activate @s3
+
+[expect]
+attacking @three
+attacking @none
+out-of-combat @one
+pool p1 0

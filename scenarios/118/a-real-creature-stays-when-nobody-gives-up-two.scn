@@ -1,0 +1,44 @@
+# 92042cad-09f5-464f-85ad-baad27e6d1eb enters and nobody who has two creatures gives them up. Nothing is
+# sacrificed, and the creature stays.
+scenario a-real-creature-stays-when-nobody-gives-up-two
+cites 118.12
+source cr-rule 118.12
+seats 4
+format duel
+tag trigger sacrifice choice oracle multiplayer
+def "Stand-in Beast" oracle 92042cad-09f5-464f-85ad-baad27e6d1eb
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Beast" as @s
+card p2 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Bear" as @b
+mana p1 {C}{C}{C}{B}{B}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 0
+
+[expect]
+zone @s battlefield
+zone @a battlefield
+decision p1 priority

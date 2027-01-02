@@ -1,6 +1,7 @@
 # Two permanents with the same once-each-turn permission give two uses, one
 # each (CR 601.3): the first cast spends one source's use, the second
 # the other's, and a third is refused.
+# The player says which (601.2a): either may leave and the other stay.
 scenario a-second-source-gives-a-second-use-of-a-once-each-turn-cast
 cites 601.3
 source cr-rule 601.3
@@ -26,6 +27,13 @@ priority p1
 
 [actions]
 p1 cast @bear as grave-limited
+
+# The player names the permission before the card moves (CR 601.2a).
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @lens
 
 # The second source's use is unspent, but a creature waits for an empty stack.
 [expect]

@@ -1,0 +1,56 @@
+# Four seats. p2 gains control of p3's real creature (7efd5d62-6da2-428a-98e3-5b842f668656) for the turn with a real sorcery (3dc8d15a-3ca7-4d1f-a819-c1b7f947a59e) and sacrifices
+# it: it deals 1 damage to a real creature (251cee41-30f5-4bba-93cd-31493a5ea051) of p1. Its controller as it left was p2, who gets the poison
+# counter. p3, who owns the card in the graveyard, gets none.
+scenario a-real-creature-poisons-who-controlled-a-creature-sacrificed-to-deal-it-damage
+cites 603.1 608.2h
+source cr-rule 603.1
+seats 4
+format commander
+tag trigger damage oracle multiplayer
+def "Card Reap" oracle 251cee41-30f5-4bba-93cd-31493a5ea051
+def "Card Fan" oracle 7efd5d62-6da2-428a-98e3-5b842f668656
+def "Card Threat" oracle 3dc8d15a-3ca7-4d1f-a819-c1b7f947a59e
+
+[setup]
+card p1 battlefield "Card Reap" as @r
+card p2 hand "Card Threat" as @t
+card p3 battlefield "Card Fan" as @f
+mana p2 {2}{R}
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @t target @f
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @f p2
+
+[actions]
+p2 activate @f target @r
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @f graveyard
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+poison p2 1
+poison p3 0
+stack 0

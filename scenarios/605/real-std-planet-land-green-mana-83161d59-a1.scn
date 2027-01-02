@@ -1,0 +1,74 @@
+# Four seats. CR 605.3b, 117.1d: a real green Planet land (Oracle id
+# 83161d59-2520-4741-9328-e2a4a8b5d5bc) has a mana ability tapping to add {G}
+# without using the stack. Tapping p1's untapped copy adds {G} immediately so a
+# {G} creature becomes castable while a {R} instant does not, and once tapped
+# the ability is no longer offered; on p2's turn p2 taps a second copy for {G}
+# to cast a {G} creature.
+scenario real-std-planet-land-green-mana-83161d59-a1
+cites 605.3b 117.1d
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle standard multiplayer mana-ability land
+def "Stand-in Planet" oracle 83161d59-2520-4741-9328-e2a4a8b5d5bc
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Planet" as @pl1
+card p1 hand "Stand-in Elf" as @e1
+card p1 hand "Stand-in Bolt" as @bolt
+card p2 battlefield "Stand-in Planet" as @pl2
+card p2 hand "Stand-in Elf" as @e2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @pl1 0
+
+[actions]
+p1 activate @pl1 ability 0
+
+[expect]
+tapped @pl1
+count p1 stack 0
+pool p1 1
+castable @e1
+not-castable @bolt
+not-offered activate @pl1 0
+
+[actions]
+p1 cast @e1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @e1 battlefield
+pool p1 0
+
+[actions]
+p1 pass-to p2 main1
+p2 activate @pl2 ability 0
+
+[expect]
+tapped @pl2
+count p2 stack 0
+pool p2 1
+castable @e2
+
+[actions]
+p2 cast @e2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @e2 battlefield
+pool p2 0

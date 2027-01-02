@@ -10,6 +10,12 @@ use crate::ce::part::{Program, zone_bit};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, status};
 
+/// Whether `slot` is a sticker sheet, which is no card and no emblem and does nothing itself (CR 123.2).
+#[inline]
+pub fn is_sheet(slot: &Slot, prog: &dyn Program) -> bool {
+    prog.has_stickers() && prog.sticker_sheet(slot.card).is_some()
+}
+
 /// Whether `slot` is an emblem: in the command zone, no commander mark and a
 /// face with no card types (CR 114.3).
 #[inline]
@@ -17,6 +23,7 @@ pub fn is_emblem(slot: &Slot, prog: &dyn Program, n: usize) -> bool {
     slot.zone == zone::command(n)
         && slot.cmdr & 3 == 0
         && prog.face(slot.card, slot.face).types == 0
+        && !is_sheet(slot, prog)
 }
 
 /// Whether `slot` is a dungeon card in the command zone (CR 309.2b): not an
@@ -36,7 +43,7 @@ pub fn commands(slot: &Slot, prog: &dyn Program, n: usize) -> bool {
         return false;
     }
     let types = prog.face(slot.card, slot.face).types;
-    types == 0
+    (types == 0 && !is_sheet(slot, prog))
         || (types & crate::sba_cand::ty::CONSPIRACY != 0
             && slot.status & status::FACE_DOWN == 0
             // Engine point (CR 315.5): a conspiracy does nothing in the command zone.
@@ -79,8 +86,8 @@ pub fn static_zones(zones: u8, slot: &Slot, prog: &dyn Program, n: usize) -> u8 
 
 /// Bit position inside `02-signature`'s 16-bit `status` field (signature bit
 /// `64 + 15 = 79`, pre-approved reserve bit): snapshots whether the object is
-/// a commander (`slot.cmdr` marked, neither token nor copy; CR 903.3, 903.3a,
-/// 707.2) so every LKI capture preserves commander-ness across `Shuffle` and
+/// a commander ([`of`](gx_state::event::emit::commander::of); CR 903.3, 903.3a,
+/// 903.3c, 707.2) so every LKI capture preserves commander-ness across `Shuffle` and
 /// `SeatLeaves` (CR 608.2h, 800.4a).
 pub(crate) const STATUS_COMMANDER: u32 = 15;
 
@@ -95,7 +102,7 @@ pub(crate) fn status_bits(slot: &Slot, st: u16, zone_b: u8, types: u16) -> u64 {
         status::TRANSFORMED == 1 << 7
             && status::ATTACKING == 1 << 8
             && status::BLOCKING == 1 << 9
-            && status::SICK == 1 << 6
+            && status::SICK << 4 == 1 << gx_prog::filter::status::SICK
             // The filter's status atoms: slot bit 2 lands at signature bit 2;
             // slot bit 7 lands at signature bit 6.
             && status::FACE_DOWN == 1 << gx_prog::filter::status::FACE_DOWN
@@ -127,16 +134,17 @@ pub(crate) fn status_bits(slot: &Slot, st: u16, zone_b: u8, types: u16) -> u64 {
     } else if zone_b == zone_bit::STACK {
         b |= 1 << 11;
     }
-    if st & status::CARRIED == 0 && !ability && !emblem {
+    // Engine points (CR 108.2b, 111.6, 707.10a): a token or a spell copy counts as a card.
+    let carried = status::CARRIED
+        & !(u16::from(gx_state::mutant::on("token-counts-as-card")) * status::TOKEN)
+        & !(u16::from(gx_state::mutant::on("copy-counts-as-card")) * status::COPY);
+    if st & carried == 0 && !ability && !emblem {
         b |= 1 << 13;
     }
     if zone_b == zone_bit::BATTLEFIELD {
         b |= 1 << 14;
     }
-    if slot.cmdr & 3 != 0
-        && st & status::CARRIED == 0
-        && gx_state::event::emit::commander::index_of(slot.cmdr).is_some()
-    {
+    if gx_state::event::emit::commander::of(slot).is_some() {
         b |= 1 << STATUS_COMMANDER;
     }
     b

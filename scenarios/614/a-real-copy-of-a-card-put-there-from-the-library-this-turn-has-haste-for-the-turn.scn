@@ -1,0 +1,73 @@
+scenario a-real-copy-of-a-card-put-there-from-the-library-this-turn-has-haste-for-the-turn
+cites 614.1c 707.9b
+source cr-rule 614.1c
+seats 4
+format commander
+tag copy entry graveyard arrival haste oracle
+def "Late Healer" oracle 0afcf1eb-ac2c-4bb0-8823-9fe45968c2d9
+def "Field Healer" oracle 94688e62-f39f-41fd-9309-f16b715ef724
+def "Old Healer" oracle 3759f1de-eda1-4f09-b12b-ea5f5fc731d7
+
+[setup]
+life p1 20
+life p2 20
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+card p1 hand "Late Healer" as @e
+card p1 library "Field Healer" as @d
+card p1 library "Field Healer" as @x
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 9
+card p1 graveyard "Old Healer" as @o
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+mana p1 {R}{W}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @d graveyard
+count p1 graveyard 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @d
+offered choose @x
+not-offered choose @o
+
+[actions]
+p1 choose @d
+
+[expect]
+zone @e battlefield
+stats @e 3 2
+has-keyword @e lifelink
+has-keyword @e haste
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+stats @e 3 2
+has-keyword @e lifelink
+not-keyword @e haste

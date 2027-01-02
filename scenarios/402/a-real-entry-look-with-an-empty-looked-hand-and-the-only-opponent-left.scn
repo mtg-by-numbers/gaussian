@@ -1,0 +1,87 @@
+# Four seats; p2 and p3 leave before the turn, so p1 has one opponent, p4, whose
+# hand is empty. p1 casts a real creature (Oracle id 28d500ea). As it enters p1
+# chooses that only opponent, sees nothing, and still chooses a card type other
+# than creature (CR 402.3, 614.1c): every card type but creature is offered. A
+# card p4 draws later is known to p4 alone. Choosing instant makes p1's instant
+# cost {1} more; the creature remains the controller's and its type's tax holds
+# after the source changes controller and ends when the source is gone.
+scenario a-real-entry-look-with-an-empty-looked-hand-and-the-only-opponent-left
+cites 402.3
+source cr-rule 402.3
+seats 4
+format commander
+tag entry look hand oracle multiplayer
+def "Stand-in 28d500ea" oracle 28d500ea-720f-4332-891e-404fb03acb5c
+def "Stand-in 4457ed35" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in 14c8f55d" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in bc71ebf6" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in a3fb7228" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Stand-in 28d500ea" as @weaver
+card p1 hand "Stand-in 4457ed35" as @bolt
+card p1 battlefield "Stand-in bc71ebf6" as @w1
+card p1 battlefield "Stand-in bc71ebf6" as @w2
+card p1 battlefield "Stand-in bc71ebf6" as @w3
+card p1 battlefield "Stand-in a3fb7228" as @r1
+card p4 battlefield "Stand-in 14c8f55d" as @plain
+card p4 library "Stand-in 14c8f55d" as @later
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @bolt
+
+[actions]
+p2 concede
+p3 concede
+p1 cast @weaver pay @w1 pay @w2 pay @w3
+p1 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose 0
+offered choose 1
+not-offered choose 3
+offered choose 5
+offered choose 6
+offered choose 7
+offered choose 8
+offered choose 11
+offered choose 13
+
+[actions]
+p1 choose 6
+
+[expect]
+decision p1 priority main1
+zone @weaver battlefield
+not-offered cast @bolt
+
+[actions]
+p4 op DRAW p4 1
+
+[expect]
+known @later p4
+not-known @later p1
+
+[actions]
+p1 op EXCHANGE_CONTROL @weaver @plain
+p1 pass-to p1 main1
+
+[expect]
+controller @weaver p4
+controller @plain p1
+not-offered cast @bolt
+
+[actions]
+p1 op MOVE @weaver graveyard
+
+[expect]
+zone @weaver graveyard
+offered cast @bolt

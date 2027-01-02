@@ -687,7 +687,7 @@ fn counters_pump(kind: Option<gx_ir::effect::Counter>, of: ObjRef, n: i32) -> Ch
 fn a_pump_per_counter_on_the_source_compiles_to_the_counters_form() {
     // CR 122.1, 604.3: the kind's id in `arg`, `EXT_COUNTERS` in `ext`.
     use gx_ir::effect::Counter;
-    let id = u64::from(gx_compile::routine::counter::of(Counter::Charge).expect("an id"));
+    let id = u64::from(gx_compile::routine::counter::of(Counter::Charge, &Subtypes::default()).expect("an id"));
     let p = part(
         IrScope::Attached,
         counters_pump(Some(Counter::Charge), ObjRef::Source, 1),
@@ -769,6 +769,7 @@ fn an_amount_of_players_is_one_word_of_the_count() {
     let opponents = PlayerSet::Opponents(you);
     let word = |what, n, who| Ok(Op::ModPtCount(amount_word(what, n) | who));
     assert_eq!(op(Expr::Life(you)), word(amount::LIFE, 0, 0));
+    assert_eq!(op(Expr::Unspent(you)), word(amount::OF_IT, gx_prog::count::of_it::UNSPENT, 0));
     assert_eq!(op(Expr::Life(PlayerRef::Bound(0))), refused());
     assert_eq!(op(Expr::PartySize(you)), word(amount::PARTY, 0, 0));
     assert_eq!(op(Expr::PartySize(PlayerRef::Bound(0))), refused());
@@ -805,7 +806,7 @@ fn a_pump_by_an_amount_of_each_object_names_that_amount() {
     use gx_ir::filter::SharedProp;
     use gx_prog::count::{amount, amount_each, amount_word, of_it};
     let on = |c: Change| part(IrScope::This, c).map(|p| (p.op, p.ext));
-    let id = gx_compile::routine::counter::of(Counter::PlusOne).expect("an id");
+    let id = gx_compile::routine::counter::of(Counter::PlusOne, &Subtypes::default()).expect("an id");
     let word = amount_word(amount::COUNTERS_ON_IT, id);
     assert!(amount_each(word));
     assert_eq!(
@@ -831,6 +832,23 @@ fn a_pump_by_an_amount_of_each_object_names_that_amount() {
     let word = amount_word(amount::OF_IT, of_it::SHARING_TYPE);
     assert_eq!(sharing(CardType::Creature), Ok((Op::ModPtCount(word), 0)));
     assert!(sharing(CardType::Artifact).is_err());
+    // CR 109.3, 201.2a: another property, and whose, are in the word.
+    use gx_prog::count::{sharing_of, sharing_word};
+    use gx_prog::filter::host_ref::share;
+    let named = |more: Filter| {
+        on(counted_pump(battlefield(Filter::AllOf(vec![
+            Filter::Type(CardType::Creature),
+            Filter::Controller(Relation::You),
+            Filter::Not(Box::new(Filter::SameObject(IT))),
+            Filter::SharesNameWith(IT),
+            more,
+        ]))))
+    };
+    let word = sharing_word(share::NAME, true);
+    assert_eq!(sharing_of(word), (share::NAME, true));
+    assert_eq!(named(Filter::Any), Ok((Op::ModPtCount(word), 0)));
+    assert!(named(Filter::Token).is_err(), "the word has no such test");
+    assert!(named(Filter::SharesWith(SharedProp::Colours, IT)).is_err());
 }
 
 #[test]

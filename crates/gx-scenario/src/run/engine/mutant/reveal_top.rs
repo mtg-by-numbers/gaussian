@@ -17,6 +17,10 @@ group! {
     LandNamesCountedAsLands,
     /// "Still on top" never holds, so the card kept is never drawn (wrong, CR 701.20b).
     StillOnTopNever,
+    /// Copying a revealed card copies the source instead of the revealed card (wrong, CR 707.2, 701.20a).
+    RevealedCopyKeepsSelf,
+    /// A spell-type or mana-value filter on a `Matching` cast set is dropped (wrong, CR 601.3e, 608.2g).
+    PlayMatchingDropsFilter,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -53,16 +57,33 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2g"],
         &["a-kept-castable-card-is-drawn"],
     ),
+    (
+        M::RevealedCopyKeepsSelf,
+        &["707.2"],
+        &[
+            "a-real-shapeshifter-reveals-a-top-creature-and-copies-it-with-flying-until-end-of-turn",
+            "a-real-attacker-reveals-until-an-opponents-creature-and-copies-it-until-end-of-turn",
+            "a-real-creature-reveals-a-top-creature-and-copies-it-onto-other-creatures-you-control",
+            "a-real-enchantment-mills-an-opponents-top-creature-and-becomes-a-copy-of-it",
+        ],
+    ),
+    (
+        M::PlayMatchingDropsFilter,
+        &["608.2g"],
+        &["first-spell-reveal-decline-higher-mv-and-empty-library"],
+    ),
 ];
 
 /// The module each mutation breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::TestOfTopCardIgnored, "gx-front::lower::lanes::reveal_top"),
-    (M::TopCardOfTheController, "gx-compile::routine::reveal_top"),
-    (M::SecondCardIsRevealed, "gx-compile::routine::reveal_top"),
+    (M::TopCardOfTheController, "gx-compile::routine::reveal_set"),
+    (M::SecondCardIsRevealed, "gx-compile::routine::reveal_set"),
     (M::StillOnTopAlways, "gx-front::lower::lanes::reveal_top"),
     (M::LandNamesCountedAsLands, "gx-front::lower::lanes::reveal_top"),
     (M::StillOnTopNever, "gx-front::lower::lanes::reveal_top"),
+    (M::RevealedCopyKeepsSelf, "gx-front::lower::lanes::reveal_top"),
+    (M::PlayMatchingDropsFilter, "gx-front::lower::play"),
 ];
 
 /// The toggle name a wrong lowering or compile turns on.
@@ -74,5 +95,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::StillOnTopAlways => "reveal-top-still-on-top-always",
         M::LandNamesCountedAsLands => "reveal-top-land-names-counted-as-lands",
         M::StillOnTopNever => "reveal-top-still-on-top-never",
+        M::RevealedCopyKeepsSelf => "revealed-copy-keeps-self",
+        M::PlayMatchingDropsFilter => "play-matching-drops-filter",
     }
 }

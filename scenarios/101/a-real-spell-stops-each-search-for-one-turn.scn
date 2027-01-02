@@ -1,0 +1,73 @@
+# No player can search this turn, the one who cast the spell neither. In the next turn they can.
+scenario a-real-spell-stops-each-search-for-one-turn
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag oracle multiplayer search instant turn multiplayer
+def "Quiet Shelf" oracle b4b724bb-4c1c-4002-8eb8-bc8dd3f88e62
+def "Small Scout" oracle 1eb4c001-1115-4b99-bbbf-703eb551a381
+def "Plain Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Quiet Shelf" as @h
+card p1 hand "Small Scout" as @s
+card p2 hand "Small Scout" as @t
+card p3 hand "Small Scout" as @u
+card p1 library "Plain Ox" as @f
+card p1 library "Card Wood" as @k
+card p3 library "Card Wood" as @j
+mana p1 {U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h
+p1 choose 0
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @f hand
+
+[actions]
+p1 op MOVE @s battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+stack 0
+
+[actions]
+p1 op MOVE @t battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+stack 0
+
+[actions]
+p1 pass-to p2 upkeep
+p2 op MOVE @u battlefield
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p3 choose
+offered choose yes

@@ -5,22 +5,44 @@
 //! CR 400.7, 400.7e, 701.24, 701.26, 702.26b, 800.4a.
 
 use gx_prog::op::{Arg, Ctx, Instr, Opcode};
-use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::event::{EmitStore, Event, EventKind as K, Regions};
 use gx_state::rng::{ChanceSource, MAX_SHUFFLE};
 use gx_state::store::ObjRef;
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, status};
 
 use super::{Exec, ExecError, Routine, SEAT_LIMIT, amount, each, live};
 
 /// Slot index of live `ObjRef` `v` if it exists (CR 702.26b: phased-out
-/// battlefield permanents are treated as though they do not exist).
+/// battlefield permanents are treated as though they do not exist; [`ceased`]).
 #[inline]
 pub(super) fn live_existing<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<usize> {
     let si = live(g, v)?;
     let r = g.regions();
     let bf = zone::battlefield(r.n);
     let s = r.slots.get(si)?;
-    (!(s.zone == bf && s.status & status::PHASED_OUT != 0)).then_some(si)
+    (!(s.zone == bf && s.status & status::PHASED_OUT != 0 || ceased(&r, s))).then_some(si)
+}
+
+/// Whether the object `v` is the one it was: a permanent that is phased out has not left the battlefield
+/// (CR 610.3a, 702.26d; [`ceased`]).
+pub(super) fn has_not_left<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> bool {
+    // Engine point (CR 702.26d): wrong, one that is phased out has left.
+    if gx_state::mutant::on("phased-out-source-has-left") {
+        return live_existing(g, v).is_some();
+    }
+    let there = live(g, v);
+    let r = g.regions();
+    there
+        .and_then(|si| r.slots.get(si))
+        .is_some_and(|s| !ceased(&r, s))
+}
+
+/// Whether `s` is the resolving object itself, of a player who has left: its text goes on, but there is no
+/// such object to find or act on any more (CR 608.2m, 800.4a).
+pub(super) fn ceased<B: ?Sized>(r: &Regions<'_, B>, s: &Slot) -> bool {
+    zone::ceased(s, r.n, zone::left_seats(&r.header.seat_fields))
+        && !gx_state::mutant::on("departed-spell-moves-itself")
 }
 
 impl Exec<'_> {
@@ -113,19 +135,31 @@ impl Exec<'_> {
     }
 
     /// `SHUFFLE seat`: shuffles `seat`'s library (CR 701.24a, 800.4a).
-    pub(super) fn shuffle_op<G: EmitStore + ?Sized, C: ChanceSource>(
+    pub(super) fn shuffle_op<G: EmitStore + gx_view::derive::Source, C: ChanceSource>(
         &mut self,
         g: &mut G,
+        d: &mut G::Derived,
         chance: &mut C,
         routine: &Routine<'_>,
         ins: &Instr,
         pc: u16,
-    ) -> Result<(), ExecError> {
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: gx_view::derive::Buffer,
+    {
         let Some(v) = self.val(routine, ins.args[0], pc, ins.op)? else {
             return Ok(());
         };
-        let s = Self::seat(g, v, pc, ins.op)?;
+        let if_searched = v & 0x100 != 0;
+        let s = Self::seat(g, v & !0x100, pc, ins.op)?;
         if each::left(g, s) {
+            return Ok(());
+        }
+        // CR 101.2, 701.23a: a search-conditioned shuffle skips a player barred from searching.
+        if if_searched
+            && !gx_state::mutant::on("barred-search-still-shuffles")
+            && self.cant(g, d, (s, gx_prog::player_rule::kind::CANT_SEARCH), pc)?
+        {
             return Ok(());
         }
         // The order is drawn against the library as it is now; rows
@@ -180,10 +214,11 @@ impl Exec<'_> {
             } else {
                 // CR 122.1d: a stun counter is removed instead of untapping.
                 let r = g.regions();
-                r.slots.get(si).map_or_else(
+                let ev = r.slots.get(si).map_or_else(
                     || Event::untap(0, si as u32),
                     |s| crate::stun::untap_or_unstun(si as u16, r.counter_spill, s),
-                )
+                );
+                self.tie(ev)
             };
             self.stage(ev, pc)?;
         }

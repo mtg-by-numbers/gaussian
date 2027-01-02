@@ -1,0 +1,30 @@
+# The spell costs {1} more. Helpers pay for the X alone, so nothing pays for the tax, whatever X is.
+scenario waterbend-x-of-285046f6-is-not-cast-where-a-tax-is-left
+cites 701.67b
+source cr-rule 701.67b
+seats 4
+format commander
+tag cost activate oracle multiplayer
+def "Card Spell" oracle 285046f6-b3c4-4eb7-8712-9dffebabc762
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Relic" oracle 011ff7a5-6bce-4784-a19b-e74f7b49b8f1
+def "Black Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card Tax" oracle 9b7f1d05-707c-4ed3-9f0e-8ced1232c2ee
+
+[setup]
+card p1 hand "Card Spell" as @s
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Bear" as @d sick
+card p1 battlefield "Stand-in Relic" as @r
+card p2 battlefield "Card Tax"
+mana p1 {U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @s

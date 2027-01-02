@@ -1,0 +1,59 @@
+# "Equip—Pay {3} or discard a card" is paid one way of two (CR 602.2b): with three lands and a card in hand
+# both are offered, with an empty hand the mana alone.
+scenario an-equip-ability-costs-three-mana-or-a-discard
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Card A" oracle 01ab7724-1967-4da6-aebd-3729983d6a0e
+def "Creature A" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 hand "Creature A" as @h
+card p1 battlefield "Land" as @l1
+card p1 battlefield "Land" as @l2
+card p1 battlefield "Land" as @l3
+card p1 battlefield "Creature A" as @x
+card p1 battlefield "Creature A" as @y
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @a 0
+offered activate @a 1
+
+[actions]
+p1 activate @a ability 1 target @x discard @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h graveyard
+power @x 4
+untapped @l1
+offered activate @a 0
+not-offered activate @a 1
+
+[actions]
+p1 activate @l1
+p1 activate @l2
+p1 activate @l3
+p1 activate @a ability 0 target @y
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @x 2
+power @y 4
+pool p1 0

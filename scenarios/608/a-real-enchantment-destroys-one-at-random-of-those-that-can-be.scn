@@ -1,0 +1,37 @@
+# The permanent that a real enchantment (Oracle id fc1eb1c9) destroys at random is one of those that are not
+# indestructible (ruling of 2018-04-27): with one of each, the creature is destroyed whatever is drawn.
+scenario a-real-enchantment-destroys-one-at-random-of-those-that-can-be
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag counters oracle multiplayer
+def "Wild Volley" oracle fc1eb1c9-b22b-41a1-8b13-94a0e758db0f
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Heavy Band" oracle 3aa83ed2-f48b-4ce6-a614-2c54ddf50538
+
+[setup]
+card p1 battlefield "Wild Volley" as @x
+card p2 battlefield "Ash Bear" as @a counter aim 1
+card p3 battlefield "Heavy Band" as @r counter aim 2
+tape pick 2 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+zone @r battlefield

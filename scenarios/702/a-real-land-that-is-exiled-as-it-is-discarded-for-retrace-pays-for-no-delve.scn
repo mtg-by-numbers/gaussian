@@ -1,0 +1,29 @@
+# With an effect that exiles what would go to a graveyard, the land discarded for retrace is no card there: four others
+# and {B} leave one generic mana unpaid (CR 614.1a, 614.6, 702.66a, 601.2h).
+scenario a-real-land-that-is-exiled-as-it-is-discarded-for-retrace-pays-for-no-delve
+cites 702.66a
+source cr-rule 702.66a
+seats 4
+format commander
+tag oracle cost mana multiplayer
+def "Stand-in Teacher" oracle dbcbdf37-c40f-4068-b4a7-a849cab1056c
+def "Stand-in Rest" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+def "Stand-in Delver" oracle 837e3fde-241f-4826-ad04-f146fdcf2278
+def "Stand-in Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Teacher"
+card p1 battlefield "Stand-in Rest"
+card p1 graveyard "Stand-in Delver" as @d
+card p1 graveyard "Filler Card" x 4
+card p1 hand "Stand-in Land" as @land
+mana p1 {B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @d retrace

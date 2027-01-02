@@ -1,0 +1,92 @@
+# CR 301.5, 702.6a: a real {W} Flash Equipment (Oracle id
+# 0ea2a099-7c81-4012-8148-4d377f2d64e1) has Equip {3} and grants +1/+0. Even
+# though the Equipment itself has flash, its Equip ability is sorcery-only and
+# is not offered on p2's turn; on p1's main phase it attaches to a controlled
+# creature (not p2's) for 3/2 and moves to a second ally on re-equip. Four
+# seats.
+scenario real-std-flash-equipment-equip-still-sorcery-only-0ea2a099-a3
+cites 702.6a
+source cr-rule 702.6a
+seats 4
+format commander
+tag oracle multiplayer equip sorcery attach
+def "Stand-in Blade" oracle 0ea2a099-7c81-4012-8148-4d377f2d64e1
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Blade" as @blade
+card p1 battlefield "Stand-in Bear" as @a1
+card p1 battlefield "Stand-in Bear" as @a2
+card p1 battlefield "Stand-in Wood" as @w1
+card p1 battlefield "Stand-in Wood" as @w2
+card p1 battlefield "Stand-in Wood" as @w3
+card p1 battlefield "Stand-in Wood" as @w4
+card p1 battlefield "Stand-in Wood" as @w5
+card p1 battlefield "Stand-in Wood" as @w6
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @blade 0
+
+[actions]
+p1 pass
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 main1
+
+[expect]
+offered activate @blade 0
+
+[actions]
+p1 activate @w1
+p1 activate @w2
+p1 activate @w3
+p1 activate @blade ability 0
+
+[expect]
+decision p1 choose
+offered choose @a1
+not-offered choose @foe
+
+[actions]
+p1 choose @a1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @blade @a1
+power @a1 3
+toughness @a1 2
+
+[actions]
+p1 activate @w4
+p1 activate @w5
+p1 activate @w6
+p1 activate @blade ability 0 target @a2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @blade @a2
+power @a1 2
+power @a2 3

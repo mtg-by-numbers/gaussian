@@ -1,0 +1,71 @@
+# Four seats. CR 603.3 (rulings 2026-03-20): a real {10} 7/7 reach legendary
+# Avatar (Oracle id a3e10b9b-9349-4b44-a46c-c825293dbd05) triggers on attack to
+# optionally cast target instant or sorcery card from its controller's
+# graveyard without paying its mana cost, exiling it if it would be put into
+# the graveyard. Attacking p2 offers only the instant in p1's graveyard (not a
+# creature card); casting it for free targeting p3 deals 3 damage to p3 and
+# exiles the spell instead of returning it to the graveyard.
+scenario real-std-attack-free-cast-gy-spell-exile-a3e10b9b-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger attack graveyard-cast exile
+def "Stand-in Archaic" oracle a3e10b9b-9349-4b44-a46c-c825293dbd05
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Archaic" as @arch
+card p1 graveyard "Stand-in Bolt" as @gy_bolt
+card p1 graveyard "Stand-in Bear" as @gy_crea
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @arch p2
+
+[expect]
+offered target @gy_bolt
+not-offered target @gy_crea
+
+[actions]
+p1 choose target @gy_bolt
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 choose target p3
+
+[expect]
+zone @gy_bolt stack
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+zone @gy_bolt exile

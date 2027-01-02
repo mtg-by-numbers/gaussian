@@ -1,0 +1,55 @@
+# Four seats. A real creature (Oracle id c2affd47-2404-44b0-a571-e64e948130eb) owned by p1
+# is stolen by p2 with a control-changing Aura (Oracle id 77db8db4-9fe4-478e-b919-5348b0b87b0d).
+# It triggers on p2's upkeep (not p1's), and p2 pays by discarding to keep it (CR 702.24a).
+scenario a-real-sphinx-stolen-by-another-player-triggers-and-is-paid-by-new-controller
+cites 702.24a
+source cr-rule 702.24a
+seats 4
+format commander
+tag keyword trigger cost discard control oracle multiplayer
+def "Stand-in Sphinx" oracle c2affd47-2404-44b0-a571-e64e948130eb
+def "Stand-in Steal" oracle 77db8db4-9fe4-478e-b919-5348b0b87b0d
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Sphinx" as @s
+card p2 hand "Stand-in Steal" as @steal
+mana p2 {4}{U}{U}
+card p2 hand "Stand-in Forest" as @h2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 end
+priority p1
+
+[actions]
+p1 pass
+p2 cast @steal x 3 target @s
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+counter @s age 1
+decision p2 choose
+
+[actions]
+p2 choose 1
+p2 choose @h2
+
+[expect]
+zone @s battlefield
+controller @s p2
+counter @s age 1
+zone @h2 graveyard
+decision p2 priority upkeep

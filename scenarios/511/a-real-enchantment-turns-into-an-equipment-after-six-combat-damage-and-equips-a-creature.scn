@@ -1,0 +1,60 @@
+# Four seats. p1 controls a real enchantment (9c0255ff-6579-4ce4-810d-01df9922ab33) that gives a creature (4cfd04b3-57bd-4860-8b47-57a0fd0a23fa) +2/+0. It and another deal 6 or more combat
+# damage to p2: at the end of combat the enchantment transforms and is attached to a creature.
+scenario a-real-enchantment-turns-into-an-equipment-after-six-combat-damage-and-equips-a-creature
+cites 511.2
+source cr-rule 511.2
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Quest" oracle 9c0255ff-6579-4ce4-810d-01df9922ab33
+def "Card Hasty" oracle 4cfd04b3-57bd-4860-8b47-57a0fd0a23fa
+
+[setup]
+card p1 battlefield "Card Quest" as @w
+card p1 battlefield "Card Hasty" as @b
+card p1 battlefield "Card Hasty" as @c
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @b 5
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b p2
+p1 attack @c p2
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 32
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c
+
+[expect]
+stack 0
+attached @w @c
+power @c 5

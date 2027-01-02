@@ -1,0 +1,42 @@
+# A face-down creature has no name and is 2/2: that is what a copy of it is, face up (CR 708.2a, 707.2), and
+# no token of the kind the effect named is made.
+# Real Oracle cards:
+# - Card A (df702b0c-e011-497f-ae29-9876efac4a4c): an Aura on an artifact or creature of yours: the first tokens of each turn may be copies of that permanent.
+# - Card M (0aae277e-e58e-4115-b5fd-0459451e17ec): a creature with morph.
+# - Card S (76a6ddc2-f894-4331-89a9-87ca16efd0c0): a sorcery: two artifact creature tokens.
+scenario a-real-aura-copies-a-face-down-host-as-it-lies
+cites 708.2a
+source cr-rule 708.2a
+seats 2
+format duel
+tag replace token copy oracle aura
+def "Card A" oracle df702b0c-e011-497f-ae29-9876efac4a4c
+def "Card M" oracle 0aae277e-e58e-4115-b5fd-0459451e17ec
+def "Card S" oracle 76a6ddc2-f894-4331-89a9-87ca16efd0c0
+
+[setup]
+card p1 battlefield "Card M" as @g face-down
+card p1 battlefield "Card A" attached @g as @a
+card p1 hand "Card S" as @s1
+mana p1 {W}{1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+[actions]
+p1 cast @s1
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @a
+
+[expect]
+tokens p1 2 creature
+tokens p1 0 artifact
+token @c "2/2"
+stats @c 2 2
+decision p1 priority main1

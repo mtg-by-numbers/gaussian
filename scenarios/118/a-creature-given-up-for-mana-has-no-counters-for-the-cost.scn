@@ -1,0 +1,25 @@
+# A real artifact creature (Oracle id e123fd7d) draws a card for {2} and two +1/+1 counters taken off the artifacts of its
+# player. The mana can only come from an artifact that sacrifices a creature
+# (Oracle id 4d18bcba), and the creature there holds the counters: once it is gone they can't be removed (CR 118.3, 602.2b).
+scenario a-creature-given-up-for-mana-has-no-counters-for-the-cost
+cites 118.3 602.2b
+source cr-rule 118.3
+seats 4
+format commander
+tag activate cost counters oracle
+def "Stand-in Weaver" oracle e123fd7d-ace9-48a4-9510-eedcc837d8e8
+def "Stand-in Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+
+[setup]
+card p1 battlefield "Stand-in Weaver" as @a counter +1/+1 2
+card p1 battlefield "Stand-in Altar" as @altar
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @altar
+not-offered activate @a 1

@@ -1,0 +1,46 @@
+# CR 603.2, 118.12. Its controller does not pay for the ability of the creature with Oracle id d8c95a86: the loyalty
+# ability it heard is not copied and resolves once.
+scenario a-real-creature-is-not-paid-and-copies-no-loyalty-ability
+cites 603.2
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger activate copy stack oracle multiplayer
+def "Card D" oracle d8c95a86-2f05-44f9-8ed7-b1798eaed42f
+def "Card L" oracle 536c1112-694f-42f8-a7b1-604389e54a95
+
+[setup]
+card p1 battlefield "Card D" as @d
+card p1 battlefield "Card L" as @l counter loyalty 3
+mana p1 {1}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @l ability 0 target p2
+[expect]
+events TriggerPend 1
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+life p2 39
+stack 0

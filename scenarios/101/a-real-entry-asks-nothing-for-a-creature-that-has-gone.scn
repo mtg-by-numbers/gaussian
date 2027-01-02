@@ -1,0 +1,30 @@
+# The creature the counters would go to has left the battlefield before its ability resolves: no
+# number is asked for (CR 101.3, 608.2d, 122.5), and the counters stay.
+scenario a-real-entry-asks-nothing-for-a-creature-that-has-gone
+cites 101.3
+source cr-rule 101.3
+seats 2
+tag counter oracle
+def "Stand-in Taker" oracle ff6427f6-d2b1-4e33-984d-c06bd15d7c2c
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Taker" as @m
+card p1 battlefield "Stand-in Bear" as @a counter +1/+1 2
+mana p1 {W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m
+p1 pass
+p2 pass
+p1 op EXILE @m
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority
+counter @a +1/+1 2

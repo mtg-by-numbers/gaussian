@@ -1,0 +1,51 @@
+# Four seats. p1 casts a real flashback blink sorcery (Oracle id 2d72454f-3d87-4acc-9f46-b8c579f44af8)
+# targeting p1's own nonlegendary creature: it returns under p1's control untapped with a
+# +1/+1 counter. Then p1 casts it from graveyard for flashback targeting p2's creature:
+# it returns under p2's control tapped with no +1/+1 counter, and the spell is exiled
+# (CR 400.7, 702.34a, ruling 2025-06-06).
+scenario a-real-flashback-blink-buffs-own-creature-and-taps-opponents
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag spell exile blink flashback counters tap oracle multiplayer
+def "Sacred Blink" oracle 2d72454f-3d87-4acc-9f46-b8c579f44af8
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Sacred Blink" as @spell
+mana p1 {1}{W}{W}{U}{U}
+card p1 battlefield "Plain Cub" as @mine
+card p2 battlefield "Plain Cub" as @opp
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target @mine
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spell graveyard
+zone @mine battlefield
+untapped @mine
+counter @mine +1/+1 1
+
+[actions]
+p1 cast @spell as flashback target @opp
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spell exile
+zone @opp battlefield
+tapped @opp
+counter @opp +1/+1 0

@@ -153,8 +153,8 @@ block map by blocker on the wire (gorge's `group`) and by attacker for the perso
 | the creature must attack or block if able | `AttackRequire`, goad, `BlockRequire`, lure (508.1d, 509.1c) | `required` |
 | blocker bounds of the attacker | `BlockerBound`, menace (702.111b), `MaxBlockers` | `min_blockers`, `max_blockers` |
 | a blocker may block more than one | `BlockCapacity` | `groupLimits` for its group |
-| at most N attack or block | `CountBound` | `groupLimit` or a per-defender cap |
-| can't attack or block alone, or only alone | `Alone` (506.5) | `alone_restricted`, `alone_only`, `companion_need` |
+| at most N attack or block | `Company` (most) | `groupLimit` or a per-defender cap |
+| can't attack or block alone, or only alone | `Company` (506.5) | `alone_restricted`, `alone_only`, `companion_need` |
 | the pair's cost | `AttackCost`, `BlockCost` (508.1g, 508.1h, 509.1d) | `value` under `maxSum`, `cost_life`, `cost_taps`, `cost_phyrexian` |
 | the requirement maximum `M` | the flow (508.1d, 509.1c) | none in gorge; proposed `required_units` on the decision |
 

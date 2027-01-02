@@ -1,0 +1,68 @@
+# A borrowed creature deals combat damage and becomes foretold (CR 702.143d). Its owner may look at it and cast it in their next turn; the player who had it may
+# not.
+scenario a-real-borrowed-creature-that-deals-damage-is-foretold-for-its-owner
+cites 702.143d
+source cr-rule 702.143d
+seats 4
+format commander
+tag faces oracle
+def "Told Soldier" oracle 02a45719-ee4a-49c4-96ec-a140cd6e1547
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Mind Grip" oracle cd0d7141-46d2-4aa3-bc77-6b3b4513803e
+
+[setup]
+card p2 battlefield "Told Soldier" as @x
+card p1 battlefield "Mind Grip" attached @x as @c
+card p2 battlefield "Green Wood" as @f
+card p2 battlefield "Green Wood" as @g
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x exile
+known-to @x p2
+hidden-from @x p1
+hidden-from @x p3
+zone @c graveyard
+
+[actions]
+p1 pass-to p2 main1
+p2 activate @f
+p2 activate @g
+p2 cast @x as foretold
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @x battlefield
+controller @x p2

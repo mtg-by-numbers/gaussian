@@ -35,6 +35,7 @@ use super::super::slot::{self, MultiShape, SlotMana, lost_ab};
 use super::super::{Ctx, GameStore, StepError, mana_mask};
 use super::{Budget, Pools, STARVED, Skip, bit, clear_bit, has_tap_leg, set_bit};
 use crate::control::activate::bar::Lost;
+use crate::control::activate::question::after;
 use crate::control::activate::walk::decode_overflow_slot;
 use crate::control::activate::{SLOT_WORDS, bits, costs, pay, plain, try_ready};
 use crate::mana::coupled::flex_word;
@@ -97,11 +98,11 @@ fn tap_leg<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     while want != 0 {
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
-        if plain::ability_in(&*cx.d, prog, at, slot, i).is_some_and(|(a, _)| has_tap_leg(&a)) {
+        if plain::ability_in(cx, at, slot, i).is_some_and(|(a, _)| has_tap_leg(&a)) {
             mask |= 1u64 << i;
         }
     }
-    let ab = plain::ability_in(&*cx.d, prog, at, slot, mask.trailing_zeros() as u8);
+    let ab = plain::ability_in(cx, at, slot, mask.trailing_zeros() as u8);
     Ok(ab.map(|(a, _)| (a, mask)))
 }
 
@@ -581,15 +582,15 @@ pub(super) fn is_counted_tap_source<
     while want != 0 {
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
-        let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, cand, i) else {
+        let Some((ab, _)) = plain::ability_in(cx, at, cand, i) else {
             break;
         };
         if !ab.mana
             || !ab.tap
-            || lost_ab(lost, cand, &ab)
+            || lost_ab(cx, lost, cand, &ab)
             || has_tap_leg(&ab)
-            || (costs::removes_self(&ab)
-                && bit(&pools.sac, cand)
+            || (bit(&pools.sac, cand)
+                && after::uses_up(cx, cand, &ab)
                 && (!bit(&pools.own_sac, cand)
                     || gx_state::mutant::on("tap-sac-source-also-helps")))
         {

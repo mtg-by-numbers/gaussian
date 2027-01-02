@@ -1,0 +1,56 @@
+# Three real creatures e75bec5c-538d-44ce-a6c7-85580d04fac8 tap for {R} each, spent only on an
+# Elemental spell or on a planeswalker spell of one planeswalker type. With one {R} of any use
+# they pay a {1}{R} Elemental and a {2}{R}{R} planeswalker of that type, not a {1}{R} Goblin nor a
+# {2}{R}{R} planeswalker of another type (CR 106.6, 205.3j).
+scenario a-real-cats-mana-pays-elemental-and-one-named-planeswalker-type
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Embercat" oracle e75bec5c-538d-44ce-a6c7-85580d04fac8
+def "Stand-in Cur" oracle 0d899095-cef7-43d2-aaf7-eb73b62f5ec8
+def "Stand-in Torchbearer" oracle 12cc800c-c7be-4811-8207-fd01a99cc892
+def "Stand-in Negotiator" oracle 2458aa66-5b20-4811-a4a4-8375ad0a6498
+def "Stand-in Raider" oracle 56c5afdc-6777-45c7-8e2c-3cadecb95c5a
+
+[setup]
+card p1 battlefield "Stand-in Embercat" as @e1
+card p1 battlefield "Stand-in Embercat" as @e2
+card p1 battlefield "Stand-in Embercat" as @e3
+card p1 hand "Stand-in Cur" as @elemental
+card p1 hand "Stand-in Torchbearer" as @named
+card p1 hand "Stand-in Negotiator" as @unnamed
+card p1 hand "Stand-in Raider" as @goblin
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {R}
+turn p1 main1
+priority p1
+
+[expect]
+castable @elemental
+castable @named
+not-castable @unnamed
+not-castable @goblin
+
+[actions]
+p1 activate @e1
+p1 activate @e2
+p1 activate @e3
+
+[expect]
+pool p1 4
+castable @elemental
+castable @named
+not-castable @unnamed
+not-castable @goblin
+
+[actions]
+p1 cast @named
+
+[expect]
+zone @named stack
+pool p1 0

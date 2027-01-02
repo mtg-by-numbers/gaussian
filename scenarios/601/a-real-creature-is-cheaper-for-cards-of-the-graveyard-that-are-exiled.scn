@@ -1,0 +1,45 @@
+# A creature for {6}{B}{B} costs {2} less for each creature card exiled from the graveyard: an artifact card is none.
+scenario a-real-creature-is-cheaper-for-cards-of-the-graveyard-that-are-exiled
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost oracle
+def "Stand-in Turtle" oracle 04238d49-941e-4298-8ef6-8e8e723f4034
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Petal" oracle 32e5339e-9e4f-46f8-b305-f9d6d3ba8bb5
+
+[setup]
+autopay
+mana p1 {B}{B}{B}{B}
+card p1 hand "Stand-in Turtle" as @s
+card p1 graveyard "Stand-in Bear" as @a
+card p1 graveyard "Stand-in Petal" as @h
+card p1 exile "Stand-in Bear" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @s
+
+[actions]
+p1 op MOVE @b graveyard
+
+[expect]
+castable @s
+
+[actions]
+p1 cast @s
+p1 choose @a
+p1 choose @b
+
+[expect]
+zone @s stack
+zone @a exile
+zone @b exile
+zone @h graveyard
+pool p1 0

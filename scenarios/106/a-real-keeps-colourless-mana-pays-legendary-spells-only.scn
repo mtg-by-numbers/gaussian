@@ -1,0 +1,44 @@
+# A real legendary land 362f25a6-01ff-4c53-be52-c6346a9b0065 taps with 2 life for {C}{C}, spent
+# only on legendary spells. With {1} of any use it pays a {3} legendary Eldrazi, not a {3} one
+# that is not legendary (CR 106.6, 119.4).
+scenario a-real-keeps-colourless-mana-pays-legendary-spells-only
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Keep" oracle 362f25a6-01ff-4c53-be52-c6346a9b0065
+def "Stand-in Scourge" oracle 55bc7f55-f73b-40b5-8912-9bf76c129ccc
+def "Stand-in Horror" oracle c8b0436e-16d2-4d48-a894-454d69a3743b
+
+[setup]
+card p1 battlefield "Stand-in Keep" as @keep
+card p1 hand "Stand-in Scourge" as @legend
+card p1 hand "Stand-in Horror" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {1}
+turn p1 main1
+priority p1
+
+[expect]
+castable @legend
+not-castable @other
+
+[actions]
+p1 activate @keep
+
+[expect]
+life p1 18
+pool p1 3
+castable @legend
+not-castable @other
+
+[actions]
+p1 cast @legend
+
+[expect]
+zone @legend stack
+pool p1 0

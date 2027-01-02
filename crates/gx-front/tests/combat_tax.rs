@@ -1,15 +1,19 @@
 //! The rule family's combat costs (`gx_front::lower::rule`, CR 508.1g-508.1h,
-//! 509.1d): a `CombatCost` the declaring player pays for one mana part lowers
-//! to an `AttackTax` (the seat, or the seat and its planeswalkers) or a
-//! `BlockTax`; everything else refuses by shape.
+//! 509.1d): a `CombatCost` the declaring player pays lowers to the one
+//! `Rule::DeclareCost`: what it is for (an attack on anyone, the seat, its
+//! planeswalkers or both; a block; being blocked) and what is paid, a counted
+//! number too. Everything else refuses by shape.
 
 gx_alloc::install!();
 
 use gx_front::ir::change::Change;
-use gx_front::ir::cost::ManaCost;
-use gx_front::ir::rule::Rule;
+use gx_front::ir::arith::Expr;
+use gx_front::ir::cost::{Cost, CostPart, ManaCost};
+use gx_front::ir::filter::{CardType, Filter, ObjRef};
+use gx_front::ir::rule::{Attacked, Declared, Rule};
+use gx_front::ir::value::Value;
 use gx_front::json;
-use gx_front::lower::{families, rule};
+use gx_front::lower::rule;
 
 fn change(text: &str) -> Option<Result<Change, String>> {
     let v = json::parse(text.as_bytes()).expect("valid json");
@@ -39,52 +43,94 @@ fn cost(part: &str) -> String {
     )
 }
 
-#[test]
-fn a_tax_on_the_seat_lowers_to_an_attack_tax() {
-    let args = format!(
-        r#"{{"CombatCost":{}}}"#,
-        cost(&format!(r#"{{"Attack":{{"Players":{YOU}}}}}"#))
-    );
-    let Rule::AttackTax { cost, walkers } = rule_of(&args) else {
-        panic!("not an attack tax");
+/// The one rule of the action `part` and the cost {2}.
+fn declares(part: &str) -> Declared {
+    let args = format!(r#"{{"CombatCost":{}}}"#, cost(part));
+    let Rule::DeclareCost { act, cost } = rule_of(&args) else {
+        panic!("not a cost of a declaration");
     };
+    let two = ManaCost {
+        generic: 2,
+        ..ManaCost::default()
+    };
+    assert_eq!(cost.parts, vec![CostPart::Mana(two)]);
+    act
+}
+
+/// CR 508.1h: whom the cost is about is part of the rule: anyone, the seat alone, the seat and the planeswalkers it
+/// controls, or those alone.
+#[test]
+fn an_attack_cost_says_whom_it_is_about() {
+    let walkers = format!(
+        r#"{{"Attack":{{"Objects":{{"kind":"AllOf","args":[{{"args":"Planeswalker","kind":"CardType"}},{{"args":{YOU},"kind":"ControlledBy"}}]}}}}}}"#
+    );
+    let table = [
+        (r#"{"Attack":"Any"}"#.to_owned(), None),
+        (
+            format!(r#"{{"Attack":{{"Players":{YOU}}}}}"#),
+            Some(Attacked::Player),
+        ),
+        (
+            format!(r#"{{"Attack":{{"PlayersAndPlaneswalkers":{YOU}}}}}"#),
+            Some(Attacked::PlayerOrPlaneswalkers),
+        ),
+        (walkers, Some(Attacked::Planeswalkers)),
+    ];
+    for (action, whom) in table {
+        assert_eq!(declares(&action), Declared::Attack(whom), "{action}");
+    }
+}
+
+/// CR 509.1d: a block costs for any attacker or for those of a quality, and being blocked costs too.
+#[test]
+fn a_block_cost_says_which_attackers_it_is_for() {
     assert_eq!(
-        cost,
-        ManaCost {
-            generic: 2,
-            ..ManaCost::default()
+        declares(r#"{"Block":{"kind":"Any"}}"#),
+        Declared::Block(Filter::Any)
+    );
+    assert_eq!(
+        declares(r#"{"Block":{"args":"Artifact","kind":"CardType"}}"#),
+        Declared::Block(Filter::Type(CardType::Artifact))
+    );
+    assert_eq!(
+        declares(r#"{"BeBlocked":{"kind":"Any"}}"#),
+        Declared::BeBlocked
+    );
+}
+
+/// "{1} for each +1/+1 counter on it" counts on the source, "{X}, where X is the number of counters on that creature"
+/// on the creature that is declared (CR 508.1h).
+#[test]
+fn a_counted_cost_says_whose_number_it_is() {
+    let of = |object: &str, kind: &str| {
+        let n = format!(
+            r#"{{"args":{{"information":"CurrentOrLastKnown","kind":{kind},"recipients":{{"args":{{"args":{{"kind":"{object}"}},"kind":"One"}},"kind":"Objects"}}}},"kind":"CountCounters"}}"#
+        );
+        let args = format!(
+            r#"{{"CombatCost":{{"action":{{"Attack":"Any"}},"cost":{{"parts":[{{"Repeated":{{"part":{{"Mana":[{{"Generic":1}}]}},"times":{n}}}}}]}},"payer":{{"kind":"DeclaringPlayer"}}}}}}"#
+        );
+        match rule_of(&args) {
+            Rule::DeclareCost {
+                act: Declared::Attack(None),
+                cost: Cost { parts },
+            } => parts,
+            other => panic!("not an attack cost: {other:?}"),
         }
-    );
-    assert!(!walkers, "Players is the seat alone");
-}
-
-/// CR 508.1h: the same cost over the seat and the planeswalkers it controls.
-#[test]
-fn a_tax_on_the_seat_and_its_planeswalkers_sets_walkers() {
-    let args = format!(
-        r#"{{"CombatCost":{}}}"#,
-        cost(&format!(
-            r#"{{"Attack":{{"PlayersAndPlaneswalkers":{YOU}}}}}"#
-        ))
-    );
-    let Rule::AttackTax { walkers, cost } = rule_of(&args) else {
-        panic!("not an attack tax");
     };
-    assert!(walkers);
-    assert_eq!(cost.generic, 2);
-}
-
-/// CR 509.1d: creatures can't block unless their controller pays.
-#[test]
-fn a_block_tax_lowers_to_a_block_tax() {
-    let args = format!(
-        r#"{{"CombatCost":{}}}"#,
-        cost(r#"{"Block":{"kind":"Any"}}"#)
-    );
-    let Rule::BlockTax(cost) = rule_of(&args) else {
-        panic!("not a block tax");
+    let counted = |parts: Vec<CostPart>| match &parts[..] {
+        [CostPart::ManaCounted { mana, x: Value::Expr(e) }] => {
+            assert_eq!(mana.x, 1);
+            match **e {
+                Expr::CountersOn(kind, on) => (kind.is_some(), on),
+                ref other => panic!("not counters: {other:?}"),
+            }
+        }
+        other => panic!("not a counted cost: {other:?}"),
     };
-    assert_eq!(cost.generic, 2);
+    let own = counted(of("Source", r#"{"PowerToughness":[1,1]}"#));
+    assert_eq!(own, (true, ObjRef::Source));
+    let theirs = counted(of("Affected", "null"));
+    assert!(matches!(theirs, (false, ObjRef::Bound(_))), "{theirs:?}");
 }
 
 /// Another payer, another cost, another action and another player set refuse
@@ -103,7 +149,7 @@ fn the_rest_refuses_by_shape() {
     assert_eq!(
         refused(&body(
             &attack,
-            r#"{"parts":[{"Life":{"args":2,"kind":"Constant"}}]}"#,
+            r#"{"parts":[{"NoSuchPart":{"args":2,"kind":"Constant"}}]}"#,
             r#"{"kind":"DeclaringPlayer"}"#
         )),
         "shape:combat cost"
@@ -118,15 +164,7 @@ fn the_rest_refuses_by_shape() {
     );
     assert_eq!(
         refused(&body(
-            r#"{"Attack":"Any"}"#,
-            mana,
-            r#"{"kind":"DeclaringPlayer"}"#
-        )),
-        "shape:combat action"
-    );
-    assert_eq!(
-        refused(&body(
-            r#"{"BeBlocked":{"kind":"Any"}}"#,
+            r#"{"Attack":{"Objects":{"args":"Creature","kind":"CardType"}}}"#,
             mana,
             r#"{"kind":"DeclaringPlayer"}"#
         )),
@@ -146,25 +184,4 @@ fn the_rest_refuses_by_shape() {
         )),
         "shape:combat key"
     );
-}
-
-/// The family registers `RuleChange::CombatCost` and the three kinds a tax's
-/// action reads at its new version: the card gate refuses a card by any schema
-/// kind `KINDS` lacks, so a tax's own kinds are named here even though a
-/// `Prohibit` of them still refuses by shape.
-#[test]
-fn the_family_registers_the_combat_cost_kinds() {
-    for k in [
-        "RuleChange::CombatCost",
-        "AttackDefenders::Players",
-        "AttackDefenders::PlayersAndPlaneswalkers",
-        "PlayerRef::DeclaringPlayer",
-    ] {
-        assert!(rule::KINDS.contains(&k), "{k}");
-    }
-    let f = families::ALL
-        .iter()
-        .find(|f| f.name == "rule")
-        .expect("the family is registered");
-    assert_eq!(f.version, rule::VERSION);
 }

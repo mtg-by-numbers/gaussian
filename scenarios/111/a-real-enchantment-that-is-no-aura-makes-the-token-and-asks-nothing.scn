@@ -1,0 +1,32 @@
+# Two seats. The creature that makes a token for each enchantment entering may move an Aura to it;
+# an enchantment that is no Aura makes the token, and nothing is asked (CR 111.2, 608.2c).
+scenario a-real-enchantment-that-is-no-aura-makes-the-token-and-asks-nothing
+cites 111.2
+source cr-rule 111.2
+seats 2
+format duel
+tag oracle attach token trigger
+def "Card A" oracle 9c77eb0a-543a-41db-ba1f-aa0163837ae0
+def "Card B" oracle e3886fe8-9b76-4613-8891-4ec74657c087
+
+[setup]
+card p1 battlefield "Card A" as @cat
+card p1 hand "Card B" as @flag
+await @made "Cat"
+mana p1 {1}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @flag
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority
+tokens p1 1 creature
+stats @made 3 3

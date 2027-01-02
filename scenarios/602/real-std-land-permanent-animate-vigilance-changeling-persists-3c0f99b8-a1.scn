@@ -1,0 +1,56 @@
+# CR 602.1c (ruling 2024-11-08): a real land (Oracle id
+# 3c0f99b8-0222-4fac-932a-eb5d77826564) activates {4} to permanently become a
+# 3/3 creature with vigilance and all creature types while remaining a land.
+# Animating a freshly played copy stops its {T} mana ability due to summoning
+# sickness, and because the effect has no duration it remains a 3/3 vigilance
+# land creature with all creature types on p2's turn. Four seats.
+scenario real-std-land-permanent-animate-vigilance-changeling-persists-3c0f99b8-a1
+cites 602.1c
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle multiplayer activated land animate vigilance all-creature-types
+def "Stand-in Sanct" oracle 3c0f99b8-0222-4fac-932a-eb5d77826564
+
+[setup]
+card p1 hand "Stand-in Sanct" as @land
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @land
+
+[expect]
+offered activate @land 0
+offered activate @land 1
+
+[actions]
+p1 activate @land ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @land 3
+toughness @land 3
+has-keyword @land vigilance
+subtype @land Elf
+subtype @land Wizard
+has-type @land land
+not-offered activate @land 0
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+power @land 3
+toughness @land 3
+has-keyword @land vigilance
+subtype @land Elf
+has-type @land land

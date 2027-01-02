@@ -1,0 +1,49 @@
+# Four seats. A real cast trigger counts the blue mana symbols in the mana cost
+# of the noncreature spell that was cast (CR 700.5, 202.2). A spell made blue by
+# a colour indicator has no blue mana symbol in its cost ({0}), so casting it
+# puts no ability on the stack; the blue spell it counters was cast and still makes its one.
+scenario a-real-cast-trigger-ignores-a-blue-spell-without-blue-symbols
+cites 700.5
+source cr-rule 700.5
+seats 4
+format commander
+tag oracle trigger cast token stack multiplayer
+def "Stand-in Caster" oracle dff11626-ad4d-443a-b7db-f508790b5fd2
+def "Stand-in Blue Spell" oracle 4262a726-d1da-4bdc-ab14-73212aa83f9c
+def "Stand-in Blue Costless Spell" oracle f3e213a4-ba5a-468a-93b3-c0a34e1bd725
+
+[setup]
+card p1 battlefield "Stand-in Caster" as @caster
+card p1 hand "Stand-in Blue Spell" as @spell
+card p1 hand "Stand-in Blue Costless Spell" as @free
+mana p1 {U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 cast @free target @spell
+
+[expect]
+stack 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spell graveyard
+tokens p1 1
+token @t1 "1/1 Merfolk"
+colour @t1 U
+power @caster 2

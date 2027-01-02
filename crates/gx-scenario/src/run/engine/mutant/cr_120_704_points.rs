@@ -139,8 +139,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::SbaPassNotRepeated,
-        &["704.3"],
-        &["state-based-actions-are-checked-again-until-none-apply"],
+        &["704.3", "704.5f", "704.5b"],
+        &[
+            "state-based-actions-are-checked-again-until-none-apply",
+            "a-real-creature-that-lost-its-counters-instead-of-being-destroyed-dies-as-a-0-0",
+            "a-real-instant-that-replaced-a-loss-draws-from-an-empty-library-and-the-player-loses",
+        ],
     ),
     (M::ZeroLifeSurvives, &["704.5a"], &["zero-life-loses"]),
     (

@@ -137,10 +137,12 @@ fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (spec, o, r, i, (seat, src)): Pick,
     a: u32,
 ) -> Result<(), StepError> {
-    let v = run::object_of(cx, a, o.slot)?;
+    let v = crate::control::cast::candidates::answered(cx, a, o.slot)?;
     let colours = target::source_colours(cx, src)?;
-    // CR 115.3: a spec that reads the earlier targets reads them off the stack object.
-    let q = if spec.filter.needs & gx_prog::filter::needs::TARGETS != 0 {
+    // CR 115.3, 607.5: a spec that reads the earlier targets or what is linked to the ability reads them
+    // off the stack object.
+    let named = spec.filter.needs & gx_prog::filter::needs::TARGETS != 0;
+    let q = if named || spec.filter.reads_linked() {
         o.to_u32()
     } else {
         src

@@ -21,7 +21,7 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, PullCx, Source};
 
 use super::{asks, changed, made_ref_in};
-use crate::chosen::{ENTERS_WHEN_LINK, ENTRY_COPY_LINK};
+use crate::chosen::{ENTERS_UNDER_LINK, ENTERS_WHEN_LINK, ENTRY_COPY_LINK};
 use crate::replace::{ReplError, Rows};
 
 /// The bit of a gate's `c` above the filter constant: it also enters tapped (CR 614.1d).
@@ -91,6 +91,7 @@ where
         // Engine point (CR 616.1c, wrong): the test is made before the copy is chosen.
         if !gx_state::mutant::on("enters-when-before-the-copy")
             && (asks::marked(rows.rows(), gate.a, ENTRY_COPY_LINK)
+                || asks::marked(rows.rows(), gate.a, ENTERS_UNDER_LINK)
                 || before && mi.is_some_and(|mi| may_copy(g, pcx.prog, rows.rows(), mi)))
         {
             i += 1;
@@ -130,7 +131,7 @@ fn may_copy<G: EmitStore + ?Sized>(
 ) -> bool {
     rows.get(mi).is_some_and(|mv| {
         let own = super::own::entering_move(g, prog, rows, mv, true, false);
-        super::own::asks_copy(own.and_then(|(_, e)| e), mv)
+        super::own::asks_first(own.and_then(|(_, e)| e), mv)
     })
 }
 
@@ -161,11 +162,26 @@ where
     if gx_state::mutant::on("enters-when-always") {
         return Ok(true);
     }
+    let f = filter(pcx.prog, gate).ok_or(ReplError::Staging)?;
+    enters_as(g, d, pcx, rows, (mi, gate.a), &f)
+}
+
+/// Whether the object `me` that the move at row `mi` makes passes `f` as it enters (CR 614.12).
+pub(super) fn enters_as<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    rows: &[Event],
+    (mi, me): (usize, u32),
+    f: &Filter,
+) -> Result<bool, ReplError>
+where
+    G::Derived: Buffer,
+{
     let mv = *rows.get(mi).ok_or(ReplError::Staging)?;
     let Some(si) = changed::move_slot(g, &mv) else {
         return Ok(false);
     };
-    let f = filter(pcx.prog, gate).ok_or(ReplError::Staging)?;
     // Engine point (CR 614.12, wrong): the card is read as it is printed.
     let printed = gx_state::mutant::on("enters-when-reads-printed");
     let Some(ent) = changed::as_it_enters(g, d, pcx, rows, (si, &mv), printed)? else {
@@ -176,7 +192,14 @@ where
         ..FilterCx::default()
     };
     let e = ent.entry(pcx.prog);
-    let mut as_there = chars::candidate(pcx.prog, &e, gate.a, &f, None);
-    chars::fill_family(&mut as_there, &f, &[], pcx.prog, &e); // CR 107.3: {X} in its cost
-    Ok(test(&f, &as_there, &cx))
+    let mut as_there = chars::candidate(pcx.prog, &e, me, f, None);
+    as_there.desig |= ent.desig();
+    chars::fill_family(
+        &mut as_there,
+        f,
+        (&[][..], &*g.regions().patches),
+        pcx.prog,
+        &e,
+    ); // CR 107.3: {X} in its cost
+    Ok(test(f, &as_there, &cx))
 }

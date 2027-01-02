@@ -1,0 +1,50 @@
+# CR 601.2f, 611.3a: the real half (Oracle id c8abde48) makes permanent
+# spells enchantments. An opponent's permanent makes enchantment spells cost {2} more (Oracle id e7faf8eb):
+# a {1}{G} creature spell isn't offered for three mana, and is for four.
+scenario a-real-spell-to-be-is-taxed-as-the-enchantment-it-will-be
+cites 601.2f 611.3a
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost tax oracle multiplayer
+def "Stand-in Room" oracle c8abde48-a07a-42a0-a43b-c357e6d9cad4
+def "Stand-in Tax" oracle e7faf8eb-e829-4109-8dfe-42865a23ba86
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Room" as @room
+card p2 battlefield "Stand-in Tax" as @t
+card p1 battlefield "Stand-in Forest" as @f1
+card p1 battlefield "Stand-in Forest" as @f2
+card p1 battlefield "Stand-in Forest" as @f3
+card p1 battlefield "Stand-in Forest" as @f4
+card p1 hand "Stand-in Cub" as @c
+mana p1 {W}{C}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @room face 1 as half
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+pool p1 0
+castable @c
+
+[actions]
+p1 activate @f1
+p1 activate @f2
+p1 activate @f3
+p1 cast @c
+p1 activate @f4
+
+[expect]
+stack 1
+pool p1 0

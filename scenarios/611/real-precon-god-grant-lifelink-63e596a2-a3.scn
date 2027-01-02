@@ -1,0 +1,80 @@
+# CR 611.1 (ruling 2020-01-24): a real {2}{W} Legendary Enchantment
+# Creature God (Oracle id 63e596a2-9126-4af6-8782-c38687d664ad) has a {1}{W}
+# activated ability that grants lifelink until end of turn to another target
+# creature. Even while devotion to white makes it a creature, it cannot target
+# itself; granting lifelink to an ally lets that ally's combat damage gain p1
+# life, and the lifelink expires on the next turn.
+scenario real-precon-god-grant-lifelink-63e596a2-a3
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag oracle activated lifelink combat multiplayer
+def "Stand-in God" oracle 63e596a2-9126-4af6-8782-c38687d664ad
+def "Stand-in Bird" oracle 0b3b2fb1-d5fe-4d14-985a-85f13cd60d9c
+def "Stand-in Soldier" oracle b3b9a87d-cb95-435c-90b6-037406cab32e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in God" as @god
+card p1 battlefield "Stand-in Bird" as @dev3
+card p1 battlefield "Stand-in Soldier" as @dev1
+card p1 battlefield "Stand-in Bear" as @ally
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @god ability 0
+
+[expect]
+decision p1 choose
+offered target @ally
+not-offered target @god
+
+[actions]
+p1 choose target @ally
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @ally lifelink
+not-keyword @god lifelink
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @ally p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @ally
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42
+life p2 38
+counter @ally +1/+1 1
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+not-keyword @ally lifelink

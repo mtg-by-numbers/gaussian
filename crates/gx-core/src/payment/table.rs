@@ -3,8 +3,8 @@
 //! | Record | Size | Lives | Holds |
 //! |---|---|---|---|
 //! | [`Row`] | 10 B | in a [`Seat`] | one mana ability of one object, as one way to use it |
-//! | [`Seat`] | 828 B | with the seat's cached supply | objects, rows, what rows pick, add and cost |
-//! | [`State`] | 120 B | on the stack, one a position | what paying changes, and nothing else |
+//! | [`Seat`] | 832 B | with the seat's cached supply | objects, rows, what rows pick, add and cost |
+//! | [`State`] | 124 B | on the stack, one a position | what paying changes, and nothing else |
 //! | [`Play`] | | on the stack, one a question | what is to be paid at the end ([`Board`] holds one with its table) |
 //!
 //! **Objects** are numbered 0 to 31 and stand for one bit in every set. An object is in the table
@@ -101,8 +101,19 @@ pub mod flag {
     pub const ENERGY: u8 = 1 << 3;
     /// Two bits from here: where the cost puts the source ([`super::Goes`]).
     pub const OWN: u32 = 4;
-    /// Two bits from here: where the cost puts what is picked ([`super::Goes`]).
+    /// Two bits from here: where the cost puts what is picked ([`super::Goes`]); where it picks nothing, one of
+    /// [`far`].
     pub const PICKED: u32 = 6;
+    /// What the effect does to the life of each other player, where a condition looks at that: the rules code
+    /// makes the step ([`super::Row::far`]).
+    pub mod far {
+        /// Each gets 1.
+        pub const GETS: u8 = 1 << super::PICKED;
+        /// Each loses 1.
+        pub const LOSES: u8 = 2 << super::PICKED;
+        /// The bits.
+        pub const BITS: u8 = 3 << super::PICKED;
+    }
 }
 
 /// One way to use one mana ability of one object. An ability has more than one row where its uses
@@ -154,6 +165,21 @@ impl Row {
         }
     }
 
+    /// Whether it changes one thing that a [`State`] does not hold, the life of others ([`flag::far`]). All else
+    /// that the row says holds.
+    pub const fn far(&self) -> bool {
+        self.pick == 0 && self.flags & flag::far::BITS != 0
+    }
+
+    /// [`Self::flags`] without that.
+    pub const fn near_flags(&self) -> u8 {
+        if self.far() {
+            self.flags & !flag::far::BITS
+        } else {
+            self.flags
+        }
+    }
+
     /// Where its cost puts its source.
     pub const fn own(&self) -> Goes {
         Goes::of(self.flags >> flag::OWN)
@@ -162,6 +188,20 @@ impl Row {
     /// Where its cost puts what it picks.
     pub const fn picked(&self) -> Goes {
         Goes::of(self.flags >> flag::PICKED)
+    }
+
+    /// The objects that it taps where its cost picks `picks`, its source among them.
+    pub const fn taps(&self, picks: Set) -> Set {
+        let own = if self.has(flag::TAP) {
+            super::step::bit(self.obj)
+        } else {
+            0
+        };
+        own | if matches!(self.picked(), Goes::Stays) {
+            picks
+        } else {
+            0
+        }
     }
 
     /// Whether `{T}` is its whole cost, so that whoever plays by hand can use it at any time
@@ -185,6 +225,9 @@ pub mod how {
     /// No mana: a way to help pay the total (CR 702.51a, 702.126a). One unit pays one generic pip or
     /// one pip of a type in the mask, is never in the pool and pays no fee.
     pub const HELP: u8 = 3 << 6;
+    /// The [`super::Yield::key`] of such a way that only a part of the play's cost allows: it pays a
+    /// generic pip, and all of them together no more than [`super::Play::most`] (CR 701.67b).
+    pub const CAPPED: u16 = 1;
     /// The bits.
     pub const BITS: u8 = 3 << 6;
 }
@@ -195,7 +238,7 @@ pub mod how {
 pub struct Yield {
     /// Fixed mana words (`gx_state::event::mana`), 0 for none.
     pub words: [u32; 2],
-    /// The key of the `n` units, their type left 0.
+    /// The key of the `n` units, their type left 0. Of a way to help: 0, or [`how::CAPPED`].
     pub key: u16,
     /// Bits 0 to 5: the types a unit can have (W, U, B, R, G, C); bits 6 and 7: [`how`].
     pub mask: u8,
@@ -258,6 +301,9 @@ pub struct Seat {
     pub tap_open: Set,
     /// The objects whose leaving does more than a [`State`] holds, of those that a row can make leave.
     pub go_open: Set,
+    /// Whether an open row looks at the table as it is begun: then no object is like another, and none
+    /// leaves for nothing.
+    pub heeds: bool,
     /// The rows.
     pub row: [Row; ROWS],
     /// The objects each pick set may take. One in another zone than [`Self::from`] says is one that
@@ -282,6 +328,9 @@ pub struct State {
     pub hand: Set,
     /// Those in the payer's graveyard now.
     pub yard: Set,
+    /// The objects with an ability that can be begun before its source leaves, used since one that still can be
+    /// paid for so had left: it was not begun before that ([`Seat::may`]).
+    pub again: Set,
     /// The life the payer has to pay with: 0 at the start for one who cannot pay life. Below 0 when
     /// an effect took more ([`flag::HURTS`]).
     pub life: i32,
@@ -322,6 +371,105 @@ pub struct Own {
     pub goes: Goes,
 }
 
+/// A part of the play's own cost that takes any number of objects with enough of a number together: it taps
+/// creatures by their power (CR 702.194a), or exiles cards of the graveyard by their mana value (CR 701.59a). Or one
+/// that takes so many objects which go together, as with different names: each adds 1, and [`Self::with`] says which.
+/// Or one that takes so many counters off permanents, which stay as they are: what a mana ability spends of those is
+/// read from the position ([`Self::cell`]), at each end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Sum {
+    /// What fits.
+    pub set: Set,
+    /// The zone it is taken from.
+    pub from: Zone,
+    /// What becomes of it.
+    pub goes: Goes,
+    /// Whether it is tapped for it.
+    pub taps: bool,
+    /// The total that it asks for.
+    pub need: u16,
+    /// What each object adds to it; nothing for one below 0, which is left out (CR 107.1b).
+    pub of: [u8; OBJS],
+    /// The objects that can pay it beside each: all of them for a total.
+    pub with: [Set; OBJS],
+    /// The cell ([`State::left`]) with more that each object adds, counted from 1; 0 for none.
+    pub cell: [u8; OBJS],
+}
+
+impl Own {
+    /// A part that nothing pays, whatever step is made, an open one too: the play is not paid for.
+    pub const NEVER: Self = Self {
+        set: 0,
+        from: Zone::Field,
+        n: u8::MAX,
+        goes: Goes::Stays,
+    };
+
+    /// Whether it takes cards out of the graveyard.
+    pub const fn digs(&self) -> bool {
+        !matches!(self.goes, Goes::Stays) && matches!(self.from, Zone::Yard)
+    }
+
+    /// The cards that it can put into the graveyard.
+    pub const fn puts(&self, seat: &Seat) -> Set {
+        if matches!(self.goes, Goes::Yard) && !matches!(self.from, Zone::Yard) {
+            self.set & seat.card
+        } else {
+            0
+        }
+    }
+}
+
+impl Sum {
+    /// Whether it takes cards out of the graveyard.
+    pub const fn digs(&self) -> bool {
+        matches!(self.from, Zone::Yard)
+    }
+
+    /// Whether it does nothing to an object but to take its counters: the object can pay for something else too.
+    pub const fn spares(&self) -> bool {
+        matches!(self.goes, Goes::Stays) && !self.taps
+    }
+
+    /// What can pay it in `s`.
+    pub const fn there(&self, s: &State) -> Set {
+        let there = self.set & s.there(self.from);
+        if self.taps { there & !s.tapped } else { there }
+    }
+
+    /// Whether the objects `x` and `y` can pay it beside the same others.
+    pub fn alike(&self, x: usize, y: usize) -> bool {
+        let with = |x: usize| self.with.get(x).copied().unwrap_or(0);
+        (with(x) ^ with(y)) & !(1 << x | 1 << y) == 0
+    }
+
+    /// Whether the objects `set`, which go together, pay it.
+    pub fn pays(&self, set: Set) -> bool {
+        let all = self.of.iter().enumerate();
+        let sum: u32 = all.map(|(x, &n)| (set >> x & 1) * u32::from(n)).sum();
+        sum >= self.need.into()
+    }
+
+    /// Whether what is there in `s` pays it, whatever else the mana takes: objects that go together have enough with
+    /// what is left in their cells.
+    pub fn met(&self, s: &State) -> bool {
+        if !self.spares() {
+            return self.pays(self.there(s));
+        }
+        let there = self.there(s);
+        let of = |x: usize| {
+            let cell = self.cell.get(x).map_or(0, |&c| usize::from(c));
+            let left = cell.checked_sub(1).and_then(|c| s.left.get(c));
+            let n = self.of.get(x).copied().unwrap_or(0);
+            u32::from(n) + left.map_or(0, |&n| u32::from(n))
+        };
+        let beside = |x: usize| there & (self.with.get(x).copied().unwrap_or(0) | 1 << x);
+        let all = |set: Set| (0..OBJS).filter(|y| set >> y & 1 != 0).map(of).sum::<u32>();
+        let mut each = (0..OBJS).filter(|x| there >> x & 1 != 0);
+        self.need == 0 || each.any(|x| all(beside(x)) >= self.need.into())
+    }
+}
+
 /// Two parts of its own cost that pay for one thing: permanents, or cards of the graveyard (CR 701.61a,
 /// 702.167a). Each part has the most it may take.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -332,6 +480,26 @@ pub struct Split {
     pub either: bool,
     /// How many permanents pay it, in a question about one way to divide it; `None`: about all of them.
     pub field: Option<u8>,
+}
+
+/// Objects of which so many still have to be on the battlefield or in the hand once the mana is made: a part of the
+/// play's own cost shows them, puts counters on them or untaps them (CR 701.4a, 701.68a, 701.26b).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Near {
+    /// Those that it can pick as they are.
+    pub now: Set,
+    /// Those that it can pick once they are tapped.
+    pub tapped: Set,
+    /// How many it picks.
+    pub n: u8,
+}
+
+impl Near {
+    /// Whether enough of them are there in `s`, with those of `tapped` tapped.
+    pub const fn met(&self, s: &State, tapped: Set) -> bool {
+        let there = self.now & (s.field | s.hand) | self.tapped & tapped & s.field;
+        there.count_ones() >= self.n as u32
+    }
 }
 
 /// What is to be paid at the end: after every mana ability (CR 601.2g, 601.2h), in any order.
@@ -352,16 +520,84 @@ pub struct Play<'a> {
     /// What its own cost takes. No object pays for two parts, but one can be tapped for a part and
     /// given up for another.
     pub own: &'a [Own],
+    /// Its part that asks for a total, if there is one.
+    pub sum: Option<&'a Sum>,
+    /// Its part that does something to objects which stay where they are, if there is one.
+    pub near: Option<Near>,
     /// Those of its parts that can be divided, if there are any.
     pub split: Option<Split>,
     /// Cards that each pay one generic pip if they are in the graveyard then (CR 702.66a).
     pub delve: Set,
+    /// Whether it still has delve after the other parts of its cost, which can take what gives it delve (CR 601.2h).
+    pub late: bool,
     /// The rows that may help it ([`how::HELP`]), a bit each: a seat's table can have rows for a
     /// play with convoke that help no other (CR 702.51a).
     pub help: u64,
+    /// The most generic pips that rows with [`how::CAPPED`] pay together; the largest number where
+    /// nothing limits them.
+    pub most: u8,
     /// Objects of the battlefield that still have to be there: its own cost does something to them
     /// that takes them nowhere (CR 118.3).
     pub keep: Set,
+}
+
+/// Whether a card that one part of the play's own cost puts into the graveyard can pay for something else of it
+/// after that (CR 601.2h).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Feeds {
+    /// None can.
+    None,
+    /// One for another part: the places of the two.
+    One(usize, usize),
+    /// One for generic pips (CR 702.66a): its place.
+    Delve(usize),
+    /// In more ways than the search holds: without them, that nothing pays is not known.
+    More,
+}
+
+impl Play<'_> {
+    /// Whether only delve takes cards of the graveyard, and there is room for one more part.
+    fn delve_alone(&self) -> bool {
+        self.sum.is_none() && !self.own.iter().any(Own::digs) && self.own.len() < OWN
+    }
+
+    /// What its own parts leave for one another in `seat`.
+    pub fn feeds(&self, seat: &Seat) -> Feeds {
+        if self.own.is_empty() {
+            return Feeds::None;
+        }
+        let mut out = Feeds::None;
+        let sum = self.sum.filter(|p| p.digs());
+        let untold = if sum.is_some() || self.own.iter().any(Own::digs) {
+            // What such a card is there is for the rules code to say.
+            seat.go_open
+        } else {
+            0
+        };
+        let more = sum.map_or(0, |p| p.set) | untold;
+        for (i, set) in self.own.iter().map(|p| p.puts(seat)).enumerate() {
+            if set & more != 0 {
+                return Feeds::More;
+            }
+            let digs = |q: &(usize, &Own)| q.1.digs() && q.1.set & set != 0;
+            let digs = self.own.iter().enumerate().filter(digs);
+            let digs = digs.map(|(j, _)| (self.own.len() < OWN).then_some(Feeds::One(i, j)));
+            let delve = set & self.delve != 0 && self.late && !delves_first();
+            let delve = delve.then(|| self.delve_alone().then_some(Feeds::Delve(i)));
+            for way in digs.chain(delve) {
+                out = match (out, way) {
+                    (Feeds::None, Some(way)) => way,
+                    _ => return Feeds::More,
+                };
+            }
+        }
+        out
+    }
+}
+
+/// Engine point (CR 601.2h, 702.66a): wrong, delve exiles its cards before the other parts are paid.
+fn delves_first() -> bool {
+    gx_state::mutant::on("delve-before-the-other-costs")
 }
 
 /// What became of a step that the rules code was to make ([`Real::make`]).
@@ -404,7 +640,7 @@ pub trait Real {
 
 const _: () = {
     assert!(size_of::<Row>() == 10 && size_of::<Yield>() == 12 && size_of::<Fee>() == 10);
-    assert!(size_of::<Seat>() == 828 && size_of::<State>() == 120);
+    assert!(size_of::<Seat>() == 832 && size_of::<State>() == 124);
     // A set has a bit for each object, and [`Seat::turns`] one for each cell; a row counts its places from 1.
     assert!(
         OBJS == Set::BITS as usize
@@ -437,6 +673,7 @@ impl Seat {
         card: 0,
         tap_open: 0,
         go_open: 0,
+        heeds: false,
         row: [Row {
             obj: 0,
             ability: 0,

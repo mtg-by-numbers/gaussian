@@ -22,6 +22,7 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::store::d06_layers::ChEntry;
 use gx_state::store::n4::{Derived as Dv, N, S, Store as St};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce;
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Static, attach, layer, static_cond};
 use gx_view::chars;
 use gx_view::derive::Buffer;
@@ -246,7 +247,7 @@ fn leaf(f: Fact) -> C {
         Poison => C::OpponentCountersAtLeast(Counter::Poison, 3),
         SourceTapped => of(IrFilter::Tapped),
         SourceCounter => of(IrFilter::Counters {
-            kind: 7,
+            kind: gx_ir::effect::Counter::Shield,
             cmp: gx_ir::value::Cmp::Ge,
             value: gx_ir::value::Value::Fixed(1),
         }),
@@ -411,6 +412,41 @@ fn and_needs_both_and_or_needs_one() {
         w.set(Hand, 0, true);
         got[2] = w.on("both");
         assert_eq!(got, want, "all: {all}");
+    }
+}
+
+/// CR 601.2g, 611.3a: a payment asks what could change the condition, and that is whatever could change one
+/// of its parts, the first or a later one, under "and" and under "or".
+#[test]
+fn what_changes_a_part_changes_the_whole() {
+    let touch = |c| {
+        let tree = compiled(c).expect("compiles");
+        ce::cond_touch(&Prog { tree }, (SOURCE, 0, 0), false)
+    };
+    let one = |f| touch(C::All(vec![leaf(f), leaf(f)]));
+    let facts = SEATS.iter().chain(&SOURCES).copied();
+    for (a, b) in facts.clone().flat_map(|a| facts.clone().map(move |b| (a, b))) {
+        let want = one(a).and(one(b));
+        assert_eq!(touch(C::All(vec![leaf(a), leaf(b)])), want, "{a:?} and {b:?}");
+        assert_eq!(touch(C::Any(vec![leaf(a), leaf(b)])), want, "{a:?} or {b:?}");
+    }
+    assert!(!one(Life).meets(one(Hand)) && one(Life) != one(Hand));
+}
+
+/// CR 601.2a, 611.3a: a card that goes from a hand to the stack changes nothing for a tree that looks at
+/// no hand, whatever else it looks at. What happened this turn is kept for the cards of every zone.
+#[test]
+fn a_tree_reads_a_hand_where_one_of_its_leaves_does() {
+    for f in SEATS.into_iter().chain(SOURCES) {
+        for g in [Life, Yard, Hand] {
+            let mut w = World::new(C::Any(vec![leaf(f), leaf(g)]));
+            w.on("the first walk");
+            assert_eq!(
+                chars::board_reads_hand_or_stack(&w.d.view()),
+                [f, g].iter().any(|x| [Hand, History, SourceHit].contains(x)),
+                "{f:?} and {g:?}"
+            );
+        }
     }
 }
 

@@ -1,0 +1,74 @@
+# Four seats. A real creature (5b356a01-900c-4fe5-93bd-45629528c484) with an Equipment (16e555f2-5aa8-4100-a036-eed48db0e84a) transforms at p1's end step. Its
+# other face exiles a creature of p2's (14c8f55d-d177-4c25-a931-ebeb9e6062a0), which comes back as the creature dies.
+scenario a-real-equipped-creature-transforms-at-the-end-step-and-its-other-face-exiles-a-creature-until-it-leaves
+cites 701.27f
+source cr-rule 701.27f
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Miss" oracle 5b356a01-900c-4fe5-93bd-45629528c484
+def "Card Helm" oracle 16e555f2-5aa8-4100-a036-eed48db0e84a
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Kill" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Card Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Card Miss" as @w
+card p1 battlefield "Card Helm" attached @w as @e
+card p2 battlefield "Card Bear" as @b
+card p1 hand "Card Kill" as @k
+card p1 battlefield "Card Swamp" as @h0
+card p1 battlefield "Card Swamp" as @h1
+card p1 battlefield "Card Swamp" as @h2
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @b exile
+zone @w battlefield
+stack 0
+
+[actions]
+p1 activate @h0
+p1 activate @h1
+p1 activate @h2
+p1 cast @k target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w graveyard
+zone @b battlefield

@@ -24,7 +24,8 @@ fn sig_of(zone_bit: u32) -> u128 {
         | (1u128 << (sig::STATUS + status::TAPPED))
 }
 
-/// The source as it left (no slot) and as it was alive (every slot fact set).
+/// The source as it left, with the counters and the entry of this turn that `gx-core` fills in from its
+/// last-known row (CR 608.2h), and as it was alive (every slot fact set).
 fn pair() -> (Candidate, Candidate) {
     let left = Candidate {
         sig: sig_of(2),
@@ -32,11 +33,12 @@ fn pair() -> (Candidate, Candidate) {
         toughness: 3,
         mana_value: 3,
         obj: 40,
+        counters: 2,
+        turn_history: pf::turn_history::ENTERED,
         ..Candidate::default()
     };
     let alive = Candidate {
         defender: 3,
-        counters: 2,
         printed: 0xff,
         turn_history: 0xff,
         attached_to: 41,
@@ -88,9 +90,9 @@ fn atoms() -> Vec<(&'static str, Filter, bool)> {
         ("all of", Filter::AllOf(vec![Filter::Type(CardType::Creature), you.clone()]), true),
         ("any of", Filter::AnyOf(vec![Filter::Colour(Colour::R), Filter::Colour(Colour::G)]), true),
         // What only a slot gives: refused, never read as zero.
-        ("counters", Filter::Counters { kind: 1, cmp: Cmp::Ge, value: Value::Fixed(1) }, false),
+        ("counters", Filter::Counters { kind: gx_ir::effect::Counter::PlusOne, cmp: Cmp::Ge, value: Value::Fixed(1) }, true),
         ("attached to", Filter::AttachedTo(ObjRef::Source), false),
-        ("entered this turn", Filter::EnteredThisTurn, false),
+        ("entered this turn", Filter::EnteredThisTurn, true),
         ("dealt damage this turn", Filter::DealtDamageThisTurn, false),
         ("was dealt damage this turn", Filter::WasDealtDamageThisTurn, false),
         ("attacked this turn", Filter::AttackedThisTurn, false),

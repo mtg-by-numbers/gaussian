@@ -47,31 +47,24 @@ use super::super::{Exec, ExecError, cast_flag, live};
 use super::At;
 use crate::control::land::LAND;
 use crate::control::{Ctx as ControlCtx, FrameRef, GameStore};
+use crate::marks::link::LINK_ORIGIN;
+use gx_view::ce::linked::{Asker, cards};
 
-/// The card `source` holds a link record under `link` for, if it is still in
-/// exile: the record's tag names the slot and the low four incarnation bits
-/// (CR 400.7, 607.2a).
-fn linked<G: EmitStore + ?Sized>(g: &mut G, link: u16, source: u32) -> Option<u32> {
+/// The card that the hideaway ability linked to the ability `stack_obj` of `source` exiled under
+/// `link`, if it is still in exile (CR 607.2a, 607.5).
+fn linked<G: EmitStore + ?Sized>(
+    g: &mut G,
+    link: u16,
+    (source, stack_obj): (u32, u32),
+) -> Option<u32> {
     let r = g.regions();
-    for i in crate::marks::used_rows(r.links_free, r.links.len()) {
-        let rec = r.links.get(i)?;
-        if rec.owner != source || rec.link != link {
-            continue;
-        }
-        let slot = usize::from(rec.value & 0x0FFF);
-        let incarnation = rec.value >> 12;
-        let s = r.slots.get(slot)?;
-        if s.zone == zone::exile(r.n) && (s.incarnation & 0x000F) == incarnation {
-            return Some(
-                ObjRef {
-                    slot: slot as u16,
-                    incarnation: s.incarnation,
-                }
-                .to_u32(),
-            );
-        }
-    }
-    None
+    let cells = crate::facts::pair_cells(&r);
+    let by = Asker {
+        source,
+        link,
+        origin: super::super::origin(crate::chosen::choices(&r), (stack_obj, source)),
+    };
+    cards(cells, by).next().map(ObjRef::to_u32)
 }
 
 /// Engine point (CR 702.75a): hideaway exiles the card face up. Debug builds
@@ -125,6 +118,7 @@ impl Exec<'_> {
             .copied()
             .unwrap_or(0);
         let source_live = live(g, source).is_some();
+        let origin = self.origin(g);
         let also = self.later_viewer(g, d, source, pc, op)?;
         let (t, reg) = self.set_reg(g, a, pc, op)?;
         let n = g.regions().n;
@@ -183,6 +177,7 @@ impl Exec<'_> {
                         .with_cause(cause),
                     pc,
                 )?;
+                self.stage_origin(after.to_u32(), (LINK_ORIGIN, origin), pc)?;
             }
         }
         Ok(())
@@ -247,7 +242,7 @@ impl Exec<'_> {
             .get(Ctx::Source as usize)
             .copied()
             .unwrap_or(0);
-        let Some(o) = linked(g, link, source) else {
+        let Some(o) = linked(g, link, (source, self.stack_obj)) else {
             return Ok(());
         };
         let (card, n) = {
@@ -412,7 +407,7 @@ pub(in crate::exec) fn hidden_pick_slot<
             .filter(|s| s.stack_source != 0)
             .map_or(o.to_u32(), |s| s.stack_source)
     };
-    linked(cx.g, link, source).map(|raw| (ObjRef::from_u32(raw).slot, flags))
+    linked(cx.g, link, (source, o.to_u32())).map(|raw| (ObjRef::from_u32(raw).slot, flags))
 }
 
 /// Whether `seat` can play the hidden card in `slot` under `flags` as none of its faces

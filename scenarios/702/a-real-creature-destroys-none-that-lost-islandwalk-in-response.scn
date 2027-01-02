@@ -1,0 +1,51 @@
+# p1's creature (Oracle id 7edd536c) would destroy p3's, which prints islandwalk. In response p2 casts a
+# creature (Oracle id f712aed5) that has it lose its abilities, so it is no target as the ability resolves.
+scenario a-real-creature-destroys-none-that-lost-islandwalk-in-response
+cites 702.14a
+source cr-rule 702.14a
+seats 4
+format commander
+tag oracle keyword target multiplayer
+def "Reef Knife" oracle 7edd536c-c043-4189-aa57-83d22eed3103
+def "Ford Wader" oracle 568c4d02-501e-44ce-871c-adf9e4b9d8d6
+def "Reef Prankster" oracle f712aed5-d6e0-45d3-ae20-518b765ce9da
+
+[setup]
+card p1 battlefield "Reef Knife" as @a
+card p3 battlefield "Ford Wader" as @w
+card p2 hand "Reef Prankster" as @q
+mana p2 {U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a target @w
+p1 pass
+p2 cast @q
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @q battlefield
+tapped @w
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w battlefield
+decision p1 priority

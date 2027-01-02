@@ -18,6 +18,7 @@ use gx_prog::op::{Arg, Instr, Opcode};
 use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
+use gx_state::store::d06_layers::ChEntry;
 use gx_state::zone;
 use gx_view::derive::{Buffer, Source};
 
@@ -27,17 +28,40 @@ use crate::exec::{Exec, ExecError, Routine};
 /// The flags `CAST` knows.
 const FLAGS: u16 = cast_flag::FREE
     | cast_flag::MAY
+    | cast_flag::BY
     | cast_flag::TRANSFORMED
     | cast_flag::ONE
     | cast_flag::ANY
     | cast_flag::MADNESS
     | cast_flag::SUSPEND
+    | cast_flag::ANY_TYPE
     | cast_flag::PLAY
     | cast_flag::INSTANT_FACE
     | cast_flag::SORCERY_FACE
     | cast_flag::PERMANENT_FACE
     | cast_flag::FACE_FILTER
-    | cast_flag::INTO_EXILE;
+    | cast_flag::INTO_EXILE
+    | cast_flag::EXILE_FILTER;
+
+/// What [`cast_flag::EXILE_FILTER`] is never without.
+const EXILES_SOME: u16 = cast_flag::INTO_EXILE | cast_flag::FACE_FILTER;
+
+/// The flags [`cast_flag::BY`] is never beside: another reader of `c`, and what only the
+/// controller of the text does.
+const NOT_BY: u16 = cast_flag::TRANSFORMED
+    | cast_flag::MADNESS
+    | cast_flag::SUSPEND
+    | cast_flag::PLAY
+    | cast_flag::FACE_FILTER;
+
+const _: () = assert!(FLAGS == u16::MAX);
+
+/// Whether `CAST` knows `flags`, and each of them beside the others.
+const fn known(flags: u16) -> bool {
+    let by = flags & cast_flag::BY != 0 && flags & NOT_BY != 0;
+    let some = flags & cast_flag::EXILE_FILTER != 0 && flags & EXILES_SOME != EXILES_SOME;
+    !by && !some
+}
 
 impl Exec<'_> {
     /// `CAST` (CR 608.2g, 118.9; 05 "Cast during resolution"): the first
@@ -50,7 +74,81 @@ impl Exec<'_> {
     /// to the castable candidates and, when two or more are left, asks its
     /// controller which one ([`ExecError::Choose`] of kind `SET`), whose
     /// pick replaces the register so this op's re-run casts exactly it.
+    ///
+    /// With [`cast_flag::BY`] the seat in `c` casts and is asked ([`Exec::caster`], which the frame
+    /// reads when the op stops); without it, and once the op is done, the controller does.
     pub(super) fn cast<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let mut done = self.cast_from::<J, L, G>(g, d, log, routine, ins, pc);
+        if let Err(ExecError::Cast {
+            card, flags, face, ..
+        }) = &mut done
+            && *flags & cast_flag::EXILE_FILTER != 0
+        {
+            let some = self.exiled_too(g, d, routine, (*card, *face), ins, pc)?;
+            *flags &= !(cast_flag::EXILE_FILTER | (u16::from(!some) * cast_flag::INTO_EXILE));
+        }
+        if done.is_ok() {
+            self.caster = None;
+        }
+        // CR 118.9: the frame gets the row whose cost is paid beside the question or the cast.
+        let row = match ins.args[..] {
+            [_, Arg::Imm(f), Arg::Imm(c)]
+                if f & cast_flag::MADNESS != 0 && c != 0xFFFF && done.is_err() =>
+            {
+                self.permit_row(g, c).map(|p| p.1)
+            }
+            _ => None,
+        };
+        self.aux = cast_flag::with_cost(self.aux, row);
+        done
+    }
+
+    /// Whether card `o`, cast as `face`, is a spell the [`cast_flag::EXILE_FILTER`] of `ins` is about.
+    #[inline(never)]
+    fn exiled_too<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        routine: &Routine<'_>,
+        (o, face): (u32, u8),
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<bool, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let op = ins.op;
+        // A question first: the op runs again with its answer.
+        if matches!(face, cast_flag::ASK_FACE | cast_flag::CHECK_MAY) {
+            return Ok(true);
+        }
+        let k = usize::from(Self::imm(ins.args[2]));
+        let of_face = Self::filter_at(routine, ins.args[2], pc, op)?;
+        let f = (routine.consts.get(k + of_face.words()..))
+            .and_then(gx_prog::filter::Filter::decode)
+            .ok_or(ExecError::Operand { pc, op })?;
+        // Engine point (CR 715.3a, wrong): the card in the graveyard is asked, and not the spell.
+        let face = match gx_state::mutant::on("cast-exile-asks-the-card") {
+            true => 0,
+            false => face,
+        };
+        let would = self.as_spell(g, d, (o, face), (pc, op))?;
+        Ok(self.face_passes(g, d, &f, (o, face), would))
+    }
+
+    /// [`Self::cast`] by the seat it finds.
+    fn cast_from<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
@@ -65,16 +163,10 @@ impl Exec<'_> {
         let op = ins.op;
         let [a, b, c] = ins.args;
         let flags = Self::imm(b);
-        if flags & !FLAGS != 0 {
+        if !known(flags) {
             return Err(ExecError::Unsupported(op));
         }
-        self.need_flush(pc)?;
-        self.aux &= !cast_flag::EXILES;
-        let (cap, asked) = if flags & cast_flag::FACE_FILTER != 0 {
-            (0xFFFF, Some(self.face_filter(g, d, routine, c, pc, op)?))
-        } else if let Some(cap) = self.val(routine, c, pc, op)? {
-            (cap, None)
-        } else {
+        let Some((cap, asked)) = self.cast_terms(g, d, routine, (flags, c), pc, op)? else {
             return Ok(());
         };
         let (t, reg) = self.set_reg(g, a, pc, op)?;
@@ -161,7 +253,7 @@ impl Exec<'_> {
         let si = usize::from(ObjRef::from_u32(o).slot);
         let card = g.regions().slots.get(si).map_or(0, |s| s.card);
         if opts.plays(self.work.derive.prog, card, face) {
-            let seat = self.controller_seat(g, pc, op)?;
+            let seat = self.caster_seat(g, pc, op)?;
             return self.play_land(g, (o, face, seat), pc);
         }
         Err(ExecError::Cast {
@@ -285,16 +377,10 @@ impl Exec<'_> {
                 let Some((face, mode)) = pick else {
                     return Ok(());
                 };
-                Err(ExecError::Cast {
-                    pc,
-                    card: o,
-                    flags,
-                    face,
-                    mode,
-                })
+                self.cast_or_play(g, (o, face, mode), opts, flags, pc, op)
             }
             _ => {
-                let seat = self.controller_seat(g, pc, op)?;
+                let seat = self.caster_seat(g, pc, op)?;
                 self.aux |= cast_flag::SET_ASKED * u32::from(may);
                 Err(ExecError::Choose {
                     pc,
@@ -394,7 +480,7 @@ impl Exec<'_> {
             return Ok(());
         }
         Self::fill::<J, L, G>(g, d, log, (t, pick), Some(reg), pc)?;
-        let seat = self.controller_seat(g, pc, op)?;
+        let seat = self.caster_seat(g, pc, op)?;
         self.aux |= cast_flag::SET_ASKED;
         Err(ExecError::Choose {
             pc,
@@ -423,13 +509,66 @@ impl Exec<'_> {
         Ok(())
     }
 
-    /// The seat that controls the resolving routine's controller slot.
-    fn controller_seat<G: EmitStore + ?Sized>(
+    /// What a `CAST` may cast: the most mana value, and the filter of [`cast_flag::FACE_FILTER`].
+    /// `None` for a cap or a caster that is not known, and when who casts has left while the text goes
+    /// on (CR 608.2m, 800.4a): they cast nothing.
+    #[inline]
+    fn cast_terms<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        routine: &Routine<'_>,
+        (flags, c): (u16, Arg),
+        pc: u16,
+        op: Opcode,
+    ) -> Result<Option<(u32, Option<gx_prog::filter::Filter>)>, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        self.need_flush(pc)?;
+        let mut named = None;
+        if flags & cast_flag::BY != 0 {
+            let Some(who) = self.val(routine, c, pc, op)? else {
+                self.aux = 0;
+                return Ok(None);
+            };
+            let (who, cap) = cast_flag::by(who);
+            named = Some(cap);
+            // Engine point (CR 608.2g): wrong, the controller of the text casts it.
+            if !gx_state::mutant::on("cast-by-the-texts-controller") {
+                self.caster = Some(Self::seat(g, who, pc, op)?);
+            }
+        }
+        let ctl = self.caster_seat(g, pc, op)?;
+        if super::super::each::left(g, ctl) {
+            self.aux = 0;
+            return Ok(None);
+        }
+        self.aux &= !cast_flag::EXILES;
+        if let Some(cap) = named {
+            return Ok(Some((cap, None)));
+        }
+        if flags & cast_flag::MADNESS != 0 {
+            return Ok(Some((0xFFFF, None)));
+        }
+        if flags & cast_flag::FACE_FILTER != 0 {
+            let f = self.face_filter(g, d, routine, c, pc, op)?;
+            return Ok(Some((0xFFFF, Some(f))));
+        }
+        Ok(self.val(routine, c, pc, op)?.map(|cap| (cap, None)))
+    }
+
+    /// The seat that casts and is asked: the one [`cast_flag::BY`] names, else the controller of
+    /// the resolving text.
+    fn caster_seat<G: EmitStore + ?Sized>(
         &self,
         g: &mut G,
         pc: u16,
         op: Opcode,
     ) -> Result<u8, ExecError> {
+        if let Some(by) = self.caster {
+            return Ok(by);
+        }
         let ctl = self
             .ctx
             .slots
@@ -476,12 +615,13 @@ impl Exec<'_> {
             .enumerate()
             .filter_map(|(i, x)| Some((i, x?)))
         {
+            let would = self.as_spell(g, d, (o, face), (pc, op))?;
             let asked = opts
                 .asked
-                .is_none_or(|f| self.face_passes(g, d, f, o, face));
+                .is_none_or(|f| self.face_passes(g, d, f, (o, face), would));
             if asked
                 && (opts.plays(prog, s.card, face)
-                    || self.face_castable(g, d, s.card, face, opts, (pc, op))?)
+                    || self.face_castable(g, d, (s.card, face, would), opts, (pc, op))?)
             {
                 mask |= 1 << i;
             }
@@ -507,6 +647,33 @@ impl Exec<'_> {
         Self::filter_at(routine, c, pc, op)
     }
 
+    /// What card `o` cast as `face` by the player who casts would be, in a game where its face does
+    /// not say it (CR 601.3e; [`gx_view::chars::as_spell`]).
+    fn as_spell<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        (o, face): (u32, u8),
+        (pc, op): (u16, Opcode),
+    ) -> Result<Option<ChEntry>, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        use gx_prog::side::{ZONE_SCOPE, flag};
+        if self.work.derive.prog.side_flags() & flag(ZONE_SCOPE) == 0 {
+            return Ok(None);
+        }
+        let spell = gx_view::chars::Would::Spell {
+            by: self.caster_seat(g, pc, op)?,
+            face,
+            down: None,
+        };
+        let slot = usize::from(ObjRef::from_u32(o).slot);
+        let w = &mut self.work.derive;
+        gx_view::chars::as_spell(&*g, d, &w.prog, &mut w.work, (slot, spell))
+            .map_err(|e| crate::exec::error::derive_err(pc)(e))
+    }
+
     /// Whether card `o` cast as `face` is a spell that passes `f`: its characteristics
     /// are that face's alone, the mana value too (CR 601.3e, 709.3a, 715.3a; [`super::face_value`]).
     #[inline(never)]
@@ -515,18 +682,21 @@ impl Exec<'_> {
         g: &mut G,
         d: &mut G::Derived,
         f: &gx_prog::filter::Filter,
-        o: u32,
-        face: u8,
+        (o, face): (u32, u8),
+        would: Option<ChEntry>,
     ) -> bool
     where
         G::Derived: Buffer,
     {
         let prog = self.work.derive.prog;
         let si = ObjRef::from_u32(o).slot as usize;
-        let Some(card) = g.regions().slots.get(si).map(|s| s.card) else {
+        let Some((card, owner)) = g.regions().slots.get(si).map(|s| (s.card, s.owner())) else {
             return false;
         };
-        let e = gx_view::chars::face_entry(prog, card, face);
+        let mut e = would.unwrap_or_else(|| gx_view::chars::face_entry(prog, card, face));
+        // A face does not say whose card it is.
+        let sig = u128::from_le_bytes(e.signature);
+        e.signature = crate::control::cast::origin_sig::owned(sig, owner).to_le_bytes();
         self.entry_passes(g, d, f, o, &e)
     }
 
@@ -535,8 +705,7 @@ impl Exec<'_> {
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
-        card: u16,
-        face: u8,
+        (card, face, would): (u16, u8, Option<ChEntry>),
         opts: Cast<'_>,
         (pc, op): (u16, Opcode),
     ) -> Result<bool, ExecError>
@@ -560,13 +729,15 @@ impl Exec<'_> {
         // so do not pose the "may" choice or emit ExecError::Cast.
         let printed = prog.face(card, face);
         // CR 601.3e, 715.3a: the type asked for is that of the face being cast.
-        if !super::face_fits(opts.flags, printed.types) {
+        if !super::face_fits(
+            opts.flags,
+            would.map_or(printed.types, |e| gx_view::chars::types(&e)),
+        ) {
             return Ok(false);
         }
-        if crate::control::cast::legend::is_legendary_spell(printed.types, printed.supertypes)
-            && !self.controls_legend(g, d, pc, op)?
-        {
-            return Ok(false);
+        if crate::control::cast::legend::is_legendary_spell(printed.types, printed.supertypes) {
+            let seat = self.caster_seat(g, pc, op)?;
+            return self.controls_legend(g, d, seat, pc);
         }
         Ok(true)
     }

@@ -1,0 +1,83 @@
+# CR 702.170a, 702.170d, 603.3: a real {4}{G} 5/4 Trample creature with Plot
+# {3}{G} (Oracle id d2aa9649-8394-48ca-bee6-a044e5a86b38) gains 3 life on
+# entry. Plotted from hand for {3}{G} during its controller's main phase, it
+# moves face up to exile and cannot be cast the same turn (beside a castable
+# spell in hand); on a later turn it is cast free from exile, gains 3 life, and
+# tramples excess combat damage past a 2/2 blocker.
+scenario real-plot-trample-etb-lifegain-d2aa9649
+cites 702.170a 702.170d 603.3
+source cr-rule 702.170a
+seats 2
+format duel
+tag oracle plot trample trigger lifegain combat
+def "Stand-in Knight" oracle d2aa9649-8394-48ca-bee6-a044e5a86b38
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Stand-in Knight" as @knight
+card p1 hand "Stand-in Bolt" as @bolt
+card p2 battlefield "Stand-in Bear" as @blocker
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {3}{G}{R}
+turn p1 main1
+priority p1
+
+[actions]
+# Plot @knight for {3}{G}: exiled face up, not castable as plotted on same turn.
+p1 play @knight plot
+
+[expect]
+zone @knight exile
+pool p1 1
+castable @bolt
+not-castable-as @knight plotted
+
+[actions]
+# Next p1 turn: cast plotted @knight for free (0 mana), gaining 3 life on entry.
+p1 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 main1
+
+[expect]
+pool p1 0
+castable-as @knight plotted
+
+[actions]
+p1 cast @knight as plotted
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @knight battlefield
+power @knight 5
+toughness @knight 4
+has-keyword @knight trample
+life p1 23
+
+[actions]
+# Next p1 combat: 5/4 trample attacks into 2/2 @blocker -> 2 to blocker, 3 trample to p2.
+p1 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @knight p2
+p1 pass
+p2 pass
+p2 block @blocker @knight
+p1 pass
+p2 pass
+p1 choose 2
+
+[expect]
+zone @blocker graveyard
+zone @knight battlefield
+life p2 17

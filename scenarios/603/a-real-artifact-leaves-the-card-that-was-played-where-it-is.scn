@@ -1,0 +1,58 @@
+# Four seats. Oracle id fa798a3d-7797-4795-b251-a45f0429d169: p1 casts the card found in p2's library. At p1's next upkeep it
+# is a creature on the battlefield, no longer the exiled card, and it stays (CR 400.7, 603.4).
+scenario a-real-artifact-leaves-the-card-that-was-played-where-it-is
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag search exile permission delayed cast oracle multiplayer
+def "Smiling Idol" oracle fa798a3d-7797-4795-b251-a45f0429d169
+def "Quick Raider" oracle 29f22168-21aa-4ca9-ab72-b09396a12c76
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Dark Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Smiling Idol" as @s
+card p2 library "Quick Raider" as @j
+tape shuffle p2 8 7 6 5 4 3 2 1
+autopay
+card p1 battlefield "Red Peak" x 3
+card p1 battlefield "Dark Bog" x 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 0 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @j
+p1 cast @j as impulse
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @j battlefield
+stats @j 3 1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p1 upkeep
+
+[expect]
+stack 0
+zone @j battlefield
+count p2 graveyard 0

@@ -1,0 +1,57 @@
+# X +1/+1 counters are shared among the creature that entered and two commanders. The owner of the last
+# one leaves while the controller is asked about the one before it, which then takes what is left (CR
+# 800.4a, 608.2d).
+scenario a-real-share-goes-to-the-last-who-is-left
+cites 800.4
+source cr-rule 800.4
+seats 4
+format commander
+tag counter oracle
+def "Stand-in Crowned Hydra" oracle 9b157b9a-92da-4054-8441-04fb4e415d77
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Crowned Hydra" as @h
+card p1 battlefield "Stand-in Bear" as @a commander
+card p2 battlefield "Stand-in Bear" as @c commander
+mana p1 {W}{W}{W}{W}{W}{W}{G}{G}{G}{G}{G}{G}{G}{B}{B}{B}{B}{B}{R}{R}{R}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h x 5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p1 choose @c
+
+[expect]
+decision p1 choose
+offered mode 1
+offered mode 3
+not-offered mode 4
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+offered mode 1
+offered mode 3
+
+[actions]
+p2 concede
+p1 choose 2
+
+[expect]
+stack 0

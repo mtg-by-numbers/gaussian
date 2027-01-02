@@ -14,7 +14,7 @@ use gx_state::event::{EmitStore, tally};
 use gx_state::journal::Journal;
 
 /// The cards `seat` has drawn this turn.
-fn drawn<G: EmitStore + ?Sized>(g: &mut G, seat: usize) -> u16 {
+pub(crate) fn drawn<G: EmitStore + ?Sized>(g: &mut G, seat: usize) -> u16 {
     let r = g.regions();
     let row = r.history.get(seat);
     row.and_then(|h| h.get(tally::DRAWS)).copied().unwrap_or(0)

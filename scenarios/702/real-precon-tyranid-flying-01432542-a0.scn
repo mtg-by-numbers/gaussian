@@ -1,0 +1,43 @@
+# Four seats. CR 702.9b: a real green-blue Tyranid (Oracle id
+# 01432542-2ea7-45bc-bc90-151516faee0e) has flying. Attacking p2, it cannot be
+# blocked by a ground creature without flying or reach, while both a flyer and
+# a creature with reach are offered as blockers.
+scenario real-precon-tyranid-flying-01432542-a0
+cites 702.9b
+source cr-rule 702.9b
+seats 4
+format commander
+tag oracle precon multiplayer flying combat
+def "Stand-in Flier" oracle 01432542-2ea7-45bc-bc90-151516faee0e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wing" oracle 517c7295-8ba2-47a6-a1c6-aee722f8ca88
+def "Stand-in Archer" oracle 4de340bf-eab6-4066-896d-7084a9c13c2d
+
+[setup]
+card p1 battlefield "Stand-in Flier" as @tyr
+card p2 battlefield "Stand-in Bear" as @ground
+card p2 battlefield "Stand-in Wing" as @flyer
+card p2 battlefield "Stand-in Archer" as @reacher
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @tyr p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @ground @tyr
+offered block @flyer @tyr
+offered block @reacher @tyr

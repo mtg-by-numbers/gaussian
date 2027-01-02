@@ -1,0 +1,50 @@
+# Four seats. Players 1 and 2 each control a real storied 3/3 that is larger while its
+# controller has an enduring story (Oracle id 69cc089a-abd3-4edb-bc79-f02daac70837). Player 1
+# controls three permanents that count and has the story; player 2 controls one and has none,
+# though another player has it. An artifact of player 1 is destroyed: two are left, and the
+# designation stays for the rest of the game (CR 702.195a, 702.195b).
+scenario a-real-enduring-story-stays-and-is-its-owners-alone
+cites 702.195b
+source cr-rule 702.195b
+seats 4
+format commander
+tag oracle multiplayer keyword status continuous
+def "Song Keeper" oracle 69cc089a-abd3-4edb-bc79-f02daac70837
+def "Tin Walker" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Rust Spark" oracle b5f4b732-099c-46e7-a03d-d8e4c78245b8
+
+[setup]
+card p1 battlefield "Song Keeper" as @x
+card p1 battlefield "Tin Walker" as @a
+card p1 battlefield "Tin Walker"
+card p2 battlefield "Song Keeper" as @y
+card p1 hand "Rust Spark" as @k
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k target @a
+[expect]
+designated p1 enduring-story
+not-designated p2 enduring-story
+power @x 4
+power @y 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+designated p1 enduring-story
+power @x 4
+has-keyword @x vigilance
+power @y 3
+not-keyword @y vigilance

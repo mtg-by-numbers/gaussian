@@ -12,24 +12,25 @@ use crate::routine::linked::{face_link, picked};
 use gx_ir::arith::{DistinctProp, Expr};
 use gx_ir::cda::CdaChange;
 use gx_ir::change::Change;
-use gx_ir::filter::{
-    CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, SharedProp, Zone,
-};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::players::{Seats, Who};
 use gx_ir::value::{Cmp, Value};
-use gx_prog::count::{COUNT_OPPONENTS, amount, amount_linked, amount_of, amount_word, of_it};
+use gx_prog::count::{
+    COUNT_OPPONENTS, amount, amount_linked, amount_of, amount_word, of_it, sharing_word,
+};
+use gx_prog::filter::host_ref::share;
 
 /// The count word of `v`, if it is one of the amounts. One of the cards exiled with the source is
 /// one only on a face whose exiles write that link (CR 607.2a): elsewhere it would be 0 for ever.
 pub(super) fn word(v: &Value, st: &Subtypes) -> Option<u64> {
-    read(v)
+    read(v, st)
         .or_else(|| on_host(v, st))
         .filter(|&w| !amount_linked(amount_of(w)) || face_link().is_some())
 }
 
 /// [`word`], wherever the number stands.
-fn read(v: &Value) -> Option<u64> {
+fn read(v: &Value, st: &Subtypes) -> Option<u64> {
     const OPPONENTS: PlayerSet = PlayerSet::Opponents(PlayerRef::You);
     let e = match v {
         Value::Count(s) => return hands(s).or_else(|| cards(s, None)).or_else(|| sharing(s)),
@@ -39,6 +40,8 @@ fn read(v: &Value) -> Option<u64> {
     let of = |what| Some(amount_word(what, 0));
     match e {
         Expr::Life(PlayerRef::You) => of(amount::LIFE),
+        // CR 106.4: "for each unspent mana you have".
+        Expr::Unspent(PlayerRef::You) => Some(amount_word(amount::OF_IT, of_it::UNSPENT)),
         // CR 119.1: "20 minus the highest life total among players".
         Expr::Sub(Value::Fixed(n), Value::Expr(x))
             if **x == Expr::AmongPlayers(true, Measure::Life, PlayerSet::All) =>
@@ -50,13 +53,21 @@ fn read(v: &Value) -> Option<u64> {
         }
         Expr::Players(PlayerSet::All) => of(amount::PLAYERS),
         Expr::Players(OPPONENTS) => of(amount::PLAYERS).map(|w| w | COUNT_OPPONENTS),
+        Expr::PlayersLost => Some(amount_word(amount::PLAYERS, 1)),
+        // CR 104.3, 107.1a: "+10/+10 for each player who has lost the game".
+        Expr::Mul(Value::Fixed(n), Value::Expr(x)) | Expr::Mul(Value::Expr(x), Value::Fixed(n))
+            if **x == Expr::PlayersLost =>
+        {
+            let n = u8::try_from(*n).ok().filter(|&n| n != 0)?;
+            Some(amount_word(amount::PLAYERS, n))
+        }
         Expr::PlayersWho(who) => yards(who),
         Expr::PartySize(PlayerRef::You) => of(amount::PARTY),
         Expr::Sum(p, s) => cards(s, Some(*p)),
         // CR 122.1: "for each counter on it", of the object the static changes.
         Expr::CountersOn(k, ObjRef::Bound(_)) => {
             let id = match k {
-                Some(k) => crate::routine::counter::of(*k).ok()?,
+                Some(k) => crate::routine::counter::of(*k, st).ok()?,
                 None => gx_prog::filter::atom::ANY_COUNTER,
             };
             Some(amount_word(amount::COUNTERS_ON_IT, id))
@@ -129,23 +140,35 @@ fn permanents(s: &ObjSet) -> Option<Vec<&Filter>> {
     }
 }
 
-/// The other creatures that share a creature type with the object the static changes (CR 205.3m).
+/// The other creatures, all of them or yours, that have a property in common with the object the
+/// static changes (CR 109.3, 201.2a, 205.3m).
 fn sharing(s: &ObjSet) -> Option<u64> {
-    let tests = permanents(s)?;
-    let itself = |f: &Filter| matches!(f, Filter::SameObject(ObjRef::Bound(_)));
-    let creature = |f: &&Filter| **f == Filter::Type(CardType::Creature);
-    let other = |f: &&Filter| matches!(f, Filter::Not(x) if itself(x));
-    let shares = |f: &&Filter| {
-        matches!(
-            f,
-            Filter::SharesWith(SharedProp::CreatureTypes, ObjRef::Bound(_))
-        )
-    };
-    (tests.len() == 3
-        && tests.iter().any(creature)
-        && tests.iter().any(other)
-        && tests.iter().any(shares))
-    .then(|| amount_word(amount::OF_IT, of_it::SHARING_TYPE))
+    let (mut creature, mut other, mut yours, mut property) = (false, false, false, None);
+    for f in permanents(s)? {
+        let seen = match f {
+            Filter::Type(CardType::Creature) => &mut creature,
+            Filter::Controller(Relation::You) => &mut yours,
+            Filter::Not(x) if matches!(**x, Filter::SameObject(ObjRef::Bound(_))) => &mut other,
+            f => {
+                let (p, ObjRef::Bound(_)) = crate::filter::property_of(f)? else {
+                    return None;
+                };
+                // No reader of two objects tells a kindred object's type apart (CR 110.4).
+                if p == share::PERMANENT_TYPE {
+                    return None;
+                }
+                if property.replace(p).is_some() {
+                    return None;
+                }
+                continue;
+            }
+        };
+        if core::mem::replace(seen, true) {
+            return None;
+        }
+    }
+    (creature && other).then_some(())?;
+    property.map(|p| sharing_word(p, yours))
 }
 
 /// What is attached to the source's host, of one subtype or of either of two (CR 301.5, 303.4).
@@ -194,8 +217,8 @@ fn yards(who: &Who) -> Option<u64> {
     let w = amount_word(amount::YARDS, u8::try_from(*n).ok()?);
     Some(match who.seats {
         // Who comes first is nothing to a number.
-        Seats::All | Seats::AllFromYou => w,
-        Seats::Opponents => w | COUNT_OPPONENTS,
+        Seats::All | Seats::AllFromYou | Seats::Voters => w,
+        Seats::Opponents | Seats::OpponentsFromYou => w | COUNT_OPPONENTS,
     })
 }
 
@@ -219,29 +242,29 @@ fn cards(s: &ObjSet, of: Option<Prop>) -> Option<u64> {
 }
 
 /// The link a size of a static reads, if it is about the cards exiled with the source (CR 607.2a).
-fn link(v: &Value) -> Option<u8> {
+fn link(v: &Value, st: &Subtypes) -> Option<u8> {
     let v = match v {
         Value::Expr(e) => match &**e {
             Expr::Mul(Value::Fixed(_), x)
             | Expr::Mul(x, Value::Fixed(_))
             | Expr::Add(Value::Fixed(_), x)
-            | Expr::Add(x, Value::Fixed(_)) => return link(x),
+            | Expr::Add(x, Value::Fixed(_)) => return link(x, st),
             _ => v,
         },
         _ => v,
     };
-    let w = read(v)?;
+    let w = read(v, st)?;
     amount_linked(amount_of(w)).then_some(w as u8)
 }
 
 /// The link a change of a static reads for a size, one side's or both (CR 607.2a, 604.3a).
-pub(crate) fn link_of(c: &Change) -> Option<u8> {
+pub(crate) fn link_of(c: &Change, st: &Subtypes) -> Option<u8> {
     match c {
-        Change::PumpExpr { power, toughness } => link(power).or_else(|| link(toughness)),
+        Change::PumpExpr { power, toughness } => link(power, st).or_else(|| link(toughness, st)),
         Change::Cda(x) => match &x.change {
             CdaChange::SetBasePtCount(v)
             | CdaChange::SetPowerCount(v)
-            | CdaChange::SetToughnessCount(v) => link(v),
+            | CdaChange::SetToughnessCount(v) => link(v, st),
             _ => None,
         },
         _ => None,

@@ -10,7 +10,7 @@
 //!
 //! Design: [10-combat.md](../../../../../docs/hld/10-combat.md).
 
-use gx_state::event::emit::combat_role;
+use gx_state::event::emit::{act_kind, combat_role};
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -20,6 +20,7 @@ use super::attack::{CURSOR, SEAT, pc};
 use super::checks::Active;
 use super::exert::attacker;
 use super::{SlotSet, Unit, kw, ty};
+use crate::act::acts_on;
 use crate::control::step::{Proposed, propose_one};
 use crate::control::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError};
 use crate::legal::operand::OBJECT_BASE;
@@ -161,28 +162,39 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let w = u32::from(link::ENLISTED_BY) | (u32::from(crate::trigger::link::tag(att)) << 16);
     let b = cx.batch()?;
     cx.emit_with(&Event::new(K::LinkSet, b).with_a(obj).with_b(w), &[])?;
+    // CR 702.154c: the attacker enlists the creature as that one is tapped.
+    if acts_on::heard(cx.env.derive.prog) {
+        let ev = acts_on::event(act_kind::ENLISTS, seat, (att, obj));
+        propose_one(cx, f.at, ev)?;
+    }
     Ok(())
 }
 
 /// CR 702.154a: pends one keyword trigger for each [`link::ENLISTED_BY`]
 /// record (source the attacker, its one event-group member the tapped
-/// creature) and clears the record. Assumes `chars` was pulled.
+/// creature). The records stay until the combat phase ends
+/// (`control::step::ends`) so filters asking whether an attacker enlisted a
+/// creature this combat (CR 702.154c) can still read them. Assumes `chars` was
+/// pulled.
 pub(super) fn pend_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> Result<(), StepError> {
+    let mut from = 0usize;
     loop {
         let Some((row, owner, val)) = ({
             let r = cx.g.regions();
             used_rows(r.links_free, r.links.len()).find_map(|j| {
+                if j < from {
+                    return None;
+                }
                 let rec = r.links.get(j)?;
                 (rec.link == link::ENLISTED_BY).then_some((j, rec.owner, rec.value))
             })
         }) else {
             return Ok(());
         };
-        let b = cx.batch()?;
-        cx.emit_with(&Event::new(K::LinkClear, b).with_c(row as u32), &[])?;
+        from = row + 1;
         let att = (0..super::n_rows(cx.g))
             .filter_map(|i| attacker(cx, i))
             .find(|&(obj, _)| crate::trigger::link::tag(obj) == val)

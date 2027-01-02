@@ -1,0 +1,44 @@
+# The spell costs {2}{B} and the sacrifice of a creature. One card in the graveyard and {B} leave one generic
+# mana unpaid; the sacrificed creature's card pays it, for costs are paid in any order (CR 601.2h). A token leaves no
+# card, so it is not offered for the sacrifice.
+scenario a-creature-sacrificed-for-a-spell-is-exiled-for-its-delve
+cites 702.66a
+source cr-rule 702.66a
+seats 2
+format duel
+tag cast cost mana oracle
+def "Hulk" creature 3/3 cost {2}{B} delve additional-sacrifice "creature" 1
+def "Bear" creature 2/2
+
+[setup]
+card p1 hand "Hulk" as @hulk
+card p1 graveyard "Filler Card" as @g1
+card p1 battlefield "Bear" as @bear
+card p1 battlefield "Bear" token as @token
+mana p1 {B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @hulk
+
+[actions]
+p1 cast @hulk
+
+[expect]
+offered choose @bear
+not-offered choose @token
+
+[actions]
+p1 choose @bear
+p1 choose @g1
+p1 choose @bear
+
+[expect]
+zone @hulk stack
+zone @bear exile
+zone @g1 exile
+zone @token battlefield
+decision p1 priority

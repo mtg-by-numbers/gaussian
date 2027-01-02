@@ -1,0 +1,63 @@
+# A real card costs {1} less to cast for each creature its caster controls with power 4 or greater (Oracle id
+# f8536726-993b-4100-918c-e3c7177d4c65), and each noncreature spell costs {1} more (aaf825b0-af0f-47a0-8b00-85f0614cef5d).
+# The only large creature is another player's. It is as large as the hand of the player its owner chose
+# (a9c44443-85c7-4d0a-82ab-36137151e4e5), and that player has taken it (5912546a-acc2-448c-b042-64bdac5ec129) and casts
+# the spell. The spell is on the stack before its total cost is determined (CR 601.2a, 601.2f): with four cards in the
+# hand the power is 3 then, and one blue mana is not enough. With one card more it is.
+scenario a-borrowed-creature-counts-the-hand-of-the-player-its-owner-chose-once-the-spell-has-left-it
+cites 601.2a 601.2f
+source cr-rule 601.2a
+seats 4
+format commander
+tag cast cost reduce oracle
+def "Counter" oracle f8536726-993b-4100-918c-e3c7177d4c65
+def "Tax" oracle aaf825b0-af0f-47a0-8b00-85f0614cef5d
+def "Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Free" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Size" oracle a9c44443-85c7-4d0a-82ab-36137151e4e5
+def "Aura" oracle 5912546a-acc2-448c-b042-64bdac5ec129
+
+[setup]
+card p1 hand "Counter" as @a
+card p1 hand "Wurm" x 3
+card p2 hand "Free" as @spell
+card p2 hand "Size" as @size
+card p1 graveyard "Aura" as @aura
+card p3 battlefield "Tax"
+card p1 library "Wurm" as @more
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {U}
+turn p2 main1
+priority p2
+
+[actions]
+p2 op MOVE @size battlefield
+p2 choose p1
+p1 op MOVE @aura battlefield
+p1 choose @size
+p2 cast @spell
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @size 4 4
+not-castable @a
+
+[actions]
+p1 op MOVE @more hand
+
+[expect]
+stats @size 5 5
+castable @a
+
+[actions]
+p1 cast @a
+p1 choose 0
+p1 choose @spell
+
+[expect]
+pool p1 0

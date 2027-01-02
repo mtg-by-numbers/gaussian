@@ -163,7 +163,13 @@ impl World {
     fn tokens(&mut self, w: &Who, n: &Num, t: &Token) -> Option<()> {
         let n = self.non_zero(self.num(n)?);
         (n <= 8 && t.size.is_none_or(|(_, h)| h > 0)).then_some(())?;
+        let spent = t
+            .subtypes
+            .iter()
+            .any(|x| ["Treasure", "Gold", "Food", "Clue", "Lander"].contains(&x.as_str()));
         for s in self.turn_order(w)? {
+            // Only the player with the board's priority can be asked about the token's ability.
+            (!spent || (s == self.you && !t.tapped)).then_some(())?;
             for _ in 0..n {
                 let i = self.new_token(Facts::token(t), s);
                 self.things[i].tapped = t.tapped;
@@ -178,6 +184,7 @@ impl World {
         x.token = true;
         self.things.push(x);
         self.more.made.push((self.things.len() - 1, 0));
+        self.more.born.push(self.things.len() - 1);
         self.things.len() - 1
     }
 
@@ -245,6 +252,21 @@ impl World {
         }
     }
 
+    /// "You may remove a counter" from what has no such counter: the choice is impossible, so
+    /// nothing is asked (CR 101.3, 608.2d).
+    fn nothing_to_remove(&self, ops: &[Op]) -> bool {
+        match ops {
+            [Op::Noted(_, inner)] => self.nothing_to_remove(inner),
+            [Op::Take(s, k, _)] => self.sel(s).is_some_and(|v| {
+                v.iter().all(|i| {
+                    let held = &self.things[*i].counters;
+                    !held.iter().any(|c| k.as_ref().is_none_or(|k| c.0 == *k))
+                })
+            }),
+            _ => false,
+        }
+    }
+
     /// Optional instructions (CR 608.2d): accepts either a yes/no or a combined prompt.
     fn may(&mut self, ops: &[Op]) -> Option<()> {
         let yes = Ask::say(self.you, "yes");
@@ -281,6 +303,9 @@ impl World {
                 self.asks
                     .push(Prompt::Either(vec![yes, a.clone()], vec![a]));
             }
+            return Some(());
+        }
+        if self.nothing_to_remove(ops) {
             return Some(());
         }
         self.push_ask(yes);

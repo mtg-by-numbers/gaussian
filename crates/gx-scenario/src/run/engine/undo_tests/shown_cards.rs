@@ -13,6 +13,8 @@ fn cards_shown_by_a_static_are_undone_saved_and_loaded() {
         "402/a-real-hand-of-every-player-is-shown-by-either-of-two-sources",
         "401/a-real-top-card-is-castable-only-while-the-equipment-is-attached",
         "401/a-real-top-card-is-castable-only-after-its-permanent-attacked-this-turn",
+        "708/a-real-activated-ability-lets-you-look-at-others-face-down-creatures-until-end-of-turn",
+        "708/a-real-face-down-look-ability-ends-at-cleanup-for-new-creatures",
     ] {
         each_action_undone_and_forked(name);
     }
@@ -40,6 +42,49 @@ fn cards_a_scry_hides_from_who_had_seen_them_are_undone_saved_and_loaded() {
     each_action_undone_and_forked("401/a-real-scry-of-two-hides-the-cards-from-who-had-seen-them");
 }
 
+/// CR 400.2, 401.4: a card seen to go into a library stays known there; of two that go together the order is
+/// their owner's.
+#[test]
+fn cards_put_into_a_library_from_a_public_zone_are_undone_saved_and_loaded() {
+    for name in [
+        "400/a-real-card-put-from-a-graveyard-on-top-of-a-library-is-known-to-all",
+        "400/a-real-creature-put-under-its-owners-library-is-known-to-all",
+        "400/one-real-exiled-card-put-under-a-library-is-known-to-all",
+        "401/a-real-sweep-under-the-libraries-hides-the-order-of-two-and-not-a-card-alone",
+        "401/two-real-exiled-cards-put-under-a-library-at-random-are-known-to-nobody",
+        "401/a-real-find-that-could-be-three-is-one-card-and-known-to-all",
+        "401/a-real-look-at-a-top-card-put-on-the-bottom-stays-known-to-who-looked",
+        "401/a-real-top-card-all-know-is-followed-to-the-bottom-until-a-shuffle",
+        "401/a-real-card-picked-from-a-revealed-hand-is-known-third-from-the-top",
+        "401/real-revealed-top-cards-put-on-the-bottom-are-known-until-a-shuffle",
+        "401/one-real-card-left-of-those-revealed-is-known-on-the-bottom-and-of-two-the-order-is-not",
+        "401/one-real-card-left-in-a-random-order-is-known-on-the-bottom-and-two-are-not",
+        "401/the-one-real-card-left-when-another-was-taken-unseen-is-known-to-its-owner-alone",
+        "400/real-cards-revealed-from-the-top-are-known-in-the-hand",
+        "401/a-real-token-put-under-a-library-beside-a-card-hides-nothing",
+        "401/a-real-card-shown-in-a-hand-is-lost-when-its-owner-puts-one-on-top",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}
+
+/// CR 400.2, 402.3: a card seen to go to a hand is known there, until a card leaves the hand unseen.
+#[test]
+fn what_is_known_of_a_hand_is_undone_saved_and_loaded() {
+    for name in [
+        "400/a-real-creature-returned-to-a-hand-is-known-there-to-all",
+        "400/a-real-top-card-all-know-is-known-in-the-hand-that-draws-it",
+        "402/a-real-hand-that-loses-a-card-unseen-is-known-to-its-owner-alone",
+        "402/a-real-shown-hand-put-under-the-library-is-known-to-its-owner-alone",
+        "402/a-real-card-exiled-face-down-from-a-shown-hand-hides-which-is-left",
+        "402/the-only-real-card-of-a-hand-is-known-on-top-of-the-library",
+        "402/the-only-real-card-of-a-shown-hand-is-known-face-down-in-exile",
+        "708/a-real-card-cast-face-down-from-a-shown-hand-hides-which-it-is",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}
+
 /// CR 401.2, 701.22a: the copy of the game a seat gets names no card a scry of two has put out of its
 /// sight, whichever way they went, and still names the third one it had seen.
 #[test]
@@ -62,8 +107,7 @@ fn the_copy_a_seat_gets_names_no_card_a_scry_put_out_of_its_sight() {
         }
         let whole = save(&mut e);
         let of = |seat: u8| {
-            let mut out = vec![0; whole.len()];
-            gx_blob::redact::redact(&n4::Store::BLOB, &whole, seat, &mut out).expect("the copy");
+            let out = seat_copy::copy_of(&whole, seat);
             let mut g = Box::new(n4::Store::EMPTY);
             g.decode(&out).expect("the copy loads");
             g
@@ -79,5 +123,31 @@ fn the_copy_a_seat_gets_names_no_card_a_scry_put_out_of_its_sight() {
         };
         assert_eq!(names(&mut p1), [false, false, true], "{name}");
         assert_eq!(names(&mut p2), [true, true, false], "{name}");
+    }
+}
+
+/// A look at others' face-down creatures as they come, phase in and as the permanent that allows it
+/// changes hands (CR 708.5).
+#[test]
+fn a_look_at_face_down_creatures_is_undone_saved_and_loaded() {
+    for name in [
+        "708/a-real-artifact-shows-the-top-card-and-the-face-down-creatures-of-others",
+        "708/a-real-golem-shows-its-controller-the-face-down-creatures-of-others",
+        "708/two-real-permanents-show-face-down-creatures-to-two-players",
+    ] {
+        super::each_action_undone_and_forked(name);
+    }
+}
+
+/// The card stays shown for the second of its two abilities (CR 602.2a, 701.20a), and is hidden when the turn ends
+/// or only a copy of the ability is left, at each step.
+#[test]
+fn a_card_shown_for_abilities_is_undone_saved_and_loaded() {
+    for name in [
+        "402/a-real-card-shown-for-two-abilities-stays-shown-until-the-last-leaves",
+        "402/a-real-card-shown-for-an-ability-is-hidden-while-only-its-copy-waits",
+        "402/a-real-card-shown-for-an-ability-is-hidden-as-the-turn-ends",
+    ] {
+        each_action_undone_and_forked(name);
     }
 }

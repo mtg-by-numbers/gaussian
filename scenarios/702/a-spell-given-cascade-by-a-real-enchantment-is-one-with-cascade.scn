@@ -1,0 +1,36 @@
+# An enchantment gives the first spell of a turn cascade. That spell is one with cascade (CR 702.85a, 113.10), so a
+# creature that hears those spells triggers, and so does a card in its owner's graveyard. The second spell has none.
+scenario a-spell-given-cascade-by-a-real-enchantment-is-one-with-cascade
+cites 702.85a
+source cr-rule 702.85a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Five Colours" oracle b1c346a4-fc9b-474a-9d51-cac168e363fa
+def "First Clock" oracle 5611b70d-f8d1-4a8f-b9a2-a356264a7c46
+def "Dawn Bird" oracle a98cc4d0-a322-4142-aee0-83f39b137616
+def "Red Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Five Colours" as @e
+card p1 battlefield "First Clock" as @d
+card p1 graveyard "Dawn Bird" as @ph
+card p2 graveyard "Dawn Bird" as @theirs
+card p1 hand "Red Giant" as @red
+card p1 hand "Plain Cub" as @second
+mana p1 {R}{R}{R}{R}{G}{G}
+autopay
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @red
+
+[expect]
+events TriggerPend 3
+decision p1 trigger-order

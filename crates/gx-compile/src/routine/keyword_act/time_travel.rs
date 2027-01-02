@@ -22,9 +22,9 @@ use gx_ir::value::{Cmp, Value};
 use gx_prog::op::choose_hand;
 
 /// The objects one time travel offers (CR 701.56a, 702.62b).
-fn offered(time: u8) -> ObjSet {
+fn offered() -> ObjSet {
     let counted = || Filter::Counters {
-        kind: time,
+        kind: Counter::Time,
         cmp: Cmp::Ge,
         value: Value::Fixed(1),
     };
@@ -54,7 +54,7 @@ fn offered(time: u8) -> ObjSet {
 
 /// Compiles one time travel.
 pub(super) fn line(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:time travel in a mana ability".into());
     }
     if t.batched {
@@ -63,8 +63,8 @@ pub(super) fn line(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let mark = t.next;
     let add = free_set(t, "time travel")?;
     t.lines.push(format!("SET_OP s{add}, s{add}, #0"));
-    let time = counter::of(Counter::Time)?;
-    mill_this_way::collect_into(&offered(time), add, c, t)?;
+    let time = counter::of(Counter::Time, t.st)?;
+    mill_this_way::collect_into(&offered(), add, c, t)?;
     c.regs = c.regs.max(t.next);
     t.next = mark;
     let take = free_set(t, "time travel")?;

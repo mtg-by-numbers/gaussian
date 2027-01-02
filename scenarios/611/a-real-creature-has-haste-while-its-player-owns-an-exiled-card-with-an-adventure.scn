@@ -1,0 +1,75 @@
+# Four seats. Oracle id f12c2b65-4a04-4fab-ae77-973fe5cc823d, cast this turn. In exile are p2's card with an Adventure, a card of p1 without one
+# and one of p1's with one that lies face down, which has no characteristics (CR 406.3): no haste. p1's own goes there as its
+# Adventure resolves (CR 716.3d) and the creature can attack; cast from exile, it takes the haste away again (CR 611.3a).
+# Exiled from the battlefield, not as an Adventure, it counts all the same.
+scenario a-real-creature-has-haste-while-its-player-owns-an-exiled-card-with-an-adventure
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag static-condition exile adventure oracle multiplayer
+def "Lone Howler" oracle f12c2b65-4a04-4fab-ae77-973fe5cc823d
+def "Wandering Squire" oracle 11ad6e75-9bbd-40ea-b04a-e6a61db3bcda
+def "Clean Sweep" oracle b1544f21-7e98-461b-aed5-e748b0168c52
+def "Grey Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+card p1 hand "Lone Howler" as @s
+card p1 hand "Wandering Squire" as @sq
+card p1 hand "Clean Sweep" as @sweep
+card p2 exile "Wandering Squire" as @theirs
+card p1 exile "Wandering Squire" as @fd face-down
+card p1 exile "Grey Bear" as @plain
+mana p1 {G}{G}{G}{G}{B}{B}{B}{B}{B}{W}{W}{W}{W}{W}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s battlefield
+not-keyword @s haste
+has-keyword @s vigilance
+
+[actions]
+p1 cast @sq face 1 as inset
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @sq exile
+has-keyword @s haste
+
+[actions]
+p1 cast @sq
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @sq battlefield
+not-keyword @s haste
+
+[actions]
+p1 cast @sweep target @sq
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @sq exile
+has-keyword @s haste

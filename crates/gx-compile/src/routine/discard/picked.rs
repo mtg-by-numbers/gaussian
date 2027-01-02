@@ -34,7 +34,7 @@ const COUNT_MAX: u8 = 127;
 
 /// Refuses a routine where no choice can wait.
 pub(super) fn waits(c: &Compiled, t: &Text<'_>) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:discard in a mana ability".into());
     }
     if t.batched {
@@ -106,6 +106,25 @@ pub(in crate::routine) fn matching(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    if let Some(r) = super::super::results::read(s) {
+        waits(c, t)?;
+        let reg = sacrifice::free_set(t, "discard")?;
+        let mark = t.next;
+        t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+        super::super::mill_this_way::each_moved_ops(
+            r.k,
+            r.filter_or_any(),
+            false,
+            c,
+            t,
+            |o, lines| lines.push(format!("SET_ADD s{reg}, {o}, #0")),
+        )?;
+        c.regs = c.regs.max(t.next);
+        t.next = mark;
+        t.lines.push(format!("MOVE_SET s{reg}, #3, #4"));
+        super::super::results::record_discard(t, false);
+        return Ok(());
+    }
     let ObjSet::Zone {
         zone: Zone::Hand,
         players: Some(PlayerSet::One(who)),

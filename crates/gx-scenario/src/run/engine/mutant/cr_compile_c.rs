@@ -184,6 +184,8 @@ group! {
     /// An optional "blight N" picked from its list puts one counter whatever N (wrong,
     /// CR 701.68a).
     BlightPickOneCounter,
+    /// A "blight N" that an effect tells is a cost, whose counters no effect puts (wrong, CR 701.68a, 614.16).
+    ToldBlightIsACost,
     /// A real card's "attach any number of Equipment to it" attaches at most one
     /// (wrong, CR 701.3a, 608.2d).
     AttachAnyPicksOne,
@@ -211,15 +213,11 @@ group! {
     /// A real card's chosen pile is treated as one object: one card of it goes to the hand
     /// and the rest of the pile goes with the other pile (wrong, CR 700.3b).
     PileIsOneObject,
-    /// A real card's set of another zone, separated into two piles, has its controller
-    /// choose the pile instead of the player the card names (wrong, CR 700.3).
-    PileSetYouChoose,
-    /// A real card's two piles of a set of another zone are not cut apart: the other pile
-    /// keeps the cards the first holds (wrong, CR 700.3a).
-    PileSetOverlap,
-    /// A real card's chosen pile of a set of another zone is treated as one object: only
-    /// its first card takes the chosen pile's fate (wrong, CR 700.3b).
-    PileSetIsOneObject,
+    /// The separator of a real card may not leave a pile empty (wrong, CR 700.3d).
+    PileNeedsAnObject,
+    /// The pile a real card has chosen of one opponent's two is chosen of every opponent's
+    /// (wrong, CR 700.3).
+    EachPileSwapsAll,
     /// A delayed trigger over the token its creating ability made holds
     /// nothing, so the token is never sacrificed (wrong, CR 603.7c).
     HeldCreatedEmpty,
@@ -296,13 +294,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::InvestigateCountedOnce,
-        &["701.16a"],
-        &["investigating-once-for-each-opponent-with-more-cards-makes-that-many-clues"],
+        &["701.16a", "701.34a"],
+        &[
+            "investigating-once-for-each-opponent-with-more-cards-makes-that-many-clues",
+            "a-real-sorcery-proliferates-x-times-with-a-new-choice-each-time",
+            "a-real-creature-shrunk-to-nothing-stays-until-the-last-proliferate",
+            "a-real-creature-proliferates-once-for-each-card-creature-that-came-this-turn",
+        ],
     ),
     (
         M::InvestigateCountedAtLeastOnce,
-        &["701.16a"],
-        &["investigating-once-for-each-opponent-makes-no-clue-when-none-has-more"],
+        &["701.16a", "701.34a"],
+        &[
+            "investigating-once-for-each-opponent-makes-no-clue-when-none-has-more",
+            "a-real-sorcery-with-x-zero-does-not-proliferate",
+        ],
     ),
     (
         M::IfTokenFacesThenFirst,
@@ -512,7 +518,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::EventDestinationReadsSource,
         &["400.7e"],
-        &["an-enchanted-creature-that-died-returns-under-the-auras-controller"],
+        &[
+            "an-enchanted-creature-that-died-returns-under-the-auras-controller",
+            "a-real-creature-takes-each-nontoken-permanent-an-opponent-sacrifices",
+            "a-real-artifact-exiles-what-its-controller-sacrifices-and-gives-it-back",
+            "a-real-creature-exiles-what-you-sacrifice-and-grows-for-a-token-alone",
+            "a-real-equipment-takes-a-sacrificed-permanent-unless-its-player-pays-life",
+            "a-real-enchantment-returns-a-land-destroyed-by-an-opponent",
+        ],
     ),
     (
         M::RenownIfDropped,
@@ -547,7 +560,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PilesYouChoose,
         &["700.3"],
-        &["an-opponent-chooses-the-pile-the-controller-separated"],
+        &[
+            "an-opponent-chooses-the-pile-the-controller-separated",
+            "the-player-a-card-names-chooses-which-pile-of-creatures-is-destroyed",
+        ],
     ),
     (
         M::PilesNameChooserFirst,
@@ -568,32 +584,37 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PileIsOneObject,
         &["700.3b"],
-        &["a-chosen-pile-moves-as-its-cards-not-as-one-object"],
-    ),
-    (
-        M::PileSetYouChoose,
-        &["700.3"],
-        &["the-player-a-card-names-chooses-which-pile-of-creatures-is-destroyed"],
-    ),
-    (
-        M::PileSetIsOneObject,
-        &["700.3b"],
-        &["every-creature-of-the-chosen-pile-is-destroyed-not-one-of-them"],
-    ),
-    (
-        M::PileSetOverlap,
-        &["700.3a"],
-        &["a-graveyard-card-is-in-exactly-one-pile-exiled-or-returned"],
+        &[
+            "a-chosen-pile-moves-as-its-cards-not-as-one-object",
+            "every-creature-of-the-chosen-pile-is-destroyed-not-one-of-them",
+        ],
     ),
     (
         M::PilesOverlap,
         &["700.3a"],
-        &["every-revealed-card-is-in-exactly-one-pile-the-controller-did-not-take"],
+        &[
+            "every-revealed-card-is-in-exactly-one-pile-the-controller-did-not-take",
+            "a-graveyard-card-is-in-exactly-one-pile-exiled-or-returned",
+        ],
+    ),
+    (
+        M::PileNeedsAnObject,
+        &["700.3d"],
+        &["an-opponent-who-picks-no-card-leaves-one-pile-empty-and-the-other-whole"],
+    ),
+    (
+        M::EachPileSwapsAll,
+        &["700.3"],
+        &["a-real-pile-is-chosen-of-each-opponent-after-all-have-separated"],
     ),
     (
         M::HeldCreatedEmpty,
         &["603.7c"],
-        &["a-real-populate-token-is-sacrificed-at-the-next-end-step"],
+        &[
+            "a-real-populate-token-is-sacrificed-at-the-next-end-step",
+            "a-real-pair-of-lands-put-from-the-library-is-sacrificed-at-your-next-end-step",
+            "a-real-pair-of-land-reveals-waits-for-two-end-step-sacrifices",
+        ],
     ),
     (
         M::HeldEventSubjectIsSource,
@@ -660,7 +681,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::DelayedHoldsCardLeftInExile,
         &["603.7c"],
-        &["a-creature-left-in-exile-is-not-exiled-again-at-the-next-end-step"],
+        &["a-real-exile-of-a-melded-permanent-that-comes-back-is-exiled-again-as-both-cards"],
     ),
     (
         M::PayMoveYoursOnly,
@@ -694,6 +715,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::BlightPickOneCounter,
         &["701.68a"],
         &["a-real-optional-blight-or-lose-life-is-one-pick-with-done"],
+    ),
+    (
+        M::ToldBlightIsACost,
+        &["701.68a"],
+        &["a-real-attack-trigger-that-blights-has-its-counter-doubled-as-an-effects"],
     ),
     (M::PlayerDamageOpponentAsYou, &["120.3a"], &["a-real-end-step-trigger-grows-only-a-creature-that-dealt-damage-to-an-opponent"]),
     (M::PlayerDamageCombatDropped, &["510.2"], &["a-real-trigger-sacrifices-only-a-creature-that-dealt-combat-damage-to-you"]),
@@ -760,15 +786,14 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttachAnyPicksOne, "gx-compile::routine::attach"),
     (M::AttachEachAsksOnce, "gx-compile::routine::attach"),
     (M::AttachMayAsksYesNo, "gx-compile::routine::attach"),
-    (M::PilesYouSeparate, "gx-compile::routine::piles"),
-    (M::PilesOverlap, "gx-compile::routine::piles"),
-    (M::PileSetYouChoose, "gx-compile::routine::pile_set"),
-    (M::PileSetOverlap, "gx-compile::routine::pile_set"),
-    (M::PileSetIsOneObject, "gx-compile::routine::pile_set"),
-    (M::PilesYouChoose, "gx-compile::routine::piles"),
-    (M::PilesNameChooserFirst, "gx-compile::routine::piles"),
-    (M::PileChoiceLostWithItsChooser, "gx-compile::routine::piles"),
-    (M::PileIsOneObject, "gx-compile::routine::piles"),
+    (M::PilesYouSeparate, "gx-compile::routine::pick"),
+    (M::PilesOverlap, "gx-compile::routine::pick"),
+    (M::PilesYouChoose, "gx-compile::routine::pile"),
+    (M::PilesNameChooserFirst, "gx-front::lower::lanes::pick_set"),
+    (M::PileChoiceLostWithItsChooser, "gx-compile::routine::pile"),
+    (M::PileIsOneObject, "gx-compile::routine::pile"),
+    (M::PileNeedsAnObject, "gx-compile::routine::pick"),
+    (M::EachPileSwapsAll, "gx-compile::routine::pile"),
     (M::HeldCreatedEmpty, "gx-compile::routine::delayed_trigger"),
     (M::HeldSourceCardEmpty, "gx-compile::routine::delayed_trigger"),
     (M::HeldEventSubjectIsSource, "gx-compile::routine::delayed_trigger"),
@@ -844,18 +869,18 @@ pub const fn toggle(m: M) -> &'static str {
         M::PayObjectOffersAny => "pay-object-offers-any",
         M::BlightAsksYesNo => "blight-asks-yes-no",
         M::BlightPickOneCounter => "blight-pick-one-counter",
+        M::ToldBlightIsACost => "told-blight-is-a-cost",
         M::AttachAnyPicksOne => "attach-any-picks-one",
         M::AttachEachAsksOnce => "attach-each-asks-once",
         M::AttachMayAsksYesNo => "attach-may-asks-yes-no",
         M::PilesYouSeparate => "piles-you-separate",
         M::PilesOverlap => "piles-overlap",
-        M::PileSetYouChoose => "pile-set-you-choose",
-        M::PileSetOverlap => "pile-set-overlap",
-        M::PileSetIsOneObject => "pile-set-is-one-object",
         M::PilesYouChoose => "piles-you-choose",
         M::PilesNameChooserFirst => "piles-name-chooser-first",
         M::PileChoiceLostWithItsChooser => "pile-choice-lost-with-its-chooser",
         M::PileIsOneObject => "pile-is-one-object",
+        M::PileNeedsAnObject => "pile-needs-an-object",
+        M::EachPileSwapsAll => "each-pile-swaps-all",
         M::HeldCreatedEmpty => "held-created-empty",
         M::HeldSourceCardEmpty => "held-source-card-empty",
         M::HeldEventSubjectIsSource => "held-event-subject-is-source",

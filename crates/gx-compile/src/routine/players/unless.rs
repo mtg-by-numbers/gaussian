@@ -10,6 +10,7 @@
 //! | `If` not paid: a sacrifice or a discard | the seat's pick, which joins the same sets |
 //! | `If` not paid: life lost | the seat's bit, and a round of those seats in the batch the sets move in |
 //! | `If` not paid: a number counted up | the seat's bit, and a round of those seats after the sets have moved |
+//! | `If` not paid: the seat kept for a later step | the seat's bit, in the set of `super::kept` |
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
@@ -59,8 +60,8 @@ struct Unless<'a> {
     loss: Loss<'a>,
 }
 
-/// The sets of all that is discarded and all that is sacrificed, when the loop has such picks, and
-/// one for the pick of a seat.
+/// The sets of all that is discarded and all that is sacrificed, when the loop has such picks, and one for
+/// the pick of a seat. With both kinds the second one has every pick until the loop ends ([`parted`]).
 struct Sets {
     discards: Option<u8>,
     sacrifices: Option<u8>,
@@ -68,6 +69,11 @@ struct Sets {
 }
 
 impl Unless<'_> {
+    /// Whether a seat that does not pay is only kept for a later step.
+    fn keeps(&self) -> bool {
+        matches!(self.loss, Loss::Later(Effect::KeepPlayer(_)))
+    }
+
     /// Whether some pick of a seat is one that `is` takes.
     fn has(&self, is: impl Fn(&Pick<'_>) -> bool) -> bool {
         let paid = matches!(&self.ways, Ways::Picks(v) if v.iter().any(&is));
@@ -100,7 +106,7 @@ fn way(part: &CostPart) -> Option<Pick<'_>> {
 
 fn ways(parts: &[CostPart]) -> Option<Ways<'_>> {
     match parts {
-        [CostPart::Mana(_)] => Some(Ways::Asked),
+        [CostPart::Mana(_) | CostPart::Helped { .. }] => Some(Ways::Asked),
         [CostPart::OneOf(v)] => {
             let one = |c: &gx_ir::cost::Cost| c.parts.len() == 1;
             let picks = v
@@ -130,7 +136,7 @@ fn loss(e: &Effect, me: PlayerRef) -> Option<Loss<'_>> {
             _ => None,
         },
         Effect::LoseLife(PlayerSet::One(p), Value::Fixed(_)) if *p == me => Some(Loss::Later(e)),
-        Effect::BindValue(..) => Some(Loss::Later(e)),
+        Effect::BindValue(..) | Effect::KeepPlayer(_) => Some(Loss::Later(e)),
         _ => None,
     }
 }
@@ -162,7 +168,8 @@ fn shape<'a>(x: &'a ForEach, t: &Text<'_>) -> Option<Unless<'a>> {
     })
 }
 
-/// The seat `s` picks from `p`, at least `min`; the pick is left in `sets.own` and joins its set.
+/// The seat `s` picks from `p`, at least `min`; the pick is left in `sets.own` and joins its set. The seats
+/// after it know what every seat picked so far, of either kind (CR 101.4b).
 fn pick(
     p: &Pick<'_>,
     min: u8,
@@ -176,11 +183,13 @@ fn pick(
     let (Pick::Discard(filter, _) | Pick::Sacrifice(filter)) = p;
     let f = filter_ref(c, filter, t)?;
     let k = t.reg()?;
-    let all = match p {
+    let known = sets.sacrifices.or(sets.discards);
+    match p {
         Pick::Discard(_, n) => {
-            emit_choose_hand_word(k, &format!("r{s}"), min, *n, choose_hand::HAND, c, t);
+            let hand = choose_hand::HAND;
+            let mode = known.map_or(hand, |all| choose_hand::after(hand, all));
+            emit_choose_hand_word(k, &format!("r{s}"), min, *n, mode, c, t);
             t.lines.push(format!("CHOOSE_HAND r{own}, {f}, r{k}"));
-            sets.discards
         }
         Pick::Sacrifice(_) => {
             let upto = if min == 0 {
@@ -188,16 +197,27 @@ fn pick(
             } else {
                 0
             };
-            t.lines.push(format!("ADD r{k}, r{s}, #{upto}"));
+            let seat = format!("r{s}");
+            match known {
+                Some(all) => sacrifice::after_word(k, (&seat, upto), all, c, t),
+                None => t.lines.push(format!("ADD r{k}, {seat}, #{upto}")),
+            }
             t.lines.push(format!("CHOOSE_OBJ r{own}, {f}, r{k}"));
-            sets.sacrifices
         }
-    };
-    if let Some(all) = all {
+    }
+    let discards = sets.discards.filter(|_| matches!(p, Pick::Discard(..)));
+    for all in discards.into_iter().chain(sets.sacrifices) {
         t.lines.push(format!("SET_OP s{all}, s{own}, #2"));
     }
     t.release(mark, c);
     Ok(())
+}
+
+/// Every seat has picked: what is discarded isn't in the set of what is sacrificed any more.
+fn parted(sets: &Sets, t: &mut Text<'_>) {
+    if let (Some(discards), Some(all)) = (sets.discards, sets.sacrifices) {
+        super::super::pick::left_over(all, discards, t);
+    }
 }
 
 /// Seat `s` may discard `n` cards that pass `filter`, all or none: a seat that has them is asked, and
@@ -321,6 +341,7 @@ fn ends(
     };
     let (life, later) = match u.loss {
         Loss::Later(e @ Effect::LoseLife(..)) => (Some(e), None),
+        _ if u.keeps() => (None, None),
         Loss::Later(e) => (None, Some(e)),
         Loss::Pick(_) => (None, None),
     };
@@ -329,12 +350,151 @@ fn ends(
     later.map_or(Ok(()), |e| round(e, c, t))
 }
 
+/// Emits quiet checks setting a register to 1 iff seat `s` still has a live permanent in
+/// `sets.sacrifices` (controlled by `s`) or a live card in `sets.discards` (owned by `s`).
+fn seat_has_pick(sets: &Sets, s: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Refusal> {
+    use gx_prog::filter::prop;
+    let ok = t.reg()?;
+    t.lines.push(format!("LOAD r{ok}, #0"));
+    let mark = t.next;
+    let (o, by) = (t.reg()?, t.reg()?);
+    for (set, p) in [
+        (sets.sacrifices, prop::CONTROLLER),
+        (sets.discards, prop::OWNER),
+    ] {
+        let Some(reg) = set else { continue };
+        let each = super::open(t);
+        t.lines.push(format!("GET r{by}, r{o}, #{p}"));
+        t.lines.push(format!("EQ r{by}, r{by}, r{s}"));
+        let hit = flow::hole(t);
+        let miss = flow::hole(t);
+        let found = t.pc();
+        t.lines.push(format!("LOAD r{ok}, #1"));
+        let next = t.pc();
+        flow::fill(t, hit, format!("JUMP_IF r{by}, #{found}"));
+        flow::fill(t, miss, format!("JUMP #{next}"));
+        super::close(each, |end| format!("FOR_EACH_IN r{o}, s{reg}, #{end}"), t);
+    }
+    t.release(mark, c);
+    Ok(ok)
+}
+
+/// Marks in bitmask `lost` every live seat of `code` that has no live object left in
+/// `sets.sacrifices` (by controller) or `sets.discards` (by owner) after all players have
+/// chosen (CR 101.4, 118.3, 118.12a): a permanent that left the game or returned to another
+/// player before the simultaneous moves does not pay the cost.
+fn mark_unpaid(
+    sets: &Sets,
+    (code, lost): (u16, u8),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let mark = t.next;
+    let s = t.reg()?;
+    let head = super::open(t);
+    let ok = seat_has_pick(sets, s, c, t)?;
+    let yes = flow::hole(t);
+    let bit = t.reg()?;
+    t.lines.push(together::seat_bit(bit, s));
+    t.lines.push(format!("ADD r{lost}, r{lost}, r{bit}"));
+    let next = t.pc();
+    flow::fill(t, yes, format!("JUMP_IF r{ok}, #{next}"));
+    super::close(
+        head,
+        |end| format!("FOR_EACH_SEAT r{s}, #{code}, #{end}"),
+        t,
+    );
+    t.release(mark, c);
+    Ok(())
+}
+
+/// For a loss-pick unless sacrifice loop, any seat that chose to pay (`chose` bit set) whose
+/// sacrifice left the game or changed hands before resolution must now make the loss pick
+/// (CR 101.4, 118.3, 118.12a).
+fn fallback_pick(
+    p: &Pick<'_>,
+    sets: &Sets,
+    (code, chose): (u16, u8),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let n = if let Pick::Discard(_, n) = p { *n } else { 1 };
+    together::each_yes(code, Some(chose), c, t, |s, c, t| {
+        let ok = seat_has_pick(sets, s, c, t)?;
+        let yes = flow::hole(t);
+        pick(p, n, s, sets, c, t)?;
+        let next = t.pc();
+        flow::fill(t, yes, format!("JUMP_IF r{ok}, #{next}"));
+        Ok(())
+    })?;
+    parted(sets, t);
+    Ok(())
+}
+
+/// Emits the APNAP pick loop over `x.seats`, running `pay` and recording any early loss or paid bit.
+fn choose_round(
+    x: &ForEach,
+    u: &Unless<'_>,
+    sets: &Sets,
+    (code, paid, lost): (u16, u8, u8),
+    (late_later, late_pick): (bool, bool),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let inner = t.next;
+    let s = t.reg()?;
+    let head = super::open(t);
+    t.bound.push((x.binding, s));
+    let done = (|| -> Result<(), Refusal> {
+        let body = t.next;
+        let d = pay(x, u, (s, paid), sets, c, t)?;
+        if !late_later {
+            let over = flow::hole(t);
+            match &u.loss {
+                Loss::Pick(p) => {
+                    let n = if let Pick::Discard(_, n) = p { *n } else { 1 };
+                    pick(p, n, s, sets, c, t)?;
+                }
+                Loss::Later(_) => {
+                    let bit = t.reg()?;
+                    t.lines.push(together::seat_bit(bit, s));
+                    t.lines.push(format!("ADD r{lost}, r{lost}, r{bit}"));
+                }
+            }
+            if late_pick {
+                let done_loss = flow::hole(t);
+                let paid_at = t.pc();
+                let bit = t.reg()?;
+                t.lines.push(together::seat_bit(bit, s));
+                t.lines.push(format!("ADD r{lost}, r{lost}, r{bit}"));
+                let next = t.pc();
+                flow::fill(t, over, format!("JUMP_IF {d}, #{paid_at}"));
+                flow::fill(t, done_loss, format!("JUMP #{next}"));
+            } else {
+                let next = t.pc();
+                flow::fill(t, over, format!("JUMP_IF {d}, #{next}"));
+            }
+        }
+        t.release(body, c);
+        Ok(())
+    })();
+    t.bound.pop();
+    done?;
+    super::close(
+        head,
+        |end| format!("FOR_EACH_SEAT r{s}, #{code}, #{end}"),
+        t,
+    );
+    t.release(inner, c);
+    Ok(())
+}
+
 /// Compiles `x` when it is such a loop; `Ok(false)` leaves it to the others.
 pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bool, Refusal> {
     // Wrong compile (scenario mutant, CR 101.4): each seat pays or loses before the next one chooses.
     if t.batched
         || t.this_way.read()
-        || !c.adds.is_empty()
+        || c.in_mana_ability()
         || crate::toggle::on("each-search-in-turn")
     {
         return Ok(false);
@@ -361,44 +521,36 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
     let code = super::super::seats::code(x.seats);
     let paid = t.reg()?;
     let mark = t.next;
-    let lost = t.reg()?;
-    if matches!(u.loss, Loss::Later(_)) {
+    // Wrong compile (scenario mutant, CR 118.3, 118.12a): counts as paid at pick time rather than
+    // when the simultaneous moves happen.
+    let early = crate::toggle::on("unless-paid-at-pick");
+    let late_later = !early && matches!(u.ways, Ways::Picks(_)) && matches!(u.loss, Loss::Later(_));
+    let late_pick = !early
+        && matches!(&u.ways, Ways::Picks(v) if v.iter().any(|p| matches!(p, Pick::Sacrifice(_))))
+        && matches!(u.loss, Loss::Pick(_));
+    // The seats kept for a later step are the ones that did not pay: one set, which is empty now.
+    let kept = t.kept_players.filter(|_| u.keeps());
+    let lost = kept.map_or_else(|| t.reg(), Ok)?;
+    if (matches!(u.loss, Loss::Later(_)) && kept.is_none()) || late_pick {
         t.lines.push(format!("SUB r{lost}, r{lost}, r{lost}"));
     }
-    let inner = t.next;
-    let s = t.reg()?;
-    let head = super::open(t);
-    t.bound.push((x.binding, s));
-    let done = (|| -> Result<(), Refusal> {
-        let body = t.next;
-        let d = pay(x, &u, (s, paid), &sets, c, t)?;
-        let over = flow::hole(t);
-        match &u.loss {
-            Loss::Pick(p) => {
-                let n = if let Pick::Discard(_, n) = p { *n } else { 1 };
-                pick(p, n, s, &sets, c, t)?;
-            }
-            Loss::Later(_) => {
-                let bit = t.reg()?;
-                t.lines.push(together::seat_bit(bit, s));
-                t.lines.push(format!("ADD r{lost}, r{lost}, r{bit}"));
-            }
-        }
-        let next = t.pc();
-        flow::fill(t, over, format!("JUMP_IF {d}, #{next}"));
-        t.release(body, c);
-        Ok(())
-    })();
-    t.bound.pop();
-    done?;
-    super::close(
-        head,
-        |end| format!("FOR_EACH_SEAT r{s}, #{code}, #{end}"),
+    choose_round(
+        x,
+        &u,
+        &sets,
+        (code, paid, lost),
+        (late_later, late_pick),
+        c,
         t,
-    );
-    t.release(inner, c);
+    )?;
     if matches!(&u.ways, Ways::Picks(_)) {
         t.chosen_pays.push((ordinal, paid));
+    }
+    parted(&sets, t);
+    if late_later {
+        mark_unpaid(&sets, (code, lost), c, t)?;
+    } else if late_pick && let Loss::Pick(p) = &u.loss {
+        fallback_pick(p, &sets, (code, lost), c, t)?;
     }
     ends(&u, &sets, x.binding, (code, lost), c, t)?;
     t.release(mark, c);

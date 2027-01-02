@@ -1,0 +1,44 @@
+# At the controller's end step, two target players each reveal their top card, lose life equal
+# to the mana value of the card revealed by the other player, and put their revealed card into
+# their hand (CR 608.2h, 701.20a).
+scenario a-real-end-step-trigger-has-two-target-players-lose-life-for-each-others-top-card
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle
+def "Stand-in Luck" oracle 03d1a4e9-3ebc-491f-8741-5d933b500abf
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Assassin" oracle faf9bb36-e537-42a8-b9ee-bf2c50b0e5bd
+
+[setup]
+card p1 battlefield "Stand-in Luck" as @luck
+card p1 library "Filler Card" x 4
+card p2 library "Stand-in Bear" as @c2
+card p2 library "Filler Card" x 3
+card p3 library "Stand-in Assassin" as @c3
+card p3 library "Filler Card" x 3
+card p4 library "Filler Card" x 4
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p2
+p1 choose p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+life p2 35
+life p3 38
+life p4 40
+zone @c2 hand
+zone @c3 hand
+decision p1 priority

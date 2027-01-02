@@ -1,0 +1,79 @@
+# Four seats. p1 activates the ability of a real artifact (Oracle id b175e826-09e8-4fae-9f2e-b902f95b282d)
+# that harnesses it, and p2 returns the artifact to its owner's hand before that resolves. The ability finds nothing to
+# mark. Cast again it is a new object (CR 400.7) that is not harnessed, and the end step brings no trigger.
+scenario a-real-artifact-that-left-before-its-harness-ability-resolves-is-not-harnessed
+cites 702.186b
+source cr-rule 702.186b
+seats 4
+format commander
+tag oracle multiplayer keyword activated trigger designation leaves
+def "Stand-in Mind" oracle b175e826-09e8-4fae-9f2e-b902f95b282d
+def "Stand-in Tome" oracle 83133f51-bfbd-4db5-9be0-f660e3b66435
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Thin Wind" oracle 06df923f-916e-49f4-960a-7b3fb108c704
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Mind" as @s
+card p1 battlefield "Stand-in Tome" as @own
+card p2 hand "Thin Wind" as @wind
+mana p2 {5}{U}
+card p1 battlefield "Pale Field"
+card p1 battlefield "Pale Field"
+card p1 battlefield "Pale Field"
+card p1 battlefield "Pale Field"
+card p1 battlefield "Pale Field"
+card p1 battlefield "Pale Field"
+card p1 battlefield "Pale Field"
+card p1 battlefield "Pale Field"
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 activate @s ability 1
+p1 pass
+p2 cast @wind target @s
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @s hand
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s hand
+stack 0
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s battlefield
+not-harnessed @s
+
+[actions]
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority end
+stack 0

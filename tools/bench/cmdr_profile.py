@@ -364,7 +364,7 @@ def collect(a):
     scratch = scratch_dir()
     os.makedirs(scratch, exist_ok=True)
     first, lo_last, last, cg_lo_last, cg_hi_last = seed_runs(a)
-    doc = {"commit": commit(), "build": R.build_profile(), "machine": R.cpu_model(),
+    doc = {"commit": commit(), "build": R.build_profile("release"), "machine": R.cpu_model(),
            "command": "python3 -I " + quoted([TOOL, *sys.argv[1:]]),
            "seeds": last - first + 1, "native": None, "callgrind": None, "perf": None}
 

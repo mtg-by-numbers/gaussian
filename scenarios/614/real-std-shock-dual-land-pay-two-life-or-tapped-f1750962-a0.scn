@@ -1,0 +1,64 @@
+# Four seats. CR 614.1c (rulings 2026-10-07): a real Plains Island land
+# (Oracle id f1750962-a87c-49f6-b731-02ae971ac6ea) lets its controller pay 2
+# life as it enters or enter tapped without using the stack. Declining on the
+# first copy leaves life at 40 and enters tapped; on the next turn paying 2
+# life on a second copy drops life to 38 and enters untapped, immediately
+# tapping for {U} to cast an instant.
+scenario real-std-shock-dual-land-pay-two-life-or-tapped-f1750962-a0
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag oracle replacement pay-life enters-tapped dual-land multiplayer
+def "Stand-in Shockland" oracle f1750962-a87c-49f6-b731-02ae971ac6ea
+def "Stand-in Spark" oracle 4262a726-d1da-4bdc-ab14-73212aa83f9c
+
+[setup]
+card p1 hand "Stand-in Shockland" as @l1
+card p1 hand "Stand-in Shockland" as @l2
+card p1 hand "Stand-in Spark" as @spark
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @l1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @l1 battlefield
+tapped @l1
+life p1 40
+count p1 stack 0
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 play @l2
+p1 choose 0
+
+[expect]
+zone @l2 battlefield
+untapped @l2
+life p1 38
+count p1 stack 0
+
+[actions]
+p1 activate @l2 ability 1
+p1 cast @spark
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spark graveyard
+energy p1 2

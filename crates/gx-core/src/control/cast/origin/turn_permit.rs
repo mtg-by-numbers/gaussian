@@ -20,10 +20,11 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::zone;
 
-use super::super::{Listing, SlotWalk, operand};
+use super::super::{Listing, SlotWalk, costmods, operand};
 use crate::control::{Ctx, GameStore, StepError};
 use crate::legal::{Sink, class, code};
 use crate::marks::link::TURN_RULE;
+use crate::marks::turn_rule::Kinds;
 
 /// The land card type bit (02-signature order; CR 305.9).
 const LAND: u16 = 1 << 8;
@@ -63,8 +64,9 @@ fn grave_rule_mask() -> u16 {
 #[inline]
 fn grave_rule_row(value: u16, seat: u8) -> bool {
     let mask = grave_rule_mask();
-    let want =
-        crate::marks::turn_rule::pack(seat, gx_prog::player_rule::kind::CAST_FROM_GRAVE, 0) & mask;
+    let want = crate::marks::turn_rule::pack(seat, gx_prog::player_rule::kind::CAST_FROM_GRAVE, 0)
+        .1
+        & mask;
     value & mask == want
 }
 
@@ -91,8 +93,9 @@ fn active_grave_rules(
         return (false, subs, 0);
     }
     let mask = grave_rule_mask();
-    let want =
-        crate::marks::turn_rule::pack(seat, gx_prog::player_rule::kind::CAST_FROM_GRAVE, 0) & mask;
+    let want = crate::marks::turn_rule::pack(seat, gx_prog::player_rule::kind::CAST_FROM_GRAVE, 0)
+        .1
+        & mask;
     for i in crate::marks::used_rows(links_free, links.len()) {
         let Some(rec) = links.get(i) else { continue };
         if rec.link != TURN_RULE || rec.value & mask != want {
@@ -111,21 +114,6 @@ fn active_grave_rules(
         }
     }
     (false, subs, n_subs)
-}
-
-/// Whether `card`, cast as its face `face`, passes the active `CAST_FROM_GRAVE` subtype list
-/// (CR 601.3e, 205.3m, 702.73a).
-fn grave_card_matches(
-    prog: &dyn gx_view::derive::Program,
-    (card, face): (u16, u8),
-    face_keywords: u64,
-    subs: &[u16],
-    no_changeling: bool,
-) -> bool {
-    let face_subs = prog.subtypes(card, face);
-    let changeling = !no_changeling && face_keywords & gx_view::chars::kw::CHANGELING != 0;
-    subs.iter()
-        .any(|&id| face_subs.contains(&id) || (changeling && prog.is_creature_subtype(id)))
 }
 
 /// Adds to `walk` every non-land, non-token, non-copy card in `seat`'s
@@ -149,40 +137,47 @@ fn grave_rule_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     let prog = cx.env.derive.prog;
     let grave = zone::graveyard(usize::from(seat));
-    let sub_slice = subs.get(..n_subs).unwrap_or(&[]);
-    for &si in zone::segment(r.order, r.zones, r.index, grave) {
+    let rule = (any_spell, subs.get(..n_subs).unwrap_or(&[]));
+    for i in 0.. {
+        let r = cx.g.regions();
+        let Some(&si) = zone::segment(r.order, r.zones, r.index, grave).get(i) else {
+            break;
+        };
         let Some(slot) = r.slots.get(usize::from(si)) else {
             continue;
         };
         if slot.status & (zone::status::TOKEN | zone::status::COPY) != 0 {
             continue;
         }
-        let rule = (any_spell, sub_slice);
-        if super::faced::faces_of(prog, slot.card).any(|f| covers(prog, (slot.card, f), rule)) {
+        let card = slot.card;
+        if super::faced::faces_of(prog, card).any(|f| covers(cx, seat, (si, card, f), rule)) {
             walk.insert(si);
         }
     }
 }
 
-/// Whether a rule for any spell, or for one of the subtypes, covers `card` cast as its face `face`
-/// (CR 601.3e).
-fn covers(
-    prog: &dyn gx_view::derive::Program,
-    (card, face): (u16, u8),
+/// Whether a rule for any spell, or for one of the subtypes, covers `card`, in `slot`, cast by
+/// `seat` as its face `face` (CR 601.3e).
+fn covers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
     (any_spell, subs): (bool, &[u16]),
 ) -> bool {
+    let prog = cx.env.derive.prog;
     let printed = prog.face(card, face);
     // CR 305.9: a land face is never cast as a spell.
     printed.types & LAND == 0
-        && (any_spell
-            || gx_state::mutant::on("turn-grave-cast-any-subtype")
-            || grave_card_matches(
-                prog,
-                (card, face),
-                printed.keywords,
-                subs,
-                gx_state::mutant::on("turn-grave-cast-no-changeling"),
-            ))
+        && (any_spell || gx_state::mutant::on("turn-grave-cast-any-subtype") || {
+            let would = costmods::as_spell(cx, seat, (slot, face), None);
+            let kinds = Kinds::of(prog, Some((card, face)), would.as_ref());
+            let kinds = if gx_state::mutant::on("turn-grave-cast-no-changeling") {
+                kinds.listed()
+            } else {
+                kinds
+            };
+            subs.iter().any(|&id| kinds.has(prog, id))
+        })
 }
 
 /// Whether a rule of this turn lets `seat` cast the card in `slot`, in its graveyard, as its face
@@ -200,11 +195,13 @@ pub(super) fn names<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if !prog.has_turn_rules() || s.zone != zone::graveyard(usize::from(seat)) {
         return false;
     }
+    let card = s.card;
     let (any_spell, subs, n) = active_grave_rules(r.links, r.links_free, seat);
     (any_spell || n > 0)
         && covers(
-            prog,
-            (s.card, face),
+            cx,
+            seat,
+            (slot, card, face),
             (any_spell, subs.get(..n).unwrap_or(&[])),
         )
 }
@@ -228,8 +225,7 @@ pub(super) fn push<
     sink: &mut Sink,
     memo: &mut Listing<MODS, FLEX>,
 ) -> bool {
-    let face = cx.env.derive.prog.face(card, side);
-    if face.no_cost || face.types & LAND != 0 {
+    if cx.env.derive.prog.face(card, side).types & LAND != 0 {
         return true;
     }
     if !castable(cx, seat, (slot, card, side), memo).unwrap_or(false) {
@@ -256,5 +252,5 @@ fn castable<
     let Some(spell) = cx.env.derive.prog.spell(card, side) else {
         return Ok(false);
     };
-    super::printed_testable(cx, seat, (slot, card), &spell, memo, true, side)
+    Ok(super::own_ways(cx, seat, (slot, card, side), &spell, memo))
 }

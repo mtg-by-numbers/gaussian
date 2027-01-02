@@ -1,0 +1,54 @@
+# The Decree (2f2c549d) with X = 2: its third mode takes a creature with mana value 2 or less, not the one of 3, and its fourth
+# up to two cards of graveyards (CR 700.2a, 601.2c). An Ox alone on p2's side is a target from X = 3 on.
+scenario a-real-decree-exiles-a-creature-no-dearer-than-its-x
+cites 700.2a
+source cr-rule 700.2a
+seats 2
+format duel
+tag modes target x instant oracle
+def "Decree" oracle 2f2c549d-0293-4b9d-b9a8-ff392800f3a5
+def "Small Ghost" oracle 1bbddbd2-9c85-4a1d-87aa-0c2eb2e0fb73
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tan Ox" oracle 341680e2-12a8-484f-be09-24dae9dbfaea
+
+[setup]
+card p1 hand "Decree" as @c
+card p2 battlefield "Moss Bear" as @a
+card p2 battlefield "Tan Ox" as @ox
+card p2 graveyard "Small Ghost" as @g
+card p1 graveyard "Small Ghost" as @h
+card p2 graveyard "Tan Ox" as @k
+mana p1 {C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+[expect]
+offered mode 2
+[actions]
+p1 choose 2
+p1 choose 3
+[expect]
+not-offered choose 1
+offered choose 2
+not-offered choose 3
+[actions]
+p1 choose 2
+[expect]
+offered choose @a
+not-offered choose @ox
+[actions]
+p1 choose @a
+p1 choose @g
+p1 choose @k
+p1 pass
+p2 pass
+[expect]
+zone @a exile
+zone @g exile
+zone @k exile
+zone @h graveyard
+zone @ox battlefield

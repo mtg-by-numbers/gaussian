@@ -1,0 +1,53 @@
+# Four seats. "If it wasn't cast" (Oracle id 2e00ccc9-6d5f-4de3-bbec-48b49d363244): the permanent that returns is a new object.
+scenario a-real-creature-blinked-after-it-was-cast-was-not-cast
+cites 400.7
+source cr-rule 400.7
+seats 4
+format commander
+tag token oracle multiplayer
+def "Echo Hopper" oracle 2e00ccc9-6d5f-4de3-bbec-48b49d363244
+def "Tin Walker" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Flick Away" oracle 00b36996-43c6-42a5-892c-c7c8864cf973
+
+[setup]
+card p1 battlefield "Echo Hopper" as @w
+card p1 hand "Tin Walker" as @c
+card p1 hand "Flick Away" as @f
+mana p1 {W}{W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0
+count p1 stack 0
+
+[actions]
+p1 cast @f
+p1 choose target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1

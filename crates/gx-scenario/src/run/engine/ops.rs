@@ -95,7 +95,10 @@ impl<G: Layout> Game<G> {
                 "gx-core::exec does not run {} yet",
                 op.name()
             ))),
-            Err(e) => Err(refused(format!("{name}: {e:?}"))),
+            Err(e) => {
+                let why = self.tape.unmet().unwrap_or_else(|| format!("{e:?}"));
+                Err(refused(format!("{name}: {why}")))
+            }
         }
     }
 

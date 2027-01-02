@@ -1,0 +1,29 @@
+# Four seats. The Ring tempts p1 (9fcb920c-b8d7-4a79-a335-f63050182cca), who has no creature: nobody is chosen.
+scenario a-real-enchantment-gives-nothing-when-no-ring-bearer-can-be-chosen
+cites 701.54a
+source cr-rule 701.54a
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Bearer" oracle 9fcb920c-b8d7-4a79-a335-f63050182cca
+
+[setup]
+card p1 battlefield "Card Bearer" as @c
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 main2 number 4
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+life p1 40
+ring-level p1 1

@@ -1,0 +1,39 @@
+# CR 701.21a: p2's real Aura (Oracle id
+# 53463d3d) is on p1's creature. At the beginning of p1's end step p1 sacrifices that creature and nothing else;
+# p1 is not asked, for one object is named.
+scenario a-real-aura-makes-its-hosts-controller-sacrifice-it-at-their-end-step
+cites 701.21a 513.1
+source cr-rule 701.21a
+seats 4
+format commander
+tag sacrifice attach trigger oracle multiplayer
+def "Stand-in Doom" oracle 53463d3d-fa97-46fb-a73b-35bb0e0dac72
+def "Stand-in Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Cub" as @c
+card p1 battlefield "Stand-in Cub" as @o
+card p2 battlefield "Stand-in Cub" as @x
+card p2 battlefield "Stand-in Doom" as @a attached @c
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @c graveyard
+zone @a graveyard
+zone @o battlefield
+zone @x battlefield
+count p1 graveyard 1
+count p2 graveyard 1

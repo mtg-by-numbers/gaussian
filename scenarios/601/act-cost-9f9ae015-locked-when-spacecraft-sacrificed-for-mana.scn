@@ -1,0 +1,53 @@
+# CR 601.2f, 601.2g, 602.2b: sacrificing the attacking Spacecraft for {C}{C} during payment preserves 9f9ae015's {3} cost.
+scenario act-cost-9f9ae015-locked-when-spacecraft-sacrificed-for-mana
+cites 601.2f 601.2g 602.2b
+source cr-rule 601.2f
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle 9f9ae015-dc59-4ecb-a2bb-668496b48a48
+def "Red Vessel" oracle dfe8f77a-cc26-438b-92ae-2ca7a91f813b
+def "Bone Mill" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Iron Mill" oracle 68e1f7e0-a9b3-437f-8086-0c0cb85f2880
+
+[setup]
+card p1 battlefield "Cost Subject" as @src
+card p1 battlefield "Red Vessel" as @ship counter charge 3
+card p1 battlefield "Bone Mill" as @altar
+card p1 battlefield "White Field" as @l1
+card p1 battlefield "White Field" as @l2
+card p1 battlefield "White Field" as @l3
+card p1 battlefield "White Field" as @l4
+card p2 battlefield "Iron Mill" as @tgt
+turn p1 begin-combat
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @ship p2
+p1 pass-to p1 main2
+p1 activate @l1
+p1 activate @l2
+p1 activate @l3
+p1 activate @l4
+p1 activate @src target @tgt hold-mana
+p1 activate @altar
+p1 choose @ship
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ship graveyard
+zone @src graveyard
+zone @tgt graveyard
+pool p1 3

@@ -1,0 +1,46 @@
+# p1 casts a sorcery (Oracle id 4dabba8c) from the graveyard for its harmonize cost of {X}{R}{R} with X =
+# 2: it exiles the top 2 cards of the library, and is exiled itself (CR 702.180a, 107.3a).
+scenario a-real-harmonize-cost-with-x-of-two-paid-with-mana-exiles-x-cards
+cites 702.180a 107.3a 601.2b
+source cr-rule 702.180a
+seats 4
+format commander
+tag oracle cost multiplayer
+def "Red Call" oracle 4dabba8c-0490-41ec-a03e-f7d0c9f0edb6
+
+[setup]
+card p1 graveyard "Red Call" as @s
+mana p1 {R}{R}{2}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @s harmonize
+
+[actions]
+p1 cast @s as harmonize
+
+[expect]
+offered amount 2
+
+[actions]
+p1 choose 2
+
+[expect]
+zone @s stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 exile 3
+count p1 library 6
+zone @s exile

@@ -329,7 +329,7 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ops<'_, '_,
         }
         let st = self.picked_state(at);
         let Some(main) = (st.0 < MAX_CARDS && !walk.is_empty())
-            .then(|| super::spell_of(self.0.g, p, o.slot))
+            .then(|| super::spell_for(self.0, p, cf, o.slot))
             .flatten()
         else {
             return Ok(false);
@@ -464,7 +464,7 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ops<'_, '_,
             return self.0.set(at + PICKED, 1, 1);
         }
         let (p, o) = (self.0.env.derive.prog, super::obj(self.0, cf));
-        let main = super::spell_of(self.0.g, p, o.slot).ok_or(StepError::OutOfRange)?;
+        let main = super::spell_for(self.0, p, cf, o.slot).ok_or(StepError::OutOfRange)?;
         let (st, (cells, gn, admit)) = (self.picked_state(Some(at)), self.pay_supply(cf, seat)?);
         if choose::picked_slot(self.0.g, at, slot)
             || !self.can_add((cf, o, &main, seat), (&cells, gn, admit), st, slot)?

@@ -1,0 +1,87 @@
+# The second chapter (39068bf1) makes a Horse that gives the Doctors of its controller horsemanship: a Bear can't block one, but
+# can block the Horse. After the third chapter each creature that deals combat damage to a player time travels (CR 715.2b, 701.56a):
+# of the two permanents with time counters one gains a counter and the other loses one.
+scenario a-real-saga-gives-doctors-horsemanship-and-time-travels-for-each-hit
+cites 715.2b
+source cr-rule 715.2b
+seats 4
+format commander
+tag saga token horsemanship trigger oracle multiplayer
+def "Stand-in Saga" oracle 39068bf1-cae4-4ac9-82ef-4e81bf59446e
+def "Stand-in Doctor" oracle 94688e62-f39f-41fd-9309-f16b715ef724
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Saga" as @saga counter lore 1
+card p1 battlefield "Stand-in Doctor" as @doc
+card p1 battlefield "Stand-in Bear" as @up counter time 1
+card p1 battlefield "Stand-in Bear" as @down counter time 2
+card p2 battlefield "Stand-in Bear" as @wall
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @saga lore 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+token @horse "2/2 Horse"
+has-keyword @doc horsemanship
+
+[actions]
+p1 op ADD_COUNTERS @saga lore 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @saga graveyard
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @doc p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @up
+p1 choose done
+p1 choose @down
+
+[expect]
+now-counter @up time 2
+now-counter @down time 1
+stack 0

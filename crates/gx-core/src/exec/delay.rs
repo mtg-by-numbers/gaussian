@@ -15,7 +15,7 @@
 //!   and "named" takes the object `LINK` wrote under the key's link id, so
 //!   only an event naming it triggers the record (CR 603.7c); with no such
 //!   link (an illegal target, CR 608.2b) no record is made. "held"
-//!   (`gx_prog::delayed::HELD`, mutually exclusive with "named") reads the
+//!   (`gx_prog::delayed::HELD`, beside "named" what the effect is about) reads the
 //!   live objects from the set register the key names and writes one
 //!   `LinkSet` row (`link::HELD_ID`, value = the record's delayed row) per
 //!   member in the `DelayedAdd` batch, up to `stack_word::MAX_GROUP` (320)
@@ -23,8 +23,11 @@
 //!   object names it instead (`Delayed.named`). With "keep" (`gx_prog::delayed::KEEP`)
 //!   an object that is gone already is kept as its last-known row, in `Delayed.named_lki` (CR 608.2h). "number"
 //!   (`gx_prog::delayed::NUMBER`) keeps the number in the register the key names, in `Delayed.number`,
-//!   which is the amount of the trigger's pending row.
-//! - `REFLEX routine` pends routine `routine` of the resolving ability's
+//!   which is the amount of the trigger's pending row. "first" (`gx_prog::delayed::FIRST`) keeps the
+//!   source's card number there, and makes no record when the controller has one of that routine and
+//!   card (CR 702.192a): the record never ends, so it is the memory of the first time. "turn"
+//!   (`gx_prog::delayed::TURN`) keeps there the one turn it waits for (`trigger::its_turn`).
+//! - `REFLEX routine, set?` pends routine `routine` of the resolving ability's
 //!   source for its controller at once (CR 603.12), in a batch of its own.
 //!   With `gx_prog::delayed::PART` set, the rest names the running routine's
 //!   `GrantTrigger` effect part, resolved to its unprinted row's routine as
@@ -48,16 +51,16 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d08_triggers::Delayed;
 use gx_state::store::{self, ObjRef};
-use gx_state::zone::{self, status};
 use gx_view::derive::{Buffer, Source};
 
 use super::super::{Exec, ExecError};
 use super::At;
+use crate::act;
 use crate::trigger::{self, TrigError, link};
 
 /// Mask of the `routine` operand: below `trig_index::ABILITY_RECORD` (from the
 /// engine mark registry).
-use crate::marks::routine::{ROUTINE, UNTIL_RETURN, UNTIL_RETURN_HAND};
+use crate::marks::routine::{ROUTINE, UNTIL_PHASE_IN_TAPPED, UNTIL_RETURN, UNTIL_RETURN_HAND};
 
 /// A non-program `DELAY` key bit: the record holds the live objects of the set
 /// register in bits 12 to 14 (CR 603.7c), as [`delayed::HELD`] does for a card;
@@ -105,6 +108,44 @@ impl Exec<'_> {
         Ok((routine, e.kind, e.qualifier))
     }
 
+    /// Runs REFLEX with its second operand (CR 603.12, 608.2c): the live objects of the set register it
+    /// names go along as the trigger's event group. Whether the instruction was done is the program's guard.
+    fn reflex_along<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        (arg, along): (u16, Arg),
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let op = Opcode::Reflex;
+        // A set register + 1, or left out.
+        let along = if let Arg::Imm(s) = along { s } else { 0 };
+        let Some(reg) = along.checked_sub(1) else {
+            let one = [self.event_object(g)];
+            let group = if one == [0] { &[][..] } else { &one };
+            return self.reflex_step::<J, L, G>(g, d, log, (arg, group), pc);
+        };
+        let reg = u8::try_from(reg).map_err(|_| ExecError::Operand { pc, op })?;
+        let (set, n) = self.collect_held_set(g, reg, pc, op)?;
+        // Engine points (CR 603.12, 608.2c), wrong: only the first of them goes along; or none does.
+        let n = if gx_state::mutant::on("reflexive-carries-one") {
+            n.min(1)
+        } else {
+            n
+        };
+        let group = set.get(..n).ok_or(ExecError::Staging(pc))?;
+        let group = if gx_state::mutant::on("reflexive-carries-none") {
+            &[]
+        } else {
+            group
+        };
+        self.reflex_step::<J, L, G>(g, d, log, (arg, group), pc)
+    }
+
     /// Runs REFLEX (CR 603.12): pends routine `arg` of the resolving
     /// ability's source for its controller; with `gx_prog::delayed::PART`
     /// set, `arg` names the running routine's effect part that grants a
@@ -114,7 +155,7 @@ impl Exec<'_> {
         g: &mut G,
         d: &mut G::Derived,
         log: &mut L,
-        arg: u16,
+        (arg, group): (u16, &[u32]),
         pc: u16,
     ) -> Result<(), ExecError>
     where
@@ -151,7 +192,6 @@ impl Exec<'_> {
         let seat = Some(crate::trigger::player::event_seat(g, self.stack_obj))
             .filter(|&s| s < gx_prog::filter::NO_EVENT_PLAYER);
         let defending = crate::control::combat::defended::handed_on(g, source, self.stack_obj);
-        let group = self.event_object_live(g);
         trigger::reflexive_group::<J, L, G>(
             g,
             d,
@@ -163,16 +203,21 @@ impl Exec<'_> {
         .map_err(|e| refused(pc, e))
     }
 
-    /// The live object the resolving trigger's event group holds, `0` when it
+    /// The object the resolving trigger's event group holds, `0` when it
     /// has none (CR 603.12: the reflexive trigger reads "that creature" of the
-    /// first one; a departed object is not carried).
-    fn event_object_live<G: EmitStore + ?Sized>(&self, g: &mut G) -> u32 {
+    /// first one, which may have left by now, CR 608.2h).
+    fn event_object<G: EmitStore + ?Sized>(&self, g: &mut G) -> u32 {
         let Some((first, 1)) = self.group_run(g) else {
-            return 0;
+            // CR 615.5: a text right after damage is about an object that it names, or a player.
+            // Engine point (CR 603.12), wrong: the trigger that such a text makes is about nothing.
+            if gx_state::mutant::on("trigger-of-a-text-about-nothing") {
+                return 0;
+            }
+            let about = crate::control::replace::replaced(g);
+            return about.filter(|&o| o >= crate::exec::SEAT_LIMIT).unwrap_or(0);
         };
         Self::group_member_at(g, first)
             .filter(|o| o.incarnation != 0)
-            .filter(|&o| store::resolve(g.regions().slots, o).is_some())
             .map_or(0, ObjRef::to_u32)
     }
 
@@ -211,17 +256,21 @@ impl Exec<'_> {
     fn held_of_key<G: EmitStore + ?Sized>(
         &self,
         g: &mut G,
-        (program, named_key, key): (bool, bool, u32),
+        (program, key): (bool, u32),
         pc: u16,
         op: Opcode,
     ) -> Result<Option<HeldSet>, ExecError> {
         let bad = ExecError::Operand { pc, op };
         let engine = !program && key & HELD_ENGINE != 0;
-        if !engine && !(program && key & u32::from(delayed::HELD) != 0) {
+        // Engine point (CR 603.7c, wrong): a trigger that follows one object holds nothing beside it.
+        if program
+            && key & u32::from(delayed::NAMED) != 0
+            && gx_state::mutant::on("followed-trigger-holds-nothing")
+        {
             return Ok(None);
         }
-        if named_key {
-            return Err(bad);
+        if !engine && !(program && key & u32::from(delayed::HELD) != 0) {
+            return Ok(None);
         }
         let reg = if engine {
             u8::try_from((key >> 12) & 7).ok().filter(|&r| r <= 5)
@@ -252,6 +301,46 @@ impl Exec<'_> {
             .map_or(NO_LKI, |m| m.slot)
     }
 
+    /// The last-known row a program record begins with, and its flag: the object it follows when that is
+    /// kept (`link::KEPT`), else its source when that is gone already.
+    fn lki_row<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        (program, key): (bool, u32),
+        routine: u16,
+        source: u32,
+    ) -> (u16, u8) {
+        if !program {
+            return (NO_LKI, 0);
+        }
+        match self.kept_row(g, delayed::keeps(key as u16)) {
+            NO_LKI => (self.source_row(g, routine, source), 0),
+            row => (row, link::KEPT),
+        }
+    }
+
+    /// The last-known row of `source` that the resolving ability holds, for a delayed trigger of
+    /// `routine` that reads it, when the source is gone already (CR 603.7d, 608.2h); [`NO_LKI`] while it
+    /// is there: `act::delayed_source` then takes it as it leaves.
+    pub(in crate::exec) fn source_row<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        routine: u16,
+        source: u32,
+    ) -> u16 {
+        use gx_state::event::push_ability::LKI_MASK;
+        let r = g.regions();
+        let gone = store::resolve(r.slots, ObjRef::from_u32(source)).is_none();
+        if source == 0 || !gone || !act::delayed_source::reads(self.work.derive.prog, routine) {
+            return NO_LKI;
+        }
+        store::resolve(r.slots, ObjRef::from_u32(self.stack_obj))
+            .and_then(|si| r.slots.get(usize::from(si)))
+            .filter(|s| s.stack_source == source)
+            .and_then(|s| (s.cast_flags & LKI_MASK).checked_sub(1))
+            .unwrap_or(NO_LKI)
+    }
+
     /// Resolves a non-held delayed record's linked object and whether it is
     /// phased out on the battlefield (`PHASE_UNTIL`, CR 610.3, 610.4a).
     fn find_delay_link<G: EmitStore + ?Sized>(
@@ -262,8 +351,8 @@ impl Exec<'_> {
         link_key: u16,
         source: u32,
     ) -> (Option<usize>, u32, bool) {
-        // CR 603.7c: a held set is the record's own; no link names it.
-        if held {
+        // CR 603.7c: a held set is the record's own; a link names only the object its event is about.
+        if held && !named_key {
             return (None, 0, false);
         }
         let r = g.regions();
@@ -282,13 +371,15 @@ impl Exec<'_> {
             )
         };
         let named = found.map_or(0, |(_, owner)| owner);
-        let phased = named != 0
-            && store::resolve(r.slots, ObjRef::from_u32(named))
-                .and_then(|si| r.slots.get(usize::from(si)))
-                .is_some_and(|s| {
-                    s.zone == zone::battlefield(r.n) && s.status & status::PHASED_OUT != 0
-                });
+        let phased = crate::control::phasing::is_out(g, named);
         (found.map(|(row, _)| row), named, phased)
+    }
+
+    /// Whether what a return holds, a set or the object `one`, is phased out: the record keeps it out
+    /// until its event (CR 610.4a).
+    fn holds_out<G: EmitStore + ?Sized>(g: &mut G, held: Option<&HeldSet>, one: u32) -> bool {
+        let first = held.and_then(|(m, n)| m.get(..*n)?.first().copied());
+        crate::control::phasing::is_out(g, first.unwrap_or(one))
     }
 
     /// [`Exec::held_of_key`], or the one object an engine return holds: the record names it, so it
@@ -297,7 +388,7 @@ impl Exec<'_> {
     fn held_or_one<G: EmitStore + ?Sized>(
         &self,
         g: &mut G,
-        key: (bool, bool, u32),
+        key: (bool, u32),
         routine: u16,
         (pc, op): (u16, Opcode),
     ) -> Result<(Option<HeldSet>, u32), ExecError> {
@@ -309,7 +400,7 @@ impl Exec<'_> {
             *n = 1;
         }
         match held {
-            Some((m, 1)) if !key.0 && matches!(routine, UNTIL_RETURN | UNTIL_RETURN_HAND) => {
+            Some((m, 1)) if !key.0 && until_return(routine) => {
                 Ok((None, m.first().copied().unwrap_or(0)))
             }
             held => Ok((held, 0)),
@@ -321,21 +412,46 @@ impl Exec<'_> {
     /// ability, which ends with its controller (CR 603.7, 800.4d).
     const fn held_flags((program, routine): (bool, u16), kind: u8) -> u8 {
         let step = kind == EventKind::StepBegin as u8;
-        if !program && !step && matches!(routine, UNTIL_RETURN | UNTIL_RETURN_HAND) {
+        if !program && !step && until_return(routine) {
             link::HELD | link::UNTIL
         } else {
             link::HELD
         }
     }
 
-    /// The last turn the record lasts: this one for "this turn" (CR 603.7b, 514.2).
-    fn expiry<G: EmitStore + ?Sized>(g: &mut G, program: bool, key: u32) -> u16 {
+    /// The flags that say what a record follows and when it ends: of the program's operand `filter` (`None` for an
+    /// engine routine), its `key`, and whether something is `named`.
+    fn end_flags(filter: Option<u16>, key: u32, named: bool) -> u8 {
+        let has = |bits: u16| key & u32::from(bits);
+        let mut flags = ((key >> 7) & 1) as u8;
+        let named_key = filter.is_some() && has(delayed::NAMED) != 0;
+        if named_key {
+            flags |= link::NAMED;
+        } else if named {
+            flags |= link::UNTIL;
+        }
+        let until = has(delayed::PLAYER | delayed::UNTIL_TURN) == u32::from(delayed::UNTIL_TURN);
+        if filter.is_some() && !named_key && until {
+            flags |= link::UNTIL_TURN;
+        }
+        if filter.is_some_and(|f| f & delayed::DEALT_TO != 0) {
+            flags |= link::DEALT_TO;
+        }
+        flags
+    }
+
+    /// The last turn the record lasts: this one for "this turn" (CR 603.7b, 514.2), or the end of
+    /// this combat (CR 511.3).
+    fn expiry<G: EmitStore + ?Sized>(g: &mut G, (program, filter): (bool, u16), key: u32) -> u16 {
+        if program && filter & delayed::THIS_COMBAT != 0 {
+            return delayed::COMBAT_ENDS;
+        }
         // Engine point (CR 603.7b): "this turn" is never read, so it lasts.
         if program
             && key & u32::from(delayed::THIS_TURN) != 0
             && !gx_state::mutant::on("delayed-this-turn-lasts")
         {
-            u16::try_from(g.regions().turn_plan.turn_no).unwrap_or(u16::MAX - 1)
+            u16::try_from(g.regions().turn_plan.turn_no).unwrap_or(u16::MAX - 2)
         } else {
             u16::MAX
         }
@@ -355,6 +471,75 @@ impl Exec<'_> {
         let reg = delayed::player_of(key as u16).filter(|_| !named_key)?;
         let seat = u8::try_from(self.regs.r.get(usize::from(reg)).copied()?).ok()?;
         (usize::from(seat) < g.regions().n).then_some(seat + 1)
+    }
+
+    /// The seat and the number the record keeps ([`Self::kept_player`], [`Self::kept_card`],
+    /// [`Self::kept_turn`]).
+    #[inline]
+    fn kept_with<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        (program, key, named_key, routine): (bool, u32, bool, u16),
+        by: (u32, u8),
+    ) -> Option<(u8, u16)> {
+        let player = self.kept_player(g, (program, key, named_key))?;
+        // CR 603.7a: no such turn was added, and there is nothing to wait for.
+        let turn = self.kept_turn(g, (program, key), routine)?;
+        Self::kept_card(g, (program, key, routine), by).map(|card| (player, card.max(turn)))
+    }
+
+    /// The card number a [`delayed::FIRST`] key keeps, `Some(0)` for another key; `None` when
+    /// `controller` has a record of the same routine and card already: a spell with this name has
+    /// resolved before (CR 702.192a).
+    #[inline]
+    fn kept_card<G: EmitStore + ?Sized>(
+        g: &mut G,
+        (program, key, routine): (bool, u32, u16),
+        (source, controller): (u32, u8),
+    ) -> Option<u16> {
+        if !program || !delayed::is_first(key as u16) {
+            return Some(0);
+        }
+        Self::first_card(g, routine, (source, controller))
+    }
+
+    /// [`Self::kept_card`] of a key that has the bit.
+    #[cold]
+    #[inline(never)]
+    fn first_card<G: EmitStore + ?Sized>(
+        g: &mut G,
+        routine: u16,
+        (source, controller): (u32, u8),
+    ) -> Option<u16> {
+        let r = g.regions();
+        let slot = usize::from(ObjRef::from_u32(source).slot);
+        let card = r.slots.get(slot).map(|s| s.card).filter(|&c| c != 0)?;
+        let live = |i: usize| {
+            r.delayed_free
+                .get(i / 32)
+                .is_some_and(|w| w >> (i % 32) & 1 == 0)
+        };
+        let again = r.delayed.iter().enumerate().any(|(i, x)| {
+            live(i) && x.routine == routine && x.controller == controller && x.number == card
+        });
+        // Engine point (CR 702.192a): wrong, every spell of the name makes one more trigger.
+        (!again || gx_state::mutant::on("paradigm-every-time")).then_some(card)
+    }
+
+    /// The turn a [`delayed::TURN`] key keeps (`trigger::its_turn`), `Some(0)` for another key; `None`
+    /// when the turn it would wait for was not added.
+    #[inline]
+    fn kept_turn<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        (program, key): (bool, u32),
+        routine: u16,
+    ) -> Option<u16> {
+        if !program || !delayed::is_turn(key as u16) {
+            return Some(0);
+        }
+        let prog = self.work.derive.prog;
+        trigger::its_turn::kept(g, prog, &prog.trigger_cond(routine))
     }
 
     /// The number a [`delayed::NUMBER`] key keeps (CR 603.7c, 608.2h); one below 0 is 0
@@ -426,7 +611,7 @@ impl Exec<'_> {
         let [a, b, c] = ins.args;
         self.need_flush(pc)?;
         if op == gx_prog::op::Opcode::Reflex {
-            return self.reflex_step::<J, L, G>(g, d, log, Self::imm(a), pc);
+            return self.reflex_along::<J, L, G>(g, d, log, (Self::imm(a), b), pc);
         }
         let routine = Self::imm(a);
         if routine & !ROUTINE != 0 {
@@ -441,8 +626,9 @@ impl Exec<'_> {
         let Some(key) = self.val(at.routine, c, pc, op)? else {
             return Ok(());
         };
-        let program = filter == u32::from(delayed::PROGRAM);
-        if !program && filter & u32::from(delayed::PROGRAM) != 0 {
+        let filter = u16::try_from(filter).map_err(|_| ExecError::Operand { pc, op })?;
+        let program = delayed::is_program(filter);
+        if !program && filter & delayed::PROGRAM != 0 {
             return Err(ExecError::Operand { pc, op });
         }
         let (routine, kind, qualifier) = if program {
@@ -466,7 +652,8 @@ impl Exec<'_> {
             return Err(ExecError::Operand { pc, op });
         }
         let named_key = program && key & u32::from(delayed::NAMED) != 0;
-        let (held_set, one) = self.held_or_one(g, (program, named_key, key), routine, (pc, op))?;
+        let (held_set, one) = self.held_or_one(g, (program, key), routine, (pc, op))?;
+        let haunt = program && filter & delayed::SOURCE_HELD != 0;
         let link_key = if named_key {
             delayed::link_of(key as u16)
         } else {
@@ -480,44 +667,42 @@ impl Exec<'_> {
         if named_key && named == 0 {
             return Ok(());
         }
-        // CR 603.7c: the seat kept; none in the register (CR 608.2b) makes no record.
-        let Some(player) = self.kept_player(g, (program, key, named_key)) else {
+        let (mut source, mut held_set, mut controller) = (source, held_set, controller);
+        if haunt {
+            let Some((e, c)) = haunt_exiled(g, held_set.as_ref(), controller) else {
+                return Ok(());
+            };
+            (source, held_set, controller) = (e, None, c);
+        }
+        // CR 603.7c: the seat kept; none in the register (CR 608.2b) makes no record. CR 702.192a: nor
+        // does a time that is not the first; CR 603.7a: nor one that waits for a turn that was not added.
+        let keys = (program, key, named_key, routine);
+        let Some((player, kept_no)) = self.kept_with(g, keys, (source, controller)) else {
             return Ok(());
         };
-        let mut flags = ((key >> 7) & 1) as u8;
-        if named_key {
-            flags |= link::NAMED;
-        } else if named != 0 {
-            flags |= link::UNTIL;
-        }
-        if program
-            && !named_key
-            && key & u32::from(delayed::PLAYER | delayed::UNTIL_TURN)
-                == u32::from(delayed::UNTIL_TURN)
-        {
-            flags |= link::UNTIL_TURN;
-        }
+        let (named_lki, kept) = self.lki_row(g, (program, key), routine, source);
+        let mut flags = kept | Self::end_flags(program.then_some(filter), key, named != 0);
         if held_set.is_some() {
             flags |= Self::held_flags((program, routine), kind);
         }
-        if phase_until {
-            flags |= link::PHASE_UNTIL;
-        }
-        let expires = Self::expiry(g, program, key);
+        let phase_until =
+            phase_until || flags & link::UNTIL != 0 && Self::holds_out(g, held_set.as_ref(), one);
+        flags |= u8::from(phase_until) * link::PHASE_UNTIL;
+        let expires = Self::expiry(g, (program, filter), key);
         let rec = Delayed {
             source,
             named,
             routine,
-            subject_filter: u16::try_from(filter).map_err(|_| ExecError::Operand { pc, op })?,
-            named_lki: self.kept_row(g, program && delayed::keeps(key as u16)),
+            subject_filter: if program { delayed::PROGRAM } else { filter },
+            named_lki,
             expires,
             kind,
             qualifier,
             controller,
             flags,
             player,
-            reserve: 0,
-            number: self.kept_number(program, key, pc)?,
+            reserve: u8::from(haunt),
+            number: self.kept_number(program, key, pc)?.max(kept_no),
         };
         Self::emit_delayed::<J, L, G>(g, d, log, &rec, held_set, link_row, pc)?;
         // Engine points: the one-shot effect also does what the delayed trigger says,
@@ -532,6 +717,39 @@ impl Exec<'_> {
         }
         Ok(())
     }
+}
+
+/// The exiled card and trigger controller for a Haunt delayed trigger (CR 702.55c, 113.8):
+/// the single live card moved into exile and its owner, or `None` if it did not reach exile.
+fn haunt_exiled<G: EmitStore + ?Sized>(
+    g: &mut G,
+    held: Option<&([u32; 320], usize)>,
+    ability_ctrl: u8,
+) -> Option<(u32, u8)> {
+    let raw = held.filter(|&&(_, n)| n >= 1)?.0[0];
+    let exiled = ObjRef::from_u32(raw);
+    let owner = g
+        .regions()
+        .slots
+        .get(usize::from(exiled.slot))
+        .filter(|s| s.incarnation == exiled.incarnation)
+        .map(|s| s.owner())?;
+    // Engine point (CR 702.55c, 113.8): wrong, the haunt ability's controller
+    // controls the exiled card's trigger instead of the card's owner.
+    let ctrl = if gx_state::mutant::on("haunt-trigger-uses-ability-controller") {
+        ability_ctrl
+    } else {
+        owner
+    };
+    Some((raw, ctrl))
+}
+
+/// Whether `routine` is an engine return that a record runs as its source leaves (CR 610.3, 610.4).
+const fn until_return(routine: u16) -> bool {
+    matches!(
+        routine,
+        UNTIL_RETURN | UNTIL_RETURN_HAND | UNTIL_PHASE_IN_TAPPED
+    )
 }
 
 /// Whether a reflexive trigger of `source` already waits in the pending area.

@@ -1,0 +1,44 @@
+# It enters with three counters if its player did not cast it from their hand (CR 614.1c). One is cast from the command zone and one is put onto the
+# battlefield from the graveyard and was not cast at all (CR 601.2a): both have the counters.
+scenario a-real-creature-not-cast-from-the-hand-enters-with-counters
+cites 614.1c 601.2a
+source cr-rule 614.1c
+seats 4
+format commander
+tag faces oracle
+def "Late Guard" oracle 54e2d2ff-51d2-48a5-ab2e-7d9de8c78b7e
+def "Raise Up" oracle 4e769107-0f32-4181-9e57-ffebc2228d3a
+
+[setup]
+commander p1 "Late Guard" command as @g
+card p2 graveyard "Late Guard" as @h
+card p1 hand "Raise Up" as @k
+mana p1 {W}{U}{B}{R}{G}{8}{B}{B}{4}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g battlefield
+now-counter @g +1/+1 3
+
+[actions]
+p1 cast @k target @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h battlefield
+now-counter @h +1/+1 3

@@ -70,7 +70,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::DepartedTokenNamesTheAbility,
         &["609.7a"],
-        &["a-real-source-pick-offers-a-token-sacrificed-for-its-own-ability"],
+        &[
+            "a-real-source-pick-offers-a-token-sacrificed-for-its-own-ability",
+            "a-real-creature-takes-the-damage-of-a-chosen-token-that-is-gone",
+        ],
     ),
     (
         M::DepartedTokenNotAsked,

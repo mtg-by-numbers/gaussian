@@ -1,0 +1,48 @@
+# Four seats. A larger creature enters beside a creature with evolve (572afa0f-9e82-4899-b622-a7554625b9f4): it gets a
+# counter, and only then a token that is a copy of it, without the counter.
+scenario a-real-creature-that-evolves-makes-a-copy-of-itself
+cites 702.100b
+source cr-rule 702.100b
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card Stag" oracle 572afa0f-9e82-4899-b622-a7554625b9f4
+
+[setup]
+card p1 battlefield "Card Stag" as @c
+card p1 hand "Card Giant" as @g
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+
+[actions]
+p1 cast @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c +1/+1 1
+tokens p1 0 creature
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c +1/+1 1
+tokens p1 1 creature
+stack 0

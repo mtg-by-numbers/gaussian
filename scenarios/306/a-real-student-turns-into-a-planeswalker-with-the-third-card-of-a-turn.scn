@@ -1,0 +1,67 @@
+# Four seats. A real creature (Oracle id 1ed9e351-0000-4b75-8ecb-d15bd88df68a) attacks and investigates: a Clue.
+# The first two cards its controller draws in the turn do nothing, a card an opponent draws nothing either. With
+# the third (CR 603.2) it is exiled and comes back transformed, a planeswalker with two loyalty counters (CR
+# 306.5b), and the fourth card is nothing to it.
+scenario a-real-student-turns-into-a-planeswalker-with-the-third-card-of-a-turn
+cites 306.5b
+source cr-rule 306.5b
+seats 4
+format commander
+tag keyword trigger draw oracle multiplayer
+def "Young Student" oracle 1ed9e351-0000-4b75-8ecb-d15bd88df68a
+def "Stand-in Bind" oracle 0c2abd2a-ca98-45d2-8dd1-984d2c0c266a
+
+[setup]
+card p1 battlefield "Young Student" as @t
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @t p2
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 2
+
+[actions]
+p1 op DRAW p1 2
+p1 op DRAW p2 1
+
+[expect]
+front-face-up @t
+
+[actions]
+p1 op DRAW p1 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t battlefield
+back-face-up @t
+counter @t loyalty 2
+
+[actions]
+p1 op DRAW p1 1
+p1 pass
+
+[expect]
+count p1 stack 0

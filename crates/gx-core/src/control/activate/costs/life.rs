@@ -68,7 +68,8 @@ fn units<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 pub(super) fn listed<G: GameStore>(g: &mut G, seat: u8, l: &Leg) -> Option<u32> {
     match l.kind {
         leg::LIFE => Some(u32::from(l.n)),
-        spell_legs::LIFE_VALUE => Some(0),
+        // CR 107.3a: any X may be 0.
+        spell_legs::LIFE_VALUE | spell_legs::LIFE_X => Some(0),
         k => super::identity_life::of(g, seat, k),
     }
 }

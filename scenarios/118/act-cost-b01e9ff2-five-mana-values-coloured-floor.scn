@@ -1,0 +1,49 @@
+# CR 118.7a, ruling 2022-04-29: 5 distinct mana values (0, 1, 2, 3, 4) in p1's graveyard reduce b01e9ff2's {3}{U} to {U}, never below {U}.
+scenario act-cost-b01e9ff2-five-mana-values-coloured-floor
+cites 118.7a 602.2b 601.2f
+source cr-rule 118.7a
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle b01e9ff2-865a-401e-a839-568cd4a0451d
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Plain Soldier" oracle 0a1a0911-dcd5-4a2f-8deb-abb5b273b0fb
+def "Plain Scorpion" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "Plain Warrior" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+def "Small Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Blue Gem" oracle d5ed1233-df87-4b90-8918-13922ec95249
+
+[setup]
+card p1 battlefield "Cost Subject" as @src
+card p1 graveyard "White Field"
+card p1 graveyard "Plain Soldier"
+card p1 graveyard "Plain Scorpion"
+card p1 graveyard "Plain Warrior"
+card p1 graveyard "Small Wurm"
+card p1 hand "Blue Gem" as @gem
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+not-offered activate @src 0
+
+[actions]
+p1 cast @gem
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @gem
+p1 activate @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+stack 0

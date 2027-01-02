@@ -1,0 +1,79 @@
+# Four seats. A creature (Oracle id 18e856b5-aab7-4802-8cec-1d44dd95d9f7) gives convoke to spells p1 casts from exile.
+# It is sacrificed for mana during such a cast, so the red mana cannot be paid any more. p1 gives the cast up: the
+# creature is back, the card is in exile and may be played, the pool is empty, nothing is tapped (CR 702.51a, 734.1).
+# p1 has more permanents than the payment search looks through, so it can't tell that this choice loses the payment.
+scenario a-cast-from-exile-given-up-after-its-convoke-is-gone-gives-everything-back
+cites 601.2h
+source cr-rule 601.2h
+seats 4
+format commander
+tag keyword convoke cast exile rollback mana oracle multiplayer
+def "Stand-in Lord" oracle 18e856b5-aab7-4802-8cec-1d44dd95d9f7
+def "Stand-in Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Stand-in Shock" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Lord" as @h
+mana p1 {5}{B}{B}{B}
+card p1 battlefield "Stand-in Giant" as @r
+card p1 battlefield "Stand-in Bear" as @g
+card p1 battlefield "Stand-in Altar" as @altar
+card p1 battlefield "Stand-in Bear" x 32
+card p1 library "Stand-in Shock" as @shock
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+tape shuffle p1 1 2 3 4 5 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @shock
+
+[expect]
+zone @shock exile
+face-down @shock
+castable-impulse @shock
+
+[actions]
+p1 cast @shock as impulse target p2
+
+[expect]
+offered convoke
+
+[actions]
+p1 activate @altar ability 0
+p1 choose @h
+
+[expect]
+decision p1 choose
+offered choose abandon
+
+[actions]
+p1 choose abandon
+
+[expect]
+zone @h battlefield
+untapped @h
+untapped @altar
+zone @r battlefield
+zone @g battlefield
+untapped @r
+untapped @g
+zone @shock exile
+face-down @shock
+castable-impulse @shock
+pool p1 0
+decision p1 priority main1

@@ -1,0 +1,30 @@
+# Oracle id dc8c6803-dd87-4f00-8a92-9613dbe90549, a 4/3 with defender, can attack as though it didn't have defender while its own power
+# is 5 or greater. The other one has no counter: power 4 is not enough, and the first one's 5 is not its own (CR 613.4c).
+scenario a-real-defender-attacks-at-power-five-of-its-own
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format duel
+tag static oracle combat counter
+def "Stand-in Lizard" oracle dc8c6803-dd87-4f00-8a92-9613dbe90549
+
+[setup]
+card p1 battlefield "Stand-in Lizard" as @a
+card p1 battlefield "Stand-in Lizard" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @a +1/+1 1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+
+[expect]
+power @a 5
+has-keyword @a defender
+offered attack @a p2
+not-offered attack @b p2
+decision p1 attackers attackers

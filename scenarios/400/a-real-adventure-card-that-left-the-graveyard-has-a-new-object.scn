@@ -1,0 +1,49 @@
+# A real adventurer card (Oracle id 5783facf-d26e-4aae-a753-b9dc553361c1) dies under its
+# owner's control and its trigger grants permission to cast it from the graveyard (CR
+# 716.3). The card leaves the graveyard and returns: it is a new object with no memory of
+# the old one (CR 400.7), so the permission granted to the old object does not apply.
+scenario a-real-adventure-card-that-left-the-graveyard-has-a-new-object
+cites 400.7 716.1
+source cr-rule 400.7
+seats 4
+format commander
+tag oracle faces cast graveyard zone identity
+def "Stand-in Rider" oracle 5783facf-d26e-4aae-a753-b9dc553361c1
+def "Stand-in End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Stand-in Rider" as @knight
+card p1 hand "Stand-in End" as @end
+mana p1 {1}{B}{B}{B}{G}{2}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @end target @knight
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @knight graveyard
+castable-face @knight 1 inset
+
+[actions]
+p1 op MOVE @knight exile
+p1 op MOVE @knight graveyard
+
+[expect]
+zone @knight graveyard
+new-object @knight
+not-castable-face @knight 1 inset
+not-castable-face @knight 0
+not-castable-impulse @knight

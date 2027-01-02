@@ -20,19 +20,22 @@ use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::keyword::Keyword;
 
-mod costs;
-mod event;
-mod nest;
+mod again;
+pub(super) mod costs;
+pub(super) mod event;
+pub(in crate::lower) mod nest;
 mod once;
 mod parts;
 // `judge` asks it where a count of "any number" lowers (CR 702.122a).
 pub(crate) mod tapcost;
-mod unions;
-pub(in crate::lower) use unions::{acts, batch, expand_recipients, recipients_objects_list};
+pub(crate) mod unions;
+pub(in crate::lower) use unions::{
+    acts, batch, expand_recipients, one_of_yours, recipients_objects_list,
+};
 pub(in crate::lower) mod ward;
 
 pub use costs::{cost, mana, mana_cost};
-pub(in crate::lower) use costs::{cost_part, count_one, is_reveal_hand_action};
+pub(in crate::lower) use costs::{cost_part, count_one, is_reveal_hand_action, reveal};
 pub use event::trigger_event;
 pub use parts::effects_of;
 
@@ -43,7 +46,32 @@ fn null_v() -> &'static Value {
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(null_v())
 }
-/// Lowers an `Object` target kind (single zone, or stack-or-battlefield; CR 113.1, 115.1).
+/// Lowers an `Object` target kind of two distinct zones (CR 113.1, 115.1).
+fn either_zone_target(a: &Value, b: &Value, filter: Filter) -> Result<Target, Refusal> {
+    use gx_ir::filter::Zone;
+    let (a, b) = (zone(a.str())?, zone(b.str())?);
+    if a == b {
+        return Err(shape("target zones"));
+    }
+    // Wrong lowering (scenario mutant, CR 115.1): only permanents, or the first zone.
+    let kind = if crate::toggle::on("spell-or-permanent-as-permanent") {
+        let kept = if a == Zone::Battlefield || b == Zone::Battlefield {
+            Zone::Battlefield
+        } else {
+            a
+        };
+        TargetKind::Object(kept)
+    } else {
+        TargetKind::Either(a, b)
+    };
+    Ok(Target {
+        kind,
+        filter,
+        players: Players::All,
+    })
+}
+
+/// Lowers an `Object` target kind (single zone, or two zones; CR 113.1, 115.1).
 pub(super) fn object_target(tk: &Value, f: Filter) -> Result<Target, Refusal> {
     use gx_ir::filter::Zone;
     if let Some(specs) = tk.get("Union").and_then(Value::arr) {
@@ -56,18 +84,8 @@ pub(super) fn object_target(tk: &Value, f: Filter) -> Result<Target, Refusal> {
     let zones = field(obj, "zones").arr().unwrap_or(&[]);
     if let [a, b] = zones
         && field(obj, "kind").str() == Some("Any")
-        && (a.str(), b.str()) == (Some("Stack"), Some("Battlefield"))
     {
-        let kind = if crate::toggle::on("spell-or-permanent-as-permanent") {
-            TargetKind::Object(Zone::Battlefield)
-        } else {
-            TargetKind::Either(Zone::Stack, Zone::Battlefield)
-        };
-        return Ok(Target {
-            kind,
-            filter: f,
-            players: Players::All,
-        });
+        return either_zone_target(a, b, f);
     }
     let [z] = zones else {
         return Err(shape("target zones"));
@@ -97,17 +115,12 @@ pub(super) fn object_target(tk: &Value, f: Filter) -> Result<Target, Refusal> {
 /// One `TargetSpec` at announcement position `at`; `chosen`: the caller lowers who chooses it
 /// ([`chooser`]).
 fn target(t: &Value, at: usize, chosen: bool) -> Result<Target, Refusal> {
-    // An M1 lane's target spec (SEAM-M1), else today's checks.
-    if let Some(r) = super::lanes::target(t, at) {
-        return r;
-    }
     if t.get("slot").and_then(Value::int) != Some(at as i64) {
         return Err(shape("target slot order"));
     }
-    if count_one(field(t, "count"))? != 1
-        || !empty(t.get("constraints"))
-        || !null(t.get("distribute"))
-    {
+    let one = count_one(field(t, "count")).map_err(|_| shape("target count"))?;
+    let free = empty(t.get("constraints")) || chosen && at_random(t);
+    if one != 1 || !free || !null(t.get("distribute")) {
         return Err(shape("target count"));
     }
     if !chosen && !null(t.get("chooser")) {
@@ -164,6 +177,12 @@ fn target(t: &Value, at: usize, chosen: bool) -> Result<Target, Refusal> {
     })
 }
 
+/// "Chosen at random", of a target that is otherwise free (CR 601.2c, 603.3d).
+fn at_random(t: &Value) -> bool {
+    let only = t.get("constraints").and_then(Value::arr);
+    matches!(only, Some([c]) if c.str() == Some("AtRandom")) && null(t.get("chooser"))
+}
+
 /// Who chooses which targets of the spell or ability with announcement `a` in place of its
 /// controller (CR 601.2c, 603.3d); `None` for none. Two such players refuse.
 fn chooser(a: Option<&Value>) -> Result<Option<TargetChooser>, Refusal> {
@@ -174,13 +193,11 @@ fn chooser(a: Option<&Value>) -> Result<Option<TargetChooser>, Refusal> {
         .iter()
         .enumerate()
     {
-        let Some(c) = t.get("chooser").filter(|c| !c.is_null()) else {
-            continue;
-        };
-        let who = if super::filter::an_opponent(c) {
-            Chooser::AnOpponent
-        } else {
-            Chooser::Player(super::filter::player_ref(c)?)
+        let who = match t.get("chooser").filter(|c| !c.is_null()) {
+            Some(c) if super::filter::an_opponent(c) => Chooser::AnOpponent,
+            Some(c) => Chooser::Player(super::filter::player_ref(c)?),
+            None if at_random(t) => Chooser::AtRandom,
+            None => continue,
         };
         let places = out.map_or(0, |o| o.places) | 1u8.checked_shl(i as u32).unwrap_or(0);
         if i >= 8 || out.is_some_and(|o| o.who != who) {
@@ -195,6 +212,19 @@ fn chooser(a: Option<&Value>) -> Result<Option<TargetChooser>, Refusal> {
 fn chosen(a: Option<&Value>) -> Result<(Vec<Target>, Option<TargetChooser>), Refusal> {
     let who = chooser(a)?;
     Ok((announced(a, true)?, who))
+}
+
+/// A spell ability with no modes (CR 608.2c), "each other" of what it created read as such.
+fn spell(x: &Value) -> Result<Ability, Refusal> {
+    let Some(said) = super::other_made::spell(x) else {
+        return Ok(Ability::Spell(chosen_body(x)?));
+    };
+    // The copy has no such words left.
+    let copy = said?;
+    let since = crate::fields::mark();
+    let a = spell(&copy)?;
+    crate::fields::read_rewritten(since, x, &copy);
+    Ok(a)
 }
 
 /// The body of the spell or activated ability `x` with no mode (CR 601.2c).
@@ -249,6 +279,11 @@ fn recipient(r: &Value) -> Result<Recipient, Refusal> {
         Some("Target") => super::filter::target_index(args(r)).map(Recipient::Target),
         Some("Objects") => set(args(r)).map(Recipient::Objects),
         Some("Players") => player_set(args(r)).map(Recipient::Players),
+        // CR 120.3, 506.3, 508.1b: "the player or planeswalker it's attacking".
+        Some("AttackedBy") => match super::filter::obj_ref(args(r))? {
+            o @ (ObjRef::Source | ObjRef::EventSubject) => Ok(Recipient::AttackedBy(o)),
+            _ => Err(shape("attacked by")),
+        },
         _ => Err(format!("Recipients::{}", kind(r).unwrap_or("?"))),
     }
 }
@@ -264,44 +299,105 @@ pub(crate) fn destination(d: &Value) -> Result<Destination, Refusal> {
     let dest = match k.as_str() {
         "OwnersHand" => Destination::Hand,
         "OwnersGraveyard" => Destination::Graveyard,
+        "CommandZone" => Destination::CommandZone,
         "Exile" if field(a, "visibility").str() == Some("FaceUp") => Destination::Exile,
-        "Library" if top_or_bottom(a) => Destination::LibraryTopOrBottom,
+        // CR 406.3: a player looks at such a card only where something lets them.
+        "Exile" if field(a, "visibility").str() == Some("FaceDown") => Destination::ExileFaceDown,
+        "Library" if placed(a).is_some() => placed(a).unwrap_or(Destination::LibraryTop),
         "Library" => match (field(a, "position").str(), field(a, "order").str()) {
             (Some("Top"), None)
                 if kind(field(field(a, "order"), "By")) == Some("AbilityController") =>
             {
                 Destination::LibraryTopYourOrder
             }
-            (Some("Top"), Some(_)) => Destination::LibraryTop,
-            (Some("Bottom"), _) => Destination::LibraryBottom,
-            (Some("BottomRandom"), Some("DestinationDefault")) => Destination::LibraryBottomRandom,
+            (Some("Top"), Some("DestinationDefault")) => Destination::LibraryTop,
+            (Some("Bottom"), Some("DestinationDefault")) => Destination::LibraryBottom,
+            // CR 401.4: "in a random order", in both of the data's forms.
+            (Some("BottomRandom"), Some("DestinationDefault"))
+            | (Some("Bottom"), Some("Random")) => Destination::LibraryBottomRandom,
             (Some("Shuffled"), Some("DestinationDefault")) => Destination::LibraryShuffled,
             _ => return Err(shape("library position")),
         },
         other => return Err(format!("MovementDestination::{other}")),
     };
+    if dest == Destination::ExileFaceDown && shuffled_pile(a) {
+        return Ok(Destination::ExilePileShuffled);
+    }
     if !plain(a) {
         return Err(shape("arrival"));
     }
     Ok(dest)
 }
 
-/// A library destination whose owner chooses top or bottom, arriving plain in
-/// the default order (CR 401.4: the owner decides; 400.3).
-fn top_or_bottom(a: &Value) -> bool {
-    field(a, "position")
-        .get("TopOrBottom")
-        .is_some_and(|p| field(p, "chooser").str() == Some("Owners"))
-        && field(a, "order").str() == Some("DestinationDefault")
+/// "In a face-down pile, shuffle that pile": the exile `a` of cards that nobody may look at or tell apart
+/// (CR 406.3, 701.24a).
+fn shuffled_pile(a: &Value) -> bool {
+    let arrival = field(a, "arrival");
+    let whole = |s: &Value| {
+        s.get("ExilePile")
+            .is_some_and(|p| matches!(p.get("shuffled"), Some(Value::Bool(true))))
+    };
+    empty(arrival.get("counters"))
+        && matches!(arrival.get("states").and_then(Value::arr), Some([s]) if whole(s))
+}
+
+/// The place in the library that the destination `a` names by a rule and not by a word, in the default
+/// order: top or bottom as its owner or the ability's controller chooses (CR 401.4, 608.2d), or `n`th from the top
+/// for a constant `n` from 2 to 128 (CR 401.7).
+fn placed(a: &Value) -> Option<Destination> {
+    let at = field(a, "position");
+    if field(a, "order").str() != Some("DestinationDefault") {
+        return None;
+    }
+    if let Some(c) = at.get("TopOrBottom").map(|p| field(p, "chooser")) {
+        let you = field(c, "Players");
+        let yours = kind(you) == Some("One") && kind(args(you)) == Some("AbilityController");
+        return match c.str() {
+            Some("Owners") => Some(Destination::LibraryTopOrBottom),
+            None if yours => Some(Destination::LibraryTopOrBottomYours),
+            _ => None,
+        };
+    }
+    let n = at.get("FromTop").filter(|n| kind(n) == Some("Constant"))?;
+    let n = args(n).int().and_then(|n| u8::try_from(n).ok());
+    n.filter(|n| (2..=128).contains(n))
+        .map(Destination::LibraryFromTop)
+}
+
+/// "Into its owner's library just beneath the top X cards" (CR 401.7): the number is bound first, for what
+/// moves may count for it (CR 608.2h), then the move reads it. `None`: the move `op` names no such place.
+fn beneath(op: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    let a = args(op);
+    let lib = a.get("destination")?.get("Library")?;
+    let n = field(lib, "position")
+        .get("FromTop")
+        .filter(|n| kind(n) == Some("Add"))?;
+    let above = match args(n).arr()? {
+        [x, one] if kind(one) == Some("Constant") && args(one).int() == Some(1) => x,
+        _ => return None,
+    };
+    let arr = field(lib, "arrival");
+    let plain = field(lib, "order").str() == Some("DestinationDefault")
+        && [arr.get("counters"), arr.get("states"), a.get("qualifiers")]
+            .into_iter()
+            .all(empty);
+    if kind(op) != Some("Move") || !plain {
+        return None;
+    }
+    let bound = gx_ir::effect::BENEATH;
+    Some(number(above).and_then(|n| {
+        let to = Destination::LibraryBeneath(bound);
+        Ok(vec![
+            Effect::BindValue(bound, n),
+            Effect::Move(set(field(a, "objects"))?, to),
+        ])
+    }))
 }
 
 /// One `Operation`, possibly expanded into multiple sequential effects
 /// (`Keyword`) or a simultaneous union batch (`Recipients::Union`, `ObjectSet::Union`; CR 608.2f).
 pub fn effects(op: &Value) -> Result<Vec<Effect>, Refusal> {
-    if kind(op) == Some("Keyword") {
-        return super::tokens::keyword_actions(args(op));
-    }
-    unions::expand(op)
+    super::keyword_act::operation(op).unwrap_or_else(|| unions::expand(op))
 }
 
 /// The arguments of one `DealDamage` (CR 120.1).
@@ -330,6 +426,7 @@ fn deal_damage(a: &Value) -> Result<Effect, Refusal> {
         source @ (ObjRef::Target(_)
         | ObjRef::EventSubject
         | ObjRef::AttachedToSourceLki
+        | ObjRef::GrantingObject
         | ObjRef::Picked(_)
         | ObjRef::Bound(_)) => unprev(Effect::DamageFrom { source, to, amount }),
         // Neither is an object a damage instruction can name.
@@ -349,12 +446,16 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
             .or_else(|| super::discard::effect(k, a))
             .or_else(|| super::result_set::effect(k, a))
             .or_else(|| super::counter::effect(k, a))
+            .or_else(|| super::sticker::effect(k, a))
             .or_else(|| super::sacrifice::effect(k, a))
             .or_else(|| super::untap_next::effect(k, a))
             .or_else(|| super::attach::effect(k, a))
+            .or_else(|| super::players::secret::effect(k, a))
+            .or_else(|| super::choose_value::effect(k, a))
             .or_else(|| super::each_object::effect(k, a))
             .or_else(|| super::replace_made::effect(k, a))
             .or_else(|| super::player_rule::turn::effect(k, a))
+            .or_else(|| super::player_rule::top::effect(k, a))
             .or_else(|| super::lanes::effect(k, a))
     }) {
         return r;
@@ -366,6 +467,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
         Some("Destroy") => destroy(a)?(set(field(a, "objects"))?),
         // CR 701.19a: "regenerate" makes a regeneration shield for the turn.
         Some("CreateRegenerationShields") => Effect::Regenerate(set(field(a, "objects"))?),
+        Some("RemoveMarkedDamage") => Effect::RemoveDamage(set(field(a, "objects"))?),
         Some("SetTapped") => {
             let s = set(field(a, "objects"))?;
             match a.get("tapped") {
@@ -389,15 +491,22 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
         Some("GainLife") => Effect::GainLife(players()?, n("amount")?),
         Some("LoseLife") => Effect::LoseLife(players()?, n("amount")?),
         Some("SetLifeTotal") => Effect::SetLife(players()?, n("amount")?),
+        Some("ReduceSpeed") => {
+            let who = super::filter::player_ref(field(a, "player"))?;
+            Effect::ReduceSpeed(who, n("amount")?, n("floor")?)
+        }
         Some("Mill") => Effect::Mill(players()?, n("amount")?),
         Some("AddMana") => super::mana::add_mana(a)?,
         Some("CreateTokens") => super::tokens::effect(a)?,
         Some("Keyword") => super::tokens::keyword_action(a)?,
         Some("Manifest") => super::keyword_act::manifest(a)?,
         Some("CreateContinuousEffect") => super::effects::effect(a)?,
+        Some("CreateTriggerRule") => super::again::effect(a)?,
         Some("Repeat") => super::effects::repeated(a)?,
+        Some("RepeatProcess") => again::effect(a)?,
         Some("ChangeSpell") => super::effects::spell_effect(a)?,
         Some("PlayCards") => super::play::effect(a)?,
+        Some("GameEffect") => super::replace_made::game_effect(a)?,
         Some("ChooseAction") => super::flow::choose_action(a)?,
         Some("EffectOn") => super::effect_on::effect(a)?,
         other => return Err(format!("Operation::{}", other.unwrap_or("?"))),
@@ -469,7 +578,7 @@ pub(crate) fn lane_pair(ins: &[Value], i: usize) -> Option<(usize, Result<Effect
         .or_else(|| super::replace_made::pair(ins, i))
         .or_else(|| super::lanes::coin_flip::pair(ins, i))
         .or_else(|| super::lanes::meld_chain::triple(ins, i))
-        .or_else(|| super::lanes::pick_read::pair(ins, i))
+        .or_else(|| super::picks::pair(ins, i))
         .or_else(|| super::lanes::each_pick::pair(ins, i))
         .or_else(|| super::pick_together::run(ins, i))
 }
@@ -561,7 +670,13 @@ fn one_at(
         // A conditional or a choice (CR 608.2c, 608.2d): the flow
         // family, else today's refusal by the instruction's kind.
         return match nest::nested(inst, at, enclosing) {
-            Some(r) => Ok(vec![r?]),
+            // CR 608.2d: nobody is asked whether to do what does nothing.
+            Some(Ok(Effect::May(steps) | Effect::MayBy(_, steps)))
+                if steps.is_empty() && !crate::toggle::on("choice-of-nothing-asked") =>
+            {
+                Ok(Vec::new())
+            }
+            Some(r) => super::result_set::kept::wrap(args(inst), super::players::flipped_first(r?)),
             None => Err(format!("Instruction::{}", kind(inst).unwrap_or("?"))),
         };
     }
@@ -605,9 +720,11 @@ fn may_have_put(v: &Value, op: &Value, may: bool) -> bool {
 fn lane_run(ins: &[Value], i: usize, base: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
     super::lanes::hand_discard::triple(ins, i, base)
         .or_else(|| super::dice::run(ins, i))
+        .or_else(|| super::sticker::run(ins, i))
+        .or_else(|| super::lanes::coin_flip::run(ins, i))
         .or_else(|| super::lanes::picked_discard::run(ins, i))
         .or_else(|| super::lanes::arrive_changes::run(ins, i))
-        .or_else(|| super::lanes::arrive_changes::run_moved(ins, i))
+        .or_else(|| super::lanes::arrive_changes::run_moved(ins, i, base))
         .or_else(|| super::lanes::note_objects::run(ins, i))
         .or_else(|| super::lanes::pick_set::run(ins, i, base))
         .or_else(|| super::library::until::exile(ins, i, base))
@@ -623,7 +740,17 @@ pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
     if ins.is_empty() {
         return Err(shape("empty body"));
     }
-    let mut effects = match super::players::took::body(ins) {
+    // CR 608.2c: the compiler tests what was made last, so the first instruction makes it, and no other.
+    let id = args(&ins[0]).get("result").and_then(Value::int);
+    let any = |is: &dyn Fn(&Value) -> bool| ins[1..].iter().any(|x| super::any_node(x, is));
+    let other = any(&|v| kind(v) == Some("Created") && args(v).int() != id);
+    let alone = super::holds(&ins[0], "CreateTokens") && !any(&|v| kind(v) == Some("CreateTokens"));
+    if any(&|v| super::filter::created_where(v).is_some()) && (other || !alone) {
+        return Err(shape("created by another instruction"));
+    }
+    let counted = super::library::zones::body(ins, targets.len());
+    let whole = counted.or_else(|| super::players::took::body(ins));
+    let mut effects = match whole.or_else(|| super::choose_value::kept(ins)) {
         Some(r) => r?,
         None => {
             use super::result_set::kept::{results, unnamed};
@@ -634,6 +761,7 @@ pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
         }
     };
     super::pay::that_player(&mut effects);
+    super::flow::limit_of_added(&mut effects)?;
     Ok(Body {
         targets,
         effects,
@@ -643,7 +771,7 @@ pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
 
 /// The event `ev` without its test of the zone the spell was cast from, and
 /// the leading effect: `lead`, or that test, made as the spell is cast (CR
-/// 601.2a, 603.2). Both at once refuse.
+/// 601.2a, 603.2), or both, of which the test of the event is not made again (CR 603.4).
 fn cast_lead(
     ev: &Value,
     lead: Option<Effect>,
@@ -653,10 +781,16 @@ fn cast_lead(
         return Ok((Cow::Borrowed(ev), lead));
     };
     let (inner, test) = r?;
-    if lead.is_some() && test.is_some() {
-        return Err(shape("cast zone with an intervening if"));
-    }
-    Ok((Cow::Owned(inner), lead.or(test)))
+    let lead = match (lead, test) {
+        // Wrong lowering (scenario mutant): the "if" alone is asked.
+        (Some(lead), Some(_)) if crate::toggle::on("cast-zone-lost-beside-an-if") => Some(lead),
+        (Some(Effect::Intervening(own)), Some(Effect::Intervening(zone))) => {
+            Some(Effect::Intervening(Cond::All(vec![zone, own])))
+        }
+        (Some(_), Some(_)) => return Err(shape("cast zone with an intervening if")),
+        (lead, test) => lead.or(test),
+    };
+    Ok((Cow::Owned(inner), lead))
 }
 
 /// A triggered ability's arguments `x` with the event `ev` (its own
@@ -665,8 +799,15 @@ fn cast_lead(
 /// refused; CR 603.4), the limits, the event, then the targets and body
 /// (CR 603.1).
 pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
-    super::evsubj::paid_defender(x, ev)?;
+    // "This ability still resolves if its target becomes illegal" (CR 101.1 before 608.2b): the engine has no
+    // such ability.
+    if !null(x.get("resolution_exception")) {
+        return Err(shape("resolves with illegal targets"));
+    }
     if let Some(ev) = event::tested_object(ev) {
+        return triggered(x, &ev);
+    }
+    if let Some(ev) = event::tapped_no_mana_back(x, ev) {
         return triggered(x, &ev);
     }
     if let Some(ev) = x
@@ -687,6 +828,12 @@ pub(in crate::lower) fn trigger_has_lead(x: &Value, ev: &Value) -> bool {
     crate::fields::attempt(|| {
         hit = !null(x.get("intervening_if"))
             || ev.get("Filtered").is_some()
+            || ev.get("Caused").is_some()
+            || super::discard::caused(ev).is_some()
+            || super::flow::unplayed(ev).is_some()
+            || ev.get("AttacksAsGroup").is_some()
+            || ev.get("ExploresCard").is_some()
+            || ev.get("WhileActivating").is_some()
             || super::flow::has_cast_lead(ev)
             || super::dmgtrig::matching(ev).is_some()
             || super::atkdef::defender_cond(ev).is_some()
@@ -696,11 +843,34 @@ pub(in crate::lower) fn trigger_has_lead(x: &Value, ev: &Value) -> bool {
     hit
 }
 
+/// The public zone that the event's object moves to, and the card it became there.
+fn public_move(event: &TriggerEvent) -> Option<(gx_ir::filter::Zone, ObjRef)> {
+    match event {
+        TriggerEvent::ZoneChange { to, objects, .. }
+            if super::evsubj::is_self_source(objects) && is_public_zone(*to) =>
+        {
+            Some((*to, ObjRef::SourceCard))
+        }
+        TriggerEvent::ZoneChange {
+            from: Some(gx_ir::filter::Zone::Battlefield),
+            to,
+            ..
+        } if is_public_zone(*to) => Some((*to, ObjRef::EventDestination)),
+        _ => None,
+    }
+}
+
 /// [`triggered`] of `x` once a tapped-for-mana trigger's "its controller" is
 /// read as the tapper.
 fn triggered_as(x: &Value, orig_ev: &Value) -> Result<Ability, Refusal> {
-    if let Some(x) = once::without_limit(x) {
-        return triggered(&x, orig_ev).map(once::limited);
+    if let Some((x, limit)) = once::without_limit(x) {
+        return triggered(&x, orig_ev).map(|a| once::limited(a, limit));
+    }
+    if let Some((x, ev)) = event::not_a_mana_ability(x, orig_ev)
+        .or_else(|| super::dmgtrig::dealt_by(x, orig_ev))
+        .or_else(|| super::dmgtrig::dealt_its_toughness(x, orig_ev))
+    {
+        return triggered(&x, &ev);
     }
     // An M1 lane's triggered ability (SEAM-M1), else today's order.
     if let Some(r) = super::lanes::triggered(x, orig_ev) {
@@ -708,7 +878,9 @@ fn triggered_as(x: &Value, orig_ev: &Value) -> Result<Ability, Refusal> {
     }
     let lead = match x.get("intervening_if").filter(|c| !c.is_null()) {
         None => None,
-        Some(c) => match super::evsubj::naming_attacker(orig_ev, || super::flow::intervening(c)) {
+        Some(c) => match super::evsubj::naming_attacker(orig_ev, || {
+            super::dmgtrig::roll_condition(orig_ev, || super::flow::intervening(c))
+        }) {
             Some(r) => Some(r?),
             None => return Err(shape("intervening if")),
         },
@@ -720,14 +892,14 @@ fn triggered_as(x: &Value, orig_ev: &Value) -> Result<Ability, Refusal> {
     // A trigger event with a condition (CR 603.2): the flow family's
     // leading effect, tested only when the event occurs.
     let (ev, lead) = match super::flow::filtered(orig_ev) {
-        None => (orig_ev, lead),
+        None => (std::borrow::Cow::Borrowed(orig_ev), lead),
         Some(_) if lead.is_some() => return Err(shape("filtered event with an intervening if")),
         Some(r) => {
             let (inner, e) = r?;
             (inner, Some(e))
         }
     };
-    let (ev, lead) = cast_lead(ev, lead)?;
+    let (ev, lead) = cast_lead(&ev, lead)?;
     let ev = &*ev;
     // CR 603.2: "deals damage to a player who ...", that player tested at the event.
     let matched = super::dmgtrig::matching(ev).transpose()?;
@@ -750,20 +922,9 @@ fn triggered_as(x: &Value, orig_ev: &Value) -> Result<Ability, Refusal> {
     // hidden zones (hand, library) cannot track the moved card. A trigger on another
     // permanent's move holds the zone the same way, for the card that one became.
     let event = super::lanes::m1p_combat::pair_subject(event, x.get("body"));
-    let _moved_to = super::filter::self_moved_to(match &event {
-        TriggerEvent::ZoneChange { to, objects, .. }
-            if super::evsubj::is_self_source(objects) && is_public_zone(*to) =>
-        {
-            Some((*to, ObjRef::SourceCard))
-        }
-        TriggerEvent::ZoneChange {
-            from: Some(gx_ir::filter::Zone::Battlefield),
-            to,
-            ..
-        } if is_public_zone(*to) => Some((*to, ObjRef::EventDestination)),
-        _ => None,
-    });
-    let mut b = triggered_body(x, ev, &event)?;
+    super::evsubj::names_no_targeted_player(&event, x)?;
+    let _moved_to = super::filter::self_moved_to(public_move(&event));
+    let mut b = super::atkdef::in_opponents_turn(orig_ev, || triggered_body(x, ev, &event))?;
     own_card_is_no_other(&event, &mut b);
     debug_assert_eq!(lead.is_some(), trigger_has_lead(x, orig_ev));
     if let Some(e) = lead {
@@ -804,6 +965,25 @@ fn own_card_is_no_other(event: &TriggerEvent, b: &mut Body) {
 }
 
 /// The body of the trigger `x` on `event`, which the `EventSpec` `ev` lowered to.
+/// Lowers a plain triggered ability's announcement and body (no modes, no intervening if,
+/// no trigger limits, no resolution exception) for an attached reflexive trigger (CR 603.12).
+pub(crate) fn plain_trigger_body(x: &Value) -> Result<Body, Refusal> {
+    if !null(x.get("resolution_exception")) || !null(x.get("intervening_if")) {
+        return Err(shape("attached trigger"));
+    }
+    let l = field(x, "limits");
+    if !null(l.get("per_turn")) || !null(l.get("total")) {
+        return Err(shape("trigger limits"));
+    }
+    let ann = x.get("announcement");
+    if !null(field(x, "announcement").get("modes")) {
+        return Err("ModeSelection".into());
+    }
+    let (targets, chooser) = chosen(ann)?;
+    let b = body(x.get("body"), targets)?;
+    Ok(Body { chooser, ..b })
+}
+
 fn triggered_body(x: &Value, ev: &Value, event: &TriggerEvent) -> Result<Body, Refusal> {
     // A target filter may read the event's amount ("that much") and name its player
     // (`ControllerOf(EventStackObject)`), as the body does (CR 603.2, 603.3d); a mode's
@@ -850,26 +1030,41 @@ pub(crate) fn keyword_node(v: &Value) -> &Value {
     }
 }
 
-/// The readers of a whole ability: four rewrites, an M1 lane's ability (SEAM-M1), a named card in a
+/// The readers of a whole ability: five rewrites, an M1 lane's ability (SEAM-M1), a named card in a
 /// zone; `None` leaves it to the arms of [`ability`].
 fn whole(a: &Value) -> Option<Result<Ability, Refusal>> {
     super::players::who::of_one_player(a)
+        .or_else(|| super::players::vote::ability(a))
         .or_else(|| super::effect_on::ability(a))
         .or_else(|| super::arrived::ability(a))
         .or_else(|| super::player_rule::replacement(a))
         .or_else(|| super::history::another::ability(a))
         .or_else(|| super::lanes::exiled_tops::ability(a))
         .or_else(|| super::player_rule::named::ability(a))
+        .or_else(|| super::player_rule::top::ability(a))
+        .or_else(|| super::lanes::m1_l19::ability(a))
+        .or_else(|| super::xrun::hook(a))
         .or_else(|| super::lanes::ability(a))
         .or_else(|| super::result_set::ability(a))
 }
 
-/// One `Ability`, through any presentation wrapper (CR 207.2c).
+/// One `Ability`, through any presentation wrapper (CR 207.2c). What no reader takes is asked again of the
+/// one of permissions, whose form no reader pairs with the exile before it.
 pub fn ability(a: &Value) -> Result<Ability, Refusal> {
+    read(a).or_else(|why| {
+        let unpaired = || super::player_rule::named::unpaired(a).filter(Result::is_ok);
+        crate::fields::attempt(unpaired).unwrap_or(Err(why))
+    })
+}
+
+fn read(a: &Value) -> Result<Ability, Refusal> {
     if let Some(why) = super::lanes::blocking::refused(a) {
         return Err(why);
     }
-    if let Some(r) = super::play::of_copies(a) {
+    let read = super::play::of_copies(a)
+        .or_else(|| super::keyword_act::assimilate::ability(a))
+        .or_else(|| again::ability(a));
+    if let Some(r) = read {
         return r;
     }
     let implied = super::lanes::m1p_implied::whole(a);
@@ -897,7 +1092,7 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
         Some("Spell") if !null(field(x, "announcement").get("modes")) => {
             super::modal::spell(x).unwrap_or_else(|| Err("ModeSelection".into()))
         }
-        Some("Spell") => super::dmgby::with_spell(x, || Ok(Ability::Spell(chosen_body(x)?))),
+        Some("Spell") => spell(x),
         Some("Activated") => {
             // Crew is an activated ability like any other (CR 702.122a): its
             // cost prices it, and it may be activated any time its controller
@@ -923,6 +1118,7 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
         Some("Replacement") => super::enter::ability(x)
             .or_else(|| super::replace::ability(x))
             .unwrap_or_else(|| Err("Ability::Replacement".into())),
+        Some("AsEvent") => super::enter::as_event(x),
         // Abilities of another zone and ways to cast: the cycling and
         // casting families, else today's refusal by the kind.
         Some("Scoped") => super::yard_cast::ability(x)
@@ -933,9 +1129,11 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
         }
         // CR 603.2d: an ability that makes another trigger an additional time.
         Some("TriggerRule") => super::again::ability(x),
+        Some("DamageCantBePrevented") => super::replace::not_prevented(x),
         Some("Prototype") => super::proto::ability(x),
         Some("OpeningHand") => super::opening::ability(x),
         Some("Backup") => super::backup::ability(x),
+        Some("Visit") => super::attraction::visit(x),
         // CR 702.172a, 702.183a: any number of the modes (at least one), or exactly one.
         Some(k @ ("Spree" | "Tiered")) => super::spree::ability(x, k == "Tiered"),
         other => Err(format!("Ability::{}", other.unwrap_or("?"))),
@@ -958,20 +1156,19 @@ fn mana_beside_control(body: &Body) -> Result<(), Refusal> {
 }
 
 fn activated(x: &Value) -> Result<Ability, Refusal> {
-    let (mut limits, red) = super::activators::limits(x.get("limits"))?;
     let mut cost = cost(field(x, "cost"))?;
+    let (mut limits, red) = super::activators::limits_for(x.get("limits"), Some(&mut cost))?;
     cost.parts.extend(red);
     let scope = super::mana::could_scope();
-    let body = match super::modal::trigger(x) {
-        Some(modal) => modal?,
-        None => chosen_body(x)?,
-    };
-    if let Some(f) = scope.take() {
+    let body = super::lanes::paid_cast::with_cost(field(x, "cost"), || {
+        super::modal::trigger(x).unwrap_or_else(|| chosen_body(x))
+    })?;
+    if let Some(reads) = scope.take() {
         if limits.cond.is_some() {
             return Err(shape("mana could produce"));
         }
         if !crate::toggle::on("could-produce-gate-dropped") {
-            limits.cond = Some(gx_ir::ability::ActCond::CouldProduce(f));
+            limits.cond = Some(reads);
         }
     }
     mana_beside_control(&body)?;

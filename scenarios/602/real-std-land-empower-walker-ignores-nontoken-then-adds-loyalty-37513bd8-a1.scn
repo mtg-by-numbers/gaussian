@@ -1,0 +1,62 @@
+# CR 602.1c (ruling 2026-08-21): a real Island land (Oracle id
+# 37513bd8-7303-4ac6-a7a7-224184faf758) activates {2}{U}, {T} at instant speed
+# to empower a planeswalker token by 2 (creating one if none is controlled,
+# then putting 2 loyalty counters on a controlled planeswalker token). With a
+# nontoken walker controlled, activating on p2's turn ignores the nontoken
+# walker and creates 1 planeswalker token; activating a second copy adds
+# counters to that existing token instead of creating a second one. Four seats.
+scenario real-std-land-empower-walker-ignores-nontoken-then-adds-loyalty-37513bd8-a1
+cites 602.1c
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle multiplayer activated land planeswalker-token loyalty opponent-turn
+def "Stand-in Sanctum" oracle 37513bd8-7303-4ac6-a7a7-224184faf758
+def "Stand-in Walker" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Stand-in Sanctum" as @l1
+card p1 battlefield "Stand-in Sanctum" as @l2
+card p1 battlefield "Stand-in Walker" as @pw counter loyalty 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{U}{U}
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0 planeswalker
+loyalty @pw 3
+offered activate @l1 0
+
+[actions]
+p1 activate @l1 ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+loyalty @pw 3
+tokens p1 1 planeswalker
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @l2 ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+loyalty @pw 3
+tokens p1 1 planeswalker

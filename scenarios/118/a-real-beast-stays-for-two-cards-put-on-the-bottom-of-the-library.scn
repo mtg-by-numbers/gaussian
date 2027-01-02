@@ -1,0 +1,56 @@
+# At the beginning of its controller's upkeep a creature is sacrificed unless they put two cards from their
+# graveyard on the bottom of their library. They have three, put two, and it stays (CR 118.12a).
+# They say in which order the two go there (CR 401.4).
+scenario a-real-beast-stays-for-two-cards-put-on-the-bottom-of-the-library
+cites 118.12 118.12a 401.4
+source cr-rule 118.12a
+seats 4
+format commander
+tag move choice oracle multiplayer
+def "Mud Beast" oracle 835733a2-3738-4fc0-97d5-33156b711ba4
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Mud Beast" as @s
+card p1 graveyard "Bolt" as @a
+card p1 graveyard "Bolt" as @b
+card p1 graveyard "Bear" as @c
+card p1 library "Filler Card" as @top
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+not-offered choose @c
+
+[actions]
+p1 choose yes
+p1 choose @c
+p1 choose @a
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @c
+not-offered choose @b
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @a library
+zone @b graveyard
+zone @c library
+zone @s battlefield
+library p1 @top @a @c

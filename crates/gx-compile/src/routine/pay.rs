@@ -49,15 +49,13 @@
 //! a fixed number of one kind from the source (`engine:pay counters`); a sacrifice of a target or of the
 //! event group is no leg (the frame reads neither): one object the ability names, optional, is the
 //! payer's pick (`pay_object`), as is a payment of one card milled this way (`pay_chosen`);
-//! the card the source became exiled from its graveyard is one
-//! `EXILE_FROM_GRAVEYARD` leg over the source's card (any other zone it became
-//! in refuses `engine:cost move set`); a leg the
-//! activation cost refuses refuses as it.
+//! the exile of the card the source became, optional, is an act on that card (`pay_object`;
+//! mandatory it refuses `engine:cost move set`); a leg the activation cost refuses refuses as it.
 
 use super::{Compiled, Text};
-use crate::filter::{self, Refusal, Site, Subtypes};
+use crate::filter::{Refusal, Subtypes};
 use gx_ir::cost::{CostPart, ManaCost};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::pay::{Pay, PayBy};
 use gx_prog::spell::{self, Pips};
 
@@ -111,128 +109,72 @@ pub(crate) fn part_leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Ref
     leg(part, st, None, false)
 }
 
-/// One cost part past mana as an engine leg (CR 118.3).
+/// One cost part past mana as an engine leg (CR 118.3): the leg an activation cost makes of it
+/// ([`crate::layout::parts::leg`]), but for what a payment reads by itself: the number of an any-amount
+/// payment, a life amount, and whose graveyard the payer's is.
 fn leg(
     part: &CostPart,
     st: &Subtypes,
     payer: Option<&PlayerRef>,
     scaled: bool,
 ) -> Result<spell::Leg, Refusal> {
-    use spell::leg;
-    let other = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
-    Ok(match part {
-        CostPart::Sacrifice {
-            set: ObjSet::One(ObjRef::Source),
-            ..
-        } => spell::Leg {
-            kind: leg::SACRIFICE_SELF,
-            n: 1,
-            filter: gx_prog::filter::Filter::ANY,
-        },
-        CostPart::Sacrifice {
-            set:
-                ObjSet::Zone {
-                    zone: Zone::Battlefield,
-                    players: None | Some(PlayerSet::One(PlayerRef::You)),
-                    filter: f,
-                },
-            count,
-        } => {
-            let (kind, rest) = match f {
-                x if *x == other => (leg::SACRIFICE_OTHER, Filter::Any),
-                Filter::AllOf(v) if v.contains(&other) => (
-                    leg::SACRIFICE_OTHER,
-                    Filter::AllOf(v.iter().filter(|x| **x != other).cloned().collect()),
-                ),
-                x => (leg::SACRIFICE, x.clone()),
-            };
-            spell::Leg {
-                kind,
-                n: u16::from(*count),
-                filter: filter::compile(&rest, Site::Other, st)?,
-            }
-        }
-        // CR 301.5, 303.4, 701.21a: the object the source is attached to, and
-        // the target and event group the payment's frame cannot read, refused
-        // by name, as the activation's sacrifice leg does.
-        CostPart::Sacrifice { .. } => crate::layout::parts::leg(part, st)?,
-        CostPart::Discard {
-            count,
-            filter: f,
-            random: false,
-        } => spell::Leg {
-            kind: leg::DISCARD,
-            n: u16::from(*count),
-            filter: filter::compile(f, Site::Other, st)?,
-        },
-        // CR 701.9b, 118.3: cards of the filter, picked at random by the
-        // engine as an activation's cost does (`gx-core`
-        // `activate::costs::random`).
-        CostPart::Discard {
-            count,
-            filter: f,
-            random: true,
-        } => crate::layout::parts::random_discard(*count, f, st)?,
-        // CR 107.14, 118.3, 118.12: energy counters off the payer, as an
-        // activation's cost takes them (`gx-core` `activate::costs::energy`).
-        CostPart::PayEnergy(_) => crate::layout::parts::leg(part, st)?,
+    use gx_prog::part::{Does, Takes, flag};
+    let own;
+    let part = match part {
         // CR 107.14, 107.1b: one energy a unit; the count scales it (`pay_any`).
-        CostPart::PayEnergyAnyAmount | CostPart::PayEnergyOneOrMore => spell::Leg {
-            kind: gx_prog::spell_legs::PAY_ENERGY,
-            n: 1,
-            filter: gx_prog::filter::Filter::ANY,
-        },
-        CostPart::PayLife(v) => life(part, v, st, scaled)?,
-        // CR 118.3, 602.2b, 122.6: counters put on the payment's source, as an
-        // activation cost does (`gx-core` `activate::costs::counters`).
-        CostPart::PutCountersOnSource { .. } => crate::layout::parts::leg(part, st)?,
-        // CR 118.3, 602.2b, 406.2: exile cards from the payer's graveyard.
+        CostPart::PayEnergyAnyAmount | CostPart::PayEnergyOneOrMore => return Ok(energy_unit()),
+        // CR 107.14, 608.2c: the amount is read as the payment is made (`line_value`).
+        CostPart::PayEnergyValue(v) if scaled && reads_value(v) => return Ok(energy_unit()),
+        CostPart::PayLife(v) => return life(part, v, st, scaled),
         // A cost never targets (CR 601.2c): a move of a target is a lowering
         // defect, refused by name.
         CostPart::Move {
             set: ObjSet::One(ObjRef::Target(_)),
             ..
         } => return Err("engine:cost names a target".into()),
-        CostPart::Move { set, count, to } => {
-            let own = own_yard(set, payer);
-            let set = own.as_ref().unwrap_or(set);
-            match crate::layout::parts::yard_leg(set, *count, *to, st) {
-                Some(r) => r?,
-                // CR 118.3, 602.2b, 400.3, 406.2: a permanent the payer
-                // controls, the source itself, or a card in the payer's hand
-                // returns to hand or is exiled, as an activation's cost does.
-                None if matches!(
-                    set,
-                    ObjSet::One(ObjRef::Source)
-                        | ObjSet::Zone {
-                            zone: Zone::Battlefield | Zone::Hand,
-                            ..
-                        }
-                ) =>
-                {
-                    crate::layout::parts::move_leg(set, *count, *to, st)?
-                }
-                None => return Err(crate::layout::parts::move_set_reason(set, *to).into()),
-            }
+        // CR 122.1: the payer picks the kind, which the cost stage does not ask (`pay_chosen` does).
+        CostPart::RemoveCounters { counter: None, .. }
+        | CostPart::RemoveCountersFrom { counter: None, .. } => {
+            return Err("engine:pay counters".into());
         }
-        // CR 602.2b: tap untapped permanents the payer controls, as an
-        // activation's cost does (`activate::costs::tap`).
-        CostPart::TapUntapped { .. } => crate::layout::parts::leg(part, st)?,
-        // CR 701.4a: behold one object with the quality, a permanent the
-        // payer controls or a card in their hand (`gx-core`
-        // `activate::costs::behold`).
-        CostPart::Behold(f) => spell::Leg {
-            kind: gx_prog::spell_legs::BEHOLD,
-            n: 1,
-            filter: filter::compile(f, Site::Other, st)?,
-        },
-        // CR 701.59a: graveyard cards of total mana value `n` or more.
-        // CR 701.68a, 701.61a: blight and forage, as an activation's cost makes them.
-        CostPart::CollectEvidence(_) | CostPart::Blight(_) | CostPart::OneOf(_) => {
-            crate::layout::parts::leg(part, st)?
+        CostPart::Move { set, count, to } if own_yard(set, payer).is_some() => {
+            own = CostPart::Move {
+                set: own_yard(set, payer).unwrap_or_else(|| set.clone()),
+                count: *count,
+                to: *to,
+            };
+            &own
         }
-        other => return Err(crate::layout::parts::part_reason(other).into()),
-    })
+        CostPart::MoveAll { set, to } if own_yard(set, payer).is_some() => {
+            own = CostPart::MoveAll {
+                set: own_yard(set, payer).unwrap_or_else(|| set.clone()),
+                to: *to,
+            };
+            &own
+        }
+        other => other,
+    };
+    let l = crate::layout::parts::leg(part, st)?;
+    let p = gx_prog::part::of(l.kind);
+    // No X is announced, nothing is activated, and no spell is cast (CR 118.12, 107.3a, 602.5b, 606.3).
+    let no_payment = p.has(flag::SPELL)
+        || p.unpaid()
+        || matches!(p.takes, Takes::PickX | Takes::Group)
+        || matches!(p.does, Does::Loyalty | Does::Unknown);
+    // CR 113.10: only the cost of the ability itself knows what gave it.
+    if no_payment || spell::names_the_giver(&l.filter) {
+        return Err(crate::layout::parts::part_reason(part).into());
+    }
+    Ok(l)
+}
+
+/// One energy for each unit of what the payment picks or reads (CR 107.14).
+fn energy_unit() -> spell::Leg {
+    spell::Leg {
+        kind: gx_prog::spell_legs::PAY_ENERGY,
+        n: 1,
+        filter: gx_prog::filter::Filter::ANY,
+    }
 }
 
 /// A life payment's leg (CR 119.4): a fixed number, half the payer's life, or
@@ -296,9 +238,21 @@ fn counted_part_dropped(m: &gx_ir::cost::ManaCost) -> bool {
     m.x > 0 && crate::toggle::on("counted-payment-drops-fixed")
 }
 
-/// The mana part `part` in the entry's `pips` and `legs`.
+/// The leg of the part `part` of `parts`, a cost that is paid as something resolves, a ward's too, for what
+/// helps to pay its mana (CR 701.67a). The offer asks about mana alone (`gx-core`'s `cost_only::ready`), so no other
+/// part stands beside it.
+pub(crate) fn helpers(part: &CostPart, parts: &[CostPart]) -> Result<Option<spell::Leg>, Refusal> {
+    match crate::layout::parts::helpers(part)? {
+        Some(_) if parts.len() != 1 => Err("engine:helpers beside another part".into()),
+        // Nothing announces an X here (CR 107.3a).
+        Some(l) if l.part().announced() => Err("engine:mana with helpers".into()),
+        l => Ok(l),
+    }
+}
+
+/// The mana part `part` of `parts` in the entry's `pips` and `legs`.
 fn mana_part(
-    part: &CostPart,
+    (part, parts): (&CostPart, &[CostPart]),
     scaled: bool,
     pips_of: &mut Pips,
     legs: &mut Vec<spell::Leg>,
@@ -314,9 +268,13 @@ fn mana_part(
             legs.push(x_leg(mana.x));
             return Ok(());
         }
+        CostPart::Helped { .. } if scaled => {
+            return Err(crate::layout::parts::part_reason(part).into());
+        }
         // CR 107.1b: one unit of the cost; the count scales it (`pay_any`).
         CostPart::ManaAnyNumberOfTimes(m) if m.x > 0 => return Err("engine:pay X".into()),
         CostPart::Mana(m)
+        | CostPart::Helped { mana: m, .. }
         | CostPart::ManaChosenX(m)
         | CostPart::ManaCounted { mana: m, .. }
         | CostPart::ManaAnyNumberOfTimes(m) => m,
@@ -325,6 +283,7 @@ fn mana_part(
     for (d, s) in pips_of.iter_mut().zip(pips(m)) {
         *d = d.saturating_add(s);
     }
+    legs.extend(helpers(part, parts)?);
     // CR 107.3a, 118.12: "pays {X}", the X the resolving object
     // announced; the engine adds it to the generic part at payment.
     if m.x > 0 {
@@ -338,7 +297,6 @@ fn mana_part(
 fn entry(
     x: &Pay,
     st: &Subtypes,
-    became: Zone,
     payer: Option<&PlayerRef>,
     scaled: bool,
 ) -> Result<Vec<u32>, Refusal> {
@@ -348,35 +306,18 @@ fn entry(
     for part in &x.cost.parts {
         match part {
             CostPart::Mana(_)
+            | CostPart::Helped { .. }
             | CostPart::ManaChosenX(_)
             | CostPart::ManaCounted { .. }
-            | CostPart::ManaAnyNumberOfTimes(_) => mana_part(part, scaled, &mut p, &mut legs)?,
+            | CostPart::ManaAnyNumberOfTimes(_) => {
+                mana_part((part, &x.cost.parts), scaled, &mut p, &mut legs)?;
+            }
             CostPart::Tap | CostPart::Untap => return Err("engine:pay tap".into()),
-            // CR 118.3, 122.6: the payment's synthetic ability has the routine's
-            // source as its source (`gx-core` `exec::pay`), so the activation
-            // cost's exact shape is the same leg; any other is refused.
-            CostPart::RemoveCounters {
-                from: ObjRef::Source,
-                counter: Some(_),
-                count: gx_ir::value::Value::Fixed(1..=255),
-            } => legs.push(crate::layout::parts::leg(part, st)?),
-            CostPart::RemoveCounters { .. } => return Err("engine:pay counters".into()),
-            // CR 400.7, 118.3, 406.2: "exile it" of the card the source became,
-            // found in its owner's graveyard, is the graveyard leg over the
-            // source's card (the engine reads it at payment).
-            CostPart::Move {
-                set: ObjSet::One(ObjRef::SourceBecame),
-                count: 1,
-                to: gx_ir::effect::Destination::Exile,
-            } if became == Zone::Graveyard => legs.push(spell::Leg {
-                kind: gx_prog::spell_legs::EXILE_FROM_GRAVEYARD,
-                n: 1,
-                filter: filter::compile_with(
-                    &Filter::SameObject(ObjRef::SourceCard),
-                    Site::Cost,
-                    st,
-                    filter::fills::COST,
-                )?,
+            // CR 118.6: the mana cost of the payment's source, which the engine adds as it is paid.
+            CostPart::ManaCostOf(ObjRef::Source) => legs.push(spell::Leg {
+                kind: gx_prog::spell_legs::MANA_COST_OF_SOURCE,
+                n: 0,
+                filter: gx_prog::filter::Filter::ANY,
             }),
             other => legs.push(leg(other, st, payer, scaled)?),
         }
@@ -486,6 +427,9 @@ pub(super) fn line_must(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     if super::pay_any::is(x) {
         return super::pay_any::line(x, c, t);
     }
+    if let Some(r) = super::pay_chosen::line_must(x, c, t) {
+        return r;
+    }
     let scale = line_value(x, c, t)?;
     pair(x, c, t, PAY_MUST | scale, None)
 }
@@ -515,6 +459,9 @@ fn reads_value(v: &gx_ir::value::Value) -> bool {
 fn line_value(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<u16, Refusal> {
     let mut it = x.cost.parts.iter().filter_map(|p| match p {
         CostPart::PayLife(v) if reads_value(v) => Some((v, false, "engine:cost life payment")),
+        CostPart::PayEnergyValue(v) if reads_value(v) => {
+            Some((v, false, crate::layout::parts::part_reason(p)))
+        }
         CostPart::ManaCounted { x, .. } => Some((x, true, crate::layout::parts::part_reason(p))),
         _ => None,
     });
@@ -531,9 +478,7 @@ fn line_value(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<u16, Refusa
         t.release(mark, c);
     }
     let r = t.reg()?;
-    if r > 7 {
-        return Err(reason.into());
-    }
+    let scale = scale_by(r).map_err(|_| reason)?;
     if mana {
         // CR 107.1b: a value below 0 (a creature's power) is an X of 0.
         t.lines
@@ -547,6 +492,15 @@ fn line_value(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<u16, Refusa
         t.lines.push(format!("ADD r{r}, r{r}, #1"));
     } else {
         t.lines.push(format!("MAX r{r}, {amount}, {amount}"));
+    }
+    Ok(scale)
+}
+
+/// The bits of a payment made once for each unit of register `r`. The index has room for a register
+/// of the engine only: of a body lowered with more (`fit`), a higher one is refused.
+pub(super) fn scale_by(r: u8) -> Result<u16, Refusal> {
+    if u16::from(r) >= gx_prog::op::REGS {
+        return Err(super::regs::FULL.into());
     }
     Ok(PAY_SCALE | u16::from(r) << PAYER_SHIFT)
 }
@@ -627,10 +581,21 @@ pub(super) fn line_by(x: &PayBy, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     Ok(())
 }
 
+/// Whether cost part `p` can scale once per counter in [`line_per`] (CR 702.24a).
+fn per_counter_part(p: &CostPart) -> bool {
+    matches!(
+        p,
+        CostPart::Mana(_)
+            | CostPart::PayLife(gx_ir::value::Value::Fixed(_))
+            | CostPart::Discard { random: false, .. }
+            | CostPart::Sacrifice { .. }
+    )
+}
+
 /// Compiles "you may pay `x` for each `k` counter on this" into `t` (CR
 /// 702.24a): the count goes into a register first, read as the source is
 /// now, and both ops carry [`PAY_SCALE`] with that register's number above
-/// [`PAYER_SHIFT`]. Only a mana cost scales: a leg past mana refuses
+/// [`PAYER_SHIFT`]. Only scalable parts lower here; any other refuses
 /// `engine:pay per counter part`.
 pub(super) fn line_per(
     x: &Pay,
@@ -638,7 +603,7 @@ pub(super) fn line_per(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if !x.cost.parts.iter().all(|p| matches!(p, CostPart::Mana(_))) {
+    if !x.cost.parts.iter().all(per_counter_part) {
         return Err("engine:pay per counter part".into());
     }
     if x.cost
@@ -657,11 +622,11 @@ pub(super) fn line_per(
     {
         return Err("engine:flex pip in resolving payment".into());
     }
-    let id = super::counter::of(k)?;
+    let id = super::counter::of(k, t.st)?;
     let r = t.reg()?;
     t.lines
         .push(format!("COUNT_COUNTERS r{r}, ctx.self, #{id}"));
-    pair(x, c, t, PAY_SCALE | u16::from(r) << PAYER_SHIFT, None)
+    pair(x, c, t, scale_by(r)?, None)
 }
 
 /// The pair of ops one payment is: the ask op whose `index` carries `bit`
@@ -696,7 +661,7 @@ pub(super) fn entry_pair(
     if j >= MAX_PER_ROUTINE {
         return Err("compile:pay count".into());
     }
-    let words = entry(x, t.st, t.became, who, bit & PAY_SCALE != 0)?;
+    let words = entry(x, t.st, who, bit & PAY_SCALE != 0)?;
     let off = c.words.len();
     c.words.extend(words);
     let k = t.reg()?;
@@ -729,8 +694,8 @@ fn pair_one_of(
     if j != 0 {
         return Err("compile:pay count".into());
     }
-    let wa = entry(&Pay { cost: a.clone() }, t.st, t.became, who, false)?;
-    let wb = entry(&Pay { cost: b.clone() }, t.st, t.became, who, false)?;
+    let wa = entry(&Pay { cost: a.clone() }, t.st, who, false)?;
+    let wb = entry(&Pay { cost: b.clone() }, t.st, who, false)?;
     let off_a = c.words.len();
     c.words.extend(wa);
     let off_b = c.words.len();
@@ -750,6 +715,13 @@ fn pair_one_of(
         "PAY_COST r{k}, #{}, #@F{off_b}",
         PAY_PHASE | payer | 1
     ));
+    // CR 701.61a: paid either way, "you" foraged.
+    if who.is_none() && crate::layout::parts::is_forage(opts, t.st) {
+        let none = super::flow::hole(t);
+        super::acts::did("ctx.controller", gx_prog::enter::acts::FORAGED, t);
+        let end = t.pc();
+        super::flow::fill(t, none, format!("JUMP_IF_NOT r{k}, #{end}"));
+    }
     Ok(k)
 }
 
@@ -770,9 +742,9 @@ fn mana_alone(line: &str, c: &Compiled) -> bool {
 
 /// Marks payment `n`'s ask(s) with [`PAY_UNLESS`] when `x` is its `Cond::Paid`
 /// (the caller compiles a `Not` around it). A must payment of mana alone whose
-/// "if you don't" is read here is asked too: the payer may decline by
-/// activating no mana ability, and the declined payment takes the consequence
-/// (CR 118.12, 118.3c), so [`PAY_MUST`] comes off its ask. Any other must
+/// "if you don't" is read here is asked too: the payer may leave mana abilities
+/// alone, and what is not paid takes the consequence (CR 118.12, 118.3c). It
+/// keeps [`PAY_MUST`]: mana that is in the pool is paid. Any other must
 /// payment (energy, a card moved, read by an "if you can't") is made whenever
 /// it can be: it poses no ask (CR 118.12, 608.2d).
 pub(super) fn unless(x: &gx_ir::flow::Cond, c: &mut Compiled, t: &mut Text<'_>) {
@@ -814,7 +786,7 @@ pub(super) fn unless(x: &gx_ir::flow::Cond, c: &mut Compiled, t: &mut Text<'_>) 
         let to = if crate::toggle::on("pay-if-you-dont-forced") {
             ix
         } else {
-            (ix & !PAY_MUST) | PAY_UNLESS
+            ix | PAY_UNLESS
         };
         *line = line.replacen(&from, &format!(", #{to}, "), 1);
     }

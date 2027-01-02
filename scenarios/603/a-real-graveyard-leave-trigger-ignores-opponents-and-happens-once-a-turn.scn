@@ -1,0 +1,69 @@
+# CR 603.2h, 608.2h: 6777863c hears cards leave its controller's graveyard only. A card of mana value 0 gives
+# a 1/1 token with no counters, which has menace. A second card in the same turn makes no second token.
+scenario a-real-graveyard-leave-trigger-ignores-opponents-and-happens-once-a-turn
+cites 603.2h 608.2h
+source cr-rule 603.2h
+seats 4
+format commander
+tag trigger zone graveyard token counters oracle multiplayer
+def "Card A" oracle 6777863c-e52c-4a7c-b8d2-a16b1438b3d2
+def "Card G" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card F" oracle 4aafb7e7-b9fc-44ae-9c54-da11fd9dcc17
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card F" as @f1
+card p1 battlefield "Card F" as @f2
+card p1 battlefield "Card F" as @f3
+card p1 graveyard "Card G" as @p1land
+card p1 graveyard "Card G" as @p1land2
+card p2 graveyard "Card G" as @p2land
+await @tok "Insect"
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+# 1) Exile from p2's graveyard -> p1's card does NOT trigger.
+p1 activate @f1 ability 0 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @p2land exile
+tokens p1 0 creature
+
+[actions]
+# 2) Exile 0-mv land from p1's graveyard -> triggers; accept -> 1/1 token with 0 counters + menace.
+p1 activate @f2 ability 0 target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+tokens p1 1 creature
+counter @tok +1/+1 0
+has-keyword @tok menace
+
+[actions]
+# 3) Second card leaves p1's GY same turn -> already used this turn, no second token.
+p1 activate @f3 ability 0 target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @p1land exile
+tokens p1 1 creature

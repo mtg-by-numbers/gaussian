@@ -89,12 +89,6 @@ fn one_place(b: &Body, flags: (bool, bool)) {
     assert_eq!((c.start, c.places, c.min_x, c.max_x), (0, 1, flags.0, flags.1));
 }
 
-/// The body keeps the eight-place spread.
-fn spread(b: &Body) {
-    assert_eq!(b.targets.len(), 8, "{:?}", b.targets);
-    assert!(!format!("{:?}", b.effects).contains("RunWord"), "{:?}", b.effects);
-}
-
 /// CR 110.2a, 601.2c: "return X target creature cards to the battlefield" is one place and a
 /// put of the run word.
 #[test]
@@ -138,13 +132,19 @@ fn a_phase_out_of_the_word_is_a_run_word() {
 }
 
 /// CR 701.24a: a shuffle of the controller's own cards into the library is a run word (the
-/// compile step shuffles that one library once); a word of anyone's cards keeps the spread.
+/// compile step shuffles that one library once).
 #[test]
 fn a_shuffle_of_your_own_cards_is_a_run_word() {
     let b = spell(OWN_CARDS, &[SHUFFLE_WORD]);
     one_place(&b, (false, false));
     assert_eq!(b.effects, vec![Effect::Move(ObjSet::RunWord, Destination::LibraryShuffled)]);
-    spread(&spell(X_WORD, &[SHUFFLE_WORD]));
+}
+
+/// CR 701.24a: a shuffle of a word of anyone's cards is refused.
+#[test]
+#[should_panic(expected = "word of any number past eight places")]
+fn a_shuffle_of_anyones_cards_is_refused_by_name() {
+    spell(X_WORD, &[SHUFFLE_WORD]);
 }
 
 /// CR 608.2c, 502.3: "tap X target creatures; if <condition>, they don't untap" is one place;
@@ -161,9 +161,10 @@ fn a_branch_of_acts_on_the_word_is_a_run_word() {
     assert!(otherwise.is_empty());
 }
 
-/// A branch that holds an effect beside the word's act keeps the spread: the compile step
+/// A branch that holds an effect beside the word's act is refused: the compile step
 /// gathers a branch's acts on the word, not the other effects of its arms.
 #[test]
-fn a_branch_with_an_effect_beside_the_word_keeps_the_spread() {
-    spread(&spell(X_WORD, &[&branch(&[TAP_WORD, LOSE_X])]));
+#[should_panic(expected = "word of any number past eight places")]
+fn a_branch_with_an_effect_beside_the_word_is_refused_by_name() {
+    spell(X_WORD, &[&branch(&[TAP_WORD, LOSE_X])]);
 }

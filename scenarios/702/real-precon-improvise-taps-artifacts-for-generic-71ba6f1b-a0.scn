@@ -1,0 +1,72 @@
+# CR 702.126a (ruling 2018-07-13): a real {3}{U}{R} Artificer with improvise
+# (Oracle id 71ba6f1b-2fa6-4d4c-8778-f0765b1a5d8e) lets its controller tap
+# untapped artifacts to pay {1} each of its generic cost. With only {U}{R} in
+# the pool and three untapped artifacts plus one tapped artifact, it is castable
+# while a {4}{G} creature is not; tapping the three untapped artifacts pays the
+# {3} generic cost, mana value stays 5, and on entry it creates two Thopter
+# tokens. Four seats.
+scenario real-precon-improvise-taps-artifacts-for-generic-71ba6f1b-a0
+cites 702.126a
+source cr-rule 702.126a
+seats 4
+format commander
+tag oracle multiplayer improvise cost artifact
+def "Stand-in Artificer" oracle 71ba6f1b-2fa6-4d4c-8778-f0765b1a5d8e
+def "Stand-in Relic" oracle 09aeea91-b1dc-443f-a509-4758f052c0a7
+def "Stand-in Giant" oracle 0d3d0da2-73fe-4f8a-b13c-23981eb7e2ee
+
+[setup]
+card p1 hand "Stand-in Artificer" as @artificer
+card p1 hand "Stand-in Giant" as @plain
+card p1 battlefield "Stand-in Relic" as @a1
+card p1 battlefield "Stand-in Relic" as @a2
+card p1 battlefield "Stand-in Relic" as @a3
+card p1 battlefield "Stand-in Relic" as @tapped_a tapped
+mana p1 {U}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @artificer
+not-castable @plain
+
+[actions]
+p1 cast @artificer
+
+[expect]
+decision p1 choose
+offered convoke
+
+[actions]
+p1 convoke
+
+[expect]
+decision p1 choose
+offered choose @a1
+not-offered choose @tapped_a
+
+[actions]
+p1 choose @a1
+p1 choose @a2
+p1 choose @a3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @a1
+tapped @a2
+tapped @a3
+zone @artificer battlefield
+mana-value @artificer 5
+tokens p1 2
+pool p1 0

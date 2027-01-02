@@ -1,0 +1,68 @@
+# A real creature (Oracle id ebbf84f7) exiles the top card of its controller's library: while the card stays in exile
+# they may play it if they control a Kavu. The creature is one. Once it is gone they can't; another Kavu of theirs
+# makes it right again, though the first has left, and an opponent's Kavu doesn't.
+scenario a-real-permission-while-its-card-is-exiled-asks-for-a-kavu-each-time
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag trigger exile cast duration oracle multiplayer
+def "Stand-in Tinker" oracle ebbf84f7-d142-4de5-bfc1-ea86f082d733
+def "Quick Aid" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "White Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Stand-in Tinker" as @one
+card p1 hand "Stand-in Tinker" as @two
+card p2 battlefield "Stand-in Tinker" as @theirs
+card p1 battlefield "White Plain" as @a
+card p1 battlefield "White Plain" as @b
+card p1 library "Quick Aid" as @aid
+card p1 library "Quick Aid" as @next
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @one p1 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @aid exile
+castable-impulse @aid
+
+[actions]
+p1 op DESTROY @one
+
+[expect]
+zone @theirs battlefield
+not-castable-impulse @aid
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @two p1 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @one graveyard
+castable-impulse @aid
+
+[actions]
+p1 cast @aid as impulse pay @a pay @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @aid graveyard
+life p1 45

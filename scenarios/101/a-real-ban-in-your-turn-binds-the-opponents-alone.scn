@@ -1,0 +1,36 @@
+# An ability that any player may activate: in that turn the opponents can't, of whosever creature it is, and the
+# controller of the ban can, of an opponent's too (CR 602.5, 602.2).
+scenario a-real-ban-in-your-turn-binds-the-opponents-alone
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag activate mana static oracle multiplayer
+def "Stand-in Ban" oracle c749f23c-40c0-4159-b84c-a70cbb062c14
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Tusker" oracle 0a73b4da-9b5c-480e-b58b-6a82a52ea71e
+
+[setup]
+card p1 battlefield "Stand-in Ban" as @ban
+card p1 battlefield "Stand-in Tusker" as @mine
+card p2 battlefield "Stand-in Tusker" as @theirs
+mana p1 {3}
+card p2 battlefield "Stand-in Forest" x 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @mine 0
+offered activate @theirs 0
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority
+not-offered activate @mine 0
+not-offered activate @theirs 0

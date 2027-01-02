@@ -1,0 +1,34 @@
+# Oracle id 11329dd8-b10b-4659-b747-fbdbecf16308: the dead creature's card is exiled in answer to the trigger, so p1 isn't asked to exile
+# it (CR 608.2d) and no token is made.
+scenario a-real-dead-creature-exiled-in-answer-leaves-nothing-to-copy
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag oracle multiplayer choice triggered-ability exile zone-change
+def "Stand-in God" oracle 11329dd8-b10b-4659-b747-fbdbecf16308
+def "Stand-in Relic" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+engine-only "the event the ability reads is made by an op (DESTROY): no cast takes part in what the ability does"
+
+[setup]
+card p1 battlefield "Stand-in God" as @l
+card p1 battlefield "Stand-in Relic" as @m
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @m
+p1 op MOVE @m exile
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+stack 0
+tokens p1 0

@@ -137,6 +137,7 @@ gx_tests(
         "reveal_top",
         "reveal_until_rest",
         "search_pair",
+        "secret_choice",
         "selfhit",
         "size_one_side",
         "start_engines",
@@ -346,6 +347,7 @@ gx_tests(
         "range_targets": ["tests/named_faces/mod.rs"],
         "phase_out_one": ["tests/named_faces/mod.rs"],
         "zone_replacements": ["tests/named_faces/mod.rs"],
+        "secret_choice": ["tests/named_faces/mod.rs"],
     },
     compile_data = ["src/lib.rs", "readings.toml"],
     data = {

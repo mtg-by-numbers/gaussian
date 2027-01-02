@@ -15,5 +15,6 @@ fields = [
   { name = "out", bytes = 2, type = "u16", kind = "stack", note = "choice pool index; multi-object answers go to a set register instead (planned)" },
   { name = "start", bytes = 1, type = "u8", kind = "seats", note = "first seat of an APNAP round (CR 101.4)" },
   { name = "kindx", bytes = 1, type = "u8", kind = "stack", note = "choice kind past the nibble: 0 for kinds 0..15, else the kind itself (16 PILE); the ckind nibble then holds the host kind the frame is routed as (owner decision 12-15)" },
-  { name = "reserve", bytes = 2, kind = "reserve" },
+  { name = "earlier", bytes = 1, type = "u8", kind = "control", note = "1 + the set register of the frame at `dest` that holds what the players before this one picked in a loop over the players (CR 101.4b); 0 for none. An APNAP round keeps them in its own pick set" },
+  { name = "reserve", bytes = 1, kind = "reserve" },
 ]

@@ -1,0 +1,49 @@
+# Four seats. p1 casts a budget modal spell repeating the type-choice mode twice
+# (weights 1 + 2 + 2 = 5, CR 700.2i, 608.2d): buffs own creature, then chooses
+# artifact on the first type-choice mode and enchantment on the second.
+scenario chosen-type-mode-repeated-destroys-both-kinds
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle multiplayer choice modes
+def "Gather Spell" oracle 3ea060d8-449c-4a5e-8883-b45bd7707b5b
+def "Field Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Iron Relic" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Quiet Seal" oracle e3886fe8-9b76-4613-8891-4ec74657c087
+
+[setup]
+card p1 hand "Gather Spell" as @spell
+card p1 battlefield "Field Bear" as @c1
+mana p1 {G}{G}{4}
+card p2 battlefield "Iron Relic" as @a2
+card p3 battlefield "Quiet Seal" as @e3
+card p4 battlefield "Field Bear" as @c4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 choose 0
+p1 choose 5
+p1 choose 6
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c1
+p1 choose 0
+p1 choose 1
+
+[expect]
+zone @spell graveyard
+counter @c1 +1/+1 1
+zone @a2 graveyard
+zone @e3 graveyard
+zone @c4 battlefield
+stack 0

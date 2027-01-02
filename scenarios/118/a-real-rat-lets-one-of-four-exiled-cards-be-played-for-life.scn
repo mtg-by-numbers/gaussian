@@ -1,0 +1,66 @@
+# Its combat damage exiles the top card of each library, of its own player too. One of them may be played this turn, a spell
+# for life equal to its mana value: once that one is on the battlefield no other card can be played, nor the land.
+scenario a-real-rat-lets-one-of-four-exiled-cards-be-played-for-life
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Ninja" oracle d04b6c2c-50fc-464d-9991-230efec70d2b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Giant" oracle d6d72f5f-8f5d-4180-b514-f22ff5482902
+
+[setup]
+card p1 battlefield "Stand-in Ninja" as @src
+card p1 library "Stand-in Bear" as @a
+card p2 library "Stand-in Ring" as @r
+card p3 library "Stand-in Forest" as @l
+card p4 library "Stand-in Giant" as @g
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @src p2
+p1 pass-to p1 damage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+p1 pass-to p1 main2
+
+[expect]
+zone @a exile
+zone @r exile
+zone @l exile
+zone @g exile
+castable-as @a held-cost
+castable-as @r held-cost
+castable-as @g held-cost
+castable-as @g held-cost-other
+playable @l
+
+[actions]
+p1 cast @r as held-cost
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 39
+zone @r battlefield
+not-castable-as @a held-cost
+not-castable-as @g held-cost
+not-playable @l

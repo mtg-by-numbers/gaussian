@@ -39,6 +39,8 @@ pub enum CodecError {
     /// A savepoint is open, which never holds at a decision: the mark
     /// buffer cannot be sent (03 "Savepoints"; 12 "L1 contents").
     OpenMark,
+    /// The face-down cards of a seat's copy got no new numbers (`gx-blob::redact`).
+    Numbers(crate::canon::CanonError),
     /// The object order has no slot, or an out-of-range one, for this CIx.
     Order {
         /// The canonical index.
@@ -148,6 +150,10 @@ pub enum Invalid {
         /// Index of the first mask word with a non-zero padding bit.
         word: u8,
     },
+    /// The blob is a seat's redacted copy taken in the middle of a resolution
+    /// (`REDACTED_RESOLVE` set on `Control::flags`): its `Resolve` frame
+    /// registers were blanked (12 "Redact"), so it cannot be loaded to play on.
+    RedactedResolve,
 }
 
 /// A cursor writing into a caller's buffer.
@@ -472,8 +478,15 @@ pub trait StoreCodec {
     }
 
     /// Checks `bytes` in full, then overwrites every byte of `self` with it.
+    /// Refuses a mid-resolution redacted seat copy with
+    /// [`CodecError::Invalid`]`(`[`Invalid::RedactedResolve`]`)`.
     /// On an error `self` is unchanged.
     fn decode(&mut self, bytes: &[u8]) -> Result<(), CodecError>;
+
+    /// Like [`decode`](Self::decode), but also accepts a mid-resolution
+    /// redacted seat copy for read-only inspection (trying to play on from
+    /// such a store is still refused by `gx-core::control`).
+    fn decode_view(&mut self, bytes: &[u8]) -> Result<(), CodecError>;
 }
 
 /// Checks a blob header against this build and store; returns its hash.
@@ -507,7 +520,8 @@ fn check_header(h: &BlobHeader, schema: u16, seats: u8) -> Result<[u8; 16], Code
 
 /// A checked blob's parts: its header, where the fixed sections end, and
 /// the payload offset of the mark section an L1 blob may carry.
-pub(crate) struct Checked {
+#[doc(hidden)]
+pub struct Checked {
     pub(crate) header: BlobHeader,
     pub(crate) end: usize,
     pub(crate) mark: Option<usize>,
@@ -594,7 +608,7 @@ pub(crate) fn seal(out: &mut [u8], end: usize, mut h: BlobHeader) -> Result<(), 
 }
 
 macro_rules! codec {
-    ($($m:ident),+) => {$(
+    ($($m:ident => $dec:ident / $dec_checked:ident),+) => {$(
         impl StoreCodec for schema::$m::Store {
             const SEATS: u8 = schema::$m::SEATS;
             const BYTES: usize = schema::$m::BYTES;
@@ -635,32 +649,62 @@ macro_rules! codec {
             }
 
             fn decode(&mut self, bytes: &[u8]) -> Result<(), CodecError> {
-                let s = &schema::$m::SECTIONS;
-                let c = check_blob(bytes, s, Self::SCHEMA, Self::SEATS)?;
-                check_store(bytes, s, &c, &gx_state::store::$m::Store::EMPTY.slots)?;
-                lone::check(bytes, s, gx_state::store::$m::N)?;
-                let marks = match c.mark {
-                    Some(at) => {
-                        let (used, marks) = mark_parts(bytes, at)?;
-                        MarkBuffer::<{ gx_state::store::$m::MARK_BYTES }>::check_wire(used, &marks)
-                            .map_err(|e| CodecError::Invalid(Invalid::Marks(e)))?;
-                        Some((used, marks))
-                    }
-                    None => None,
-                };
-                let body = bytes.get(..c.end).ok_or(CodecError::Truncated { at: 0, need: c.end })?;
-                let mut r = Reader::new(body);
-                r.take(BlobHeader::SIZE)?;
-                schema::$m::get(self, &mut r)?;
-                if let Some((used, marks)) = marks {
-                    self.mark_buffer
-                        .load(used, &marks)
-                        .map_err(|e| CodecError::Invalid(Invalid::Marks(e)))?;
-                }
-                Ok(())
+                $dec(self, bytes, false)
             }
+
+            fn decode_view(&mut self, bytes: &[u8]) -> Result<(), CodecError> {
+                $dec(self, bytes, true)
+            }
+        }
+
+        fn $dec(
+            store: &mut schema::$m::Store,
+            bytes: &[u8],
+            allow_redacted: bool,
+        ) -> Result<(), CodecError> {
+            let c = check_blob(bytes, &schema::$m::SECTIONS, schema::$m::SCHEMA, schema::$m::SEATS)?;
+            $dec_checked(store, bytes, &c, allow_redacted)
+        }
+
+        pub(crate) fn $dec_checked(
+            store: &mut schema::$m::Store,
+            bytes: &[u8],
+            c: &Checked,
+            allow_redacted: bool,
+        ) -> Result<(), CodecError> {
+            let s = &schema::$m::SECTIONS;
+            check_store(
+                bytes,
+                s,
+                c,
+                &gx_state::store::$m::Store::EMPTY.slots,
+                allow_redacted,
+            )?;
+            lone::check(bytes, s, gx_state::store::$m::N)?;
+            let marks = match c.mark {
+                Some(at) => {
+                    let (used, marks) = mark_parts(bytes, at)?;
+                    MarkBuffer::<{ gx_state::store::$m::MARK_BYTES }>::check_wire(used, &marks)
+                        .map_err(|e| CodecError::Invalid(Invalid::Marks(e)))?;
+                    Some((used, marks))
+                }
+                None => None,
+            };
+            let body = bytes
+                .get(..c.end)
+                .ok_or(CodecError::Truncated { at: 0, need: c.end })?;
+            let mut r = Reader::new(body);
+            r.take(BlobHeader::SIZE)?;
+            schema::$m::get(store, &mut r)?;
+            if let Some((used, marks)) = marks {
+                store
+                    .mark_buffer
+                    .load(used, &marks)
+                    .map_err(|e| CodecError::Invalid(Invalid::Marks(e)))?;
+            }
+            Ok(())
         }
     )+};
 }
 
-codec!(n2, n4, n8);
+codec!(n2 => decode_n2 / decode_n2_checked, n4 => decode_n4 / decode_n4_checked, n8 => decode_n8 / decode_n8_checked);

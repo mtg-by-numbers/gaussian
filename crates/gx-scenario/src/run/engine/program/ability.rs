@@ -81,69 +81,26 @@ pub(super) mod counters {
 /// source or recipient object (`gx-core::trigger::dmgtrig::subject`).
 fn carries_group(on: On) -> bool {
     match on {
-        On::Enter
-        | On::Die
-        | On::Leave
-        | On::LeaveAlive
-        | On::ToExile(_)
-        | On::LeaveToHand
-        | On::ToGraveyard
-        | On::Attacks
-        | On::EntersAttacking
-        | On::Blocks
-        | On::Tapped
-        | On::Untapped
-        | On::Cast
-        | On::CopiesSpell
-        | On::Discard
-        | On::Transforms
-        | On::TurnedFaceUp
-        | On::Plotted
-        | On::Countered
-        | On::PhasesOut
-        | On::PhasesIn
-        | On::BecomesMonstrous
-        | On::Connives
-        | On::Explores
-        | On::Exploits
-        | On::Fights
-        | On::Exerts
-        | On::Crewed
-        | On::Sacrifice
-        | On::LeaveGraveyard
-        | On::Damage
-        | On::BecomesTarget
-        | On::Unattached
-        | On::ControlChange
-        | On::CreatesToken
-        | On::PlaysLand
-        | On::Counter(_) => true,
-        On::Step(_)
-        | On::Draw
-        | On::GainLife
-        | On::LoseLife
-        | On::ManifestDread
-        | On::RingTempts
-        | On::CommitsCrime
-        | On::Expend(_)
-        | On::Dilemma
-        | On::Scries
-        | On::Surveils
-        | On::Amasses
-        | On::GetsEnergy
-        | On::Room
-        | On::OpeningHand(_)
-        | On::Unlock
-        | On::FullyUnlock
-        | On::ExertAttack
-        | On::Unblocked
-        | On::BlockersDeclared
-        | On::ClassLevel
-        | On::DayNightChanges
-        | On::PlayerLoses
-        | On::DamagePrevented
-        | On::State
-        | On::Chapter => false,
+        On::Enter | On::Die | On::Leave | On::LeaveAlive | On::ToExile(_) => true,
+        On::LeaveToHand | On::LeaveToCommand | On::ToHand(_) | On::ToLibrary(_) => true,
+        On::ToGraveyard | On::Attacks | On::EntersAttacking | On::Blocks => true,
+        On::Tapped | On::Untapped => true,
+        On::Cast | On::CopiesSpell | On::Discard | On::Mills | On::Transforms => true,
+        On::Mutates | On::TurnedFaceUp | On::Plotted | On::Countered | On::PhasesOut => true,
+        On::PhasesIn | On::BecomesMonstrous | On::Connives | On::Explores => true,
+        On::Exploits | On::Fights | On::Exerts | On::Crewed | On::Sacrifice => true,
+        On::LeaveGraveyard | On::Damage | On::BecomesTarget | On::PlayerBecomesTarget => true,
+        On::Activated(_) | On::Unattached | On::Attached | On::ObjectActs(_) => true,
+        On::Designated(_) | On::ControlChange | On::CreatesToken | On::PlaysLand => true,
+        On::PlaysLandFrom(_) | On::Counter(_) => true,
+        On::Step(_) | On::Draw | On::GainLife | On::LoseLife | On::ManifestDread => false,
+        On::RingTempts | On::CommitsCrime | On::Expend(_) | On::Dilemma | On::Scries => false,
+        On::Surveils | On::Proliferates | On::Acts(_) | On::CompletesDungeon => false,
+        On::Shuffles | On::WinsFlip | On::RollsDie | On::Amasses | On::GetsEnergy => false,
+        On::Room | On::OpeningHand(_) | On::Unlock | On::FullyUnlock => false,
+        On::ExertAttack | On::Unblocked | On::BlockersDeclared | On::ClassLevel => false,
+        On::DayNightChanges | On::PlayerLoses | On::DamagePrevented => false,
+        On::State | On::Chapter => false,
     }
 }
 

@@ -12,7 +12,7 @@ use gx_prog::casting::{self, Casting};
 use gx_prog::filter::Filter;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Ability, Leg, MANA_SUB_CREATURE, Spell, Timing, leg};
+use gx_prog::spell::{Ability, Leg, Spell, Timing, leg};
 use gx_state::event::{EmitStore, Event, EventKind, mana as unit};
 use gx_state::journal::NoJournal;
 use gx_state::store::d05_cast_resolve::CastFrame;
@@ -181,16 +181,23 @@ impl Program for PlanBook {
     }
     fn subtypes(&self, c: u16, _: u8) -> gx_prog::filter::Subtypes {
         if c == SP_FD {
-            [SUB_KIN, 0, 0, 0]
+            [SUB_KIN, 0, 0, 0, 0, 0]
         } else {
-            [0; 4]
+            [0; gx_prog::filter::SUBTYPE_CELLS]
         }
     }
     fn subtype_types(&self, id: u16) -> u16 {
         if id == SUB_KIN { types::CREATURE } else { 0 }
     }
-    fn mana_subtypes(&self) -> &[u16] {
-        &[SUB_KIN | MANA_SUB_CREATURE]
+    fn mana_only(&self) -> &[gx_prog::mana_only::Row] {
+        const KIN: gx_prog::filter::Filter = {
+            let mut f = gx_prog::mana_only::of_subtype(SUB_KIN);
+            f.clauses[0].mask = (types::CREATURE as u128) << gx_prog::filter::sig::TYPES;
+            f.clauses[0].want = f.clauses[0].mask;
+            f.n = 1;
+            f
+        };
+        const { &[gx_prog::mana_only::Row::spells(KIN)] }
     }
     fn features(&self) -> Features {
         Features {

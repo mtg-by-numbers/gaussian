@@ -32,7 +32,6 @@ p1 pass
 p2 cast @aim target @spell
 p2 pass
 p1 pass
-p2 choose yes
 p2 choose target @b
 p2 choose target @a
 

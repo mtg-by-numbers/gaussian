@@ -1,0 +1,79 @@
+# CR 602.2b: a real {1} artifact (Oracle id
+# 311eef28-21e9-44fa-96df-d281f0a9ba34) activates {2}, {T}, Sacrifice to return
+# target card of the chosen type from p1's graveyard to hand. After choosing
+# Elf on entry, activating on p2's turn offers only the Elf in graveyard (not a
+# Bear), sacrifices the artifact immediately as cost, and returns the Elf to
+# hand. Four seats.
+scenario real-std-chosen-type-sac-returns-gy-card-on-foe-turn-311eef28-a2
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle multiplayer activated sacrifice graveyard return creature-type
+def "Stand-in Relic" oracle 311eef28-21e9-44fa-96df-d281f0a9ba34
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Relic" as @art
+card p1 graveyard "Stand-in Elf" as @elf
+card p1 graveyard "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Wood" as @w1
+card p1 battlefield "Stand-in Wood" as @w2
+card p1 battlefield "Stand-in Wood" as @w3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w1
+p1 cast @art
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Elf
+
+[expect]
+zone @art battlefield
+chosen-type @art Elf
+
+[actions]
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @art 0
+
+[actions]
+p1 activate @w2
+p1 activate @w3
+p1 activate @art ability 0
+
+[expect]
+decision p1 choose
+offered choose @elf
+not-offered choose @bear
+
+[actions]
+p1 choose @elf
+
+[expect]
+zone @art graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @elf hand
+zone @bear graveyard

@@ -29,3 +29,4 @@ p4 pass
 counter @c1 loyalty 6
 counter @c2 loyalty 4
 counter @c3 loyalty 3
+not-offered activate @c1 0

@@ -28,6 +28,7 @@
 
 use crate::filter::{Refusal, Site, Subtypes, type_bit};
 use crate::rule::Kind as RuleKind;
+use gx_ir::casting::Period;
 use gx_ir::change::{Amount, Change};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::keyword::Keyword;
@@ -104,6 +105,8 @@ pub enum Op {
     RemoveKeywords(u64),
     /// Layer 2: the effect's controller controls it (CR 613.1b).
     Control,
+    /// Layer 2: the monarch controls it (CR 613.1b, 726.5).
+    MonarchControls,
     /// Rules effects, after the layers (CR 613.11): the rule bits
     /// ([`crate::rule`]) the object gets.
     Rule(u16),
@@ -124,6 +127,8 @@ pub enum Op {
     RemoveSubtypes(u64),
     /// Layer 7d: power and toughness are switched (CR 613.4d).
     Switch,
+    /// Layer 3: its one name becomes the one with this id (CR 612.8, 613.1c).
+    SetName(u16),
     /// Layer 5: adds these colours, WUBRG bits 0 to 4, or [`crate::cda::CHOSEN_COLOUR`] (CR 613.1e).
     AddColors(u8),
     /// Layer 5: sets colours; none is colourless, [`crate::cda::CHOSEN_COLOUR`] reads the mark (CR 613.1e).
@@ -138,8 +143,11 @@ pub enum Op {
     AddSubtypes(u64),
     /// Layer 4: adds the creature type its source chose as it entered (CR 607.2, 613.1d, 205.3m).
     AddChosenType,
+    /// Layer 4: the land types become the one its source chose as it entered (CR 305.7, 607.2d).
+    SetChosenLand,
     /// Layer 4: the creature types become these ids, 16 bits each; others stay (CR 205.3m, 613.1d).
     SetCreatureTypes(u64),
+    ClearLandTypes,
     /// Layer 4: replaces existing subtypes of the matching card-type kinds
     /// with these ids, 16 bits each; basic land types also strip printed
     /// abilities and grant intrinsic mana abilities (CR 205.3i, 305.7, 613.1d).
@@ -199,8 +207,9 @@ pub enum Op {
     /// rebased as [`Op::GrantTrigger`] is.
     GrantStatic(u8),
     /// The static ability `n` among those the card gives is a player's, for as long as the
-    /// effect lasts (CR 611.2a; `Effect::SeatAbility`): no object has it.
-    SeatStatic(u8),
+    /// effect lasts (CR 611.2a; `Effect::SeatAbility`): no object has it. For a part read from the
+    /// registers the second number says what of the first X register it keeps (`gx_prog::player_rule::kept`).
+    SeatStatic(u8, u8),
     /// Layer 7b non-CDA counted base size (CR 604.3a, 613.4b): bit 0 sets
     /// power, bit 1 sets toughness.
     SetBasePtCount(u64, u8),
@@ -212,6 +221,17 @@ pub enum Op {
     /// Layer 6: every activated ability of the cards this word names (CR 113.10, 613.1f;
     /// `gx_view`'s `GrantActivatedOf`).
     GrantActivatedOf(u64),
+    /// Layer 6: each keyword of a list that a creature card of a set has, by a word of
+    /// `gx_prog::keyword_set` (CR 113.10, 613.1f; `gx_view`'s `GrantKeywordsOf`).
+    GrantKeywordsOf(u64),
+    /// Layer 6: those keywords of `list` that an effect found as it was made (CR 611.2c), whose bits
+    /// start at bit `at` of what its record keeps (`gx_prog::keyword_set`).
+    KeywordsFound {
+        /// The keywords it may give.
+        list: u64,
+        /// Where its bits start, or `gx_prog::keyword_set::MORE`.
+        at: u16,
+    },
     /// A part of an effect's Ring-bearer designation (CR 701.54a, 701.54c).
     RingBearer(crate::rule::Ring),
     /// A part of a suspect designation (CR 701.60c).
@@ -219,6 +239,14 @@ pub enum Op {
 }
 
 impl Op {
+    /// Where the bits of a [`Op::KeywordsFound`] part start, 0 for any other: the part's `ext`.
+    pub const fn found_at(self) -> u16 {
+        match self {
+            Self::KeywordsFound { at, .. } => at,
+            _ => 0,
+        }
+    }
+
     /// The count word of an op that counts for a size (`gx_prog::count`), `None` for any other.
     pub const fn count_word(self) -> Option<u64> {
         match self {
@@ -296,9 +324,13 @@ pub struct StaticRow {
     /// Whether this static works from its owner's graveyard instead of the
     /// battlefield (CR 113.6b, 604.2; [`crate::cycling::yard_static`]).
     pub yard: bool,
-    /// The watch a `TURN_HISTORY` condition counts, when it is no fixed tally: `arg` holds its
-    /// local id until the program's link lists it.
-    pub watch: Option<gx_prog::spell::tally::Watch>,
+    /// Whether this static's layer parts are characteristic-defining (CR 604.3,
+    /// 613.3): applied before non-CDA effects in their layer and suppressed by
+    /// copy exceptions that define the same characteristic (CR 707.9d).
+    pub cda: bool,
+    /// The watches its `TURN_HISTORY` conditions count, those that are no fixed tally: `arg`, or a leaf of
+    /// the tree, holds the local id until the program's link lists it.
+    pub watches: Vec<gx_prog::spell::tally::Watch>,
     /// Player rules carried by a granted static ability (empty for printed
     /// statics, whose rules live on `Row::player_rules`).
     pub player_rules: Vec<gx_prog::player_rule::PlayerRule>,
@@ -308,6 +340,13 @@ pub struct StaticRow {
     /// The way to cast its card that a given static is (CR 702.34a); `None` for a printed one,
     /// whose record lives on `Row::casting`.
     pub casting: Option<gx_prog::casting::Casting>,
+    /// The keywords a given static says its object has (CR 113.10; `gx_prog::side::WORDS`).
+    pub words: u16,
+    /// The replacement effects a given static is (CR 113.10, 614.1a), none for a printed one, whose rows
+    /// live on `Row::repl`; with the body rows they name.
+    pub repl: Vec<crate::replace::ReplDef>,
+    /// See [`Self::repl`].
+    pub repl_bodies: Vec<gx_prog::repl::body::Body>,
 }
 
 impl StaticRow {
@@ -379,6 +418,10 @@ fn program_scope(filter: &Filter, st: &Subtypes, rules_only: bool) -> Result<Sco
     if pf.chars_reads & cf::CHARS_PT != 0 && !rules_only {
         return Err(atom("compare"));
     }
+    // CR 613.8a: the walk orders no part by the words that another part gives or takes.
+    if pf.asked_words() != 0 && !rules_only {
+        return Err(atom("keyword word"));
+    }
     Ok(Scope {
         prog: Some(pf),
         ..Scope::SET
@@ -401,7 +444,19 @@ fn layer_scope(s: &StaticAbility, st: &Subtypes) -> Result<Scope, Refusal> {
     if blocker_rules_only(s) {
         Ok(Scope::SET)
     } else {
-        scope(&s.scope, st, all_rules(s))
+        let out = scope(&s.scope, st, all_rules(s))?;
+        // CR 613.8: what a layer up to the sixth does can depend on who has an ability, and the
+        // trial of a dependency gives none. A size and a rule come after all of them.
+        let late = (s.changes.iter()).all(|c| matches!(c, Change::Pump { .. } | Change::Rule(_)));
+        if !late
+            && out
+                .prog
+                .as_ref()
+                .is_some_and(|f| f.reads_abilities_now() || f.reads_base_size())
+        {
+            return Err(atom("abilities"));
+        }
+        Ok(out)
     }
 }
 
@@ -412,18 +467,26 @@ fn blocker_check(
     s: &StaticAbility,
     st: &Subtypes,
 ) -> Result<gx_prog::combat::Check, Refusal> {
-    if s.cond.is_some() {
-        return Err("engine:blocked by condition".to_owned());
-    }
-    match r {
+    let flags = check_flags(s, |x| x == r, "engine:blocked by condition")?;
+    let check = match r {
         Rule::CantBlockMatching(f) => crate::combat::cant_block(f, &s.scope, st),
         Rule::BlockedBy(f) => crate::combat::blocked_by(f, &s.scope, st),
         Rule::MaxBlockers(n) => crate::combat::max_blockers(*n, &s.scope, st),
         Rule::MinBlockers(n) => crate::combat::min_blockers(*n, &s.scope, st),
+        Rule::BlockedOnlyByAll => {
+            crate::combat::min_blockers(gx_prog::combat::ANY_NUMBER, &s.scope, st)
+        }
         Rule::BlockExtra(n) => crate::combat::block_extra(*n, &s.scope, st),
+        Rule::BlockExtraEach(n) => crate::combat::block_extra_each(n, &s.scope, st),
         Rule::AssignAsUnblocked { may } => crate::combat::as_unblocked(*may, &s.scope, st),
+        Rule::Company { .. } => crate::combat::company(r, &s.scope, st),
+        Rule::BlocksDespite(w) => crate::combat::despite(*w, &s.scope, st),
         _ => Err("engine:blocked by scope".to_owned()),
-    }
+    }?;
+    Ok(gx_prog::combat::Check {
+        flags: flags | check.flags,
+        ..check
+    })
 }
 
 /// Whether every change of the static is a blocker rule (CR 509.1b) or combat
@@ -437,6 +500,7 @@ fn blocker_rules_only(s: &StaticAbility) -> bool {
                     if matches!(
                         crate::rule::kind(x),
                         RuleKind::Blocker
+                            | RuleKind::Tax
                             | RuleKind::Lure
                             | RuleKind::CombatReq
                             | RuleKind::AttackWhere
@@ -482,7 +546,9 @@ pub(crate) fn scope(s: &IrScope, st: &Subtypes, rules_only: bool) -> Result<Scop
             zone::scope(set, st, rules_only)?
         }
         IrScope::Objects(ObjSet::EventGroup) => return Err(atom("event group")),
-        IrScope::Objects(ObjSet::Created(_)) => return Err(atom("created objects")),
+        IrScope::Objects(ObjSet::Created(_) | ObjSet::CreatedWhere(..)) => {
+            return Err(atom("created objects"));
+        }
         IrScope::Objects(ObjSet::Affected(_)) => return Err(atom("affected objects")),
         IrScope::Objects(ObjSet::ChosenUpTo(_)) => return Err(atom("chosen objects")),
         IrScope::Objects(ObjSet::Held) => return Err("engine:held set".into()),
@@ -496,6 +562,11 @@ pub(crate) fn scope(s: &IrScope, st: &Subtypes, rules_only: bool) -> Result<Scop
                     )
             );
             return Err(atom("moved objects"));
+        }
+        // CR 109.2a, 611.3a: a card, so no copy of a spell; the filter names the zones.
+        IrScope::Elsewhere(f) => {
+            let all = Filter::AllOf(vec![Filter::Card, f.clone()]);
+            program_scope(&all, st, rules_only)?
         }
         // A seat subject is not a layer scope: it compiles to a player rule
         // (`crate::player_rule`) or, under this path, refuses.
@@ -531,6 +602,11 @@ fn check_flags(
 
 /// Check flags for static combat-requirement rules (lure and non-lure).
 fn combat_req_flags(s: &StaticAbility) -> Result<u8, Refusal> {
+    // CR 509.1c: a second creature obeys no more than the first (`gx_prog::combat::be_blocked::TWO`).
+    let has = |r: &Rule| { s.changes.iter() }.any(|c| matches!(c, Change::Rule(x) if **x == *r));
+    if has(&Rule::MustBeBlockedByTwo) && !has(&Rule::MustBeBlocked) {
+        return Err("engine:must be blocked by two alone".to_owned());
+    }
     let lure = check_flags(
         s,
         |r| crate::rule::kind(r) == RuleKind::Lure,
@@ -554,12 +630,6 @@ fn combat_req_flags(s: &StaticAbility) -> Result<u8, Refusal> {
 pub(crate) const STORY: u16 = 3;
 /// The static's controller, as a set of players.
 const YOU: PlayerSet = PlayerSet::One(PlayerRef::You);
-/// The code of a condition a combat check holds (CR 506.2,
-/// `crate::combat::while_defender_controls`): a static with layer parts refuses it.
-fn combat_gate(no_parts: bool) -> Result<u8, Refusal> {
-    let no = "engine:defending player condition";
-    no_parts.then_some(cond::NONE).ok_or_else(|| no.to_owned())
-}
 
 /// Rule `x` of static `s`: its layer part, or `None` once its checks are pushed on `combat`.
 /// The flags are those of a combat tax and of a requirement.
@@ -571,13 +641,9 @@ fn rule_part(
     st: &Subtypes,
     combat: &mut Vec<gx_prog::combat::Check>,
 ) -> Result<Option<PartRow>, Refusal> {
-    if let Some(k) = crate::combat::while_defender_controls(x, s, st)? {
-        combat.push(k);
-        return Ok(None);
-    }
     let alone = || s.cond.as_ref().is_some_and(crate::combat::alone_cond);
     let check = match crate::rule::kind(x) {
-        RuleKind::Tax => crate::combat::check(x, sc, tax_flags)?,
+        RuleKind::Tax => crate::combat::check(x, &s.scope, tax_flags, st)?,
         RuleKind::Lure | RuleKind::CombatReq | RuleKind::AttackWhere => {
             crate::combat::combat_req(x, &s.scope, req_flags, st)?
         }
@@ -589,18 +655,77 @@ fn rule_part(
         RuleKind::Seat
         | RuleKind::NoCombatDamage
         | RuleKind::NoRegen
+        | RuleKind::CantHappen
         | RuleKind::Flag(_)
         | RuleKind::Goad
+        | RuleKind::TriggersAgain
         | RuleKind::TurnSeat => {
             return crate::rule::static_part(x, s, sc, st, combat).map(Some);
         }
     };
-    combat.push(check);
+    combat.push(crate::combat::hosted(check, &s.scope)?);
     Ok(None)
 }
 
 /// No condition of its own: the static holds always, or its checks hold the condition.
 const FREE: (u8, (u16, u8)) = (cond::NONE, (0, 0));
+
+/// The condition row of a source that matches a filter and was cast for the alternative cost `cost`
+/// (CR 118.9).
+fn alt_cost_paid(
+    cost: gx_ir::casting::AltCost,
+    of: &StaticCond,
+) -> Result<(u8, (u16, u8)), Refusal> {
+    let StaticCond::SourceMatches(_) = of else {
+        return Err("engine:static alt cost paid".to_owned());
+    };
+    let code = u16::from(crate::casting::alt_code(cost));
+    Ok((cond::SOURCE_MATCHES, (code, 0)))
+}
+
+/// The refusal of `c` at a static the layers apply. A tree has a row of its own (`tree`), and no other
+/// place reads one. The others only a rule for players or for combat asks (`crate::combat::gated`; CR
+/// 613.11), of a creature that attacks (506.2) or of finished powers.
+fn outside_layers(c: &StaticCond) -> Refusal {
+    match c {
+        StaticCond::All(_) | StaticCond::Any(_) | StaticCond::SomePlayer(..) => {
+            "engine:static condition tree".to_owned()
+        }
+        StaticCond::PowersAtLeast { .. } => "engine:static powers".to_owned(),
+        StaticCond::OpponentHasMore(_) => "engine:static opponent has more".to_owned(),
+        StaticCond::DuringCombat | StaticCond::DuringWindow(..) => {
+            "engine:static during combat".to_owned()
+        }
+        _ => "engine:defending player condition".to_owned(),
+    }
+}
+
+/// "Unless" and "as long as ... isn't": the code of `inner` with [`cond::NOT`] in its count byte. A
+/// condition turned twice, one whose code cannot be turned and a count that needs the bit are refused.
+fn turned(
+    inner: &StaticCond,
+    no_parts: bool,
+    tax_flags: u8,
+    st: &Subtypes,
+) -> Result<(u8, (u16, u8)), Refusal> {
+    if matches!(inner, StaticCond::Not(_)) {
+        return Err("engine:static not condition".to_owned());
+    }
+    let (code, (mask, n)) = cond_arg(Some(inner), no_parts, tax_flags, st)?;
+    if !cond::negatable(code) {
+        return Err("engine:static not condition".to_owned());
+    }
+    if n & cond::NOT != 0 {
+        return Err("engine:static not count".to_owned());
+    }
+    Ok((code, (mask, n | cond::NOT)))
+}
+
+/// The count byte of "during your turn". Wrong compile (scenario mutant, CR 611.3a): the static applies in
+/// every turn but its controller's.
+fn whose_turn() -> u8 {
+    cond::NOT * u8::from(crate::toggle::on("turn-static-gate-turned"))
+}
 
 /// The condition code and argument of a static ([`StaticRow::cond`]).
 fn cond_arg(
@@ -617,21 +742,16 @@ fn cond_arg(
         Some(StaticCond::Storied) => (cond::TEN_PERMANENTS, (STORY, 0)),
         Some(StaticCond::EnduringStory) => (cond::HAS_DESIGNATION, (STORY, 0)),
         // CR 702.131d: the controller's designation, read in the layer walk.
-        Some(StaticCond::CitysBlessing) => {
-            // Wrong compile (scenario mutant): the static always applies.
-            if crate::toggle::on("blessing-static-gate-dropped") {
-                FREE
-            } else {
-                (cond::CITYS_BLESSING, (0, 0))
-            }
+        // Wrong compile (scenario mutant): the static always applies.
+        Some(StaticCond::CitysBlessing) if crate::toggle::on("blessing-static-gate-dropped") => {
+            FREE
         }
-        // A tax reads "while untapped" and "while attacking" off its checks'
-        // flags; a static with layer parts keeps the code too (CR 611.3a).
+        Some(StaticCond::CitysBlessing) => (cond::CITYS_BLESSING, (0, 0)),
+        // A tax reads these two off its checks' flags; with layer parts the code stays too (CR 611.3a).
         Some(StaticCond::SourceAttackingAlone | StaticCond::HostAttackingAlone) => FREE,
         Some(StaticCond::SourceUntapped | StaticCond::SourceAttacking) if by_flags => FREE,
         Some(StaticCond::SourceUntapped) => (cond::SOURCE_UNTAPPED, (0, 0)),
         Some(StaticCond::SourceAttacking) => (cond::SOURCE_ATTACKING, (0, 0)),
-        Some(StaticCond::DefenderControls { .. }) => (combat_gate(no_parts)?, (0, 0)),
         Some(StaticCond::YouAreMonarch) => (cond::HAS_DESIGNATION, (0, 0)),
         Some(&StaticCond::ControlsAtLeast(t, n)) => {
             (cond::CONTROLS_AT_LEAST, (1 << type_bit(t), n))
@@ -641,72 +761,79 @@ fn cond_arg(
         Some(&StaticCond::LifeOverStart(n)) => (cond::LIFE_OVER_START, (0, n)),
         Some(StaticCond::LifeAtMostHalfStart) => (cond::LIFE_OVER_START, (cond::AT_MOST_HALF, 0)),
         Some(&StaticCond::NoOtherPower(n)) => (cond::UNLESS_OTHER_POWER, (0, n)),
-        Some(StaticCond::DuringYourTurn) => (cond::DURING_YOUR_TURN, (0, 0)),
+        Some(StaticCond::DuringYourTurn) => (cond::DURING_YOUR_TURN, (0, whose_turn())),
         // CR 726.2, 611.3a: read by the view from the host's controller.
         Some(StaticCond::HostControllerIsMonarch) => (cond::HOST_CONTROLLER_MONARCH, (0, 0)),
         Some(StaticCond::HostControllerNotMonarch) => (cond::HOST_CONTROLLER_NOT_MONARCH, (0, 0)),
         // CR 607.2a, 611.3a: the link number rides in the argument.
         Some(&StaticCond::LinkedCreatureCard(n)) => (cond::LINKED_CREATURE_CARD, (0, n)),
-        // CR 611.3a, 109.4: a count over any type, its filter beside the row (`gate`).
-        Some(&StaticCond::ControlsWhere { n, .. }) => (cond::CONTROLS_AT_LEAST, (0, n)),
+        // CR 607.2f, 607.2m: the index of the word rides in the argument.
+        Some(&StaticCond::ChosenWord(n)) => (cond::CHOSEN_WORD, (0, n)),
+        Some(
+            c @ (StaticCond::ControlsWhere { .. }
+            | StaticCond::CountersAmong { .. }
+            | StaticCond::CounterKindsAmong { .. }
+            | StaticCond::DoorsAmong { .. }),
+        ) => gate::among(c)?,
         // CR 611.3a, 303.4: the host's filter rides beside the row (`gate`).
-        Some(StaticCond::HostMatches(_)) => (cond::HOST_MATCHES, (0, 0)),
+        Some(StaticCond::HostMatches(f)) => gate::host_test(f),
         // CR 611.3a, 122.1: the source's own filter rides beside the row.
         Some(StaticCond::SourceMatches(_)) => (cond::SOURCE_MATCHES, (0, 0)),
         // CR 611.3a, 404.1: cards of a type mask in the controller's graveyard.
         Some(StaticCond::YardAtLeast { filter, n }) => gate::yard_cond(filter, *n, st)?,
         // CR 611.3a, 205.2a, 404.1, 709.4: the types are counted in the walk.
         Some(&StaticCond::YardTypesAtLeast(n)) => (cond::YARD_TYPES_AT_LEAST, (0, n)),
-        // CR 611.3a, 402.1: the controller's hand is counted in the walk.
-        Some(&StaticCond::HandAtLeast(n)) => (cond::HAND_AT_LEAST, (0, n)),
+        // CR 611.3a, 309.7: a number the seat keeps.
+        Some(&StaticCond::DungeonsCompleted(n)) => (cond::DUNGEONS_DONE, (0, n)),
         // CR 611.3a, 700.5: the symbols are counted in the walk.
         Some(&StaticCond::DevotionAtLeast(mask, n)) => {
             // Wrong compile (CR 700.5): a symbol of any colour counts.
-            let any = crate::toggle::on("devotion-gate-any-colour");
-            let mask = if any { 0b1_1111 } else { mask };
-            (cond::DEVOTION_AT_LEAST, (u16::from(mask), n))
+            let any = 0b1_1111 * u8::from(crate::toggle::on("devotion-gate-any-colour"));
+            (cond::DEVOTION_AT_LEAST, (u16::from(mask | any), n))
         }
-        // CR 611.3a, 500.4: the controller's tally id rides in the mask.
-        Some(&StaticCond::TurnHistory(h, n)) => {
-            let id = crate::routine::m1p::history::activation_tally(&YOU, h)?;
-            (cond::TURN_HISTORY, (id, n))
-        }
-        // CR 611.3a, 500.4: the controller's watch, listed beside the row (`cond_watch`).
-        Some(&StaticCond::Watched(_, _, n)) => (cond::TURN_HISTORY, (watch_local(0), n)),
+        Some(
+            c @ (StaticCond::ExileAtLeast { .. }
+            | StaticCond::LinkedAtLeast { .. }
+            | StaticCond::LinkedTypes { n: 1.., .. }
+            | StaticCond::LibraryAtLeast(_)
+            | StaticCond::LibraryTopMatches(_)
+            | StaticCond::UnspentAtLeast(_)
+            | StaticCond::HandAtLeast(_)
+            | StaticCond::MostCommonColour(_)
+            | StaticCond::ShareColour(_)
+            | StaticCond::MostCardsInHand),
+        ) => gate::counted_cond(c)?,
+        Some(c) if of_this_turn(c) => (cond::TURN_HISTORY, turn_count(c)?),
         // CR 702.178a, 702.179e: controller has max speed (`speed >= 4`).
         Some(StaticCond::MaxSpeed) if crate::toggle::on("max-speed-static-gate-dropped") => FREE,
         Some(StaticCond::MaxSpeed) => (cond::MAX_SPEED, (0, 0)),
-        // CR 122.1f, 611.3a, 102.2, 800.4a: living opponent seat counter id and threshold.
-        // CR 611.3a, 508.1c, 509.1b: the inner gate with its answer turned
-        // round, a flag in the top bit of its count byte.
-        Some(StaticCond::Not(inner)) => {
-            if matches!(**inner, StaticCond::Not(_)) {
-                return Err("engine:static not condition".to_owned());
-            }
-            let (code, (mask, n)) = cond_arg(Some(inner), no_parts, tax_flags, st)?;
-            if !cond::negatable(code) {
-                return Err("engine:static not condition".to_owned());
-            }
-            if n & cond::NOT != 0 {
-                return Err("engine:static not count".to_owned());
-            }
-            (code, (mask, n | cond::NOT))
-        }
-        Some(&StaticCond::OpponentCountersAtLeast(k, n)) => {
-            let id = crate::routine::counter::seat_of(k)?;
-            (cond::OPPONENT_SEAT_COUNTERS, (u16::from(id), n))
-        }
-        Some(StaticCond::AltCostPaid(inner)) => {
-            let StaticCond::SourceMatches(_) = &**inner else {
-                return Err("engine:static alt cost paid".to_owned());
-            };
-            (cond::SOURCE_MATCHES, (cond::SOURCE_ALT_PAID, 0))
-        }
-        // A tree has a row of its own (`tree`): no other place reads one.
-        Some(StaticCond::All(_) | StaticCond::Any(_) | StaticCond::SomePlayer(..)) => {
-            return Err("engine:static condition tree".to_owned());
-        }
+        // CR 611.3a, 508.1c, 509.1b: the inner gate turned round, a flag in the count byte's top bit.
+        Some(StaticCond::Not(inner)) => turned(inner, no_parts, tax_flags, st)?,
+        Some(StaticCond::OpponentCountersAtLeast(k, n)) => opponent_counters(*k, *n)?,
+        Some(StaticCond::AltCostPaid(cost, inner)) => alt_cost_paid(*cost, inner)?,
+        Some(&StaticCond::DuringWindow(Period::Step(step), t)) => gate::step_window(step, t),
+        Some(
+            c @ (StaticCond::DuringCombat
+            | StaticCond::DuringWindow(..)
+            | StaticCond::DefenderControls { .. }
+            | StaticCond::DefenderCounters(..)
+            | StaticCond::DefenderControlsMost(_)
+            | StaticCond::PowersAtLeast { .. }
+            | StaticCond::OpponentHasMore(_)
+            | StaticCond::LinkedTypes { .. }
+            | StaticCond::TurnHistory(..)
+            | StaticCond::Watched(..)
+            | StaticCond::All(_)
+            | StaticCond::Any(_)
+            | StaticCond::SomePlayer(..)),
+        ) => return Err(outside_layers(c)),
     })
+}
+
+/// `OpponentCountersAtLeast` static gate (CR 122.1f, 611.3a, 102.2, 800.4a).
+fn opponent_counters(k: gx_ir::effect::Counter, n: u8) -> Result<(u8, (u16, u8)), Refusal> {
+    let id = crate::routine::counter::seat_of(k)?;
+    Ok((cond::OPPONENT_SEAT_COUNTERS, (u16::from(id), n)))
 }
 
 /// Compiles one static ability. The program's subtype ids number a scope's
@@ -729,10 +856,10 @@ pub fn row(
 }
 
 /// CR 614.12: an entering permanent is tested against a "loses all abilities"
-/// scope (including CR 305.7 basic-land type replacement) before it has
-/// counters, so that scope may not count them.
+/// scope (including CR 305.7 basic-land type replacement) with the counters it
+/// enters with, but nothing is attached to it to read (CR 700.9).
 fn counter_site(sc: &Scope, parts: &[PartRow]) -> Result<(), Refusal> {
-    if sc.prog.is_some_and(|f| f.reads_counters())
+    if sc.prog.is_some_and(|f| f.reads_worn() || f.reads_host())
         && parts
             .iter()
             .any(|p| matches!(p.op, Op::RemoveAll | Op::SetSubtypes(_)))
@@ -742,21 +869,50 @@ fn counter_site(sc: &Scope, parts: &[PartRow]) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// The watch that rides beside a `Watched` row.
-fn cond_watch(
-    c: Option<&StaticCond>,
-    st: &Subtypes,
-) -> Result<Option<gx_prog::spell::tally::Watch>, Refusal> {
+/// Whether `c` is a count of this turn, a fixed tally or a watch (CR 500.4).
+fn history(c: &StaticCond) -> bool {
+    matches!(c, StaticCond::TurnHistory(..) | StaticCond::Watched(..))
+}
+
+/// Whether `c` asks for a count of this turn, the controller's or some opponent's (CR 102.2).
+fn of_this_turn(c: &StaticCond) -> bool {
+    let theirs = PlayerSet::Opponents(PlayerRef::You);
+    history(c) || matches!(c, StaticCond::SomePlayer(of, x) if *of == theirs && history(x))
+}
+
+/// The argument of the `TURN_HISTORY` row of `c` (CR 611.3a, 500.4): the tally's id in the mask, that of
+/// a watch until [`name_watch`] names it, and the least count. Some opponent's is the same with a flag.
+fn turn_count(c: &StaticCond) -> Result<(u16, u8), Refusal> {
     match c {
-        Some(StaticCond::Watched(edge, f, _)) => {
-            let mut one = Vec::with_capacity(1);
-            crate::routine::m1p::history::watch_of_source(*edge, f, &mut one, st)?;
-            Ok(one.pop())
+        &StaticCond::TurnHistory(h, n) => {
+            Ok((crate::routine::m1p::history::activation_tally(&YOU, h)?, n))
         }
-        Some(StaticCond::Not(inner) | StaticCond::AltCostPaid(inner)) => {
-            cond_watch(Some(inner), st)
+        StaticCond::SomePlayer(_, x) => {
+            let (id, n) = turn_count(x)?;
+            Ok((id | gx_prog::spell::tally::ANY_OPPONENT, n))
         }
-        _ => Ok(None),
+        StaticCond::Watched(_, _, n) => Ok((watch_local(0), *n)),
+        _ => Err(outside_layers(c)),
+    }
+}
+
+/// Lists the watch that the row of `c` counts, if it counts one, in `watches`, and names it in `arg`.
+fn name_watch(
+    c: &StaticCond,
+    arg: &mut (u16, u8),
+    watches: &mut Vec<gx_prog::spell::tally::Watch>,
+    st: &Subtypes,
+) -> Result<(), Refusal> {
+    match c {
+        StaticCond::Watched(edge, f, _) => {
+            let id = crate::routine::m1p::history::watch_of_source(*edge, f, watches, st)?;
+            arg.0 = arg.0 & gx_prog::spell::tally::ANY_OPPONENT | id;
+            Ok(())
+        }
+        StaticCond::Not(x) | StaticCond::AltCostPaid(_, x) | StaticCond::SomePlayer(_, x) => {
+            name_watch(x, arg, watches, st)
+        }
+        _ => Ok(()),
     }
 }
 
@@ -768,14 +924,35 @@ fn cond_gate(
     st: &Subtypes,
 ) -> Result<Option<gx_prog::filter::Filter>, Refusal> {
     Ok(match c {
-        Some(StaticCond::ControlsWhere { filter, .. }) => {
-            Some(gate::filter(filter, parts, st, "controls where")?)
+        Some(
+            StaticCond::ControlsWhere { filter, .. }
+            | StaticCond::CountersAmong { filter, .. }
+            | StaticCond::CounterKindsAmong { filter, .. }
+            | StaticCond::DoorsAmong { filter, .. },
+        ) => Some(gate::filter(filter, parts, st, "controls where")?),
+        Some(StaticCond::ExileAtLeast { filter, .. }) if **filter != Filter::Any => {
+            Some(gate::filter(filter, parts, st, "exile where")?)
+        }
+        Some(StaticCond::SourceMatches(filter)) => Some(gate::source_filter(filter, parts, st)?),
+        Some(StaticCond::LibraryTopMatches(filter)) => {
+            Some(gate::filter(filter, parts, st, "library top")?)
+        }
+        // Its colours are final after layer 5 (CR 613.1e, 613.8).
+        Some(StaticCond::MostCommonColour(_)) if !parts.iter().all(|p| gate::late(p.op)) => {
+            return Err("engine:static common colour layer".to_owned());
+        }
+        Some(StaticCond::HostMatches(f)) if gate::host_colour(f).is_some() => {
+            // With no host the negation would hold, of nothing that a part of the host's alone changes.
+            if !parts.iter().all(|p| p.scope.attached && gate::late(p.op)) {
+                return Err("engine:static host matches common colour".to_owned());
+            }
+            None
         }
         Some(StaticCond::HostMatches(filter)) => {
             Some(gate::filter(filter, parts, st, "host matches")?)
         }
-        Some(StaticCond::SourceMatches(filter)) => Some(gate::source_filter(filter, parts, st)?),
-        Some(StaticCond::Not(inner) | StaticCond::AltCostPaid(inner)) => {
+        Some(StaticCond::ShareColour(f)) => Some(gate::filter(f, parts, st, "colours of")?),
+        Some(StaticCond::Not(inner) | StaticCond::AltCostPaid(_, inner)) => {
             cond_gate(Some(inner), parts, st)?
         }
         _ => None,
@@ -788,6 +965,8 @@ pub(crate) fn granted_keyword_bits(k: Keyword, st: &Subtypes) -> Result<u64, Ref
     match k {
         Keyword::Devoid => Err("engine:granted devoid".to_owned()),
         Keyword::ProtectionFrom(ref q) => crate::granted_protection::static_bits(q, st),
+        Keyword::ProtectionKeeps(ref q, k) => crate::granted_protection::keeping_bits(q, k, st),
+        Keyword::ProtectionOutsideIdentity => Ok(crate::granted_protection::outside_identity()),
         k => match crate::layout::granted_bits(k) {
             0 => Err("engine:keyword bit".to_owned()),
             m => Ok(m),
@@ -809,9 +988,10 @@ pub(crate) fn lost_keyword_bits(k: Keyword) -> Result<u64, Refusal> {
         Keyword::Devoid => Err("engine:lose devoid".to_owned()),
         Keyword::Changeling => Err("engine:lose changeling".to_owned()),
         Keyword::Protection(0) => Ok(kw::PROTECTION),
-        Keyword::Protection(_) | Keyword::ProtectionFrom(_) => {
-            Err("engine:lose protection quality".to_owned())
-        }
+        Keyword::Protection(_)
+        | Keyword::ProtectionFrom(_)
+        | Keyword::ProtectionKeeps(..)
+        | Keyword::ProtectionOutsideIdentity => Err("engine:lose protection quality".to_owned()),
         Keyword::Landwalk(0) => Ok(kw::LANDWALK),
         Keyword::Landwalk(_) => Err("engine:lose landwalk type".to_owned()),
         Keyword::Ward(m) if m == gx_ir::cost::ManaCost::default() => Ok(kw::WARD),
@@ -826,6 +1006,23 @@ pub(crate) fn lost_keyword_bits(k: Keyword) -> Result<u64, Refusal> {
             m => Ok(m),
         },
     }
+}
+
+/// The `RemoveKeywords` argument of a keyword the objects lose and can't have or gain (CR 113.11).
+/// One with no `cant_have` code refuses: an effect could not name it as left out.
+fn barred_keyword_bits(k: Keyword) -> Result<u64, Refusal> {
+    let bits = lost_keyword_bits(k)?;
+    if gx_prog::cant_have::code(bits) == 0 {
+        return Err("engine:can't have keyword".to_owned());
+    }
+    // The wrong compile only takes the keyword away.
+    let bar = !crate::toggle::on("cant-have-only-loses");
+    Ok(bits
+        | if bar {
+            gx_prog::cant_have::CANT_HAVE
+        } else {
+            0
+        })
 }
 
 /// The tables of the card a static's change may add rows to: its combat checks and the
@@ -884,8 +1081,12 @@ fn plain(c: &Change, sc: &Scope, st: &Subtypes) -> Result<Op, Refusal> {
         } => Op::ModPt { p, t },
         Change::GrantKeyword(k) => Op::AddKeywords(granted_keyword_bits(k, st)?),
         Change::LoseKeyword(k) => Op::RemoveKeywords(lost_keyword_bits(k)?),
+        Change::CantHaveKeyword(k) => Op::RemoveKeywords(barred_keyword_bits(k)?),
         Change::Control if sc.attached => Op::Control,
-        Change::Control => return Err("engine:static control scope".to_owned()),
+        Change::MonarchControls if sc.attached => Op::MonarchControls,
+        Change::Control | Change::MonarchControls => {
+            return Err("engine:static control scope".to_owned());
+        }
         Change::Times { power, toughness } if (power, toughness) == (2, 2) => Op::Double,
         // A flash grant's subject is a seat too (CR 601.3e); seam M1-IR2's
         // two changes (M1S-4, M1L-22) are built by their lanes. A layer-1a
@@ -894,7 +1095,7 @@ fn plain(c: &Change, sc: &Scope, st: &Subtypes) -> Result<Op, Refusal> {
         // copy a resolving effect makes.
         Change::FlashFor(_)
         | Change::ProhibitGameEnd { .. }
-        | Change::NoDraws
+        | Change::NoDraws(_)
         | Change::CopyOf(..)
         | Change::Pump { .. }
         | Change::SetBasePtExpr { .. }
@@ -910,7 +1111,13 @@ fn plain(c: &Change, sc: &Scope, st: &Subtypes) -> Result<Op, Refusal> {
         Change::SetPtFromLinked(n) => Op::SetPtLinked(n),
         Change::AddTypesFromLinked(n) => Op::AddTypesLinked(n),
         Change::GainActivatedOf(of) => {
-            Op::GrantActivatedOf(crate::routine::linked::set_word(&of, st)?)
+            Op::GrantActivatedOf(crate::routine::linked::set_word(&of, false, st)?)
+        }
+        Change::GainLoyaltyOf(of) => {
+            Op::GrantActivatedOf(crate::routine::linked::set_word(&of, true, st)?)
+        }
+        Change::GainKeywordsOf(of) => {
+            Op::GrantKeywordsOf(crate::effects::of_set::static_word(&of, st)?)
         }
         // M1P-0b (seam M1P): the permit, mana and small lanes build these.
         Change::PlayFromTop { .. }
@@ -919,9 +1126,17 @@ fn plain(c: &Change, sc: &Scope, st: &Subtypes) -> Result<Op, Refusal> {
         | Change::PlayFromGraveyardPerType
         | Change::PlayLandsFromGraveyard(_)
         | Change::PlayLimited { .. }
+        | Change::PlayFromYards { .. }
         | Change::RetainMana(_)
         | Change::PlayRevealed { .. }
-        | Change::NoLifeGain => crate::routine::m1p::change(c)?,
+        | Change::PlayFromExile { .. }
+        | Change::CostInstead { .. }
+        | Change::CastCost { .. }
+        | Change::LookFaceDown
+        | Change::LookExiled(_)
+        | Change::CastEnters { .. }
+        | Change::NoLifeGain
+        | Change::NoLifeLoss => crate::routine::m1p::change(c)?,
         // Built above (`made`), but a rule for players has no part.
         Change::GrantAbility(_) | Change::PumpExpr { .. } | Change::Cda(_) | Change::Rule(_) => {
             return Err(no_part(c));
@@ -937,6 +1152,8 @@ pub fn row_with(
     combat: &mut Vec<gx_prog::combat::Check>,
     granted: &mut Vec<crate::layout::granted::Granted>,
 ) -> Result<StaticRow, Refusal> {
+    let counted = crate::combat::at_declaration(s);
+    let s = counted.as_ref().unwrap_or(s);
     let sc = layer_scope(s, st)?;
     let tax_flags = check_flags(
         s,
@@ -967,7 +1184,7 @@ pub fn row_with(
         arg: gate.arg,
         cond_filter: gate.filter.or(size),
         cond_tree: gate.tree,
-        watch: cond_watch(needed, st)?,
+        watches: gate.watches,
         ..StaticRow::default()
     })
 }

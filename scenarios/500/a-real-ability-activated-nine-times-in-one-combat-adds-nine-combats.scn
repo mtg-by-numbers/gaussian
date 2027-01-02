@@ -1,0 +1,226 @@
+# A real ability with no limit (Oracle id 09619943-6aec-4080-ace5-a0c6ebb23f1c) is activated nine times in
+# one combat phase. Each adds a combat phase after that phase (CR 500.8): nine more come, one after the
+# other, and then the postcombat main phase.
+scenario a-real-ability-activated-nine-times-in-one-combat-adds-nine-combats
+cites 500.8
+source cr-rule 500.8
+seats 4
+format commander
+tag combat turn activated oracle
+def "Stand-in Warlord" oracle 09619943-6aec-4080-ace5-a0c6ebb23f1c
+
+[setup]
+card p1 battlefield "Stand-in Warlord" as @n
+turn p1 begin-combat number 3
+priority p1
+mana p1 {W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 activate @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority end

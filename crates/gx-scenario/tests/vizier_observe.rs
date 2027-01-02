@@ -16,6 +16,8 @@ const RIG: &str = "28b22709-3e69-4eb7-8a3d-b75b6e65f30e";
 const TUTOR: &str = "14589b6b-1814-46f9-a364-83cc15dacac2";
 /// An instant that shuffles creature cards from target player's graveyard into their library (the 701.24d scenario's).
 const SHUFFLE_TARGET: &str = "3a225d39-c1f8-4ab0-98ec-dad63bf268db";
+/// A sorcery that puts the top cards of a library back in any order, then may shuffle it.
+const REORDER: &str = "57f90b30-bcb0-447e-8788-5c5ded187207";
 
 fn have_release() -> bool {
     if gx_front::ogram::default_dir().is_some() {
@@ -234,6 +236,22 @@ fn putting_looked_at_cards_back_in_random_order_is_not_a_shuffle() {
     );
     assert_eq!(code, Code::Legal, "{out}");
     has(&out, &["A.library.identity_epoch = 0"]);
+}
+
+#[test]
+fn the_only_card_of_a_library_put_back_in_any_order_is_ordered() {
+    if !have_release() {
+        return;
+    }
+    // CR 608.2c, 701.24a: the one possible order is applied, then the library is shuffled.
+    let state = format!(
+        "mana A = {{ green: 1 }};\n\
+         zone B.library bottom_to_top {{ card oracle \"{BEAR}\" as $e; }}"
+    );
+    let cast = format!("A cast oracle \"{REORDER}\" as $s targeting B;\ncheckpoint;\nA choose for $s choice 0 = $s;");
+    let (code, out) = run(&state, &cast);
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["B.library.identity_epoch = 2"]);
 }
 
 #[test]
@@ -498,4 +516,59 @@ fn creature_types_are_the_engines_own_list() {
         assert!(all.iter().any(|t| t == n), "{n}");
     }
     assert!(all.windows(2).all(|w| w[0] < w[1]));
+}
+
+/// CR 104.2b: who wins by an effect wins, and the others lose. CR 106.6: mana with a restriction is read with it.
+/// CR 401.2: cards named one by one lie on those of a library's block.
+#[test]
+fn a_win_a_restriction_and_a_library_are_read_as_they_are() {
+    if !have_release() {
+        return;
+    }
+    let at = |id: &str, alias: &str, zone: &str| {
+        format!("card oracle \"{id}\" as ${alias} {{ owner = A; controller = A; zone = {zone}; }}\n")
+    };
+    let end = "turn { number = 2; active = B; phase = ending; step = end; upcoming = [A, B]; }\nplayer A { life = 40; }\n";
+    let win = end.to_string() + &at("5ae3cbb9-9f0c-4077-ae7c-fba660d7fb4b", "f", "battlefield");
+    let passes = "B pass priority;\nA pass priority;\nA pass priority;\nB pass priority;";
+    let (code, out) = run(&win, passes);
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["result.ended = true", "result.A = win", "result.B = loss"]);
+    let (code, out) = run(&at("215fd0b4-5817-4335-a0ed-1694e44bde41", "h", "battlefield"), "A activate $h ability printed 1;");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["A.mana[1].kind = blue", "A.mana[1].source = $h"]);
+    assert!(!out.contains("A.mana[1].restrictions = []"), "{out}");
+    let forest = "b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6";
+    let library = at(forest, "a", "library") + &at(forest, "b", "library")
+        + &format!("zone A.library bottom_to_top {{ card oracle \"{forest}\" as $x; card oracle \"{forest}\" as $y; }}\n");
+    let (code, out) = run(&library, "A pass priority;");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["A.library.objects = [$x, $y, $a, $b]"]);
+}
+
+/// CR 103.6: with `priority { available = false; }` the opening hands are held, and a card may act from one before
+/// the first turn.
+#[test]
+fn a_card_acts_from_an_opening_hand() {
+    if !have_release() {
+        return;
+    }
+    let forest = "b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6";
+    let library = |seat: &str| {
+        let cards: Vec<String> = (0..6)
+            .map(|i| format!("card oracle \"{forest}\" as ${}{i};", seat.to_lowercase()))
+            .collect();
+        format!("zone {seat}.library bottom_to_top {{ {} }}\n", cards.join(" "))
+    };
+    let state = "turn { number = 1; active = A; phase = beginning; step = untap; upcoming = [B, A]; }\n\
+                 priority { available = false; }\n\
+                 card oracle \"89215e6d-ebe7-4eb0-9999-11ee2e6eb1d2\" as $d { owner = A; zone = hand; }\n"
+        .to_string()
+        + &library("A")
+        + &library("B");
+    let acts = "A keep opening_hand;\nB keep opening_hand;\nA choose for $d choice 0 = ordered [$d];\n\
+                A pass priority;\nB pass priority;\nA choose for $d choice 0 = [$a2];";
+    let (code, out) = run(&state, acts);
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$a2.zone = A.library", "$a3.zone = exile", "$a5.zone = exile"]);
 }

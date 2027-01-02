@@ -105,7 +105,7 @@ pub(super) fn first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     // no rest is owed, so the leaver's objects stay.
     let mark = !tail_state(cx.g).0 && !gx_state::mutant::on("leaver-keeps-objects");
     let n = stage_leaves(cx.env.staged, mask, leave_cause::CONCEDE, mark)?;
-    propose(cx, n, false)
+    propose(cx, n, false, true)
 }
 
 /// Proposes one departure batch of seats `lv` through `act`: [`stage_steps`]'
@@ -119,13 +119,14 @@ pub(super) fn first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 /// departure"; #468).
 pub(super) fn batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    lv: Leavers<'_>,
+    mut lv: Leavers,
     rest: u8,
+    check_lent: bool,
 ) -> Result<Batch, StepError> {
     let over = over_row(lv.mask, rest).map(|ev| (ev, tail_state(cx.g).0));
     if over.is_none() {
-        // CR 608.2m: a resolving spell that goes with its caster resolves fully.
-        super::super::resolve::later::departing(cx, lv.mask)?;
+        // CR 608.2m: a resolving spell or ability that goes with its controller resolves fully.
+        lv.held = super::super::resolve::later::departing(cx, lv.mask)?;
     }
     let env = &mut *cx.env;
     let mut rows = Rows {
@@ -141,7 +142,7 @@ pub(super) fn batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         }
         rows.push(ev)?;
         let n = rows.n;
-        return propose(cx, n, true);
+        return propose(cx, n, true, check_lent);
     }
     let all = stage_steps(cx.g, cx.d, &mut env.derive, lv, &mut rows, true)?;
     let n = rows.n;
@@ -152,7 +153,7 @@ pub(super) fn batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         // tail, which `rest` proposes; never a stall.
         return Ok(Batch::Empty);
     }
-    propose(cx, n, all)
+    propose(cx, n, all, check_lent)
 }
 
 /// The `GameOver` row once seats `rest` remain after seats `lv` left
@@ -180,16 +181,29 @@ fn over_row(lv: u8, rest: u8) -> Option<Event> {
 }
 
 /// The first `n` staged rows as one batch through `act`; `all` says they
-/// end the departure.
+/// end the departure. Every departure path (`leave`, `during_payment`,
+/// `settle`, `leave_rest`/`land`, `tail_batch`) passes through here, so
+/// [`super::lent`] runs once around each committed batch.
 fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     n: usize,
     all: bool,
+    check_lent: bool,
 ) -> Result<Batch, StepError> {
+    let lent = if check_lent {
+        super::lent::before(cx)?
+    } else {
+        None
+    };
     let env = &mut *cx.env;
     let rows = env.staged.get(..n).ok_or(StepError::Derive)?;
     match crate::act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, rows, &[], &[]) {
-        Ok(crate::act::Acted::Done { .. }) => Ok(Batch::Done(all)),
+        Ok(crate::act::Acted::Done { .. }) => {
+            if let Some(l) = lent {
+                l.after(cx)?;
+            }
+            Ok(Batch::Done(all))
+        }
         Ok(_) => Ok(Batch::Waits),
         Err(e) => Err(game::act_error(e)),
     }
@@ -205,13 +219,20 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 pub(in crate::control) fn rest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<bool, StepError> {
+    rest_with(cx, true)
+}
+
+fn rest_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    check_lent: bool,
+) -> Result<bool, StepError> {
     for _ in 0..=u8::MAX {
         if !owed(cx) {
             return Ok(false);
         }
         let live = cx.live_mask();
         let mask = ((1u16 << cx.seats()) - 1) as u8 & !live;
-        match batch(cx, Leavers { mask, skip: &[] }, live)? {
+        match batch(cx, Leavers::of(mask), live, check_lent)? {
             Batch::Done(_) => {}
             Batch::Empty => return Ok(false),
             Batch::Waits => return Ok(true),
@@ -249,7 +270,7 @@ pub fn tail_batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         return Ok(false);
     }
     let live = cx.live_mask();
-    let waits = match batch(cx, Leavers { mask, skip: &[] }, live)? {
+    let waits = match batch(cx, Leavers::of(mask), live, true)? {
         Batch::Empty => return Ok(false),
         Batch::Done(_) => {
             cx.set(stamp.0, 1, u64::from(stamp.1))?;
@@ -290,5 +311,17 @@ fn land<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if cx.top().is_none_or(|t| t.kind == FrameKind::Replace) {
         return Ok(false);
     }
-    rest(cx).map(|_| true)
+    // Engine point (CR 118.12, 701.21a, 800.4a): wrong, an owed departure (after a payment
+    // rollback, a lose-the-game op, or a replacement) leaves lent picks in the sacrifice set.
+    let check_lent = !gx_state::mutant::on("owed-departure-keeps-lent-pick");
+    rest_with(cx, check_lent)?;
+    // In the middle of a cast or a payment nothing else does this before the next question.
+    let casting = cx.top().is_some_and(|t| {
+        matches!(t.kind, FrameKind::Cast | FrameKind::Activate)
+            || super::super::choose::several::activation(cx, t).is_some()
+    });
+    if casting && !owed(cx) {
+        super::give_back(cx)?;
+    }
+    Ok(true)
 }

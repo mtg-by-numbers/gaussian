@@ -1,0 +1,72 @@
+# "Discard a card or pay {2}": both ways are asked about as the spell is cast, before its target; the card is discarded, or
+# the {2} joins the total. The spell itself is on the stack and pays nothing (CR 601.2a, 601.2b, 118.8).
+scenario a-discard-or-two-mana-is-paid-either-way
+cites 601.2b 118.8
+source cr-rule 118.8
+seats 4
+format commander
+tag cost choice oracle multiplayer
+def "Card Under Test" oracle 37827e84-9f5f-49ed-b939-0cf80dac82e7
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card Under Test" as @a
+card p1 hand "Card Under Test" as @b
+card p1 hand "Card Under Test" as @c
+card p1 hand "Filler Card" as @f
+card p2 battlefield "Stand-in Bear" as @f1
+card p2 battlefield "Stand-in Bear" as @f2
+mana p1 {B}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+
+[expect]
+offered mode 0
+offered mode 1
+not-offered mode 2
+
+[actions]
+p1 choose 0
+p1 choose 0
+p1 choose @f1
+
+[expect]
+offered choose @f
+offered choose @b
+not-offered choose @a
+
+[actions]
+p1 choose @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @f graveyard
+zone @f1 graveyard
+pool p1 3
+
+[actions]
+p1 cast @b
+p1 choose 1
+p1 choose 1
+p1 choose @f2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @f2 graveyard
+zone @c hand
+pool p1 0
+not-castable @c

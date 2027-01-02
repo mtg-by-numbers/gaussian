@@ -1,0 +1,33 @@
+# CR 601.2f, 602.2b: 3 quest counters lock 407d9d09 at {2}{B} before sacrificing it removes its counters.
+scenario act-cost-407d9d09-locked-before-self-sacrifice
+cites 601.2f 602.2b
+source cr-rule 601.2f
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle 407d9d09-3db6-49b0-9e80-4e1538156e44
+def "Plain Scorpion" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 battlefield "Cost Subject" as @src counter quest 3
+card p1 graveyard "Plain Scorpion" as @dead
+mana p1 {5}{B}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @src target @dead
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @src graveyard
+pool p1 3
+zone @dead battlefield
+controller @dead p1

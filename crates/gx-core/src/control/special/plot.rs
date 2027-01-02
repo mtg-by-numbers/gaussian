@@ -15,24 +15,34 @@
 //!   exile face up, marked plotted with the turn). No stack object is made
 //!   and the player keeps priority (CR 116.3, 702.170b).
 //!
+//! - **The top card of the library.** A rule may let its player plot that card, and may give it plot for its
+//!   mana cost (`player_rule::kind::PLOTS_TOP`): [`add_top`] puts it beside the hand's cards. The cost given is
+//!   an action of its own (`GIVEN_PLOT`, key [`COST_KEY_GIVEN_PLOT`]) beside [`COST_KEY_PLOT`]'s, for a card
+//!   with plot is plotted for either cost. An X in it is 0. The card leaves once its cost is paid, so the next
+//!   one is seen after that.
+//!
 //! Cost: nothing unless the program has a plot card; then one test of the
 //! hand's cards per listing (the suspend walk's).
 
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Ctx as OpCtx, Mode, Opcode};
-use gx_prog::spell::{Ability, Spell, Timing};
+use gx_prog::player_rule::plots;
+use gx_prog::spell::{Ability, Leg, Pips, Spell, Timing};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone;
+use gx_view::derive::{Buffer, ViewId};
 
 use super::super::{Ctx, FrameRef, GameStore, StepError};
-use super::affordable_legs;
+use super::{Afford, affordable, land};
+use crate::control::activate::costs::reduce::price;
+use crate::control::cast::origin::top_permit;
 use crate::control::step::id::{MAIN1, MAIN2};
 
 /// Synthetic cost-ability key of plot's special action, from the engine
 /// mark registry.
-pub use crate::marks::routine::COST_KEY_PLOT;
+pub use crate::marks::routine::{COST_KEY_GIVEN_PLOT, COST_KEY_PLOT};
 
 /// `LOAD r0, ctx.source; PLOT r0; RET`.
 const ROUTINE: [Op; 3] = [
@@ -47,10 +57,45 @@ const ROUTINE: [Op; 3] = [
     Op::new(Opcode::Ret, 0, 0, 0, 0),
 ];
 
+/// Whether the special action `kind` plots a card for the cost a rule gives it, or for its own; `None` for any
+/// other action.
+pub(in crate::control) fn way(kind: u8) -> Option<bool> {
+    match u32::from(kind) {
+        land::action::PLOT => Some(false),
+        land::action::GIVEN_PLOT => Some(true),
+        _ => None,
+    }
+}
+
+/// The key of the cost of [`way`] `given`.
+const fn key_of(given: bool) -> u16 {
+    if given {
+        COST_KEY_GIVEN_PLOT
+    } else {
+        COST_KEY_PLOT
+    }
+}
+
+/// The plot cost of `card` and its symbols to announce: its own, or its mana cost when `given` (CR 202.1). `None`
+/// with none (CR 118.6, 202.1b).
+fn cost_of(prog: &dyn gx_view::derive::Program, card: u16, given: bool) -> Option<(Pips, &[Leg])> {
+    if !given {
+        return Some((prog.plot_cost(card)?, prog.plot_flex(card)));
+    }
+    if prog.face(card, 0).no_cost {
+        return None;
+    }
+    // The frame adds the mana cost with its symbols to such an ability (`activate::source_cost`).
+    match super::mana_legs(prog, card) {
+        [] => Some((prog.spell(card, 0)?.cost, &[])),
+        legs => Some(([0; 8], legs)),
+    }
+}
+
 /// The synthetic cost-only ability of plotting card `card`: its plot cost,
 /// then [`ROUTINE`]; `None` when the card has no plot cost.
-fn ability_of<'p>(prog: &'p dyn gx_view::derive::Program, card: u16) -> Option<Ability<'p>> {
-    let cost = prog.plot_cost(card)?;
+fn ability_of(prog: &dyn gx_view::derive::Program, card: u16, given: bool) -> Option<Ability<'_>> {
+    let (cost, legs) = cost_of(prog, card, given)?;
     Some(Ability {
         any_player: false,
         // The wrong engine (scoped point `PlotCostUnpaid`) pays nothing.
@@ -69,14 +114,14 @@ fn ability_of<'p>(prog: &'p dyn gx_view::derive::Program, card: u16) -> Option<A
             consts: &[],
             regs: 1,
             timing: Timing::Instant,
-            routine: COST_KEY_PLOT,
+            routine: key_of(given),
             modes: 0,
             x: 0,
             divide: 0,
             gift: false,
         },
         // CR 107.4e, 602.2b: its hybrid and Phyrexian symbols, announced.
-        costs: prog.plot_flex(card),
+        costs: legs,
         identity: 0,
         zone: 0,
     })
@@ -93,24 +138,46 @@ pub(in crate::control) fn cost_ability<
 >(
     cx: &mut Ctx<'_, 'p, J, L, G, C>,
     f: FrameRef,
+    key: u16,
 ) -> Option<Ability<'p>> {
     let src = super::frame_source(cx, f);
     let si = gx_state::store::resolve(cx.g.regions().slots, src)?;
     let card = cx.g.regions().slots.get(usize::from(si))?.card;
-    ability_of(cx.env.derive.prog, card)
+    let ab = ability_of(cx.env.derive.prog, card, key == COST_KEY_GIVEN_PLOT)?;
+    priced(cx, si, ab).ok()
+}
+
+/// `ab`, the cost of plotting the card in `slot`, with what other objects change in it: read for a card in a hand
+/// alone, as the changes of it say (CR 601.2f, 702.170a).
+fn priced<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    ab: Ability<'p>,
+) -> Result<Ability<'p>, StepError> {
+    let prog = cx.env.derive.prog;
+    let s = cx.g.regions().slots.get(usize::from(slot));
+    let (owner, zone) = s.map_or((0, 0), |s| (s.owner(), s.zone));
+    // Engine point (CR 601.2f): wrong, a card plotted from a library costs less too.
+    let anywhere = gx_state::mutant::on("plot-cost-less-from-a-library");
+    if !prog.has_cost_mods() || zone != zone::hand(usize::from(owner)) && !anywhere {
+        return Ok(ab);
+    }
+    cx.pull(ViewId::Chars)?;
+    let v = cx.d.view();
+    Ok(price(cx.g, &v, prog, (owner, slot), ab))
 }
 
 /// Whether `seat` may plot the card in `slot` now and can pay its plot cost
 /// (CR 702.170a): its own main phase with the stack empty, the card in its
-/// hand with a plot cost. `pot` caches the seat's mana potential across a
+/// hand, or on top of its library where a rule says so, with a plot cost: the one given with `given`. `pot` caches the seat's mana potential across a
 /// listing.
 pub(super) fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    slot: u16,
-    pot: &mut Option<crate::mana::Supply>,
+    (slot, given): (u16, bool),
+    pot: &mut Option<Afford>,
 ) -> Result<bool, StepError> {
-    let (card, ok) = {
+    let (card, zone, ok) = {
         let r = cx.g.regions();
         let Some(s) = r.slots.get(usize::from(slot)) else {
             return Ok(false);
@@ -121,13 +188,68 @@ pub(super) fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         // its owner has priority during its turn.
         let when = (main && empty) || gx_state::mutant::on("plot-any-time");
         let turn_ok = r.turn_plan.active == seat && when;
-        (s.card, turn_ok && s.zone == zone::hand(usize::from(seat)))
+        (s.card, s.zone, turn_ok)
     };
+    let ok = ok
+        && if zone == zone::hand(usize::from(seat)) {
+            !given
+        } else {
+            cx.env.derive.prog.plots_from_top() && from_top(cx, seat, slot, given)?
+        };
     let prog = cx.env.derive.prog;
-    let Some(cost) = (if ok { prog.plot_cost(card) } else { None }) else {
+    // Engine point (CR 702.170a): wrong, a card with plot is plotted from there only for the cost given.
+    let own_lost = !given
+        && zone == zone::library(usize::from(seat))
+        && gx_state::mutant::on("top-card-own-plot-lost");
+    let ok = ok && !own_lost;
+    let Some((cost, legs)) = (if ok { cost_of(prog, card, given) } else { None }) else {
         return Ok(false);
     };
-    affordable_legs(cx, seat, (slot, cost, prog.plot_flex(card)), pot)
+    let key = key_of(given);
+    let cost = priced(cx, slot, super::ability_for(cost, key, legs, false))?.cost;
+    affordable(cx, (seat, key), (slot, cost, legs), pot)
+}
+
+/// Whether `seat` may plot the card in `slot` as the top card of its library (CR 116.2k), and with `given` a rule
+/// gives that card plot for its mana cost.
+fn from_top<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    given: bool,
+) -> Result<bool, StepError> {
+    if top_of(cx, seat) != Some(slot) {
+        return Ok(false);
+    }
+    let says = top_permit::plots(cx, seat, slot)?;
+    // Engine point (CR 702.170a): wrong, a card without plot of its own is not plotted from there.
+    let has = says & plots::HAS != 0 && !gx_state::mutant::on("top-card-has-no-plot");
+    Ok(says & plots::MAY != 0 && (has || !given))
+}
+
+/// The top card of `seat`'s library.
+fn top_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Option<u16> {
+    let r = cx.g.regions();
+    let library = (zone::library(usize::from(seat)), r.n);
+    zone::cards(r.order, r.zones, r.index, r.slots, library).next()
+}
+
+/// Adds the top card of `seat`'s library to `walk` when a rule lets the seat plot it, in the seat's own turn.
+pub(super) fn add_top<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    walk: &mut crate::control::cast::SlotWalk,
+) -> Result<(), StepError> {
+    if cx.g.regions().turn_plan.active == seat
+        && let Some(slot) = top_of(cx, seat)
+        && from_top(cx, seat, slot, false)?
+    {
+        walk.insert(slot);
+    }
+    Ok(())
 }
 
 /// Plots the card in `slot` for `seat`: pays its plot cost and exiles it
@@ -136,9 +258,9 @@ pub(super) fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 pub(in crate::control) fn act<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    slot: u16,
+    (slot, given): (u16, bool),
 ) -> Result<(), StepError> {
-    if !now(cx, seat, slot, &mut None)? {
+    if !now(cx, seat, (slot, given), &mut None)? {
         return Err(StepError::OutOfRange);
     }
     let inc =
@@ -151,8 +273,9 @@ pub(in crate::control) fn act<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         slot,
         incarnation: inc,
     };
-    let legs = cx.env.derive.prog.plot_flex(card_of(cx, slot)?);
-    super::push_cost_frame(cx, seat, src, (COST_KEY_PLOT, legs))
+    let card = card_of(cx, slot)?;
+    let legs = cost_of(cx.env.derive.prog, card, given).map_or(&[][..], |(_, legs)| legs);
+    super::push_cost_frame(cx, seat, src, (key_of(given), legs))
 }
 
 /// The card in `slot`.

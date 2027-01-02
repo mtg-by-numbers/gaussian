@@ -1,0 +1,38 @@
+# Its controller may choose two modes or none (CR 603.3c, 700.2b): with none the ability is removed
+# from the stack, and nothing happens.
+scenario a-real-pair-of-modes-may-be-declined
+cites 603.3c
+source cr-rule 603.3c
+seats 4
+format commander
+tag trigger modes oracle
+def "Stand-in Dragon" oracle 2143f413-7baa-4fd6-a7ca-32f52bfa553f
+
+[setup]
+card p1 battlefield "Stand-in Dragon" as @d
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered mode 0
+offered choose done
+stack 1
+
+[actions]
+p1 choose done
+
+[expect]
+stack 0
+decision p1 priority
+tokens p1 0

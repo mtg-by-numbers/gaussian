@@ -1,0 +1,48 @@
+# Four seats. The real artifact (Oracle id bde67dfb) is crewed, and exiled before anything was exiled with it: its last
+# ability triggers, and with no card exiled with it it does nothing (CR 607.2a, ruling).
+scenario a-real-vehicle-that-exiled-nothing-leaves-and-nobody-manifests-dread
+cites 607.2a
+source cr-rule 607.2a
+seats 4
+format commander
+tag trigger exile faces oracle multiplayer
+def "Pale Saucer" oracle bde67dfb-706b-4942-a365-984ea6e97a2b
+def "Clean Cut" oracle b1544f21-7e98-461b-aed5-e748b0168c52
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Pale Saucer" as @ship
+card p1 battlefield "Moss Bear" as @crew
+card p1 hand "Clean Cut" as @cut
+mana p1 {W}
+turn p1 main1 number 5
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @ship
+p1 choose @crew
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @cut target @ship
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @ship exile
+count p1 battlefield 1
+count p2 battlefield 0
+count p3 battlefield 0
+count p4 battlefield 0

@@ -1,0 +1,60 @@
+# Four seats. p1 casts a real Equipment (bb7cebb7-a979-4879-b834-deab13f2a22c): a 2/2 token enters and the Equipment is attached to it. The token
+# entered this turn and stays home while two others (14c8f55d-d177-4c25-a931-ebeb9e6062a0, 342199e0-15b6-4824-83da-25caef2592b3) attack: nothing triggers.
+scenario a-real-equipment-draws-nothing-when-its-creature-attacks-alone-or-stays-home
+cites 508.4
+source cr-rule 508.4
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Spear" oracle bb7cebb7-a979-4879-b834-deab13f2a22c
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 hand "Card Spear" as @s
+card p1 battlefield "Card Bear" as @b
+card p1 battlefield "Card Giant" as @g
+mana p1 {1}{W}
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+count p1 battlefield 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b p2
+p1 attack @g p3
+
+[expect]
+stack 0
+count p1 hand 0

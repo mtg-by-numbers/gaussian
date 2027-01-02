@@ -59,58 +59,107 @@ pub(super) fn target_x(
     Ok(())
 }
 
-/// The row's routine checks: no X in a trigger but the source's own enters
-/// trigger (CR 107.3a, 107.3m), and, for a "tapped for mana" row, no target
-/// and exactly one unit of the mana type it hears (CR 605.1b).
+/// Whether `ev` is the source's own turned-face-up trigger (CR 702.37e, 107.3):
+/// `trigger::carry` puts the X paid in the morph cost (0 if turned up without
+/// paying) into the pending trigger's amount, which resolution hands as `ctx.x`.
+fn own_turned_up(ev: &TriggerEvent) -> bool {
+    matches!(
+        ev,
+        TriggerEvent::TurnedFaceUp(gx_ir::filter::Filter::SameObject(
+            gx_ir::filter::ObjRef::Source
+        ))
+    )
+}
+
+/// The row's routine checks: no X in a trigger but the source's own enters or
+/// turned-face-up trigger (CR 107.3a, 107.3m, 702.37e), and, for a "tapped for
+/// mana" row, no target and exactly one unit of the mana type it hears (CR 605.1b).
 pub(super) fn row_shape(
     (c, ev): (&crate::routine::Compiled, &TriggerEvent),
     targets: usize,
     for_mana: bool,
 ) -> Result<(), Refusal> {
-    if c.x && !own_enters(ev) {
+    if c.x && !own_enters(ev) && !own_turned_up(ev) {
         return Err("compile:X in a trigger".into());
     }
+    // CR 106.12a: only a tap for mana says which types it made.
+    let of_tap = gx_prog::op::adds_of_tap(&c.ops);
     if !for_mana {
-        return Ok(());
+        return match of_tap {
+            true => Err("engine:tapped for mana shape".into()),
+            false => Ok(()),
+        };
     }
     if targets > 0 {
         return Err("engine:tapped for mana shape".into());
     }
     if hears_any(ev) {
-        // CR 605.4a: constant units of printed types only, nothing read or made.
-        // A choice of the type adds each arm's word, which a unit is not counted from (n is 0).
-        let choice = c.ops.iter().any(|o| o.is(gx_prog::op::Opcode::ChooseValue));
-        let fixed = !c.adds.is_empty()
-            && c.adds
-                .iter()
-                .all(|(t, n)| *t <= Mana::C as u8 && (*n > 0 || choice));
-        // The one choice the at-once path has a decision for (CR 106.1b, 605.4a): the type
-        // of each unit is picked as the row runs, so the only extra ops are the choice's own.
-        use gx_prog::op::Opcode as Oc;
-        let plain = c.ops.iter().all(|o| {
-            o.is(Oc::AddMana)
-                || o.is(Oc::Ret)
-                || o.is(Oc::ChooseValue)
-                || o.is(Oc::Eq)
-                || o.is(Oc::JumpIfNot)
-                || o.is(Oc::Jump)
-        });
-        if !fixed
-            || !plain
-            || c.x
-            || c.library
-            || c.reads_group
-            || c.reads_event_subject
-            || !c.created.is_empty()
-        {
-            return Err("engine:tapped for mana shape".into());
-        }
-        return Ok(());
+        return at_once(c, of_tap);
     }
     if c.adds != [(Mana::C as u8, 1)] {
         return Err("engine:tapped for mana shape".into());
     }
     Ok(())
+}
+
+/// Refuses a routine that the at-once path of a trigger on any mana type has no way to run; `of_tap`: it adds
+/// what the tap made (CR 605.4a).
+fn at_once(c: &crate::routine::Compiled, of_tap: bool) -> Result<(), Refusal> {
+    // CR 605.4a: constant units of printed types only, nothing read or made.
+    // A choice of the type adds each arm's word, which a unit is not counted from (n is 0).
+    let choice = c.ops.iter().any(|o| o.is(gx_prog::op::Opcode::ChooseValue));
+    // An amount counted on the battlefield, or mana of the colour that the source chose (CR 607.2d).
+    let count = counts(c)?;
+    let typed = |t: u8| t <= Mana::C as u8 || t == Mana::Chosen as u8;
+    let fixed = !c.adds.is_empty()
+        && !(count && choice)
+        && (c.adds.iter()).all(|(t, n)| typed(*t) && (*n > 0 || choice || count));
+    // The one choice the at-once path has a decision for (CR 106.1b, 605.4a): the type
+    // of each unit is picked as the row runs, so the only extra ops are the choice's own.
+    use gx_prog::op::Opcode as Oc;
+    let plain = c.ops.iter().all(|o| {
+        o.is(Oc::AddMana)
+            || o.is(Oc::Ret)
+            || o.is(Oc::ChooseValue)
+            || o.is(Oc::Eq)
+            || o.is(Oc::JumpIfNot)
+            || o.is(Oc::Jump)
+            || of_tap && (o.is(Oc::Sub) || o.is(Oc::Mul) || o.is(Oc::Add))
+            || count
+                && [Oc::Count, Oc::Load, Oc::Mul, Oc::Max, Oc::Min, Oc::Add]
+                    .iter()
+                    .any(|&k| o.is(k))
+    });
+    if !fixed
+        || !plain
+        || c.x
+        || c.library
+        || c.reads_group
+        || c.reads_event_subject
+        || !c.created.is_empty()
+    {
+        return Err("engine:tapped for mana shape".into());
+    }
+    Ok(())
+}
+
+/// Whether the routine `c` counts permanents; refuses a count that asks who controls or owns one, since "you" is
+/// whoever tapped for mana as the row runs.
+fn counts(c: &crate::routine::Compiled) -> Result<bool, Refusal> {
+    use gx_prog::op::{Arg, Instr, Opcode};
+    let mut found = false;
+    for o in c.ops.iter().filter(|o| o.is(Opcode::Count)) {
+        let at = Instr::decode(*o).ok().and_then(|i| match i.args {
+            [_, Arg::Imm(k), _] => usize::from(k).checked_sub(c.adds.len()),
+            _ => None,
+        });
+        let f = at.and_then(|k| gx_prog::filter::Filter::decode(c.words.get(k..)?));
+        if f.is_none_or(|f| f.reads_controller()) {
+            return Err("engine:tapped for mana count".into());
+        }
+        found = true;
+    }
+    Ok(found)
 }
 
 /// Whether `ev` hears any mana type, its routine's mana going to the tapper.

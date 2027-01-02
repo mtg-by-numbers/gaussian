@@ -1,0 +1,63 @@
+# A real {1}{G} creature (Oracle id 08c7a6f5-7e25-4f8d-9e4a-aec7248e45fa) may be cast only if its caster has cast
+# another green spell this turn (CR 601.3): a blue one does not do, nor does a green card that was put onto the
+# battlefield.
+scenario a-creature-is-cast-only-after-another-green-spell-of-its-caster
+cites 601.3
+source cr-rule 601.3
+seats 4
+format commander
+tag cast oracle
+def "Card A" oracle 08c7a6f5-7e25-4f8d-9e4a-aec7248e45fa
+def "Merfolk" oracle 0bb1c704-47f1-4d0c-8158-cfcd0b5e4d06
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Life A" oracle 9d5e82d3-79ac-4dbe-80e8-1db6dd6c8767
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 hand "Merfolk" as @fish
+card p1 hand "Bear" as @bear
+card p1 hand "Life A" as @life
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_MANA p1 73984
+p1 op ADD_MANA p1 75008
+p1 cast @fish
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op MOVE @bear battlefield
+p1 op ADD_MANA p1 74752
+p1 op ADD_MANA p1 75008
+
+[expect]
+zone @fish battlefield
+not-castable @spell
+
+[actions]
+p1 op ADD_MANA p1 140288
+p1 cast @life
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spell battlefield
+stats @spell 4 3

@@ -1,0 +1,58 @@
+# CR 107.3a, 601.2b, 602.2b: X can't be 0. The land's own {G} would pay {X}{G} with an X of 0 alone, so the ability is not offered. With two more lands
+# it is, and X is 1 or 2, never 0. With 2 the land is a 2/2 creature until end of turn.
+scenario a-real-land-becomes-a-creature-only-with-an-x-of-one-or-more
+cites 107.3
+source cr-rule 107.3
+seats 4
+format commander
+tag activated-ability cost x oracle multiplayer
+def "Wild Den" oracle 126e9140-2c05-4c00-8b01-5653456c736a
+def "Green Field" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 battlefield "Wild Den" as @l
+card p1 battlefield "Green Field" as @f
+card p1 battlefield "Green Field" as @g
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op TAP @f
+p1 op TAP @g
+
+[expect]
+offered activate @l 0
+not-offered activate @l 1
+
+[actions]
+p1 op UNTAP @f
+
+[expect]
+offered activate @l 1
+
+[actions]
+p1 op UNTAP @g
+p1 activate @l ability 1
+
+[expect]
+not-offered mode 0
+offered mode 1
+offered mode 2
+not-offered mode 3
+
+[actions]
+p1 choose 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+
+power @l 2
+toughness @l 2

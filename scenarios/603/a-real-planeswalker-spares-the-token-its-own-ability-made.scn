@@ -1,0 +1,40 @@
+# CR 603.2. The third ability of the planeswalker with Oracle id 71620e92 deals 4 damage to each creature but its
+# controller's tokens: the token its trigger made first stays, a creature card of each player's dies.
+scenario a-real-planeswalker-spares-the-token-its-own-ability-made
+cites 603.2
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger activate oracle multiplayer
+def "Card A" oracle 71620e92-45a4-49cb-94d5-348013ecf886
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card A" as @a counter loyalty 5
+card p1 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Bear" as @c
+await @t "2/2"
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @a ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+zone @t battlefield
+zone @b graveyard
+zone @c graveyard
+counter @a loyalty 2
+stack 0

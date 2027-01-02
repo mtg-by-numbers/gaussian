@@ -13,23 +13,46 @@
 //! Not printed, only counted, unless `GX_MEMBER_ALL` is set: what says nothing wherever it stands
 //! ([`harmless`]). The last lines count what was printed by class and path.
 //!
-//! A tool, not a check: it does nothing unless `GX_MEMBER_IDS` names a file of Oracle ids, one a
-//! line, or `all` for every card that compiles; `GX_MEMBER_EVERY=n` takes one card in `n`,
-//! `GX_MEMBER_SKIP=<file>` leaves out the ids of that file (with `all` and an older `census.ids`:
-//! the cards that compile since), `GX_MEMBER_THREADS` sets the threads (default 8).
+//! A **hand tool of the integrator** (not run by CI and not run by plain `cargo test` or
+//! `bazelisk test`): it does nothing unless `GX_MEMBER_IDS` names a file of Oracle ids, one a
+//! line, or `all` for every card that compiles. Run it over a batch's new cards with
+//! `tools/cards/member_check.sh --new` (or `--ids <file>`). Every yes/no (`Value::Bool`) member is
+//! tried both ways (`true -> false` and `false -> true`), so a dropped non-regenerable flag
+//! (`regeneration: false`, CR 701.19c) or unpreventable flag (`preventable: false`, CR 615.12) is
+//! seen.
 //!
-//! `GX_MEMBER_OLD=<file>` is the check of one batch: with `all`, and the ids that compiled before
-//! the batch (the first word of each line), it prints only the findings of the cards added since
-//! whose shape ([`Found`]) no older card shows. A shape that many cards have was read before and says
-//! nothing; a new one is read by hand, and a word thrown away is one of these. No list of harmless
-//! paths is kept for it. What it cannot see:
+//! No per-card baseline list and no older-card shape suppression (`GX_MEMBER_OLD` is disallowed):
+//! every accepted finding shape must sit in [`HARMLESS`], [`DEFAULTS`], or [`same_meaning`] with
+//! an explicit CR rule citation, never accepted merely because an older card already shows it.
+//!
+//! Options: `GX_MEMBER_EVERY=n` takes one card in `n`, `GX_MEMBER_SKIP=<file>` leaves out the ids
+//! of that file (with `all` and an older `census.ids`: the cards that compile since),
+//! `GX_MEMBER_THREADS` sets the threads (default 8), `GX_MEMBER_FAIL=1` exits non-zero if any
+//! reported finding remains, `GX_MEMBER_IDS` is unset or empty, an asked id is not in the release,
+//! an asked card does not compile, or 0 cards were checked (including in `--new` mode).
+//!
+//! One line a member: `@ <oracle id> <class> <face> <indexed path> <value>`. The indexed path
+//! carries every array index (for example `instructions[3]`) so two places in one card with the
+//! same unindexed path cannot mask each other in output or deduplication keys.
+//!
+//! What it cannot see:
 //! - a card that compiled before and got worse: `abcards.py` plays its cases on both heads and
 //!   `symcmp.py` compares its two programs;
-//! - a word thrown away in the same place and way as a harmless one of an older card;
-//! - a word the card's data does not hold: no change of the tree can show it.
+//! - a word thrown away in a path or shape accepted as harmless or default in [`HARMLESS`],
+//!   [`DEFAULTS`], or [`same_meaning`];
+//! - a word the card's data does not hold: no change of the tree can show it;
+//! - words that are read and DO change the compiled program, yet compile to the wrong behavior:
+//!   mutating the member moves the program, so this check considers the member used even though
+//!   the compiled effect is wrong (scenarios and outside suites catch these);
+//! - `"Exactly"` is accepted against `"AsManyAsCan"` in [`same_meaning`] (CR 609.3 for resolving
+//!   effects), which is wrong in a cost where partial payment is illegal (CR 118.3);
+//! - a fixed set (`Snapshot`) is accepted against a live set (`LiveObjects`) in [`same_meaning`],
+//!   which misses continuous effects whose affected set is locked at resolution rather than live
+//!   (CR 611.2c).
 //!
 //! ```sh
-//! GX_MEMBER_IDS=$PWD/.spike/ids cargo test -p gx-compile --test tests member_check -- --nocapture
+//! tools/cards/member_check.sh --new             # integrator hand tool: newly compiled cards
+//! GX_MEMBER_IDS=$PWD/.spike/ids cargo test -p gx-compile --test tests member_check::member_check -- --nocapture
 //! ```
 
 gx_alloc::install!();
@@ -47,8 +70,17 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// The environment variable that names the ids, or `all`.
 const IDS: &str = "GX_MEMBER_IDS";
-/// The environment variable that names the ids that compiled before the batch.
+/// Disallowed legacy environment variable for older-card shape suppression.
 const OLD: &str = "GX_MEMBER_OLD";
+/// The environment variable that fails the test when any reported finding remains.
+const FAIL: &str = "GX_MEMBER_FAIL";
+
+use checks::{one_line, others, without, word};
+
+#[path = "member_check/checks.rs"]
+mod checks;
+#[path = "member_check/runner.rs"]
+mod runner;
 /// Other values tried for one member.
 const SWAPS: usize = 12;
 /// Values kept per member path to swap in.
@@ -56,7 +88,7 @@ const KEPT: usize = 12;
 
 /// A step into a tree.
 #[derive(Clone, Copy)]
-enum Step {
+pub(crate) enum Step {
     Member(usize),
     Item(usize),
 }
@@ -68,7 +100,10 @@ const HARMLESS: [(&str, &str); 6] = [
         ".contributes_to_color_identity",
         "a fact of deck building, not of the game (CR 903.4)",
     ),
-    ("schema_version", "the number of the data's own format"),
+    (
+        "schema_version",
+        "the number of the data's own format (not a game rule)",
+    ),
     (
         ".reminder",
         "a mark of reminder text, which has no rules meaning (CR 207.2)",
@@ -79,17 +114,17 @@ const HARMLESS: [(&str, &str); 6] = [
     ),
     (
         ".result",
-        "the number that names a result: it says nothing where no one reads it",
+        "the number that names a result: it says nothing where no rule reads it (CR 608.2c)",
     ),
     (
         "tokens[].words",
-        "where the token's characteristics were read from; the token holds them",
+        "where the token's characteristics were read from; the token holds them (CR 111.3)",
     ),
 ];
 
 /// Values that are what their member means when it is not written, by the end of the path and the
 /// start of the value, each with why.
-const DEFAULTS: [(&str, &str, &str); 6] = [
+const DEFAULTS: [(&str, &str, &str); 11] = [
     (".Mana[]", "{Generic:0,", "{0} is no mana (CR 107.4b)"),
     (
         "targets[].count",
@@ -111,25 +146,71 @@ const DEFAULTS: [(&str, &str, &str); 6] = [
         "true",
         "a destroyed permanent can be regenerated unless said (CR 701.19c)",
     ),
-    (".order", "\"DestinationDefault\"", "no order is said"),
+    (
+        ".order",
+        "\"DestinationDefault\"",
+        "no order is specified (CR 401.4, 608.2c)",
+    ),
+    (
+        ".index",
+        "0",
+        "the first object of a single-object result unless another index is named (CR 608.2c)",
+    ),
+    (
+        ".args.entry",
+        "{controller:null,counters:[],states:[],tapped:false,}",
+        "a token enters untapped, with no counter, under its creator's control unless said (CR 110.5b, 111.2)",
+    ),
+    (
+        ".Battlefield.arrival",
+        "{controller:null,counters:[],states:[],tapped:false,}",
+        "a permanent enters untapped and with no counter unless said (CR 110.5b, 122.6)",
+    ),
+    (
+        ".RemoveCounters.removals[].player",
+        "{kind:\"AbilityController\",}",
+        "the player who activates an ability pays its costs (CR 602.2b, 601.2h)",
+    ),
+    (
+        "PlayPermission.terms.cost",
+        "\"Normal\"",
+        "a permission to cast for its normal cost adds nothing to the cast (CR 601.3)",
+    ),
 ];
 
-/// Whether nothing is said by `v` at `path`: the card's own name (CR 201.1: a name test reads the
-/// table of names), a path of [`HARMLESS`], a value of [`DEFAULTS`], Fuse on one half of a split
-/// card (CR 702.102a: the other half's gives the card the same), a rule of deck building, or a value made of nothing.
-fn harmless(path: &str, v: &Value) -> bool {
+/// Whether `path` names a boolean field whose omitted default is `true` (listed in [`DEFAULTS`],
+/// such as `.preventable` under CR 615.12 and `.regeneration` under CR 701.19c). Every other
+/// boolean flag in the schema defaults to `false` when omitted.
+fn default_true_bool(path: &str) -> bool {
+    DEFAULTS
+        .iter()
+        .any(|d| d.1 == "true" && path.ends_with(d.0))
+}
+
+/// Whether nothing is said by `v` at `path` for finding `class`: the card's own name (CR 201.1:
+/// a name test reads the table of names), a path of [`HARMLESS`], a value of [`DEFAULTS`] (for
+/// booleans and integers, where [`others`] always tries another value, only `drop` — never `inert`
+/// — so a reader that ignores the member is caught even on its default value), a `drop` of `false`
+/// on a boolean field whose default is `false` (CR 608.2c: written `false` and omitted mean the
+/// same, while `inert`, `true` against absent, and `false` on a default-`true` field remain
+/// findings), Fuse on one half of a split card (CR 702.102a: the other half's gives the card the
+/// same), a rule of deck building, or an absent/empty value.
+fn harmless(class: &str, path: &str, v: &Value) -> bool {
     fn blank(v: &Value) -> bool {
         match v {
             Value::Obj(ms) => ms.iter().all(|m| blank(&m.1)),
-            v => !fields::is_present(v) || *v == Value::Bool(false),
+            v => !fields::is_present(v),
         }
     }
     let value = one_line(v);
+    let scalar = matches!(v, Value::Bool(_) | Value::Int(_) | Value::Uint(_));
     path == "name"
         || HARMLESS.iter().any(|h| path.ends_with(h.0))
-        || DEFAULTS
-            .iter()
-            .any(|d| path.ends_with(d.0) && value.starts_with(d.1))
+        || ((class == "drop" || !scalar)
+            && DEFAULTS
+                .iter()
+                .any(|d| path.ends_with(d.0) && value.starts_with(d.1)))
+        || (class == "drop" && matches!(v, Value::Bool(false)) && !default_true_bool(path))
         || (path == "abilities[]"
             // Fuse is said on both halves; partner and its like are rules of deck building
             // (CR 702.102a, 702.124).
@@ -169,6 +250,29 @@ fn one_target(v: &Value, slot: i64) -> bool {
         }
 }
 
+/// Whether some target slot numbered `slot` under `v` takes targets, whatever their count
+/// (CR 601.2c).
+fn target_slot(v: &Value, slot: i64) -> bool {
+    (v.get("count").is_some() && v.get("slot").and_then(Value::int) == Some(slot))
+        || match v {
+            Value::Obj(ms) => ms.iter().any(|m| target_slot(&m.1, slot)),
+            Value::Arr(a) => a.iter().any(|x| target_slot(x, slot)),
+            _ => false,
+        }
+}
+
+/// The target slot when `v` names the objects of a target word and `other` names its targets bare
+/// (CR 115.4, 601.2c).
+fn object_targets(v: &Value, other: &Value) -> Option<i64> {
+    let objs = v.get("args")?;
+    let slot = objs.get("args").and_then(Value::int)?;
+    (v.get("kind").and_then(Value::str) == Some("Objects")
+        && objs.get("kind").and_then(Value::str) == Some("Targets")
+        && other.get("kind").and_then(Value::str) == Some("Targets")
+        && other.get("args").and_then(Value::int) == Some(slot))
+    .then_some(slot)
+}
+
 /// Whether `other` in the place of `v`, at `way` of `tree`, says the same thing. Each arm has
 /// its reason. A swap one way only is one-way here: "all of" that any value satisfies is a fault.
 fn same_meaning(tree: &Value, way: &[Step], v: &Value, other: &Value) -> bool {
@@ -178,13 +282,15 @@ fn same_meaning(tree: &Value, way: &[Step], v: &Value, other: &Value) -> bool {
     match (a.as_str(), b.as_str()) {
         // No teams: every other player is an opponent (CR 102.2, 102.3).
         ("OpponentsOf", "OthersThan") | ("OthersThan", "OpponentsOf") => return true,
-        // "Exactly n" does as much as it can (CR 609.3).
+        // "Exactly n" does as much as it can (CR 609.3); blind spot in costs (CR 118.3, see
+        // header).
         ("AsManyAsCan", "Exactly") | ("Exactly", "AsManyAsCan") => return true,
-        // A filter of "all of nothing" passes what "any" passes.
+        // A filter of "all of nothing" passes what "any" passes (CR 608.2c).
         ("Any", "AllOf") => return true,
-        // What a resolution's effect covers is decided by what it changes (CR 611.2c).
+        // What a resolution's effect covers is decided by what it changes (CR 611.2c); blind spot
+        // between a fixed set and a live set (see header).
         ("Snapshot", "LiveObjects") | ("LiveObjects", "Snapshot") => return true,
-        // A count is never below 0.
+        // A count is never below 0 (CR 107.1b).
         ("Equal", "LessOrEqual") => {
             let zero = up(1).get("value").and_then(|n| n.get("args"));
             if zero.and_then(Value::int) == Some(0) {
@@ -192,6 +298,67 @@ fn same_meaning(tree: &Value, way: &[Step], v: &Value, other: &Value) -> bool {
             }
         }
         _ => {}
+    }
+    // A divided total given as "up to" makes "any number" of targets and "up to" that total
+    // the same count only while the UpTo names that distributed amount: each target takes at
+    // least one (CR 601.2d). Another number is another cap, and an unreadable pair is a finding.
+    if matches!(
+        (a.as_str(), b.as_str()),
+        ("UpTo", "AnyNumber") | ("AnyNumber", "UpTo")
+    ) {
+        let count = if a.as_str() == "UpTo" { v } else { other };
+        let amount = up(1)
+            .get("distribute")
+            .filter(|d| d.get("kind").and_then(Value::str) == Some("DistributionUpTo"))
+            .and_then(|d| d.get("args"));
+        if amount.is_some_and(|a| !a.is_null() && count.get("UpTo") == Some(a)) {
+            return true;
+        }
+    }
+    // A life-gain event has a positive amount (CR 119.9): one or more such events are the same
+    // question as their total amount being one or more (CR 603.4).
+    if matches!(
+        (a.as_str(), b.as_str()),
+        ("Occurrences", "TotalAmount") | ("TotalAmount", "Occurrences")
+    ) && up(2).get("kind").and_then(Value::str) == Some("EventHistory")
+        && up(1)
+            .get("event")
+            .and_then(|e| e.get("Player"))
+            .and_then(|p| p.get("event"))
+            .and_then(Value::str)
+            == Some("GainsLife")
+    {
+        let test = up(3).get("test").and_then(|t| t.get("args"));
+        let n = test.and_then(|t| {
+            let v = t.get("value")?;
+            v.int().or_else(|| v.get("args").and_then(Value::int))
+        });
+        if matches!(
+            (test.and_then(|t| t.get("comparison")).and_then(Value::str), n),
+            (Some("GreaterOrEqual" | "Less"), Some(1))
+                | (Some("Greater" | "LessOrEqual" | "Equal"), Some(0))
+        ) {
+            return true;
+        }
+    }
+    // The targets of one word, named as their objects or bare (CR 115.4, 601.2c).
+    if object_targets(v, other)
+        .or_else(|| object_targets(other, v))
+        .is_some_and(|slot| target_slot(tree, slot))
+    {
+        return true;
+    }
+    // Any odd number and any even number are the two parities a count can have (CR 122.1, 107.1).
+    if up(3).get("kind").and_then(Value::str) == Some("Counters")
+        && up(3)
+            .get("args")
+            .and_then(|a| a.get("comparison"))
+            .and_then(Value::str)
+            == Some("SameParity")
+        && let (Some(x), Some(y)) = (v.int(), other.int())
+        && x & 1 == y & 1
+    {
+        return true;
     }
     // The one target of a slot, named singly or as the slot's targets (CR 601.2c).
     let (targets, text) = match (a.as_str(), b.as_str()) {
@@ -206,7 +373,7 @@ fn same_meaning(tree: &Value, way: &[Step], v: &Value, other: &Value) -> bool {
         return true;
     }
     // Said twice: an item of an "all of" replaced by an "all of" that holds it, and the same
-    // for "any of".
+    // for "any of" (CR 608.2c).
     if let Some(Step::Item(_)) = way.last()
         && up(2).get("kind").and_then(Value::str) == Some(b.as_str())
         && matches!(b.as_str(), "AllOf" | "AnyOf")
@@ -215,6 +382,27 @@ fn same_meaning(tree: &Value, way: &[Step], v: &Value, other: &Value) -> bool {
             .and_then(Value::arr)
             .is_some_and(|x| x.contains(v))
     {
+        return true;
+    }
+    // Cards looked at, and those of them still in the zone they were seen in: one that left it is a new
+    // object, which the text does not find (CR 400.7).
+    let still_there = |all: &Value, there: &Value| {
+        kind(all) == "Observed"
+            && kind(there) == "InZone"
+            && ["Library", "Hand"].contains(&there.get("args").and_then(|a| a.get("zone")).and_then(Value::str).unwrap_or(""))
+            && there.get("args").and_then(|a| a.get("objects")) == Some(all)
+    };
+    if still_there(v, other) || still_there(other, v) {
+        return true;
+    }
+    // A one-element union is the set it wraps (CR 608.2c).
+    let singleton_union = |u: &Value, single: &Value| {
+        u.get("kind").and_then(Value::str) == Some("Union")
+            && u.get("args")
+                .and_then(Value::arr)
+                .is_some_and(|xs| xs.len() == 1 && xs[0] == *single)
+    };
+    if singleton_union(v, other) || singleton_union(other, v) {
         return true;
     }
     reminder_wrapper(v) || reminder_wrapper(other)
@@ -254,7 +442,7 @@ fn keep(seen: &mut Seen, path: &str, v: &Value) {
 
 /// What tells two values of one path apart: the word of a string or the tag of a tagged value, so
 /// that the values kept are of different meanings and not one meaning with different operands.
-fn kind(v: &Value) -> String {
+pub(crate) fn kind(v: &Value) -> String {
     if let Some(tag) = v.get("kind").and_then(Value::str) {
         return tag.to_owned();
     }
@@ -270,7 +458,7 @@ fn kind(v: &Value) -> String {
     }
 }
 
-fn at_mut<'a>(mut v: &'a mut Value, way: &[Step]) -> &'a mut Value {
+pub(crate) fn at_mut<'a>(mut v: &'a mut Value, way: &[Step]) -> &'a mut Value {
     for s in way {
         v = match (v, s) {
             (Value::Obj(ms), Step::Member(i)) => &mut ms[*i].1,
@@ -281,43 +469,8 @@ fn at_mut<'a>(mut v: &'a mut Value, way: &[Step]) -> &'a mut Value {
     v
 }
 
-/// `v` without the member or item at `way`.
-fn without(v: &Value, way: &[Step]) -> Value {
-    let mut out = v.clone();
-    let (last, up) = way.split_last().expect("not the root");
-    match (at_mut(&mut out, up), last) {
-        (Value::Obj(ms), Step::Member(i)) => drop(ms.remove(*i)),
-        (Value::Arr(a), Step::Item(i)) => drop(a.remove(*i)),
-        _ => unreachable!("the way was read from this tree"),
-    }
-    out
-}
-
-/// Other legal values for `v`, which sits at `path`.
-fn others(v: &Value, path: &str, seen: &Seen) -> Vec<Value> {
-    let mut out = match v {
-        Value::Bool(b) => return vec![Value::Bool(!b)],
-        Value::Int(i) => vec![Value::Int(i + 1)],
-        Value::Uint(u) => vec![Value::Uint(u - 1)],
-        _ => Vec::new(),
-    };
-    let same = kind(v);
-    let found = seen.get(path).into_iter().flatten();
-    out.extend(found.filter(|o| kind(o) != same).take(SWAPS).cloned());
-    out
-}
-
-/// Whether `v` says something by which one it is: a word, a number, a flag or a tagged value.
-fn word(v: &Value) -> bool {
-    match v {
-        Value::Obj(ms) => ms.len() == 1 || v.get("kind").is_some(),
-        Value::Arr(_) | Value::Null => false,
-        _ => true,
-    }
-}
-
 /// The program of the card whose faces are `recs`, or `None` when it is refused.
-fn program(schema: &Schema, recs: &[FaceRec], st: &Subtypes) -> Option<String> {
+pub(crate) fn program(schema: &Schema, recs: &[FaceRec], st: &Subtypes) -> Option<String> {
     let run = || {
         let l = judge_card(schema, &recs.iter().collect::<Vec<_>>()).ok()?;
         let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
@@ -342,39 +495,57 @@ fn program(schema: &Schema, recs: &[FaceRec], st: &Subtypes) -> Option<String> {
 }
 
 /// A member the program does not depend on.
+#[derive(Debug)]
 struct Found {
     id: String,
+    face: usize,
+    class: String,
+    /// Unindexed path (for summary counts).
+    path: String,
+    /// Indexed path including array positions (for printed lines and dedup keys).
+    pos: String,
     /// The line printed for it.
     line: String,
-    /// Its class, its path and what stood there ([`tags`]), with what took its place for a swap:
-    /// what a batch's check compares cards by.
-    shape: String,
+}
+
+impl Found {
+    /// Position-sensitive key so two places in one card with the same unindexed path cannot mask
+    /// each other.
+    fn key(&self) -> (&str, usize, &str, &str) {
+        (
+            self.id.as_str(),
+            self.face,
+            self.class.as_str(),
+            self.pos.as_str(),
+        )
+    }
 }
 
 /// One card under change.
-struct Card<'a> {
-    schema: &'a Schema<'a>,
+struct Card<'a, E> {
     recs: Vec<FaceRec>,
-    st: Subtypes,
     base: String,
     seen: &'a Seen,
+    eval: E,
     out: Vec<Found>,
     tried: usize,
     all: bool,
     quiet: usize,
 }
 
-impl Card<'_> {
+impl<E: FnMut(&[FaceRec]) -> Option<String>> Card<'_, E> {
     /// Whether face `f` with the tree `card` gives the program of the card as it is.
     fn same(&mut self, f: usize, card: Value) -> bool {
         self.tried += 1;
         let was = std::mem::replace(&mut self.recs[f].card, card);
-        let same = program(self.schema, &self.recs, &self.st).as_ref() == Some(&self.base);
+        let same = (self.eval)(&self.recs).as_ref() == Some(&self.base);
         self.recs[f].card = was;
         same
     }
 
-    /// Changes every member and item below `v`, the node of face `f` at `way` and `path`.
+    /// Changes every member and item below `v`, the node of face `f` at `way`, unindexed `path`,
+    /// and indexed `pos`.
+    #[allow(clippy::too_many_arguments)]
     fn walk(
         &mut self,
         f: usize,
@@ -382,21 +553,27 @@ impl Card<'_> {
         v: &Value,
         way: &mut Vec<Step>,
         path: &str,
+        pos: &str,
         led: &fields::Ledger,
     ) {
-        let children: Vec<(Step, String, &Value)> = match v {
+        let children: Vec<(Step, String, String, &Value)> = match v {
             Value::Obj(ms) => (ms.iter().enumerate())
-                .map(|(i, (k, c))| (Step::Member(i), format!("{path}.{k}"), c))
+                .map(|(i, (k, c))| {
+                    (
+                        Step::Member(i),
+                        format!("{path}.{k}"),
+                        format!("{pos}.{k}"),
+                        c,
+                    )
+                })
                 .collect(),
             Value::Arr(a) => (a.iter().enumerate())
-                .map(|(i, c)| (Step::Item(i), format!("{path}[]"), c))
+                .map(|(i, c)| (Step::Item(i), format!("{path}[]"), format!("{pos}[{i}]"), c))
                 .collect(),
             _ => return,
         };
-        for (step, path, child) in children {
-            // `false` is what a flag is without being written.
-            if !fields::is_present(child) || *child == Value::Bool(false) || led.is_consumed(child)
-            {
+        for (step, path, pos, child) in children {
+            if !fields::is_present(child) || led.is_consumed(child) {
                 continue;
             }
             way.push(step);
@@ -417,89 +594,86 @@ impl Card<'_> {
                         found = Some((
                             "swap",
                             format!("{} -> {}", one_line(child), one_line(&other)),
-                            format!("{} -> {}", tags(child), tags(&other)),
                         ));
                         break;
                     }
                 }
                 if gone {
                     let class = if moved { "drop" } else { "inert" };
-                    found = Some((class, one_line(child), tags(child)));
+                    found = Some((class, one_line(child)));
                 }
             }
             match found {
-                Some(_) if !self.all && harmless(&path[1..], child) => self.quiet += 1,
-                Some((class, value, tags)) => {
+                Some((class, _)) if !self.all && harmless(class, &path[1..], child) => {
+                    self.quiet += 1;
+                }
+                Some((class, value)) => {
                     let id = self.recs[f].oracle_id.clone();
-                    let path = &path[1..];
+                    let path = path[1..].to_owned();
+                    let pos = pos[1..].to_owned();
                     self.out.push(Found {
-                        line: format!("@ {id} {class} {f} {path} {value}"),
-                        shape: format!("{class} {path} {tags}"),
+                        line: format!("@ {id} {class} {f} {pos} {value}"),
                         id,
+                        face: f,
+                        class: class.to_owned(),
+                        path,
+                        pos,
                     });
                 }
-                None => self.walk(f, tree, child, way, &path, led),
+                None => self.walk(f, tree, child, way, &path, &pos, led),
             }
             way.pop();
         }
     }
 }
 
-/// The first 160 characters of `v`.
-fn one_line(v: &Value) -> String {
-    format!("{}", Short(v)).chars().take(160).collect()
-}
-
-/// A value on one line.
-struct Short<'a>(&'a Value);
-
-impl std::fmt::Display for Short<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        match self.0 {
-            Value::Null => write!(f, "null"),
-            Value::Bool(b) => write!(f, "{b}"),
-            Value::Int(i) => write!(f, "{i}"),
-            Value::Uint(u) => write!(f, "{u}"),
-            Value::Num(n) => write!(f, "{n}"),
-            Value::Str(s) => write!(f, "{s:?}"),
-            Value::Arr(a) => {
-                write!(f, "[")?;
-                a.iter().try_for_each(|v| write!(f, "{},", Short(v)))?;
-                write!(f, "]")
-            }
-            Value::Obj(ms) => {
-                write!(f, "{{")?;
-                ms.iter()
-                    .try_for_each(|(k, v)| write!(f, "{k}:{},", Short(v)))?;
-                write!(f, "}}")
-            }
-        }
+/// Core mutation loop with caller-supplied lowering and program evaluation hooks.
+fn check_with<L, E>(
+    recs: Vec<FaceRec>,
+    seen: &Seen,
+    all: bool,
+    mut lower_armed: L,
+    eval: E,
+) -> Option<(Vec<Found>, usize, usize)>
+where
+    L: FnMut(&FaceRec),
+    E: FnMut(&[FaceRec]) -> Option<String>,
+{
+    let mut card = Card {
+        recs,
+        base: String::new(),
+        seen,
+        eval,
+        out: Vec::new(),
+        tried: 0,
+        all,
+        quiet: 0,
+    };
+    card.base = (card.eval)(&card.recs)?;
+    // Without this a difference of two runs would read as a member that matters.
+    assert_eq!(
+        (card.eval)(&card.recs).as_ref(),
+        Some(&card.base),
+        "unstable"
+    );
+    for f in 0..card.recs.len() {
+        let armed_rec = card.recs[f].clone();
+        let ((), led) = fields::armed(&armed_rec.card, || {
+            // Both `lower_armed` and `walk` see the exact `armed_rec.card` addresses, so
+            // `led.is_consumed(child)` matches every `fields::consume` call.
+            lower_armed(&armed_rec);
+        });
+        card.walk(
+            f,
+            &armed_rec.card,
+            &armed_rec.card,
+            &mut Vec::new(),
+            "",
+            "",
+            &led,
+        );
     }
-}
-
-/// What `v` is, whatever its numbers are: its word, or the tags of a tagged value and of the one
-/// in it, so that "the card a query finds" is not "the card of the event".
-fn tags(v: &Value) -> String {
-    match v {
-        Value::Int(_) | Value::Uint(_) | Value::Num(_) => "number".to_owned(),
-        _ => match v.get("args").filter(|a| a.get("kind").is_some()) {
-            Some(inner) => format!("{} of {}", kind(v), kind(inner)),
-            None => kind(v),
-        },
-    }
-}
-
-/// The findings of `found` whose shape no card of `old` shows, sorted by shape.
-fn news<'a>(found: &'a [Found], old: &BTreeSet<&str>) -> Vec<&'a Found> {
-    let is_old = |f: &Found| old.contains(f.id.as_str());
-    let known: BTreeSet<&str> = (found.iter().filter(|f| is_old(f)))
-        .map(|f| f.shape.as_str())
-        .collect();
-    let mut new: Vec<&Found> = (found.iter())
-        .filter(|f| !is_old(f) && !known.contains(f.shape.as_str()))
-        .collect();
-    new.sort_by(|a, b| (&a.shape, &a.line).cmp(&(&b.shape, &b.line)));
-    new
+    Some((card.out, card.tried, card.quiet))
 }
 
 /// The members of one card that its program does not depend on, and how many changes were
@@ -517,43 +691,35 @@ fn check<'a>(
             .enumerate()
             .map(|(i, n)| (n.as_str(), i as u16 + 1)),
     );
-    let base = program(schema, &recs, &st)?;
     let all = std::env::var_os("GX_MEMBER_ALL").is_some();
-    let mut card = Card {
-        schema,
+    check_with(
         recs,
-        st,
-        base,
         seen,
-        out: Vec::new(),
-        tried: 0,
         all,
-        quiet: 0,
-    };
-    // Without this a difference of two runs would read as a member that matters.
-    assert_eq!(
-        program(card.schema, &card.recs, &card.st).as_ref(),
-        Some(&card.base),
-        "unstable"
-    );
-    for f in 0..card.recs.len() {
-        let tree = card.recs[f].card.clone();
-        let ((), led) = fields::armed(&tree, || {
-            // The armed pass reads by address, so it lowers this very tree.
-            let _ = lower::judge(schema, &card.recs[f]);
-        });
-        card.walk(f, &tree, &tree, &mut Vec::new(), "", &led);
-    }
-    Some((card.out, card.tried, card.quiet))
+        |rec| {
+            let _ = lower::judge(schema, rec);
+        },
+        |rs| program(schema, rs, &st),
+    )
 }
 
 #[test]
 fn member_check() {
-    let Ok(ids) = std::env::var(IDS) else {
+    checks::reject_old_shape_suppression(std::env::var_os(OLD).is_some())
+        .unwrap_or_else(|e| panic!("{e}"));
+    let fail = runner::is_truthy(std::env::var_os(FAIL).as_deref());
+    let ids_env = std::env::var(IDS).ok();
+    let Some(ids) = runner::require_ids(ids_env.as_deref(), fail).unwrap_or_else(|e| panic!("{e}"))
+    else {
         println!("member check: SKIP: {IDS} is unset");
         return;
     };
     let Some(dir) = ogram::default_dir() else {
+        assert!(
+            !fail && std::env::var_os("GX_ORACLE_REQUIRE").is_none(),
+            "member check: {}",
+            ogram::ABSENT
+        );
         println!("member check: SKIP: {}", ogram::ABSENT);
         return;
     };
@@ -566,7 +732,7 @@ fn member_check() {
             .unwrap_or(no)
     };
     let (every, threads) = (number("GX_MEMBER_EVERY", 1), number("GX_MEMBER_THREADS", 8));
-    let wanted: BTreeSet<String> = if ids == "all" {
+    let raw_ids: Vec<String> = if ids == "all" {
         cards
             .iter()
             .step_by(every)
@@ -576,151 +742,59 @@ fn member_check() {
         let text = std::fs::read_to_string(&ids).expect("the file of ids");
         text.split_whitespace().map(str::to_owned).collect()
     };
-    let skip = std::env::var("GX_MEMBER_SKIP")
+    let skip_raw = std::env::var("GX_MEMBER_SKIP").ok();
+    let skip: BTreeSet<String> = skip_raw
+        .as_deref()
         .map(|p| std::fs::read_to_string(p).expect("the file of ids to leave out"))
-        .unwrap_or_default();
-    let skip: BTreeSet<&str> = skip.split_whitespace().collect();
-    let wanted: BTreeSet<String> = wanted
-        .into_iter()
-        .filter(|w| !skip.contains(w.as_str()))
+        .unwrap_or_default()
+        .split_whitespace()
+        .map(str::to_owned)
         .collect();
-    let old = std::env::var(OLD)
-        .ok()
-        .map(|p| std::fs::read_to_string(p).expect("the file of ids that compiled before"));
-    let old: Option<BTreeSet<&str>> = (old.as_ref())
-        .map(|t| t.lines().filter_map(|l| l.split_whitespace().next()).collect());
-    let mut faces: BTreeMap<String, Vec<FaceRec>> = BTreeMap::new();
-    let mut seen = Seen::new();
-    // A full id is looked up; a shorter one is a prefix.
-    let short: Vec<&String> = wanted.iter().filter(|w| w.len() < 36).collect();
-    rel.faces(|r, _| {
-        if !r.pool {
-            return;
-        }
-        collect(&r.card, "", &mut seen);
-        if wanted.contains(&r.oracle_id)
-            || short.iter().any(|w| r.oracle_id.starts_with(w.as_str()))
-        {
-            faces
-                .entry(r.oracle_id.clone())
-                .or_default()
-                .push(r.clone());
-        }
-    })
-    .expect("the faces decode");
+    let mode = if ids == "all" {
+        runner::IdsMode::All(&raw_ids)
+    } else {
+        runner::IdsMode::Explicit(&raw_ids)
+    };
+    let (asked_explicit, wanted) = runner::resolve_wanted(mode, &skip);
+    let mut collector = runner::Collector::new(&wanted);
+    if !wanted.is_empty() {
+        rel.faces(|r, _| collector.push(r))
+            .expect("the faces decode");
+    }
+    let (faces, missing, seen) = collector.finish();
     let names: Vec<String> = cards.iter().map(|l| l.name.clone()).collect();
-    let faces: Vec<Vec<FaceRec>> = faces.into_values().collect();
-    let (next, compiled, tried) = (
-        AtomicUsize::new(0),
-        AtomicUsize::new(0),
-        AtomicUsize::new(0),
-    );
-    let quiet = AtomicUsize::new(0);
-    // Printed lines by class and path, the ids that do not compile, and the lines a batch's check
-    // holds back until every card is read.
-    let (shapes, refused, held) = (
-        Mutex::new(BTreeMap::<String, usize>::new()),
-        Mutex::new(Vec::new()),
-        Mutex::new(Vec::new()),
-    );
+    let schema = Schema::new(&rel.schema).expect("the schema");
     // A change may make the front end panic: that is a refusal here, and not worth a trace.
     std::panic::set_hook(Box::new(|_| {}));
-    std::thread::scope(|sc| {
-        for _ in 0..threads {
-            sc.spawn(|| {
-                let schema = Schema::new(&rel.schema).expect("the schema");
-                while let Some(recs) = faces.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    let mut recs = recs.clone();
-                    recs.sort_by_key(|r| r.face_index);
-                    let id = recs[0].oracle_id.clone();
-                    let Some((out, n, q)) = check(&schema, recs, &names, &seen) else {
-                        refused.lock().expect("no panic under the lock").push(id);
-                        continue;
-                    };
-                    quiet.fetch_add(q, Ordering::Relaxed);
-                    for f in &out {
-                        let w: Vec<&str> = f.line.splitn(6, ' ').collect();
-                        let key = format!("{} {}", w[2], w[4]);
-                        *shapes
-                            .lock()
-                            .expect("no panic under the lock")
-                            .entry(key)
-                            .or_default() += 1;
-                    }
-                    tried.fetch_add(n, Ordering::Relaxed);
-                    let done = compiled.fetch_add(1, Ordering::Relaxed) + 1;
-                    if old.is_some() {
-                        held.lock().expect("no panic under the lock").extend(out);
-                    } else if !out.is_empty() {
-                        let lines: Vec<&str> = out.iter().map(|f| f.line.as_str()).collect();
-                        println!("{}", lines.join("\n"));
-                    }
-                    if done % 500 == 0 {
-                        println!("member check: {done} cards");
-                    }
-                }
-            });
-        }
-    });
+    let (summary, verdict) = runner::evaluate_batch(
+        &faces,
+        &seen,
+        missing,
+        runner::RunConfig {
+            asked_explicit,
+            fail,
+            threads,
+        },
+        |recs, seen| check(&schema, recs, &names, seen),
+    );
     let _ = std::panic::take_hook();
-    if let Some(old) = &old {
-        let held = held.into_inner().expect("no panic under the lock");
-        let new = news(&held, old);
-        new.iter().for_each(|f| println!("{}", f.line));
-        let kinds: BTreeSet<&str> = new.iter().map(|f| f.shape.as_str()).collect();
-        println!(
-            "member check: {} findings of {} kinds that no older card shows",
-            new.len(),
-            kinds.len()
-        );
-    } else {
-        for (shape, n) in shapes.into_inner().expect("no panic under the lock") {
-            println!("= {n} {shape}");
-        }
+    for f in &summary.held {
+        println!("{}", f.line);
     }
-    let refused = refused.into_inner().expect("no panic under the lock");
-    if ids != "all" && !refused.is_empty() {
-        println!("member check: do not compile: {}", refused.join(" "));
+    for (shape, n) in &summary.shapes {
+        println!("= {n} {shape}");
+    }
+    if asked_explicit && !summary.missing.is_empty() {
+        println!("member check: not in release: {}", summary.missing.join(" "));
+    }
+    if asked_explicit && !summary.refused.is_empty() {
+        println!("member check: do not compile: {}", summary.refused.join(" "));
     }
     println!(
         "member check: {} cards found, {} compile, {} changes tried, {} harmless not printed",
-        faces.len(),
-        compiled.into_inner(),
-        tried.into_inner(),
-        quiet.into_inner()
+        summary.found_cards, summary.compiled, summary.tried, summary.quiet
     );
-}
-
-#[test]
-fn a_member_is_dropped_and_swapped_where_it_sits() {
-    let v = gx_front::json::parse(br#"{"a":{"b":["x","y"]},"c":"z"}"#).expect("json");
-    let way = [Step::Member(0), Step::Member(0), Step::Item(0)];
-    let less = gx_front::json::parse(br#"{"a":{"b":["y"]},"c":"z"}"#).expect("json");
-    assert_eq!(without(&v, &way), less);
-    let mut seen = Seen::new();
-    collect(&v, "", &mut seen);
-    assert_eq!(
-        others(&Value::Str("x".into()), ".a.b[]", &seen),
-        [Value::Str("y".into())]
-    );
-}
-
-/// A batch's check prints a finding of an added card when no older card has one of its shape: the
-/// "from your graveyard" that a reader once threw away (CR 608.2c) beside a harmless neighbour.
-#[test]
-fn only_a_kind_of_finding_no_older_card_shows_is_news() {
-    let v = |s: &str| gx_front::json::parse(s.as_bytes()).expect("json");
-    let query = v(r#"{"args":{"args":{"index":0},"kind":"Query"},"kind":"One"}"#);
-    let event = v(r#"{"args":{"kind":"EventSubject"},"kind":"One"}"#);
-    assert_eq!((tags(&v("3")), tags(&v("7"))), ("number".into(), "number".into()));
-    let found = [("old", &event), ("new", &event), ("new", &query)].map(|(id, v)| Found {
-        id: id.to_owned(),
-        line: String::new(),
-        shape: format!("swap a[].objects {}", tags(v)),
-    });
-    let new: Vec<&str> = news(&found, &BTreeSet::from(["old"]))
-        .iter()
-        .map(|f| f.shape.as_str())
-        .collect();
-    assert_eq!(new, ["swap a[].objects One of Query"]);
+    if let Err(msg) = verdict {
+        panic!("{msg}");
+    }
 }

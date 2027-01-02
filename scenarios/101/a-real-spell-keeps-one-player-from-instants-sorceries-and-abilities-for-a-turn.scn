@@ -1,0 +1,81 @@
+# Until end of turn the target player can't cast instants or sorceries, nor activate abilities that aren't mana abilities (Oracle id
+# 6300de53-6e71-4f0e-87e1-b0acd25c59a8). A creature spell and a mana ability are still theirs (CR 605.1a), a loyalty ability is not, nor is
+# cycling a card in hand (ruling of 2004-10-04), and another player is free. In the next turn they can do all of it.
+scenario a-real-spell-keeps-one-player-from-instants-sorceries-and-abilities-for-a-turn
+cites 101.2 601.3
+source cr-rule 101.2
+seats 4
+format commander
+tag keyword multiplayer oracle ban duration
+def "Hush Word" oracle 6300de53-6e71-4f0e-87e1-b0acd25c59a8
+def "Knit Troll" oracle 6ecc61ff-719a-405d-b02a-01607729d05c
+def "Green Elf" oracle 3f3b2c10-21f8-4e13-be83-4ef3fa36e123
+def "Stand-in Walker" oracle 1d37b453-f10c-42f2-8390-626a8a8eb27c
+def "Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Four Thoughts" oracle 1720d38a-c3c1-4294-85c1-a91fc7179d6f
+
+[setup]
+card p1 hand "Hush Word" as @hush
+card p2 battlefield "Knit Troll" as @troll
+card p2 battlefield "Green Elf" as @elf
+card p2 battlefield "Stand-in Walker" as @walk counter loyalty 3
+card p2 hand "Growth" as @growth
+card p2 hand "Four Thoughts" as @cycle
+card p2 hand "Green Elf" as @spell
+card p3 battlefield "Knit Troll" as @other
+card p3 battlefield "Green Elf" as @elf3
+mana p1 {1}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[expect]
+offered activate @troll
+offered activate @walk
+offered cast @growth
+offered activate @cycle
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @hush target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @cycle
+not-offered activate @troll
+not-offered activate @walk
+not-offered cast @growth
+offered cast @spell
+offered activate @elf
+
+[actions]
+p2 pass
+
+[expect]
+offered activate @other
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p3 main1
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+offered activate @troll
+offered cast @growth

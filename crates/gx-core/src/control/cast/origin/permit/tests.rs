@@ -5,15 +5,22 @@ use gx_view::ce::part::{Face, Part, Static};
 const fn row(until: u8) -> Permit {
     Permit {
         until,
-        cast_only: false,
-        price: price::OWN,
-        spells: None,
-        cond: gx_prog::spell::Cond::NONE,
-        into_exile: false,
+        ..Permit::PLAIN
     }
 }
 
-static ROWS: [Permit; 6] = [row(0), row(1), row(2), row(3), row(4), row(5)];
+static ROWS: [Permit; 10] = [
+    row(0),
+    row(1),
+    row(2),
+    row(3),
+    row(4),
+    row(5),
+    row(6),
+    row(7),
+    row(8),
+    row(9),
+];
 
 struct Stub;
 
@@ -110,6 +117,23 @@ fn each_window_opens_and_closes_with_its_turns() {
         &[2, 0, 1, 2],
         MAIN
     ));
+    // Until your next upkeep, or another is exiled: no turn alone ends it.
+    for w in [until::YOUR_NEXT_UPKEEP, until::ANOTHER_IS_EXILED] {
+        assert!(is_open(w, own, &[2, 0, 1, 1], CLEANUP));
+    }
+    // Until end of combat on your next turn: past that turn never, combat or none.
+    let combat = until::END_OF_COMBAT_ON_YOUR_NEXT_TURN;
+    assert!(is_open(combat, own, &[], CLEANUP));
+    assert!(is_open(combat, own, &[2, 0, 1], END));
+    assert!(!is_open(combat, own, &[2, 0, 1], CLEANUP));
+    assert!(!is_open(combat, own, &[1, 2], MAIN));
+    // During a turn of the attack: closed until one, and again as the next turn begins.
+    let attack = until::TURNS_ITS_EXILER_ATTACKED;
+    assert!(!is_open(attack, own, &[1], MAIN));
+    let v = after(attack, own, &[]).expect("it lasts") | LAST;
+    assert!(open(&ROWS[usize::from(attack)], v, CLEANUP));
+    let next = turned(&Stub, &held_as(v), true, (2, 0));
+    assert!(matches!(next, Turned::Last(n) if n == v & !LAST));
     // While it is there.
     assert!(is_open(until::WHILE_THERE, own, &[2, 0, 1, 1, 2], CLEANUP));
 }
@@ -117,7 +141,7 @@ fn each_window_opens_and_closes_with_its_turns() {
 /// CR 400.7, 800.4a: a card that is another object and a player who left end each window.
 #[test]
 fn a_new_object_or_a_player_who_left_ends_every_window() {
-    for w in 0..6u8 {
+    for w in 0..10u8 {
         let rec = held_as(mark(&ROWS[usize::from(w)], u16::from(w), 1, (0, MAIN)));
         assert!(matches!(turned(&Stub, &rec, false, (2, 0)), Turned::Ends));
         assert!(matches!(

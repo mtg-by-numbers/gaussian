@@ -1,0 +1,58 @@
+# Four seats. CR 603.3: a real black enchantment (Oracle id
+# 01deabbb-af6a-4998-99a7-35b7cfa9ef77; rulings 2019-05-03, 2023-06-16) gives
+# lifelink until end of turn whenever a Zombie token p1 controls with power 6
+# or greater attacks. Attacking p2 with a 6/4 Zombie token, p3 with a 5/3
+# Zombie token, and p4 with a nontoken 6/4 Zombie puts only one trigger on the
+# stack and gains p1 exactly 6 life from combat damage.
+scenario real-precon-zombie-token-attack-lifelink-01deabbb-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle precon multiplayer trigger lifelink combat token
+def "Stand-in Enchantment" oracle 01deabbb-af6a-4998-99a7-35b7cfa9ef77
+def "Stand-in Zombie" oracle 29646827-7b69-48c5-8273-4e66076e2384
+
+[setup]
+card p1 battlefield "Stand-in Enchantment" as @ench
+card p1 battlefield "Stand-in Zombie" as @big_tok token counter +1/+1 1
+card p1 battlefield "Stand-in Zombie" as @small_tok token
+card p1 battlefield "Stand-in Zombie" as @nontok counter +1/+1 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @big_tok p2
+p1 attack @small_tok p3
+p1 attack @nontok p4
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 34
+life p3 35
+life p4 34
+life p1 46

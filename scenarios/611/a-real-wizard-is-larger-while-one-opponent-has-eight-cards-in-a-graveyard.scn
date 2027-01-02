@@ -1,0 +1,55 @@
+# Its controller's own full graveyard doesn't count, nor two opponents' together. Player 2 casts a spell, and with it their graveyard is full enough. A second one adds nothing, and it ends as a card leaves.
+scenario a-real-wizard-is-larger-while-one-opponent-has-eight-cards-in-a-graveyard
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag continuous oracle multiplayer
+def "Stand-in One" oracle 7fb837d7-e2c9-40f8-8a7d-156b3aa86830
+def "Card Dose" oracle b1385b03-cb4b-4812-857f-7421f1df39af
+
+[setup]
+card p1 battlefield "Stand-in One" as @me
+card p1 graveyard "Filler Card" x 10
+card p2 graveyard "Filler Card" x 7
+card p3 graveyard "Filler Card" x 7
+mana p2 {1}{W}
+card p2 hand "Card Dose" as @a
+card p3 exile "Filler Card" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @me 2
+toughness @me 4
+
+[actions]
+p1 pass
+p2 cast @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+power @me 5
+toughness @me 4
+
+[actions]
+p1 op MOVE @b graveyard
+
+[expect]
+power @me 5
+toughness @me 4
+
+[actions]
+p1 op MOVE @a exile
+p1 op MOVE @b exile
+
+[expect]
+power @me 2
+toughness @me 4

@@ -10,7 +10,7 @@ use gx_view::chars;
 /// the resolving ability's held last-known row has it (CR 608.2h); [`HostRef::EMPTY`] when `f`
 /// does not read it or none is held. Test-only wrong engines: the types are not read; the
 /// held row is not (a source that left shares nothing).
-pub(super) fn fill<G: gx_state::event::EmitStore + ?Sized>(
+pub(crate) fn fill<G: gx_state::event::EmitStore + ?Sized>(
     g: &mut G,
     v: &gx_view::derive::View<'_>,
     prog: &dyn gx_view::ce::part::Program,
@@ -21,8 +21,7 @@ pub(super) fn fill<G: gx_state::event::EmitStore + ?Sized>(
     if !f.reads_source_ref() || source == 0 || gx_state::mutant::on("source-ref-types-unread") {
         return HostRef::EMPTY;
     }
-    let live = resolve(g.regions().slots, ObjRef::from_u32(source))
-        .and_then(|si| chars::get(v, usize::from(si)));
+    let live = crate::act::lki::source_here(g, (None, q), source).and_then(|si| chars::get(v, si));
     let e = match live {
         Some(e) => e,
         None if gx_state::mutant::on("source-ref-held-unread") => return HostRef::EMPTY,
@@ -42,5 +41,6 @@ pub(super) fn fill<G: gx_state::event::EmitStore + ?Sized>(
         obj: source,
         creature_types: chars::creature_types_of(prog, chars::subtypes(prog, &e), all),
         name: e.name,
+        sig: u128::from_le_bytes(e.signature) as u32,
     }
 }

@@ -1,0 +1,64 @@
+# Four seats. CR 702.19b (ruling 2017-08-25): a real {2}{B}{R}{G} 5/4 legendary
+# flying trample creature (Oracle id 13fc4168-fcc2-4011-804f-211d5d86b7dd)
+# blocked by p2's sole creature (a 2/2 flying Drake) may assign 2 to 5 combat
+# damage to the blocker and tramples excess damage through to p2. Assigning 3 to
+# the Drake deals 2 trample damage to p2; the Drake dies to state-based actions
+# before the combat-damage trigger resolves (ruling 2017-08-25), so p2 cannot
+# sacrifice a creature and p1 creates a 3/3 flying Cat Dragon token.
+scenario real-precon-trample-excess-triggers-dragon-13fc4168-a1
+cites 702.19b
+source cr-rule 702.19b
+seats 4
+format commander
+tag oracle keyword trample combat trigger token multiplayer
+def "Stand-in Dragon" oracle 13fc4168-fcc2-4011-804f-211d5d86b7dd
+def "Stand-in Drake" oracle d6ffdaf0-ac08-4de9-bbce-2eab2f86bcca
+
+[setup]
+card p1 battlefield "Stand-in Dragon" as @dragon
+card p2 battlefield "Stand-in Drake" as @drake
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[expect]
+has-keyword @dragon trample
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @dragon p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @drake @dragon
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered amount 2..5
+
+[actions]
+p1 choose 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @drake graveyard
+life p2 38
+tokens p1 1
+token @cat "3/3 Cat"
+has-keyword @cat flying
+power @cat 3
+toughness @cat 3

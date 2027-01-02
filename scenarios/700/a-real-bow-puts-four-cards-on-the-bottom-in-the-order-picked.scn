@@ -1,0 +1,54 @@
+# Four seats. The real artifact (Oracle id 361b965f-2ce7-49f8-84e7-7325ea0c948d) with its fourth
+# mode and four targets: the cards go from its controller's graveyard to the bottom of their
+# library in the order they pick (CR 700.2a, 401.4). The one not chosen stays.
+scenario a-real-bow-puts-four-cards-on-the-bottom-in-the-order-picked
+cites 700.2a 401.4
+source cr-rule 700.2a
+seats 4
+format commander
+tag activated modes graveyard library oracle multiplayer
+def "Green Bow" oracle 361b965f-2ce7-49f8-84e7-7325ea0c948d
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Green Bow" as @bow
+card p1 graveyard "Moss Bear" as @a
+card p1 graveyard "Moss Bear" as @b
+card p1 graveyard "Moss Bear" as @c
+card p1 graveyard "Moss Bear" as @d
+card p1 graveyard "Moss Bear" as @e
+card p1 library "Moss Bear" as @top
+mana p1 {1}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @bow ability 0
+p1 choose 3
+p1 choose @a
+p1 choose @b
+p1 choose @c
+p1 choose @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @d
+not-offered choose @e
+zone @bow battlefield
+tapped @bow
+
+[actions]
+p1 choose @c
+p1 choose @a
+p1 choose @d
+
+[expect]
+library p1 @top @c @a @d @b
+count p1 library 5
+zone @e graveyard
+decision p1 priority main1

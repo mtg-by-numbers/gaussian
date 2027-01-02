@@ -2,11 +2,13 @@
 //! 509.1d): the 004 enchantment's `{2}` on attacking its controller's seat
 //! becomes one `AttackCost`/`AttackingYou` check of generic 2 in the face's
 //! `Row::combat`, the seat-and-planeswalkers shape `AttackingYouOrYours`, and a
-//! block tax `BlockCost`/`AllCreatures`. Any other static scope refuses
+//! block tax `BlockCost`/`AllCreatures`. The source, its host or a set may have
+//! the cost, and its number may be counted. Any other static scope refuses
 //! `engine:combat tax scope`; a tax gated on any condition other than "as long
 //! as this is untapped" or "as long as this is attacking" refuses
 //! `engine:combat tax condition`, and the two the engine serves ride on the
-//! check's `flags` (CR 611.3a); `{X}` `engine:combat tax cost`.
+//! check's `flags` (CR 611.3a); an `{X}` that nothing defines `engine:combat
+//! tax cost`, and a cost that is no mana `engine:combat cost part`.
 
 gx_alloc::install!();
 
@@ -16,8 +18,8 @@ use gx_compile::statics::cond;
 use gx_front::ir::change::Change;
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
-use gx_ir::cost::ManaCost;
-use gx_ir::rule::Rule;
+use gx_ir::cost::{Cost, CostPart, ManaCost};
+use gx_ir::rule::{Attacked, Declared, Rule};
 use gx_ir::statics::{Scope as IrScope, StaticAbility, StaticCond};
 use gx_prog::combat::{Check, Kind, MAX_PER_FACE, Scope};
 
@@ -146,7 +148,7 @@ fn a_tax_is_no_layer_part() {
     assert!(row.statics[0].parts.is_empty());
 }
 
-/// Another scope is not every creature: a tax on the source only refuses.
+/// A cost to attack a named player is one of every creature or a set: of the source alone it refuses.
 #[test]
 fn another_scope_refuses() {
     assert_eq!(
@@ -161,13 +163,7 @@ fn another_scope_refuses() {
 /// is hand-built here.
 #[test]
 fn a_conditional_tax_refuses() {
-    let tax = Change::Rule(Box::new(Rule::AttackTax {
-        cost: ManaCost {
-            generic: 2,
-            ..ManaCost::default()
-        },
-        walkers: false,
-    }));
+    let tax = Change::Rule(Box::new(attack(2, Attacked::Player)));
     let stat = StaticAbility {
         scope: every_creature(),
         changes: vec![tax],
@@ -192,13 +188,25 @@ fn every_creature() -> IrScope {
 
 /// A `{1}` attack tax on every creature's attack on the source's controller.
 fn attack_tax() -> Change {
-    Change::Rule(Box::new(Rule::AttackTax {
-        cost: ManaCost {
-            generic: 1,
-            ..ManaCost::default()
-        },
-        walkers: true,
-    }))
+    Change::Rule(Box::new(attack(1, Attacked::PlayerOrPlaneswalkers)))
+}
+
+/// The cost {`generic`} of `act`.
+fn declare(act: Declared, generic: u8) -> Rule {
+    let mana = ManaCost {
+        generic,
+        ..ManaCost::default()
+    };
+    let parts = vec![CostPart::Mana(mana)];
+    Rule::DeclareCost {
+        act,
+        cost: Cost { parts },
+    }
+}
+
+/// The cost {`generic`} of an attack on `whom` of the source's controller.
+fn attack(generic: u8, whom: Attacked) -> Rule {
+    declare(Declared::Attack(Some(whom)), generic)
 }
 
 /// CR 611.3a, 110.5: "as long as this is untapped" is not a layer condition
@@ -281,6 +289,88 @@ fn a_fifth_check_refuses() {
     );
 }
 
+/// The scope and filters of each form: who has the cost, whom they attack, which attackers a block costs for, and
+/// being blocked (CR 508.1h, 509.1d).
+#[test]
+fn each_form_is_one_check() {
+    use gx_ir::filter::{CardType, Filter as F};
+    let compiled = |scope: IrScope, act: Declared| {
+        let stat = StaticAbility {
+            scope,
+            changes: vec![Change::Rule(Box::new(declare(act, 1)))],
+            cond: None,
+        };
+        let mut out = Vec::new();
+        gx_compile::statics::row(&stat, &Subtypes::default(), &mut out)?;
+        let c = out[0];
+        Ok::<_, String>((c.kind, c.scope, c.who.is_any(), c.by.is_any()))
+    };
+    let (att, blk) = (Kind::AttackCost, Kind::BlockCost);
+    let artifacts = || IrScope::Objects(gx_ir::filter::ObjSet::Zone {
+        zone: gx_ir::filter::Zone::Battlefield,
+        players: None,
+        filter: F::Type(CardType::Artifact),
+    });
+    let any = || Declared::Attack(None);
+    let on = |w| Declared::Attack(Some(w));
+    let kind = || Declared::Block(F::Type(CardType::Artifact));
+    let table = [
+        (IrScope::This, any(), (att, Scope::SelfOnly, true, true)),
+        (IrScope::Attached, any(), (att, Scope::Attached, true, true)),
+        (every_creature(), any(), (att, Scope::AllCreatures, true, true)),
+        (artifacts(), on(Attacked::Player), (att, Scope::AttackingYou, false, true)),
+        (every_creature(), on(Attacked::Planeswalkers), (att, Scope::AttackingYours, true, true)),
+        (IrScope::This, Declared::Block(F::Any), (blk, Scope::SelfOnly, true, true)),
+        (IrScope::This, kind(), (blk, Scope::SelfOnly, true, false)),
+        (IrScope::This, Declared::BeBlocked, (blk, Scope::BlockingThis, true, true)),
+        (IrScope::Attached, Declared::BeBlocked, (blk, Scope::BlockingAttached, true, true)),
+    ];
+    for (scope, act, want) in table {
+        assert_eq!(compiled(scope.clone(), act.clone()), Ok(want), "{scope:?} {act:?}");
+    }
+    let refused = Err("engine:combat tax scope".to_owned());
+    assert_eq!(compiled(every_creature(), Declared::BeBlocked), refused);
+    assert_eq!(compiled(every_creature(), on(Attacked::Permanents)), refused);
+    assert_eq!(compiled(IrScope::Attached, on(Attacked::Player)), refused);
+}
+
+/// "{2} and {1} for each ...": the fixed mana stays apart from what is counted, and a number of the creature that is
+/// declared says so (CR 508.1h).
+#[test]
+fn a_counted_cost_keeps_its_number() {
+    use gx_ir::arith::Expr;
+    use gx_ir::filter::ObjRef;
+    let of = |on: ObjRef| {
+        let part = CostPart::ManaCounted {
+            mana: ManaCost {
+                generic: 2,
+                x: 1,
+                ..ManaCost::default()
+            },
+            x: gx_ir::value::Value::Expr(Box::new(Expr::CountersOn(None, on))),
+        };
+        let rule = Rule::DeclareCost {
+            act: Declared::Attack(None),
+            cost: Cost { parts: vec![part] },
+        };
+        let stat = StaticAbility {
+            scope: every_creature(),
+            changes: vec![Change::Rule(Box::new(rule))],
+            cond: None,
+        };
+        let mut out = Vec::new();
+        gx_compile::statics::row(&stat, &Subtypes::default(), &mut out).expect("compiles");
+        out[0]
+    };
+    let (own, theirs) = (of(ObjRef::Source), of(ObjRef::Bound(0)));
+    for c in [own, theirs] {
+        assert_eq!((c.pips[gx_prog::spell::GENERIC], c.each), (2, 1));
+        assert_eq!(c.times.kind, gx_prog::filter::operand::kind::COUNTERS_OF);
+    }
+    assert_eq!(own.flags, 0);
+    assert_eq!(theirs.flags, gx_prog::combat::flags::OF_IT);
+}
+
 /// The two tax rules order apart by cost in `gx_ir::statics::key`.
 #[test]
 fn two_taxes_with_different_costs_order_apart() {
@@ -290,34 +380,13 @@ fn two_taxes_with_different_costs_order_apart() {
         &SEAT_TAX.replace(r#"{"Generic": 2}"#, r#"{"Generic": 3}"#),
     ));
     assert_ne!(cheap, dear);
-    let a = Rule::AttackTax {
-        cost: gx_ir::cost::ManaCost {
-            generic: 2,
-            ..Default::default()
-        },
-        walkers: false,
-    };
-    let b = Rule::AttackTax {
-        cost: gx_ir::cost::ManaCost {
-            generic: 3,
-            ..Default::default()
-        },
-        walkers: false,
-    };
-    let c = Rule::AttackTax {
-        cost: gx_ir::cost::ManaCost {
-            generic: 2,
-            ..Default::default()
-        },
-        walkers: true,
-    };
+    let a = attack(2, Attacked::Player);
+    let b = attack(3, Attacked::Player);
+    let c = attack(2, Attacked::PlayerOrPlaneswalkers);
     let k = |r| gx_ir::statics::key(&gx_ir::change::Change::Rule(Box::new(r)));
     assert_ne!(k(a.clone()), k(b));
     assert_ne!(k(a.clone()), k(c));
-    let block = Rule::BlockTax(ManaCost {
-        generic: 2,
-        ..Default::default()
-    });
+    let block = declare(Declared::Block(gx_ir::filter::Filter::Any), 2);
     assert_ne!(k(a.clone()), k(block));
     assert_ne!(k(a.clone()), k(Rule::CantAttack));
     assert_ne!(k(a), k(Rule::CantBeBlocked));

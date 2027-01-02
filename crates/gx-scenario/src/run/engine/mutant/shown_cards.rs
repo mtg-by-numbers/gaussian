@@ -19,6 +19,8 @@ group! {
     TopSeenOnlyAtPriority,
     /// The next card is seen while the one above it is still being cast (wrong, CR 401.5).
     NextTopSeenDuringACast,
+    /// Every player looks at the face-down creatures that one player may look at (wrong, CR 708.5).
+    FaceDownLookedAtByAll,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -29,6 +31,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PermitsCutUnasked, "permits-cut-unasked"),
     (M::TopSeenOnlyAtPriority, "top-seen-only-at-priority"),
     (M::NextTopSeenDuringACast, "next-top-seen-during-a-cast"),
+    (M::FaceDownLookedAtByAll, "face-down-looked-at-by-all"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -80,18 +83,35 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-top-card-played-revealed-hides-the-next-one-until-the-cast-is-over"],
     ),
     (
+        M::FaceDownLookedAtByAll,
+        &["708.5"],
+        &[
+            "a-real-artifact-shows-the-top-card-and-the-face-down-creatures-of-others",
+            "a-real-golem-shows-its-controller-the-face-down-creatures-of-others",
+            "two-real-permanents-show-face-down-creatures-to-two-players",
+            "a-real-activated-ability-lets-you-look-at-others-face-down-creatures-until-end-of-turn",
+        ],
+    ),
+    (
         M::PermitConditionIgnored,
         &["611.3a"],
         &[
+            "a-real-creature-lets-its-player-play-what-it-exiled-only-in-a-turn-of-a-sacrifice",
+            "a-real-enchantment-stops-land-plays-while-ten-lands-are-on-the-battlefield",
             "a-real-top-card-is-castable-only-after-its-permanent-attacked-this-turn",
             "a-real-top-card-is-castable-only-while-the-equipment-is-attached",
             "a-real-top-card-is-playable-only-while-the-reconfigured-creature-is-attached",
             "a-real-graveyard-is-not-playable-during-another-players-turn",
             "a-real-player-has-hexproof-only-during-their-own-turn",
             "a-real-player-has-hexproof-while-a-counter-is-on-its-source",
+            "a-real-creature-lures-nobody-while-six-cards-are-in-the-graveyard",
+            "a-real-equipped-creature-that-grew-can-be-blocked",
+            "a-real-creature-blocks-one-more-only-while-its-controller-is-the-monarch",
+            "a-real-copy-of-an-evader-asks-its-own-defending-player-as-blocks-are-declared",
             "a-real-player-casts-as-though-with-flash-only-while-the-source-is-tapped",
             "a-real-player-casts-as-though-with-flash-once-an-opponent-cast-a-spell",
             "a-real-player-has-an-additional-land-play-only-beside-another-elf",
+            "a-real-life-floor-asks-its-condition-as-the-damage-is-dealt",
         ],
     ),
 ];
@@ -104,4 +124,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PermitsCutUnasked, "gx-core::control::cast::origin"),
     (M::TopSeenOnlyAtPriority, "gx-core::control::cast::origin"),
     (M::NextTopSeenDuringACast, "gx-core::control::cast::origin"),
+    (M::FaceDownLookedAtByAll, "gx-core::control::cast::origin"),
 ];

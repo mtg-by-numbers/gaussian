@@ -1,0 +1,71 @@
+# A real sorcery (Oracle id 30a0a6c2-1fbb-4784-ab96-22611d57e62c) does the same twice at X = 2: each opponent loses
+# 3 life unless they sacrifice a nonland permanent or discard a card. In each round every opponent chooses in turn
+# order, and only then all of it happens (CR 101.4). First p2 sacrifices, p3 discards and p4, with neither, loses 3;
+# then p2 has only a card left, p3 only a permanent, and p3 would rather lose 3. Four seats.
+scenario a-real-repeated-loss-is-chosen-round-by-round-by-every-opponent
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag choice oracle multiplayer
+def "Card A" oracle 30a0a6c2-1fbb-4784-ab96-22611d57e62c
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @spell
+mana p1 {2}{B}{B}
+card p2 battlefield "Plain Bear" as @a2
+card p2 hand "Plain Bear" as @b2
+card p3 battlefield "Plain Bear" as @a3
+card p3 hand "Plain Bear" as @b3
+life p2 40
+life p3 40
+life p4 40
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell x 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @a2
+
+[expect]
+zone @a2 battlefield
+
+[actions]
+p3 choose done
+p3 choose @b3
+
+[expect]
+zone @a2 graveyard
+zone @b3 graveyard
+zone @b2 hand
+zone @a3 battlefield
+life p2 40
+life p3 40
+life p4 37
+
+[actions]
+p2 choose @b2
+
+[expect]
+zone @b2 hand
+
+[actions]
+p3 choose done
+
+[expect]
+decision p1 priority main1
+zone @b2 graveyard
+zone @a3 battlefield
+life p1 40
+life p2 40
+life p3 37
+life p4 34

@@ -1,7 +1,7 @@
 # A phased-out permanent is treated as though it does not exist (CR 702.26b):
 # when two creatures enter together and one phases out before the batch
-# triggers resolve, FOR_EACH_OBJ over the event group skips the phased-out
-# creature and COUNT over the event group counts only the phased-in one.
+# triggers resolve, the phased-out creature gets no counter. How many
+# creatures entered stays as it was: it counts for the life (CR 608.2h).
 scenario a-phased-out-group-member-is-not-acted-on
 cites 702.26b
 source cr-rule 702.26b
@@ -46,4 +46,4 @@ zone @b battlefield
 phased-out @b
 now-counter @a +1/+1 1
 counter @b +1/+1 0
-life p1 21
+life p1 22

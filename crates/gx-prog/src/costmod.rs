@@ -1,5 +1,5 @@
-//! `gx-prog::costmod`: a face's changes to what spells cost (CR 601.2f,
-//! 118.7), as casting reads them (`gx_view::ce::part::Program::cost_mods`).
+//! `gx-prog::costmod`: a face's changes to what spells and activated abilities cost (CR 601.2f,
+//! 602.2b, 118.7), as casting and activating read them (`gx_view::ce::part::Program::cost_mods`).
 //!
 //! One [`CostMod`] is a static ability: which seats' spells it changes
 //! ([`flag::YOU`], [`flag::OPPONENTS`], both for every player), whether it
@@ -49,15 +49,33 @@ pub mod flag {
     /// [`super::CostMod::per_counter`] is a kind of counter the caster has, not one on
     /// the source (CR 122.1, 601.2f).
     pub const PER_SEAT_COUNTER: u16 = 1024;
+    /// The pips are multiplied by the tally [`super::CostMod::tally`] of this turn
+    /// (`gx_prog::spell::tally`) of the modifier's controller, of every seat with `EVERY_SEAT`, or
+    /// summed over the other seats with `ANY_OPPONENT` (CR 601.2f, 500.4). Never with
+    /// [`super::CostMod::nth`].
+    pub const PER_TALLY: u16 = 2048;
+    /// The pips are multiplied by the number of the modifier's source: the power of a permanent
+    /// (CR 208.1), or what the effect that gives a player the modifier kept as it was made
+    /// (`gx_prog::player_rule::kept::NUMBER`, CR 608.2h). Less than 0 is 0 (CR 107.1b).
+    pub const PER_NUMBER: u16 = 4096;
+    /// It changes the next spell it covers alone, so that spell's cast ends the effect that gives a player
+    /// the modifier (CR 601.2i, 611.2a). Never on a permanent's own modifier.
+    pub const NEXT_SPELL: u16 = 8192;
+    /// It changes what activated abilities cost, and no spell (CR 602.2b): those of the sort
+    /// [`super::CostMod::which`] that the seats of [`YOU`] and [`OPPONENTS`] activate, and the filter
+    /// tests their source, or with [`TARGETING`] their target. Only generic mana.
+    pub const ABILITIES: u16 = 16384;
 }
 
-/// Bits of [`CostMod::grant`]: a tap-pay casting ability granted to matching
-/// spells (CR 702.51a, 613.1f).
+/// Bits of [`CostMod::grant`]: a casting payment ability granted to matching
+/// spells (CR 702.51a, 702.66a, 613.1f).
 pub mod grant {
     /// Granted convoke (CR 702.51a): tap creatures for WUBRG or generic.
     pub const CONVOKE: u8 = 1;
     /// Granted improvise (CR 702.126a): tap artifacts for generic.
     pub const IMPROVISE: u8 = 2;
+    /// Granted delve (CR 702.66a): exile graveyard cards for generic.
+    pub const DELVE: u8 = 4;
 }
 
 /// Most cost modifiers one face has.
@@ -91,8 +109,16 @@ pub struct CostMod {
     /// [`Self::tally`] counts (CR 601.2f, 601.2i).
     pub nth: u8,
     /// With [`Self::nth`], the tally of the casts (`gx_prog::spell::tally`): a fixed one or a
-    /// watch of edge `CAST`.
+    /// watch of edge `CAST`. With [`flag::PER_TALLY`], the tally that is counted.
     pub tally: u16,
+    /// The condition it holds under (CR 611.3a), as the rules about players name theirs
+    /// ([`crate::player_rule::gate`]): 0 for none.
+    pub when: u8,
+    /// With [`flag::ABILITIES`], which abilities: the word of `gx_prog::spell::ability_sort`.
+    pub which: u8,
+    /// A reduction that cannot reduce the whole mana cost below this many mana while the cost
+    /// is not zero (CR 601.2f): 0 for none.
+    pub floor: u8,
 }
 
 impl CostMod {
@@ -107,5 +133,8 @@ impl CostMod {
         counted: Filter::ANY,
         nth: 0,
         tally: 0,
+        when: 0,
+        which: 0,
+        floor: 0,
     };
 }

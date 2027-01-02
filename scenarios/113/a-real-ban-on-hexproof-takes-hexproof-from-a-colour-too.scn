@@ -1,0 +1,77 @@
+# The ban on hexproof (Oracle id 79254223-3fa6-4b7c-8163-1e48bf5cb708) bars "hexproof from" a quality too (CR 702.11e): a creature
+# with hexproof from blue is a legal target of a blue spell of an opponent. A spell gives the bear no hexproof, also when the ban
+# leaves later in the turn; the printed ability of the other is back then.
+scenario a-real-ban-on-hexproof-takes-hexproof-from-a-colour-too
+cites 113.11 702.11e
+source cr-rule 113.11
+seats 4
+format commander
+tag keyword multiplayer oracle layers target
+def "Hide Tyrant" oracle 79254223-3fa6-4b7c-8163-1e48bf5cb708
+def "Blue Web" oracle 2e7c3881-6fa6-4fd2-ae86-9e3a0fcecdbd
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Cover Up" oracle 143d3fcf-2152-4911-b95a-d23b91662f33
+def "Kite Harness" oracle 6a4068b0-fb4f-429c-a94e-47849f3eb7ef
+
+[setup]
+card p1 battlefield "Hide Tyrant" as @ban
+card p2 battlefield "Blue Web" as @web
+card p2 battlefield "Moss Bear" as @bear
+card p2 hand "Cover Up" as @cover
+card p1 hand "Kite Harness" as @kite
+card p1 hand "Kite Harness" as @kite2
+mana p2 {G}
+mana p1 {U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @cover target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+not-keyword @bear hexproof
+
+[actions]
+p1 cast @kite
+
+[expect]
+offered target @web
+offered target @bear
+
+[actions]
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DESTROY @ban
+
+[expect]
+not-keyword @bear hexproof
+
+[actions]
+p1 cast @kite2
+
+[expect]
+not-offered target @web
+offered target @bear
+
+[actions]
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @kite2 @bear
+has-keyword @bear flying

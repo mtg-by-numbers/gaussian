@@ -1,0 +1,47 @@
+# A planeswalker enters with its printed loyalty, and what returns it gives it one more loyalty counter. Both are one event,
+# and the permanent that puts one more adds one to it once (CR 614.5, 306.5b).
+scenario a-real-planeswalker-returned-with-one-more-loyalty-gets-one-more-once
+cites 614.5
+source cr-rule 614.5
+seats 4
+format commander
+tag replace counter oracle
+def "Any Adder" oracle 699610c9-c991-4faf-b712-d015ef0799ad
+def "Walker" oracle 113fc13a-6df9-4eed-b9d4-002a85a036a1
+def "Way Home" oracle 3aeba3c2-5517-4870-8802-29b0fa70ffae
+
+[setup]
+card p1 battlefield "Any Adder"
+mana p1 {W}{W}{W}{U}{U}{U}{B}{B}{B}{R}{R}{R}{G}{G}{G}{C}{C}{C}{C}{C}{C}{C}{C}
+card p1 battlefield "Walker" as @s counter loyalty 3
+card p1 hand "Way Home" as @r
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r
+p1 choose target @s
+p1 choose done
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @s loyalty 4

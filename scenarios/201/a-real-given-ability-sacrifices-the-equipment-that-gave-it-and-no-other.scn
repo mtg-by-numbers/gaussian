@@ -1,0 +1,89 @@
+# "Sacrifice" and "deals damage" with the name of the Equipment that gives the ability mean that very
+# Equipment (CR 201.5a), not another one of its name on the same creature. The creature has the ability
+# twice, once from each of two of the same real Equipment (Oracle id cd3d1e5d-db12-4878-92a2-23eb8d23eaf3).
+# The second is used: that one is sacrificed as the cost and deals the damage, so the lifelink of the
+# creature (Oracle id 1c385880-3eea-45c8-8e89-330ad8ad92b1) gains nothing. In the next turn of p1 the first one
+# is used in response to its own destruction. Four seats.
+scenario a-real-given-ability-sacrifices-the-equipment-that-gave-it-and-no-other
+cites 201.5a 701.21a 602.2b
+source cr-rule 201.5a
+seats 4
+format commander
+tag grant activate cost oracle attach multiplayer
+def "Stand-in Torch" oracle cd3d1e5d-db12-4878-92a2-23eb8d23eaf3
+def "Stand-in Sloth" oracle 1c385880-3eea-45c8-8e89-330ad8ad92b1
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Smash" oracle b5f4b732-099c-46e7-a03d-d8e4c78245b8
+
+[setup]
+card p1 battlefield "Stand-in Sloth" as @host
+card p1 battlefield "Stand-in Torch" as @one attached @host
+card p1 battlefield "Stand-in Torch" as @two attached @host
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Torch" as @other attached @bear
+card p2 hand "Stand-in Smash" as @kill
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p2 {R}
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @host 0
+offered activate @host 1
+
+[actions]
+p1 activate @host ability 1 target p2
+
+[expect]
+offered choose @two
+not-offered choose @one
+
+[actions]
+p1 choose @two
+
+[expect]
+zone @two graveyard
+zone @one battlefield
+attached @one @host
+tapped @host
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+life p1 40
+zone @other battlefield
+
+[actions]
+p1 pass
+p2 cast @kill target @other
+p2 pass
+p3 pass
+p4 pass
+p1 activate @bear ability 0 target p3 sacrifice @other
+
+[expect]
+zone @other graveyard
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 38
+zone @one battlefield
+zone @kill graveyard

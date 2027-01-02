@@ -1,0 +1,40 @@
+# A second copy of a legendary Equipment (Oracle id
+# e3955573-3db5-490e-903e-65e0172a9202) enters and goes to the graveyard to
+# the legend rule before its enters trigger resolves. Because the Equipment has
+# left the battlefield, attaching it to the targeted creature is impossible
+# (CR 701.3b), so no yes-or-no choice is posed (CR 608.2d).
+scenario a-real-optional-attach-is-not-asked-when-the-equipment-has-left
+cites 608.2d
+source cr-rule 608.2d
+seats 2
+format standard
+tag trigger attach choice oracle
+def "Card A" oracle e3955573-3db5-490e-903e-65e0172a9202
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card B" as @host
+card p1 battlefield "Card A" as @first
+card p1 hand "Card A" as @second
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {4}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @second
+p1 pass
+p2 pass
+p1 choose @first
+p1 order 0
+p1 choose target @host
+p1 choose target @host
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main1
+zone @second graveyard

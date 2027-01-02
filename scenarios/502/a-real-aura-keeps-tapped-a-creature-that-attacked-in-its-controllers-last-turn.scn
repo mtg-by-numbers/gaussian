@@ -1,0 +1,55 @@
+# CR 502.3, 508.1: p1's real Aura is on p2's creature. That creature and another of p2's attack in p2's
+# turn: in p2's next untap step only the other one untaps. In the one after, both have not attacked in p2's
+# last turn and the enchanted one untaps too.
+scenario a-real-aura-keeps-tapped-a-creature-that-attacked-in-its-controllers-last-turn
+cites 502.3 508.1
+source cr-rule 502.3
+seats 4
+format commander
+tag combat static turn multiplayer oracle
+def "Sea Tangle" oracle 06ba313f-50b4-4e84-a8e0-b6dda47225f2
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Ash Bear" as @c
+card p1 battlefield "Sea Tangle" attached @c
+card p2 battlefield "Ash Bear" as @d
+turn p2 begin-combat
+priority p2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @c p3
+p2 attack @d p3
+
+[expect]
+attacking @c
+
+[actions]
+p2 pass-to p3 upkeep
+p3 pass-to p2 upkeep
+
+[expect]
+tapped @c
+untapped @d
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p3 upkeep
+p3 pass-to p2 upkeep
+
+[expect]
+untapped @c
+untapped @d

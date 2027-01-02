@@ -124,7 +124,7 @@ fn hurts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if gx_state::mutant::on("paid-mana-ability-source-life-unread") {
         return Some(0);
     }
-    let (ab, _) = plain::ability_in(&*cx.d, cx.env.derive.prog, at, s, i)?;
+    let (ab, _) = plain::ability_in(cx, at, s, i)?;
     let (_, n) = amount(cx, s, &ab).ok()??;
     Some(n.into())
 }
@@ -134,7 +134,10 @@ fn hurts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// could take the life first; what the source itself takes, [`quick`] keeps apart ([`hurts`]).
 pub(super) fn lone(prog: &dyn Program, ab: &Ability<'_>) -> bool {
     ab.costs.iter().all(|l| match l.kind {
-        leg::SACRIFICE_SELF | spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_EXILE => true,
+        leg::SACRIFICE_SELF
+        | spell_legs::MOVE_SELF
+        | spell_legs::MOVE_SELF_EXILE
+        | spell_legs::MOVE_SELF_BOTTOM => true,
         leg::LIFE => !prog.has_mana_trigger(),
         _ => question::passive(l),
     })
@@ -180,11 +183,12 @@ fn idle<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> bool {
     let prog = cx.env.derive.prog;
     let at = plain::face_of(cx.g, &*cx.d, prog, s);
-    let waits = |o: &Ability<'_>| o.cost == ab.cost && !flex::any(o) && !super::reduces_each(o);
+    let waits =
+        |o: &Ability<'_>| o.cost == ab.cost && !flex::any(o) && !super::costs::reduce::moves(o);
     while want != 0 {
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
-        if !plain::ability_in(&*cx.d, prog, at, s, i).is_some_and(|(o, _)| waits(&o)) {
+        if !plain::ability_in(cx, at, s, i).is_some_and(|(o, _)| waits(&o)) {
             return false;
         }
     }
@@ -353,12 +357,13 @@ fn word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         PlainLookup::Fallback if left.open => return Some(None),
         PlainLookup::Fallback | PlainLookup::Miss => {}
     }
-    let (other, own) = plain::ability_in(&*cx.d, prog, at, s, i)?;
+    let (other, own) = plain::ability_in(cx, at, s, i)?;
     let w = (own && matches!(look, PlainLookup::Miss))
         .then(|| plain_word(prog, &other))
         .flatten();
     if w.is_none() && (taps || !other.tap) {
-        let costs = other.cost != [0; 8] && !flex::any(&other) && !super::reduces_each(&other);
+        let costs =
+            other.cost != [0; 8] && !flex::any(&other) && !super::costs::reduce::moves(&other);
         left.fed |= costs;
         left.open |= !costs;
     }

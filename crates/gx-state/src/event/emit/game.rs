@@ -6,7 +6,7 @@ use super::*;
 impl<B: MarkOps> Regions<'_, B> {
     /// `GameOver` (CR 104.2): `b` is the winners' seat mask, empty on a draw
     /// (CR 104.4a). Sets `winners` and `flags.game_over`; a game that is
-    /// already over cannot end again.
+    /// already over cannot end again. What lies face down is revealed (CR 708.9).
     pub(super) fn fold_game_over(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::GameOver;
         let all = (1u32 << self.n) - 1;
@@ -16,6 +16,7 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         self.save_header(header_at::WINNERS, 1, ev.batch)?;
         self.save_header(header_at::FLAGS, 1, ev.batch)?;
+        self.reveal_down(ev.batch)?;
         self.header.seat_fields[header_at::WINNERS] = ev.b as u8;
         self.header.seat_fields[header_at::FLAGS] = flags | verify::GAME_OVER;
         Ok((ObjRef::NONE, Touched::default()))

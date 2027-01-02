@@ -1,0 +1,50 @@
+# CR 603.2, 508.1, 613.4c: a real 1/1 creature (Oracle id
+# f4e61b03-e6c8-4751-9720-b91fdecd57da) gets a +1/+1 counter whenever a token
+# its controller controls enters, and on attack gives another attacking
+# creature +X/+X until end of turn where X is its power.
+scenario real-token-etb-counter-attack-pump-f4e61b03
+cites 603.3
+source cr-rule 603.3
+seats 2
+format duel
+tag oracle trigger token counter combat
+def "Stand-in Tree" oracle f4e61b03-e6c8-4751-9720-b91fdecd57da
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Make" oracle 35df2d01-2f9f-49a7-8fa1-cfaa52e5c7b6
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Tree" as @tree
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 hand "Stand-in Make" as @make
+card p2 battlefield "Red Peak" as @mtn
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {4}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @make target @mtn
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+counter @tree +1/+1 1
+power @tree 2
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @tree p2
+p1 attack @bear p2
+p1 choose target @bear
+p1 pass
+p2 pass
+
+[expect]
+power @bear 4
+toughness @bear 4

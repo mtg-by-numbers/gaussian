@@ -4,7 +4,7 @@
 //! any id of the run, `NE` when it has none. Runs are sorted and
 //! deduplicated, and two equal runs in one filter share one.
 
-use super::{Filter, SUBTYPE_CELLS, Subtypes};
+use super::{Atom, Filter, SUBTYPE_CELLS, Subtypes, atom, cmp, needs};
 
 /// Subtype ids a filter's runs hold, at most.
 pub const MAX_SUBS: usize = 24;
@@ -18,13 +18,13 @@ pub const OBJECT_SUBTYPE_CELLS: usize = 8;
 /// An object's subtype ids, empty cells 0.
 pub type ObjectSubtypes = [u16; OBJECT_SUBTYPE_CELLS];
 
-/// A face's subtype cells as an object's: the four first, the rest empty.
+/// A face's subtype cells as an object's: its own first, the rest empty.
 pub const fn object_subtypes(face: Subtypes) -> ObjectSubtypes {
-    let [a, b, c, d] = face;
-    [a, b, c, d, 0, 0, 0, 0]
+    let [a, b, c, d, e, f] = face;
+    [a, b, c, d, e, f, 0, 0]
 }
 
-const _: () = assert!(SUBTYPE_CELLS == 4 && OBJECT_SUBTYPE_CELLS == 8);
+const _: () = assert!(SUBTYPE_CELLS == 6 && OBJECT_SUBTYPE_CELLS == 8);
 
 impl Filter {
     /// The run an atom `value` names; empty for a value that names none.
@@ -67,6 +67,32 @@ impl Filter {
         self.subs_n = (used + len) as u8;
         // Fits: used + len <= MAX_SUBS (the slice above), so the pack stays under 0x8000.
         Some((used | len << 8) as i16)
+    }
+
+    /// An atom that no object without one of its subtypes passes, whatever else this asks: an atom of every clause.
+    /// None where creature types are compared with another object's, which the object's own cells do not tell.
+    pub fn asks_subtype(&self) -> Option<&Atom> {
+        if !self.reads_subtypes() || self.needs & (needs::ATTACHED | needs::TARGETS) != 0 {
+            return None;
+        }
+        let every = (1u8 << self.n) - 1;
+        let mut atoms = self.atoms.iter().take(self.atoms_n.into());
+        atoms.find(|a| {
+            matches!(a.kind, atom::SUBTYPE | atom::SUBTYPE_IN)
+                && a.cmp == cmp::EQ
+                && a.clauses & every == every
+        })
+    }
+
+    /// Whether an object with the subtypes `have` has one that the atom `a` names (CR 205.3). An id is never 0, the
+    /// empty cell.
+    #[inline(always)]
+    pub fn has_subtype(&self, a: &Atom, have: &ObjectSubtypes) -> bool {
+        if a.kind == atom::SUBTYPE {
+            a.value != 0 && have.contains(&(a.value as u16))
+        } else {
+            self.subs_hit(a.value, have)
+        }
     }
 
     /// Whether any of `have` is in the run `value` names.

@@ -1,0 +1,74 @@
+# CR 712.15, 603.2: a real double-faced 2/2 creature (Oracle id
+# f40e6bbf-1fed-4ec5-869d-18c2dd396d14) gains +1/+1 counters equal to an
+# opponent's dying creature's power, may transform when attacking into a 3/2
+# with trample and lifelink, and returns tapped front-face-up when the back
+# face dies.
+scenario real-dfc-attack-transform-return-f40e6bbf
+cites 712.15
+source cr-rule 712.15
+seats 2
+format duel
+tag oracle dfc transform trigger keyword
+def "Stand-in Beast" oracle f40e6bbf-1fed-4ec5-869d-18c2dd396d14
+def "Stand-in Kill" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Stand-in Brute" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Beast" as @v
+card p2 battlefield "Stand-in Brute" as @b
+card p1 hand "Stand-in Kill" as @k1
+card p1 hand "Stand-in Kill" as @k2
+card p1 battlefield "Stand-in Swamp" as @sw1
+card p1 battlefield "Stand-in Swamp" as @sw2
+card p1 battlefield "Stand-in Swamp" as @sw3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {1}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+# Kill opponent's 3/3 -> front face gains 3 +1/+1 counters.
+p1 cast @k1 target @b
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+counter @v +1/+1 3
+power @v 5
+
+[actions]
+# Attack and transform -> back face keeps counters (3/2 + 3 = 6/5), trample, lifelink.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @v p2
+p1 pass
+p2 pass
+p1 choose yes
+
+[expect]
+back-face-up @v
+has-keyword @v trample
+has-keyword @v lifelink
+counter @v +1/+1 3
+power @v 6
+
+[actions]
+# Kill back face -> returns tapped, front face up, 0 counters.
+p1 cast @k2 target @v pay @sw1 pay @sw2 pay @sw3
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @v battlefield
+front-face-up @v
+tapped @v
+counter @v +1/+1 0
+power @v 2

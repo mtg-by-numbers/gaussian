@@ -1,0 +1,33 @@
+# Oracle id 0bdddaf9-579a-4588-b5b3-faa189d4bdcc has lifelink from an Aura and deals 1 damage to each of three opponents: 3 life from
+# lifelink as the damage is dealt, and 3 for the damage dealt this way (CR 608.2h, 120.3f).
+scenario a-real-upkeep-damage-with-lifelink-gains-both-amounts
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag damage life lifelink oracle multiplayer
+def "Night Leech" oracle 0bdddaf9-579a-4588-b5b3-faa189d4bdcc
+def "Life Thread" oracle 7d3c25bb-5175-4fb1-992f-62a44722f535
+
+[setup]
+card p1 battlefield "Night Leech" as @leech
+card p1 battlefield "Life Thread" attached @leech
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 main1
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 46
+life p2 39
+life p3 39
+life p4 39

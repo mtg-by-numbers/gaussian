@@ -285,6 +285,7 @@ impl AttackTaxState {
                     {
                         continue;
                     }
+                    // Not priced here: a number that is counted, and a quality that the creature must have.
                     if check.kind == CombatCheckKind::AttackCost
                         && !is_zero_pips(&check.pips)
                         && let Some(dst) = rows.get_mut(n_rows)
@@ -350,12 +351,17 @@ impl AttackTaxState {
                 CombatScope::AttackingYouOrYours => {
                     target_seat == row.ctl && (target_is_player || target_is_walker)
                 }
+                CombatScope::AttackingYours => target_seat == row.ctl && target_is_walker,
                 CombatScope::SelfOnly => slot == row.slot,
                 CombatScope::Attached => row.attached != u16::MAX && slot == row.attached,
                 CombatScope::YourCreatures => atk_ctl == row.ctl,
                 CombatScope::OpponentsCreatures => atk_ctl != row.ctl,
                 CombatScope::AllCreatures => true,
-                CombatScope::BlockingThis | CombatScope::BlockingYours => false,
+                // No cost to attack is about one of these.
+                CombatScope::BlockingThis
+                | CombatScope::BlockingAttached
+                | CombatScope::BlockingYours
+                | CombatScope::ThatPlayers => false,
             };
             if hit {
                 add_pips(&mut total, &row.check.pips);

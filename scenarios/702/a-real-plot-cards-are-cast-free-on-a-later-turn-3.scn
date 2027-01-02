@@ -1,0 +1,72 @@
+# Plot (CR 702.170): each card is plotted from the hand; that turn it can not be cast, and on its
+# owner's next turn it is cast from exile with no mana.
+scenario a-real-plot-cards-are-cast-free-on-a-later-turn-3
+cites 702.170d
+source cr-rule 702.170d
+seats 2
+format duel
+tag keyword oracle
+def "Plot Card 1" oracle 186bfdac-ce9c-476f-89b6-ef467487fca5
+def "Plot Card 2" oracle 445cd4bd-ba7c-42a2-a794-42aed823d0d3
+
+[setup]
+card p1 hand "Plot Card 1" as @s1
+card p1 hand "Plot Card 2" as @s2
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}{G}{G}{G}{C}{C}{C}{C}{C}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+playable @s1 plot
+playable @s2 plot
+
+[actions]
+p1 play @s1 plot
+p1 play @s2 plot
+
+[expect]
+zone @s1 exile
+not-castable-as @s1 plotted
+zone @s2 exile
+not-castable-as @s2 plotted
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+decision p1 priority main1
+pool p1 0
+castable-as @s1 plotted
+castable-as @s2 plotted
+
+[actions]
+p1 cast @s1 face 2 as impulse
+
+[expect]
+zone @s1 stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @s1 graveyard
+
+[actions]
+p1 cast @s2 face 2 as impulse
+
+[expect]
+zone @s2 stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @s2 battlefield
+

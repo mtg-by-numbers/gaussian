@@ -32,7 +32,8 @@ pub mod prop {
     /// or a non-attacker (CR 120.3, 506.3, 508.1b, 608.2b).
     pub const ATTACKED: u8 = 14;
     /// 1 if the seat the operand names holds the monarch designation, else 0
-    /// (CR 726.2, 726.3): no monarch at all reads 0 for every seat.
+    /// (CR 726.2, 726.3): no monarch at all reads 0 for every seat. The high
+    /// byte of `GET` names another designation by its id (CR 727.2).
     pub const MONARCH: u8 = 15;
     /// 1 if the seat the operand names declared an attacker this turn, else
     /// 0 (CR 508.1, 508.4: "if you attacked this turn"; a creature put onto
@@ -122,7 +123,9 @@ pub mod prop {
     pub const DUNGEONS_DONE: u8 = 36;
     /// The bit `1 << seat` of the seat the operand names, so a routine can
     /// keep an answer for each seat in a mask that holds whoever leaves the
-    /// game meanwhile (CR 104.3a, 800.4a); the operand is a seat.
+    /// game meanwhile (CR 104.3a, 800.4a); the operand is a seat. With 1 + a seat set
+    /// ([`seats`](super::seats)) in the high byte: the seats of that set now, one bit each, and the
+    /// set above them ([`seats::KEPT`](super::seats::KEPT)).
     pub const SEAT_BIT: u8 = 37;
     /// The owner of the object the operand is attached to or, once that object left while the
     /// ability waited, of the object it was (CR 108.3, 608.2h).
@@ -144,11 +147,54 @@ pub mod prop {
     /// The excess damage dealt this turn to the object the operand names, also when it is gone,
     /// or to every permanent together when it names a seat (CR 120.10).
     pub const EXCESS: u8 = 43;
+    /// The source of the ability on the stack the operand names (CR 113.7a), a reference that may be
+    /// gone (CR 400.7); no value for a spell, an ability with no source or one that left the stack.
+    pub const SOURCE_OF: u8 = 44;
     /// 1 if the seat the operand names has an enduring story, else 0 (CR 702.195b).
     pub const ENDURING_STORY: u8 = 52;
     /// The object that gave the resolving ability to its source (CR 113.10, 201.5a), a reference
     /// that may be gone (CR 400.7); the operand is not read ([`crate::spell::names_giver`]).
     pub const GIVEN_BY: u8 = 53;
+    /// The other object of the event the resolving triggered ability is about (CR 603.2, 608.2h),
+    /// such as the spell or ability a permanent became the target of: a reference that may be gone
+    /// (CR 400.7); the operand is not read ([`crate::spell::names_other`]).
+    pub const EVENT_OTHER: u8 = 54;
+    /// The operand's Ring-bearer (CR 701.54a, 701.54e): the operand is a seat, the value the object
+    /// on the battlefield under its control that has the designation; none when there is none.
+    pub const RING_BEARER: u8 = 55;
+    /// How many times the resolving activated ability was activated this turn (CR 602.2, 602.5b);
+    /// the operand is not read ([`crate::spell::names_activations`]).
+    pub const ACTIVATED_THIS_TURN: u8 = 56;
+    /// What the players secretly chose for the resolving object, once revealed (CR 101.4): the high byte says what
+    /// is asked ([`super::secret`]). No value when there is no such answer.
+    pub const SECRET: u8 = 57;
+    /// The names of the object in one word ([`crate::table::name::both`]; CR 201.2, 709.5), as it is or
+    /// as it last existed (CR 608.2h); 0 for an object without a name.
+    pub const NAMES: u8 = 58;
+    /// How many creatures crewed the permanent this turn (CR 702.122b, 702.122c), those that have left
+    /// the battlefield too (CR 608.2h).
+    pub const CREWED_BY: u8 = 59;
+    /// What the last damage step this routine collected (`COLLECT_NEXT` with `COLLECT_DAMAGED`) dealt
+    /// (CR 120.3, 608.2c), by `GET`'s high byte: 0 the sum of the damage, any seat, not read; 1
+    /// whether it dealt any to the seat the operand names; 2 how many seats, the operand not read.
+    /// 0 in a routine that collected none. It is kept in the routine's own frame, so what resolves
+    /// in a frame above it changes nothing here, and reads 0 there.
+    pub const DEALT: u8 = 60;
+    /// How many creatures the permanent devoured as it entered (CR 702.82b), read once it has left too (CR
+    /// 608.2h): the mark its devour keeps.
+    pub const DEVOURED: u8 = 61;
+    /// How often the operand, a permanent, has mutated (CR 702.140c, 731.2): the spells merged with
+    /// it. One that is a copy of a merged permanent has not.
+    pub const TIMES_MUTATED: u8 = 62;
+    /// How many doors of the permanent are unlocked (CR 709.5c), 0 for one that is no Room; one that has left
+    /// the battlefield has none.
+    pub const DOORS: u8 = 63;
+    /// How many votes beyond the first the seat the operand names has in one vote (CR 701.38d): all of them, or
+    /// with 1 in the high byte those that it has to cast.
+    pub const MORE_VOTES: u8 = 64;
+    /// The counters a station cost puts on its permanent (CR 702.184a, 702.184c): the tapped creature's
+    /// toughness where a static rule makes it station by toughness, else its power.
+    pub const STATION_POWER: u8 = 45;
     /// Flag bit in `GET`'s operand high byte (`c >> 8`): read the member's
     /// last-known image captured by `MOVE_SET` (cause bit 8) for set register
     /// `(c >> 8) & 0x7F` (CR 608.2h, 400.7j).
@@ -157,6 +203,10 @@ pub mod prop {
     /// type bit `code - LKI_TYPE` (02-signature order, 16 codes from here),
     /// else 0 (CR 608.2h).
     pub const LKI_TYPE: u8 = 0x40;
+    /// 0 if the card left the battlefield beside another card of its permanent that is found first, else 1: one
+    /// melded or merged permanent is one object that moved (CR 713.8e, 731.3). With [`MOVED_LKI`]: whether the
+    /// image that the move kept is this card's own, so also for a card that went to a hidden zone.
+    pub const LEADS: u8 = LKI_TYPE + 16;
     /// The properties whose operand is a seat, read by `GET` from the seat's
     /// own fields or the game's header (`gx-core::exec::each`).
     pub const SEAT_PROPS: [u8; 14] = [
@@ -177,6 +227,22 @@ pub mod prop {
     ];
 }
 
+/// The high byte of `GET ... #SECRET` ([`prop::SECRET`]), and `REVEAL_ANSWERS`' operand.
+pub mod secret {
+    /// The answer of the seat the operand names; its first, had it more than one.
+    pub const OF_SEAT: u8 = 0;
+    /// The highest answer; the operand isn't read.
+    pub const MOST: u8 = 1;
+    /// The lowest answer; the operand isn't read.
+    pub const LEAST: u8 = 2;
+    /// How many answers are the one the operand holds.
+    pub const HOW_MANY: u8 = 3;
+    /// `REVEAL_ANSWERS`: every player sees every answer now.
+    pub const SHOW: u16 = 0;
+    /// `REVEAL_ANSWERS`: the resolution is done with them.
+    pub const FORGET: u16 = 1;
+}
+
 /// Query codes carried in `GET #MANA_SPENT`'s high byte and in
 /// [`crate::spell::cond::MANA_SPENT`] (CR 601.2h, 207.2c, 105.4).
 pub mod mana_spent {
@@ -192,6 +258,9 @@ pub mod mana_spent {
     pub const COLOURS: u8 = 0x80;
     /// Greatest number of mana of any single colour (WUBRG) spent to cast it.
     pub const MAX_COLOUR: u8 = 0x81;
+    /// Mana made by the sources of question `k` of `Program::mana_sources`: `FROM + k`, `k` below
+    /// [`crate::mana_rider::SOURCES`] (CR 106.3, 601.2h).
+    pub const FROM: u8 = 0x82;
     /// Flag in [`crate::spell::Cond::tally_id`] high byte: read the event's
     /// subject object rather than the ability's source (CR 603.2).
     pub const EVENT_SUBJECT: u16 = 0x0100;
@@ -201,6 +270,11 @@ pub mod mana_spent {
     pub const VS_POWER: u16 = 0x0200;
     /// Flag in the same id: compare with the source's toughness (CR 702.191a).
     pub const VS_TOUGHNESS: u16 = 0x0400;
+    /// Flag in the same id: compare with the mana value of the spell itself, its X counted (CR 202.3e).
+    pub const VS_MANA_VALUE: u16 = 0x0800;
+    /// Flag in the same id, with a [`FROM`] code: only when the ability's source is the permanent whose mana of that
+    /// question its controller had (CR 106.3: "using mana produced by this").
+    pub const BY_ITSELF: u16 = 0x1000;
 }
 
 /// `FOR_EACH_SEAT`'s `filter` codes: which seats the loop visits, in turn
@@ -215,6 +289,16 @@ pub mod seats {
     /// Every seat still in the game, the ability's controller first (CR 701.38a). Every other set
     /// is visited from the active player (CR 101.4).
     pub const FROM_YOU: u16 = 3;
+    /// The players the resolving object's run word still names as targets (CR 115.4, 608.2b); the high byte is the entry
+    /// of its targets run the picks start at, as `RUN_WORD` names it.
+    pub const PICKED: u16 = 4;
+    /// Every opponent of the ability's controller, the next player in turn order after that controller first
+    /// (CR 101.4): "starting with the next opponent in turn order, each opponent ...". SLOTS: 12-29 bugs 1 `PICKED` = 4,
+    /// next free 5.
+    pub const OPPONENTS_FROM_YOU: u16 = 5;
+    /// Where the set stands in a word that keeps who was in it, one bit a seat below: a
+    /// `FOR_EACH_SEAT` over a register visits those, whoever leaves meanwhile (CR 800.4g).
+    pub const KEPT: u32 = 8;
 }
 
 /// `COUNT_DISTINCT`'s index codes: the property whose different values are counted, or (the
@@ -242,6 +326,16 @@ pub mod values {
     pub const COLOUR_PAIRS: u8 = 9;
     /// The kinds of counters on them (CR 122.1).
     pub const COUNTER_KINDS: u8 = 10;
+    /// The planeswalker types (CR 205.3j).
+    pub const PLANESWALKER_TYPES: u8 = 11;
+    /// The names of their unlocked doors (CR 709.5, 709.5j).
+    pub const DOOR_NAMES: u8 = 12;
+    /// The size of the largest group with a card type in common (CR 205.2a).
+    pub const ONE_CARD_TYPE: u8 = 13;
+    /// The size of the largest group whose sets of card types are equal (CR 205.2a).
+    pub const ONE_TYPE_SET: u8 = 14;
+    /// The permanent types among the objects (CR 110.4): the six, one object can have several.
+    pub const PERMANENT_TYPES: u8 = 15;
     /// Set beside a code: the routine's own source is left out ("other").
     pub const OTHER: u8 = 0x80;
     /// Set beside a code: the members of a set register are counted, not the objects a filter
@@ -276,7 +370,7 @@ pub mod values {
             false => None,
         };
         let most = if set.is_some() { REGISTERS } else { 1 };
-        if prop > COUNTER_KINDS || reg >= most {
+        if prop > PERMANENT_TYPES || reg >= most {
             return None;
         }
         Some(Asked {

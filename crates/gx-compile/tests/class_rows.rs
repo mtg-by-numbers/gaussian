@@ -134,6 +134,8 @@ fn compile_class_maps_levels_and_appends_sorcery_bars() {
             trigger_min: vec![2],
             ability_req: vec![(3, 0), (0, 2), (0, 3)],
             rule_min: Vec::new(),
+            repl_min: Vec::new(),
+            cost_min: Vec::new(),
         })
     );
 
@@ -285,6 +287,8 @@ fn compile_class_handles_empty_level_and_bar_colour_identity() {
             trigger_min: Vec::new(),
             ability_req: vec![(0, 2), (0, 3)],
             rule_min: Vec::new(),
+            repl_min: Vec::new(),
+            cost_min: Vec::new(),
         })
     );
     // Commander colour identity includes mana symbols in level-up bars (CR 903.4).
@@ -432,18 +436,6 @@ fn compile_class_refuses_ungated_abilities_at_level_2_and_3() {
     let st = Subtypes::default();
     let cases: Vec<(&str, Ability, &[&str])> = vec![
         (
-            "CostMod",
-            Ability::CostMod(Box::new(CostMod {
-                who: Who::You,
-                spells: Filter::Type(CardType::Creature),
-                pips: vec![(None, 1)],
-                increase: false,
-                scale: Scale::Fixed,
-                coloured_only: false,
-            })),
-            &[],
-        ),
-        (
             "Casting",
             Ability::Casting(Box::new(Casting::ReduceSelf(vec![(None, 1)]))),
             &[],
@@ -558,12 +550,14 @@ fn compile_class_allows_face_wide_abilities_at_level_1() {
             ..Entry::default()
         })),
         Ability::CostMod(Box::new(CostMod {
+            of: gx_ir::costred::Priced::Spells,
             who: Who::You,
             spells: Filter::Type(CardType::Creature),
             pips: vec![(None, 1)],
             increase: false,
             scale: Scale::Fixed,
             coloured_only: false,
+            cond: None,
         })),
         Ability::Static(StaticAbility {
             scope: Scope::This,
@@ -583,6 +577,8 @@ fn compile_class_allows_face_wide_abilities_at_level_1() {
             trigger_min: vec![2],
             ability_req: vec![(0, 2)],
             rule_min: Vec::new(),
+            repl_min: Vec::new(),
+            cost_min: vec![1],
         })
     );
 }
@@ -602,4 +598,49 @@ fn a_rule_about_the_player_has_its_level() {
     let row = compile_class(&card, &bars, &Subtypes::default()).expect("compiles");
     assert_eq!(row.player_rules.len(), 2);
     assert_eq!(row.class.expect("a Class").rule_min, [1, 2]);
+}
+
+/// CR 717.2a: a replacement of level 2 says so, beside one of level 1.
+#[test]
+fn a_replacement_has_its_level() {
+    use gx_ir::put_counters::{CounterChange, PutCounters, Putter};
+    let more = |n| {
+        Ability::Replacement(gx_ir::ability::Repl::PutCounters(Box::new(PutCounters {
+            kind: None,
+            objects: Some(Filter::Type(CardType::Creature)),
+            players: None,
+            by_effect: false,
+            by: Putter::You,
+            change: CounterChange::Plus(n),
+        })))
+    };
+    let (card, bars) = class_with_level2(vec![more(1)], more(2), &[]);
+    let row = compile_class(&card, &bars, &Subtypes::default()).expect("compiles");
+    assert_eq!(row.repl.len(), 2);
+    assert_eq!(row.class.expect("a Class").repl_min, [1, 2]);
+}
+
+/// CR 717.2a: a cost change of level 2 says so, beside one of level 1.
+#[test]
+fn a_cost_change_has_its_level() {
+    let less = |ty| {
+        Ability::CostMod(Box::new(CostMod {
+            of: gx_ir::costred::Priced::Spells,
+            who: Who::You,
+            spells: Filter::Type(ty),
+            pips: vec![(None, 1)],
+            increase: false,
+            scale: Scale::Fixed,
+            coloured_only: false,
+            cond: None,
+        }))
+    };
+    let (card, bars) = class_with_level2(
+        vec![less(CardType::Creature)],
+        less(CardType::Artifact),
+        &[],
+    );
+    let row = compile_class(&card, &bars, &Subtypes::default()).expect("compiles");
+    assert_eq!(row.cost_mods.mods.len(), 2);
+    assert_eq!(row.class.expect("a Class").cost_min, [1, 2]);
 }

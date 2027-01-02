@@ -1,0 +1,33 @@
+# Oracle id 63193ad4-bbd2-4cc3-98e2-9f6b985e8ae7: the fifth counter kills it; its owner draws five and the other player loses five.
+scenario a-real-the-goat-dies-with-counters-and-its-owner-draws
+cites 102.3
+source cr-rule 102.3
+seats 2
+format duel
+tag activate oracle
+def "Card G" oracle 63193ad4-bbd2-4cc3-98e2-9f6b985e8ae7
+def "Card S" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+autopay
+card p2 battlefield "Card S" as @p2s0
+card p1 battlefield "Card G" as @g counter -1/-1 4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 activate @g ability 0
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+
+[expect]
+zone @g graveyard
+count p1 hand 5
+count p2 hand 1
+life p1 20
+life p2 15
+

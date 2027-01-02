@@ -1,0 +1,40 @@
+# One of the two Clues is still there at the end step, so the ability does not trigger and the card stays in exile
+# (CR 603.4, 607.2a; ruling 2025-10-02).
+scenario a-real-sleuth-keeps-the-card-in-exile-while-its-player-has-a-clue
+cites 607.2a 603.4
+source cr-rule 607.2a
+seats 2
+format duel
+tag trigger exile linked token oracle
+def "Quiet Sleuth" oracle 3492cee8-b854-449a-ada4-a4e8a4333d87
+def "Green Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Quiet Sleuth" as @s
+card p1 graveyard "Green Bear" as @b
+await @c1 "Clue"
+await @c2 "Clue"
+mana p1 {B}{B}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p1 choose @b
+p1 pass
+p2 pass
+p1 activate @c1
+p1 pass
+p2 pass
+p1 pass-to p1 end
+
+[expect]
+stack 0
+zone @b exile
+stale @c1
+subtype @c2 Clue
+life p1 18

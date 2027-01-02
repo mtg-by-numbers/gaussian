@@ -45,8 +45,8 @@ decision p1 choose
 zone @g exile
 
 [actions]
-p1 choose 0
-p1 choose 0
+p1 choose p2
+p1 choose p2
 
 [expect]
 tokens p1 2 creature

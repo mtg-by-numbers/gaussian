@@ -1,0 +1,66 @@
+# CR 707.2, 400.7: a land that an ability made a creature is exiled with a creature: 0a094c5f offers creature cards
+# that are in exile only, so the bear's card is offered and the land's is not.
+scenario a-real-planeswalker-does-not-offer-the-land-that-was-a-creature
+cites 707.2
+source cr-rule 707.2
+seats 4
+format commander
+tag oracle trigger copy exile
+def "Stand-in Walker" oracle 0a094c5f-cefb-4ba1-90c8-dd78ae8efe95
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Walking Field" oracle 6b3cc59a-7ea5-4eb5-9bf9-5a9c07f80e2b
+def "Stand-in Purge" oracle 69ef9308-bc25-4f3c-a5fd-1ebaed6e4842
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @walker counter loyalty 5
+card p1 battlefield "Stand-in Bear" as @mine
+card p1 battlefield "Stand-in Bear" token as @t1
+card p1 battlefield "Walking Field" as @land
+card p1 battlefield "Walking Field" token as @t2
+card p1 hand "Stand-in Purge" as @spell
+mana p1 {5}{W}{W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @land ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @t2
+
+[expect]
+zone @land exile
+zone @mine exile
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @mine
+not-offered choose @land
+not-offered choose @t1
+
+[actions]
+p1 choose @mine
+
+[expect]
+power @t2 2
+toughness @t2 2
+has-keyword @t2 flying
+stack 0

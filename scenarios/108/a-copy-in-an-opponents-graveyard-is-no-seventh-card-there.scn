@@ -1,0 +1,60 @@
+# Six real cards and a copy are six cards (CR 108.2), so the spell costs its whole {3} more.
+scenario a-copy-in-an-opponents-graveyard-is-no-seventh-card-there
+cites 108.2 601.2f
+source cr-rule 108.2
+seats 4
+format commander
+tag copy cost cast oracle
+
+def "Tax2" oracle 0c6c5336-9233-4ab1-9d55-79f20be7ea57
+def "Draw" oracle f290c2e4-ab52-44d4-bdeb-31aeb835b18d
+def "Stop2" oracle 16de96d0-a58e-42a7-9a13-45358542a246
+def "Twin" oracle 8f878efc-850f-43d2-a6fe-5ea8d1dd5afb
+def "Bolt" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p3 battlefield "Tax2" as @x1
+card p3 battlefield "Tax2" as @x2
+card p3 battlefield "Tax2" as @x3
+card p2 hand "Bolt" as @s
+card p2 hand "Twin" as @t
+card p2 graveyard "Green Land" x 5
+card p1 hand "Stop2" as @k
+card p1 hand "Draw" as @a
+mana p1 {10}{U}{U}
+mana p2 {6}{R}{U}{U}
+await-spell-copy @c @s
+card p1 library "Green Land" x 8
+card p2 library "Green Land" x 8
+card p3 library "Green Land" x 8
+card p4 library "Green Land" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @s target p1
+p2 cast @t target @s
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose p1
+p1 cast @k target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @a
+pool p1 3
+count p2 graveyard 7
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @a stack
+pool p1 0

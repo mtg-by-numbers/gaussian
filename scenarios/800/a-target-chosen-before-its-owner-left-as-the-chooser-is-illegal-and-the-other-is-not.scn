@@ -1,0 +1,45 @@
+# p1's ability targets p3's creature, and an opponent chooses its second target. p1 names p3, who leaves with the
+# creature. p4 is named next and chooses p2. As the ability resolves its first target is gone, and only p2 is dealt
+# damage (CR 608.2b, 800.4a).
+scenario a-target-chosen-before-its-owner-left-as-the-chooser-is-illegal-and-the-other-is-not
+cites 800.4g 601.2c
+source cr-rule 800.4g
+seats 4
+format commander
+tag oracle multiplayer concede target
+def "Card W" oracle 638eeb16-9e0e-4cc6-b97e-8ff0df81ca58
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card W" as @x
+card p2 battlefield "Card B" as @b
+card p3 battlefield "Card B" as @d
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x target @d
+p1 choose p3
+p3 concede
+
+[expect]
+decision p1 choose
+offered choose p4
+not-offered choose p3
+
+[actions]
+p1 choose p4
+p4 choose p2
+p1 pass
+p2 pass
+p4 pass
+
+[expect]
+stack 0
+life p2 39
+life p1 40
+stale @d

@@ -15,6 +15,7 @@ include!(env!("GX_GEN_EVENTS"));
 
 pub mod bytes;
 pub mod emit;
+pub mod plan_entry;
 pub mod verify;
 
 pub use emit::{
@@ -99,7 +100,8 @@ pub mod tally {
     /// The first of the open ids the `Tally` kind may write; below it, it
     /// writes only `CREATURES_DIED` and `NONLAND_ENTERED`.
     pub const FIRST: usize = 8;
-    /// The first `HISTORY` id (combat and `Act` history).
+    /// The first id no turn's start clears: what the row keeps of earlier turns (CR 500.1,
+    /// `gx_prog::spell::tally::Kept`). A `Tally` row of one of these sets it, and adds nothing.
     pub const HISTORY_FROM: usize = 60;
     /// Ids per seat.
     pub const COUNT: usize = 64;
@@ -110,8 +112,7 @@ pub mod tally {
             LIFE_GAINED | LIFE_LOST => facet::LIFE_TALLY,
             DRAWS => facet::DRAW_TALLY,
             CASTS | COMMANDER_CASTS => facet::CAST_TALLY,
-            CREATURES_DIED..=NONLAND_ENTERED | FIRST..HISTORY_FROM => facet::TALLY,
-            HISTORY_FROM..COUNT => facet::HISTORY,
+            CREATURES_DIED..=NONLAND_ENTERED | FIRST..COUNT => facet::TALLY,
             _ => facet::ALL,
         }
     }
@@ -145,7 +146,7 @@ pub mod push_ability {
 /// (0 if none) and, on an object, the putting seat in `seat` (CR 122.6).
 ///
 /// Seat counter ids: `AddCounters` and `RemoveCounters` on a seat (`seat` set,
-/// `SEAT_COUNTERS`; glossary: poison, rad, energy, experience). Object counter ids are the
+/// `SEAT_COUNTERS`; glossary: poison, rad, energy, experience, tickets). Object counter ids are the
 /// program's counter kinds, 1 to 255; 0 is an empty cell.
 pub mod counter {
     use crate::store::d01_store_identity_zones::{Seat, SeatFacts};
@@ -159,8 +160,10 @@ pub mod counter {
     /// Experience (CR 122.1), no rules meaning of its own. It is saved in the seat's facts
     /// (`gx_state::facts::id::EXPERIENCE`), not in the seat record.
     pub const EXPERIENCE: u8 = 4;
+    /// Tickets (CR 107.17), which pay for stickers; saved in the seat's facts too (`id::TICKETS`).
+    pub const TICKETS: u8 = 5;
     /// Every kind of counter a player can have here (CR 122.1), as proliferate walks them.
-    pub const SEAT_KINDS: [u8; 4] = [POISON, RAD, ENERGY, EXPERIENCE];
+    pub const SEAT_KINDS: [u8; 5] = [POISON, RAD, ENERGY, EXPERIENCE, TICKETS];
     /// Ids from here up are keyword counters (CR 122.1b): each goes to the
     /// counter spill pool with a CR 613.7c timestamp (01, 06), never inline.
     pub const KEYWORD_FROM: u8 = 0x80;
@@ -184,6 +187,7 @@ pub mod counter {
             (Some(c), RAD) => c.rad,
             (Some(c), ENERGY) => c.energy,
             (Some(_), EXPERIENCE) => facts.get(of).map_or(0, |f| f.experience),
+            (Some(_), TICKETS) => facts.get(s).map_or(0, |f| f.tickets),
             _ => 0,
         }
     }
@@ -431,6 +435,9 @@ pub enum Purpose {
     Seating = 4,
     /// A reroll of a die (CR 706.8b).
     Reroll = 5,
+    /// A random choice that orders hidden cards: a shuffled pile, or cards put under a library in a random order.
+    /// No seat is told its value (CR 401.4, 701.24a).
+    Order = 6,
 }
 
 impl Purpose {
@@ -443,9 +450,22 @@ impl Purpose {
             3 => Some(Self::Planar),
             4 => Some(Self::Seating),
             5 => Some(Self::Reroll),
+            6 => Some(Self::Order),
             _ => None,
         }
     }
+}
+
+/// What a move out of the game says of its object ([`Event::gone`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gone {
+    /// Nothing more.
+    Plain,
+    /// The melded or merged permanent its card becomes part of (CR 701.42, 731.2): an object that entered,
+    /// so its incarnation is not 0.
+    Part(crate::store::ObjRef),
+    /// It lay face down and is revealed: its card number (CR 708.9, 702.143f).
+    Revealed(u16),
 }
 
 impl Event {
@@ -500,6 +520,21 @@ impl Event {
         } else {
             w
         }
+    }
+
+    /// What operand `b` of a `ZoneMove` out of the game (cause `Cease`) names; `None` for any other row, whose
+    /// `b` means something else. Every reader of that operand asks here.
+    pub const fn gone(&self) -> Option<Gone> {
+        if self.kind != EventKind::ZoneMove as u8 || self.cause != crate::zone::Cause::Cease as u8 {
+            return None;
+        }
+        Some(if self.b == 0 {
+            Gone::Plain
+        } else if self.b <= 0xFFFF {
+            Gone::Revealed(self.b as u16)
+        } else {
+            Gone::Part(crate::store::ObjRef::from_u32(self.b))
+        })
     }
 
     /// With operand `a` (subject: an ObjRef or record id).

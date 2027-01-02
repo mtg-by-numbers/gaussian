@@ -87,7 +87,8 @@ pub(crate) fn combat_window_ok<G: gx_state::event::emit::EmitStore + ?Sized>(
         combat_window::BEFORE_COMBAT_DAMAGE => before_first(id::DAMAGE) || skipped_end,
         combat_window::BEFORE_BLOCKERS => before_first(id::BLOCKERS) || skipped_end,
         combat_window::BEFORE_END_COMBAT => before_first(id::END_COMBAT),
-        c => part_of_turn(cur, px, c),
+        combat_window::BEFORE_ATTACKERS => before_first(id::ATTACKERS),
+        c => part_of_turn(g, (cur, px, skipped_end), c),
     }
 }
 
@@ -99,9 +100,20 @@ fn turn_named(mine: bool, code: u8) -> bool {
 }
 
 /// Whether the step `cur`, with `px` combat phases begun this turn, is in the
-/// part of a turn `code` names (CR 500.1, 505.1, 506.1); another code bounds nothing.
-fn part_of_turn(cur: u8, px: u8, code: u8) -> bool {
+/// part of a turn `code` names (CR 500.1, 500.7, 505.1, 506.1, 513.1); another code bounds nothing.
+fn part_of_turn<G: gx_state::event::emit::EmitStore + ?Sized>(
+    g: &mut G,
+    (cur, px, skipped_end): (u8, u8, bool),
+    code: u8,
+) -> bool {
     match code {
+        combat_window::BEFORE_COMBAT => px == 0 && cur < id::BEGIN_COMBAT,
+        combat_window::AFTER_COMBAT => (px == 1 && cur > id::END_COMBAT) || px >= 2,
+        combat_window::BEFORE_COMBAT_OR_BEFORE_BLOCKERS => {
+            (px == 0 && cur < id::BEGIN_COMBAT)
+                || (id::BEGIN_COMBAT..=id::ATTACKERS).contains(&cur)
+                || skipped_end
+        }
         combat_window::NOT_COMBAT => !(id::BEGIN_COMBAT..=id::END_COMBAT).contains(&cur),
         combat_window::AFTER_UPKEEP => cur > id::UPKEEP,
         combat_window::BEFORE_END_STEP => cur < id::END,
@@ -110,6 +122,13 @@ fn part_of_turn(cur: u8, px: u8, code: u8) -> bool {
         combat_window::FIRST_COMBAT => {
             (id::BEGIN_COMBAT..=id::END_COMBAT).contains(&cur)
                 && (px == 1 || gx_state::mutant::on("first-combat-phase-is-any"))
+        }
+        combat_window::FIRST_END_STEP => {
+            crate::control::turn::is_first_end_step(g)
+                || (cur == id::END && gx_state::mutant::on("first-end-step-allows-second"))
+        }
+        combat_window::EXTRA_TURN => {
+            crate::control::turn::is_extra(g) && !gx_state::mutant::on("extra-turn-window-ignored")
         }
         c if c & combat_window::STEP != 0 => {
             cur == c & !combat_window::STEP || gx_state::mutant::on("step-window-any-step")
@@ -169,7 +188,7 @@ where
     for rec in chars::casting_active(prog, card, face).filter(|c| c.only_if()) {
         // Whose turn it is and what happened this turn are no change of the board.
         cx.env.step_read = true;
-        if !super::affinity::extra_holds(cx, (seat, slot), (card, face), rec)? && !unrestricted() {
+        if !super::affinity::holds(cx, (seat, slot), (card, face), rec)? && !unrestricted() {
             return Ok(false);
         }
     }

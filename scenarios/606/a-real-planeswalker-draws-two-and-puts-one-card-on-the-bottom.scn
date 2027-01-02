@@ -1,0 +1,37 @@
+# The first ability of 6be0bf15: p1 draws two cards, then puts the card of its choice from its hand on the
+# bottom of its library.
+scenario a-real-planeswalker-draws-two-and-puts-one-card-on-the-bottom
+cites 606.4
+source cr-rule 606.4
+seats 4
+format commander
+tag zone exchange oracle multiplayer
+def "Card A" oracle 6be0bf15-fdcb-4425-9bd8-3c39039cab7d
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p1 battlefield "Card A" as @w counter loyalty 5
+card p1 hand "Card B" as @h
+card p1 hand "Card C" as @i
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @h
+
+[expect]
+counter @w loyalty 7
+zone @h library
+zone @i hand
+count p1 hand 3
+count p1 library 5

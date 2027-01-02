@@ -7,7 +7,7 @@ use gx_compile::filter::Subtypes;
 use gx_compile::layout::{compile, identity};
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
-use gx_ir::cost::{FlexPip, ManaCost};
+use gx_ir::cost::{Cost, CostPart, FlexPip, ManaCost};
 use gx_ir::filter::{CardType, Colour};
 use gx_ir::keyword::Keyword;
 
@@ -17,6 +17,12 @@ fn mana(pips: [u8; 6], generic: u8) -> ManaCost {
         generic,
         ..ManaCost::default()
     }
+}
+
+fn cost_of(m: ManaCost) -> Box<Cost> {
+    Box::new(Cost {
+        parts: vec![CostPart::Mana(m)],
+    })
 }
 
 fn creature(cost: ManaCost, abilities: Vec<Ability>) -> Card {
@@ -43,7 +49,7 @@ fn morph_creature_sets_mech_morph_and_preserves_other_row_fields() {
     let mut with = compile(
         &creature(
             cast_cost,
-            vec![Ability::Keyword(Keyword::Morph(morph_cost))],
+            vec![Ability::Keyword(Keyword::Morph(cost_of(morph_cost)))],
         ),
         &st,
     )
@@ -54,8 +60,11 @@ fn morph_creature_sets_mech_morph_and_preserves_other_row_fields() {
     // CR 702.37a: the face carries the morph signature bit, and nothing else differs.
     assert_ne!(with.keywords, 0);
     assert_eq!(without.keywords, 0);
+    // CR 113.3, 702.1: a keyword is an ability, so the card has one.
+    assert_eq!((with.has_ability, without.has_ability), (true, false));
     with.mech.morph = None;
     with.keywords = 0;
+    with.has_ability = false;
     assert_eq!(format!("{with:?}"), format!("{without:?}"));
 }
 
@@ -70,7 +79,7 @@ fn disguise_creature_sets_disguise_flag() {
     let row = compile(
         &creature(
             cast_cost,
-            vec![Ability::Keyword(Keyword::Disguise(disguise_cost))],
+            vec![Ability::Keyword(Keyword::Disguise(cost_of(disguise_cost)))],
         ),
         &st,
     )
@@ -84,19 +93,19 @@ fn disguise_creature_sets_disguise_flag() {
 fn morph_and_disguise_costs_contribute_to_colour_identity() {
     let morph_card = creature(
         mana([0; 6], 4),
-        vec![Ability::Keyword(Keyword::Morph(mana(
+        vec![Ability::Keyword(Keyword::Morph(cost_of(mana(
             [0, 0, 0, 0, 1, 0],
             2,
-        )))],
+        ))))],
     );
     assert_eq!(identity(&morph_card), 0b1_0000, "G from the morph cost");
 
     let disguise_card = creature(
         mana([0; 6], 3),
-        vec![Ability::Keyword(Keyword::Disguise(mana(
+        vec![Ability::Keyword(Keyword::Disguise(cost_of(mana(
             [0, 0, 0, 1, 0, 0],
             1,
-        )))],
+        ))))],
     );
     assert_eq!(
         identity(&disguise_card),
@@ -119,19 +128,20 @@ fn noncreature_with_morph_or_disguise_compiles() {
     };
     let cost = mana([1, 0, 0, 0, 0, 0], 1);
     for t in [CardType::Enchantment, CardType::Land] {
-        let row = compile(&one(t, Keyword::Morph(cost)), &st).expect("morph compiles");
+        let row = compile(&one(t, Keyword::Morph(cost_of(cost))), &st).expect("morph compiles");
         assert_eq!(row.mech.morph, Some(([1, 0, 0, 0, 0, 0, 0, 1], false)));
     }
-    let row = compile(&one(CardType::Artifact, Keyword::Disguise(cost)), &st)
+    let row = compile(&one(CardType::Artifact, Keyword::Disguise(cost_of(cost))), &st)
         .expect("disguise compiles");
     assert_eq!(row.mech.morph, Some(([1, 0, 0, 0, 0, 0, 0, 1], true)));
 
     let mut x = cost;
     x.x = 1;
-    assert_eq!(
-        compile(&one(CardType::Artifact, Keyword::Morph(x)), &st).unwrap_err(),
-        "engine:morph variant"
-    );
+    let row = compile(&one(CardType::Artifact, Keyword::Morph(cost_of(x))), &st)
+        .expect("x morph compiles");
+    assert_eq!(row.morph_legs.len(), 1);
+    assert_eq!(row.morph_legs[0].kind, gx_prog::spell::leg::X_MANA);
+    assert_eq!(row.morph_legs[0].n, 1);
 }
 
 /// CR 107.4e, 107.4f, 702.168a: a hybrid or Phyrexian symbol in a disguise or
@@ -147,7 +157,7 @@ fn morph_flex_pip_compiles_to_legs_and_duplicate_refuses() {
     let row = compile(
         &creature(
             mana([0; 6], 2),
-            vec![Ability::Keyword(Keyword::Disguise(hybrid))],
+            vec![Ability::Keyword(Keyword::Disguise(cost_of(hybrid)))],
         ),
         &st,
     )
@@ -163,8 +173,8 @@ fn morph_flex_pip_compiles_to_legs_and_duplicate_refuses() {
     let c_both = creature(
         mana([0; 6], 2),
         vec![
-            Ability::Keyword(Keyword::Morph(mana([0; 6], 2))),
-            Ability::Keyword(Keyword::Disguise(mana([0; 6], 3))),
+            Ability::Keyword(Keyword::Morph(cost_of(mana([0; 6], 2)))),
+            Ability::Keyword(Keyword::Disguise(cost_of(mana([0; 6], 3)))),
         ],
     );
     assert_eq!(compile(&c_both, &st).unwrap_err(), "engine:morph variant");
@@ -214,7 +224,7 @@ fn megamorph_creature_sets_flag_identity_and_refuses_variants() {
     let mega_cost = mana([1, 0, 0, 0, 0, 0], 4);
     let card = creature(
         cast_cost,
-        vec![Ability::Keyword(Keyword::Megamorph(mega_cost))],
+        vec![Ability::Keyword(Keyword::Megamorph(cost_of(mega_cost)))],
     );
     let row = compile(&card, &st).expect("megamorph creature compiles");
     assert_eq!(row.mech.morph, Some(([1, 0, 0, 0, 0, 0, 0, 4], false)));
@@ -222,7 +232,10 @@ fn megamorph_creature_sets_flag_identity_and_refuses_variants() {
     assert_eq!(identity(&card), 0b0_0001, "W from the megamorph cost");
 
     let plain_morph = compile(
-        &creature(cast_cost, vec![Ability::Keyword(Keyword::Morph(mega_cost))]),
+        &creature(
+            cast_cost,
+            vec![Ability::Keyword(Keyword::Morph(cost_of(mega_cost)))],
+        ),
         &st,
     )
     .expect("plain morph compiles");
@@ -231,8 +244,8 @@ fn megamorph_creature_sets_flag_identity_and_refuses_variants() {
     let dup = creature(
         cast_cost,
         vec![
-            Ability::Keyword(Keyword::Morph(mana([0; 6], 2))),
-            Ability::Keyword(Keyword::Megamorph(mana([0; 6], 3))),
+            Ability::Keyword(Keyword::Morph(cost_of(mana([0; 6], 2)))),
+            Ability::Keyword(Keyword::Megamorph(cost_of(mana([0; 6], 3)))),
         ],
     );
     assert_eq!(compile(&dup, &st).unwrap_err(), "engine:morph variant");

@@ -8,6 +8,7 @@ use super::super::{Bound, Game, Layout, Observed, refused};
 use crate::dsl::{Action, Arg, Expect, ExtFact, Verb};
 use crate::run::Refusal;
 use gx_core::control::land;
+use gx_core::legal::operand::{self, decode};
 use gx_core::legal::{class, code};
 use gx_prog::op::Opcode;
 use gx_state::store::ObjRef;
@@ -22,21 +23,30 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
         ("graveyard-order", [Arg::Seat(s), rest @ ..]) => {
             let want: Vec<Option<usize>> = rest
                 .iter()
-                .map(|a| if let Arg::Handle(h) = a { g.follow(h) } else { None })
+                .map(|a| {
+                    if let Arg::Handle(h) = a {
+                        g.follow(h)
+                    } else {
+                        None
+                    }
+                })
                 .collect();
             let r = g.g.regions();
             let seg = zone::segment(r.order, r.zones, r.index, zone::graveyard(usize::from(s.0)));
-            let got: Vec<usize> = seg.iter().take(want.len()).map(|&x| usize::from(x)).collect();
+            let got: Vec<usize> = seg
+                .iter()
+                .take(want.len())
+                .map(|&x| usize::from(x))
+                .collect();
             let ok = got.len() == want.len() && got.iter().zip(&want).all(|(a, b)| Some(*a) == *b);
             verdict(ok, format!("graveyard slots {got:?}"))
         }
         ("lands-played", [Arg::Seat(s), Arg::Int(n)]) => {
-            let got = g
-                .g
-                .regions()
-                .seats
-                .get(usize::from(s.0))
-                .map_or(0, |x| i64::from(x.lands_played));
+            let got =
+                g.g.regions()
+                    .seats
+                    .get(usize::from(s.0))
+                    .map_or(0, |x| i64::from(x.lands_played));
             verdict(got == *n, format!("lands played {got}"))
         }
         ("now-tapped" | "now-untapped", [Arg::Handle(h)]) => {
@@ -62,12 +72,34 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
         }
         ("stack-source", [Arg::Int(n), Arg::Handle(h)]) => g.stack_source(*n as usize, h),
         ("stack", [Arg::Int(want)]) => g.stack_count(*want),
+        ("same-move-batch", rest) if !rest.is_empty() => same_move_batch(g, rest),
         ("now-counter", [Arg::Handle(h), Arg::Word(k), Arg::Int(n)]) => {
             let (k, n) = (k.clone(), u32::try_from(*n).unwrap_or(u32::MAX));
             g.now(h, |g, t| g.observe(&Expect::Counter(t, k, n)))
         }
         _ => Observed::Unknown,
     }
+}
+
+fn same_move_batch<G: Layout>(g: &mut Game<G>, rest: &[Arg]) -> Observed {
+    let mut got = Vec::with_capacity(rest.len());
+    for a in rest {
+        let Arg::Handle(h) = a else {
+            return Observed::Unknown;
+        };
+        let Some(si) = g.follow(h) else {
+            return Observed::Differs(format!("@{h} is in no zone"));
+        };
+        let Some(batch) = g.log.last_move_batch(si as u16) else {
+            return Observed::Differs(format!("@{h} has no zone move"));
+        };
+        got.push((h.as_str(), batch));
+    }
+    let first = got[0].1;
+    verdict(
+        got.iter().all(|&(_, b)| b == first),
+        format!("move batches {got:?}"),
+    )
 }
 
 fn verdict(ok: bool, got: String) -> Observed {
@@ -85,20 +117,19 @@ fn observe_playable<G: Layout>(g: &mut Game<G>, want: bool, args: &[Arg]) -> Obs
             Ok(face) => g.playable(h, face, want),
             Err(_) => Observed::Differs(format!("face {n}")),
         },
-        [Arg::Handle(h), Arg::Word(w)] if w == "up" => {
-            g.playable(h, land::action::TURN_FACE_UP as u8, want)
+        // CR 601.3: with use N of the permissions that cover it, counted from 0.
+        [Arg::Handle(h), Arg::Word(w), Arg::Int(n @ 1..=31)] if w == "use" => {
+            // An encoded action, a search edge and the wire read the use from the decoded action.
+            let act = land::with_use(0, *n as u8);
+            match decode(code(class::SPECIAL, land::operand(0, act))) {
+                operand::Action::PlayLand { permit, .. } if i64::from(permit) == *n => {
+                    g.playable(h, act, want)
+                }
+                a => Observed::Differs(format!("told as {a:?}")),
+            }
         }
-        [Arg::Handle(h), Arg::Word(w)] if w == "suspend" => {
-            g.playable(h, land::action::SUSPEND as u8, want)
-        }
-        [Arg::Handle(h), Arg::Word(w)] if w == "foretell" => {
-            g.playable(h, land::action::FORETELL as u8, want)
-        }
-        [Arg::Handle(h), Arg::Word(w)] if w == "plot" => {
-            g.playable(h, land::action::PLOT as u8, want)
-        }
-        [Arg::Handle(h), Arg::Word(w)] if unlock(w).is_some() => {
-            g.playable(h, unlock(w).unwrap_or(0) as u8, want)
+        [Arg::Handle(h), Arg::Word(w)] if special(w).is_some() => {
+            g.playable(h, special(w).unwrap_or(0) as u8, want)
         }
         [Arg::Handle(h), Arg::Word(w), Arg::Word(m)] if w == "up" && m == "mana" => {
             g.playable(h, land::action::TURN_FACE_UP_BY_MANA as u8, want)
@@ -108,10 +139,15 @@ fn observe_playable<G: Layout>(g: &mut Game<G>, want: bool, args: &[Arg]) -> Obs
 }
 
 impl<G: Layout> Game<G> {
-    /// `stack`: total objects on the stack across all seats (CR 405.1).
+    /// `stack`: total objects on the stack across all seats (CR 405.1), without one that has
+    /// ceased to exist and only runs its text to the end (CR 608.2m, 800.4a).
     fn stack_count(&mut self, want: i64) -> Observed {
         let r = self.g.regions();
-        let got = zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).len();
+        let left = zone::left_seats(&r.header.seat_fields);
+        let got = zone::segment(r.order, r.zones, r.index, zone::stack(r.n))
+            .iter()
+            .filter(|&&i| !zone::ceased(&r.slots[usize::from(i)], r.n, left))
+            .count();
         verdict(i64::try_from(got) == Ok(want), format!("stack {got}"))
     }
 
@@ -154,7 +190,10 @@ impl<G: Layout> Game<G> {
             let s = self.g.regions().slots[si];
             listed = (0..self.seats).any(|p| s.zone == zone::hand(usize::from(p)));
         }
-        let up = [land::action::TURN_FACE_UP, land::action::TURN_FACE_UP_BY_MANA];
+        let up = [
+            land::action::TURN_FACE_UP,
+            land::action::TURN_FACE_UP_BY_MANA,
+        ];
         if up.contains(&u32::from(face)) && self.turn_up_blocked() {
             listed = false;
         }
@@ -171,7 +210,11 @@ impl<G: Layout> Game<G> {
 
     /// Runs `f` with a temporary handle bound to the object the card of
     /// `h` is now, wherever it went (CR 400.7: `follow` finds the card).
-    pub(in crate::run::engine) fn now(&mut self, h: &str, f: impl FnOnce(&mut Self, String) -> Observed) -> Observed {
+    pub(in crate::run::engine) fn now(
+        &mut self,
+        h: &str,
+        f: impl FnOnce(&mut Self, String) -> Observed,
+    ) -> Observed {
         let (Some(b), Some(si)) = (self.bound(h), self.follow(h)) else {
             return Observed::Differs("the card is in no zone".into());
         };
@@ -180,7 +223,8 @@ impl<G: Layout> Game<G> {
             incarnation: self.g.regions().slots[si].incarnation,
         };
         let tmp = format!("now#{h}");
-        self.handles.insert(tmp.clone(), Bound { obj, card: b.card });
+        self.handles
+            .insert(tmp.clone(), Bound { obj, card: b.card });
         let r = f(self, tmp.clone());
         self.handles.remove(&tmp);
         r
@@ -188,7 +232,10 @@ impl<G: Layout> Game<G> {
 }
 
 /// `objects`'s setup word `f`, applied to the game.
-pub(in crate::run::engine) fn setup<G: Layout>(_g: &mut Game<G>, f: &ExtFact) -> Result<(), Refusal> {
+pub(in crate::run::engine) fn setup<G: Layout>(
+    _g: &mut Game<G>,
+    f: &ExtFact,
+) -> Result<(), Refusal> {
     Err(refused(format!("no objects setup word {:?} yet", f.word)))
 }
 
@@ -205,11 +252,19 @@ pub(in crate::run::engine) fn answers<G: Layout>(
     Some(play(g, a))
 }
 
-/// The special-action kind of the word `unlock-left` or `unlock-right`.
-fn unlock(w: &str) -> Option<u32> {
+/// The special action that a word names (CR 116.2): `up` turns a permanent face up, `suspend`, `foretell` and `plot`
+/// exile a card for the cost it has, `given-plot` for the plot cost a rule gives it (CR 702.170a), `unlock-left`
+/// and `unlock-right` pay for a locked half (CR 709.5e), `end-effect` for the end of an effect (CR 116.2c).
+fn special(w: &str) -> Option<u32> {
     match w {
+        "up" => Some(land::action::TURN_FACE_UP),
+        "suspend" => Some(land::action::SUSPEND),
+        "foretell" => Some(land::action::FORETELL),
+        "plot" => Some(land::action::PLOT),
+        "given-plot" => Some(land::action::GIVEN_PLOT),
         "unlock-left" => Some(land::action::UNLOCK_LEFT),
         "unlock-right" => Some(land::action::UNLOCK_RIGHT),
+        "end-effect" => Some(land::action::END_EFFECT),
         _ => None,
     }
 }
@@ -236,36 +291,23 @@ fn play<G: Layout>(g: &mut Game<G>, a: &Action) -> Result<Vec<Answer>, Refusal> 
         all => all,
     };
     let (h, face) = match args {
-        [Arg::Handle(h), Arg::Word(w)] if w == "up" => {
-            return turn_up(g, h, land::action::TURN_FACE_UP);
-        }
         [Arg::Handle(h), Arg::Word(w), Arg::Word(m)] if w == "up" && m == "mana" => {
             return turn_up(g, h, land::action::TURN_FACE_UP_BY_MANA);
         }
-        // CR 116.2f, 702.62a: `play @h suspend` exiles it with its time counters.
-        [Arg::Handle(h), Arg::Word(w)] if w == "suspend" => {
-            return turn_up(g, h, land::action::SUSPEND);
+        [Arg::Handle(h), Arg::Word(w), Arg::Word(k), Arg::Int(_)] if w == "up" && k == "x" => {
+            return turn_up(g, h, land::action::TURN_FACE_UP);
         }
-        // CR 116.2h, 702.143a: `play @h foretell` exiles it face down.
-        [Arg::Handle(h), Arg::Word(w)] if w == "foretell" => {
-            return turn_up(g, h, land::action::FORETELL);
-        }
-        // CR 116.2k, 702.170a: `play @h plot` exiles it face up.
-        [Arg::Handle(h), Arg::Word(w)] if w == "plot" => {
-            return turn_up(g, h, land::action::PLOT);
-        }
-        // CR 116.2m, 709.5e: `play @h unlock-left|unlock-right` pays a Room's locked half.
-        [Arg::Handle(h), Arg::Word(w)] if unlock(w).is_some() => {
-            return turn_up(g, h, unlock(w).unwrap_or(0));
+        [Arg::Handle(h), Arg::Word(w)] if special(w).is_some() => {
+            return turn_up(g, h, special(w).unwrap_or(0));
         }
         [Arg::Handle(h)] => (h, land::action::PLAY_LAND as u8),
-        [Arg::Handle(h), Arg::Word(w), Arg::Int(0)] if w == "face" => {
-            (h, land::action::PLAY_LAND as u8)
+        // The front is `PLAY_LAND`, the back `PLAY_BACK`.
+        [Arg::Handle(h), Arg::Word(w), Arg::Int(n @ (0 | 1))] if w == "face" => (h, *n as u8),
+        // CR 601.3: the player says which permission the play uses up.
+        [Arg::Handle(h), Arg::Word(w), Arg::Int(n @ 1..=31)] if w == "use" => {
+            (h, land::with_use(0, *n as u8))
         }
-        [Arg::Handle(h), Arg::Word(w), Arg::Int(1)] if w == "face" => {
-            (h, land::action::PLAY_BACK as u8)
-        }
-        _ => return Err(refused("play @h [face 0|1]")),
+        _ => return Err(refused("play @h [face 0|1] or play @h use N")),
     };
     // A land on an adventure in exile is played from there (CR 716.3d), a
     // milled one from its graveyard (CR 305.1).

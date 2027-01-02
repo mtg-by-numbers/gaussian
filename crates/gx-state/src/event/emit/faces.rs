@@ -6,6 +6,7 @@
 //! bad operand.
 
 use super::*;
+use crate::store::d05_cast_resolve::LinkedAbilityRecord;
 
 /// `SetFace` `cause`: the face-change code (11 "Decisions", D5).
 pub mod face_change {
@@ -20,7 +21,10 @@ pub mod face_change {
     /// from `c` (`meld_card | meld_face << 16`), with a new timestamp (613.7g).
     pub const MELD: u8 = 3;
     /// Merge (CR 731.2, 702.140b): `b` is the joining component (`pack_comp`),
-    /// `c` bit 0 puts it over the permanent (`MERGE_OVER`), clear under it.
+    /// `c` is `merge_operand`: bit 0 puts it over the permanent (`MERGE_OVER`), clear under it; bit 1 has the
+    /// copy effects on it that go on merge too (`MERGE_COPIES`); bits 8 to 15 the
+    /// patch of the joining spell; bits 16 to 31 the `ce` row, plus one, of the copy effect whose values the
+    /// permanent shows, 0 for none.
     pub const MERGE: u8 = 4;
     /// Unlock a door of a Room permanent (CR 709.5c, 709.5f): `c` is the door,
     /// `0` the left half and `1` the right. Writes its designation and shows
@@ -50,6 +54,11 @@ pub mod face_change {
     /// the Room, which is locked when open and unlocked when locked (CR
     /// 709.5g). The op turns it into `LOCK` or `UNLOCK` of the door picked.
     pub const FLIP_DOOR: u8 = 11;
+    /// `SetFace` `flags` bit 0 (on `TRANSFORM` or `CONVERT`): the permanent is
+    /// a double-faced token whose front and back faces share the same copied
+    /// face (CR 707.8a); `c` (`0` front, `1` back) writes
+    /// [`status::TRANSFORMED`] and leaves `slot.face` unchanged.
+    pub const SAME_FACE_FLAG: u8 = 1;
 
     /// The values of the game's day and night designation (CR 732.1), the
     /// header byte `day_night` and `SetFace{DAY_NIGHT}`'s `c`.
@@ -221,9 +230,30 @@ impl<B: MarkOps> Regions<'_, B> {
             face_change::FLIP => true,
             _ => return Err(EmitError::BadOperand(k)),
         };
-        self.save_slot(si, slot_at::FACE, 1, ev.batch)?;
-        if flips {
+        self.fold_face_turn(si, ev, face, flips)
+    }
+
+    /// Transform, convert or flip branch of `SetFace` (CR 701.27, 701.28, 707.8a, 710.4).
+    #[cold]
+    #[inline(never)]
+    fn fold_face_turn(
+        &mut self,
+        si: usize,
+        ev: &Event,
+        face: u8,
+        flips: bool,
+    ) -> Result<(ObjRef, Touched), EmitError> {
+        let same_face = !flips && ev.flags() & face_change::SAME_FACE_FLAG != 0;
+        if same_face {
+            if face > 1 {
+                return Err(EmitError::BadOperand(K::SetFace));
+            }
             self.save_slot(si, slot_at::STATUS, 2, ev.batch)?;
+        } else {
+            self.save_slot(si, slot_at::FACE, 1, ev.batch)?;
+            if flips {
+                self.save_slot(si, slot_at::STATUS, 2, ev.batch)?;
+            }
         }
         // Engine point (CR 712.15): turning over makes a new object, no damage on it.
         if !flips && crate::mutant::on("transform-clears-damage") {
@@ -232,7 +262,15 @@ impl<B: MarkOps> Regions<'_, B> {
         self.transform_new_object(si, ev)?;
         let ts = self.stamp(si, ev)?;
         let s = self.slot_mut(si, ev)?;
-        s.face = face;
+        if same_face {
+            if face != 0 {
+                s.status |= status::TRANSFORMED;
+            } else {
+                s.status &= !status::TRANSFORMED;
+            }
+        } else {
+            s.face = face;
+        }
         // Engine point (CR 613.7g): a transform or convert keeps the old timestamp.
         if flips || !crate::mutant::on("transform-keeps-timestamp") {
             s.timestamp = ts;
@@ -379,9 +417,9 @@ impl<B: MarkOps> Regions<'_, B> {
         &mut self,
         si: usize,
         (from, to, cause): (u8, u8, Cause),
-        ev: u16,
+        (b, ev): (u32, u16),
     ) -> Result<FaceCarry, EmitError> {
-        let c = self.face_carry_of(si, from, to, cause);
+        let c = self.face_carry_of(si, (from, to), cause, b);
         if let Some(o) = c.count {
             self.save_seat(o, seat_at::ADVENTURES, 1, ev)?;
         }
@@ -389,7 +427,7 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     #[inline]
-    fn face_carry_of(&self, si: usize, from: u8, to: u8, cause: Cause) -> FaceCarry {
+    fn face_carry_of(&self, si: usize, (from, to): (u8, u8), cause: Cause, b: u32) -> FaceCarry {
         let (stack, bf) = (zone::stack(self.n), zone::battlefield(self.n));
         // Every carry starts on the stack, the battlefield or in exile: a
         // draw, a discard or a mill reads no slot here.
@@ -404,7 +442,10 @@ impl<B: MarkOps> Regions<'_, B> {
         let adventure = cause == Cause::Resolve
             && from == stack
             && to == zone::exile(self.n)
-            && s.cast_as == cast_as::INSET;
+            && s.cast_as == cast_as::INSET
+            // Engine point (CR 716.3d, wrong): whatever exiles the spell puts it on an adventure.
+            && (b & super::enter_face::ON_ADVENTURE != 0
+                || crate::mutant::on("any-exile-is-an-adventure"));
         let prototype = resolves && s.cast_as == cast_as::PROTOTYPE;
         let leaves = from == zone::exile(self.n) && s.cast_as == cast_as::ON_ADVENTURE;
         // CR 716.3d: the spell's controller as it resolves, or the seat a
@@ -431,7 +472,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if c == FaceCarry::default() {
             return;
         }
-        let all = ((1u32 << self.n) - 1) as u8;
+        let n = self.n;
         let Some(s) = self.slots.get_mut(si) else {
             return;
         };
@@ -444,7 +485,7 @@ impl<B: MarkOps> Regions<'_, B> {
             s.known = known;
         }
         if c.reveal {
-            s.known = all;
+            reveal(s, n);
         }
         if c.prototype {
             s.cast_as = cast_as::PROTOTYPE;
@@ -466,6 +507,32 @@ impl<B: MarkOps> Regions<'_, B> {
         }
     }
 
+    /// CR 708.9, 702.143f: at the end of the game what [`revealed_at_end`] names is revealed, whoever owns
+    /// it. The cards of a player who leaves a game that goes on are revealed by their moves, as any that
+    /// leaves the battlefield or the stack ([`FaceCarry::reveal`]). Every slot is saved before one is
+    /// written, so a stall leaves the store as it was.
+    #[cold]
+    pub(super) fn reveal_down(&mut self, batch: u16) -> Result<(), EmitError> {
+        // Engine point (CR 708.9): wrong, the game ends and nobody learns what lay face down.
+        if crate::mutant::on("game-end-hides-face-down") {
+            return Ok(());
+        }
+        let n = self.n;
+        for si in 0..self.slots.len() {
+            if revealed_at_end(self.slots, si, (self.links, self.links_free), n) {
+                self.save_slot(si, slot_at::KNOWN, 1, batch)?;
+            }
+        }
+        for si in 0..self.slots.len() {
+            if revealed_at_end(self.slots, si, (self.links, self.links_free), n)
+                && let Some(s) = self.slots.get_mut(si)
+            {
+                reveal(s, n);
+            }
+        }
+        Ok(())
+    }
+
     fn slot_status(&self, si: usize, ev: &Event) -> Result<u16, EmitError> {
         self.slots
             .get(si)
@@ -476,6 +543,39 @@ impl<B: MarkOps> Regions<'_, B> {
     fn slot_mut(&mut self, si: usize, ev: &Event) -> Result<&mut Slot, EmitError> {
         self.slots.get_mut(si).ok_or(EmitError::Stale(ev.a))
     }
+}
+
+/// Whether the object in slot `si` lies face down where it is revealed as the game ends or its owner leaves:
+/// a permanent or a spell (CR 708.9), or a foretold card in exile (CR 702.143f). Another card that is face
+/// down in exile stays unknown (CR 406.3). `links` is the link pool and its free words.
+pub fn revealed_at_end(
+    slots: &[Slot],
+    si: usize,
+    (links, free): (&[LinkedAbilityRecord], &[u32]),
+    n: usize,
+) -> bool {
+    let Some(s) = slots.get(si).filter(|s| s.status & status::FACE_DOWN != 0) else {
+        return false;
+    };
+    if s.zone != zone::exile(n) {
+        return s.zone == zone::battlefield(n) || s.zone == zone::stack(n);
+    }
+    let card = ObjRef {
+        slot: si as u16,
+        incarnation: s.incarnation,
+    };
+    // Engine point (CR 702.143f): wrong, nobody learns what was foretold.
+    !crate::mutant::on("foretold-cards-stay-hidden")
+        && (links.iter().enumerate()).any(|(i, l)| {
+            l.link == link::FORETOLD_LINK
+                && l.owner == card.to_u32()
+                && free.get(i / 32).is_some_and(|w| w & (1 << (i % 32)) == 0)
+        })
+}
+
+/// CR 708.9: every player learns what the object in `s` is.
+fn reveal(s: &mut Slot, n: usize) {
+    s.known = ((1u32 << n) - 1) as u8;
 }
 
 fn touched(si: usize) -> (ObjRef, Touched) {

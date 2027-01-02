@@ -270,8 +270,8 @@ The undo mark buffer is a store region ([D6](00-decisions.md)), so undo needs no
 
 Some parts of a program only a few cards bring: a dungeon (and the Rooms read from
 it), a dungeon begun only by name, a day and night keyword, a state trigger, a Saga, a
-Siege, madness, suspend, a trigger on the first time a permanent becomes tapped in a
-turn. `Program::rare` is one word with a bit of each
+Siege, madness, suspend, a trigger on the first time a permanent becomes tapped or gets
+counters in a turn. `Program::rare` is one word with a bit of each
 (`gx_prog::rare`), made once with the program. `act::commit` reads it once and the
 priority loop tests it once; what also needs the store's state is asked behind the
 bit, in a cold function. A program that does not keep its word has it read off its
@@ -323,7 +323,7 @@ lists every published number with its source.
 ![The regression gate: regress.py, owner approval, baseline refresh](img/14-alloc-regress.svg)
 
 The gate's `bench` group, `bench-regress`, runs once a day on main, in the pins workflow, and not
-in the pull request set. It builds `gx-bench` on the release profile and counts every gated row under Callgrind
+in the pull request set. It builds `gx-bench` on the measured profile (Cargo.toml: `release` with thin link-time optimisation and 16 codegen units) and counts every gated row under Callgrind
 (`Ir` only, no cache simulation), one run per count (counts are exact), dealt over the `bench`
 shards; it passes without measuring when the diff touches no path the bench builds
 (`tools/bench/paths.py`). A row

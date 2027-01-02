@@ -81,11 +81,14 @@ pub enum Slot {
     Key,
     /// A set register index, 0 to 5, written `s0` to `s5` (02 "Set registers").
     Set,
+    /// `FOLLOW`'s other card: a `Dst` register for it, `r0` when nobody asks for it, or the `Pc` to
+    /// go on at when there is one.
+    Other,
 }
 
 impl Slot {
     /// Every slot, in declaration order.
-    pub const ALL: [Slot; 22] = [
+    pub const ALL: [Slot; 23] = [
         Slot::None,
         Slot::Dst,
         Slot::Val,
@@ -108,6 +111,7 @@ impl Slot {
         Slot::IndexOr,
         Slot::Key,
         Slot::Set,
+        Slot::Other,
     ];
 
     /// The slot's name in the catalogue (`-` for an unused operand).
@@ -135,6 +139,7 @@ impl Slot {
             Slot::IndexOr => "index?",
             Slot::Key => "key",
             Slot::Set => "set",
+            Slot::Other => "other",
         }
     }
 
@@ -148,6 +153,7 @@ impl Slot {
         match self {
             Slot::None => false,
             Slot::Dst => matches!(mode, Mode::Reg),
+            Slot::Other => matches!(mode, Mode::Reg | Mode::Imm),
             Slot::Val => true,
             Slot::Obj => matches!(mode, Mode::Reg | Mode::Ctx),
             _ => matches!(mode, Mode::Imm),
@@ -233,8 +239,8 @@ impl OpGroup {
 /// "Planned ops": `IN_SET` 0xA0, `TALLY` 0xA2, `REGENERATE` 0xA4 and
 /// `DESTROY_NO_REGEN` 0xA5, and 0xA6 to 0xB1 are taken) and the block
 /// 0xC0 to 0xFF, released from the deferred groups (02 "Op set"; 0xBE and 0xBF stay unused). It starts
-/// past the last row; a hole below it (0xC1 to 0xDB) is assignable too.
-pub const FREE: (u8, u8) = (0xDE, 0xFF);
+/// past the last row; a hole below it (0xC2 to 0xDB) is assignable too.
+pub const FREE: (u8, u8) = (0xE3, 0xFF);
 
 /// Opcode blocks reserved for the deferred groups of 15 (D23, D24), eight each:
 /// none now. The eight groups (stickers and tickets, ante, subgames,
@@ -259,6 +265,9 @@ pub struct OpInfo {
     pub chars_reads: FieldMask,
     /// 03's kinds it may emit: the catalogue's kinds, plus `FrameSet` when an operand is `dst`.
     pub emits: u128,
+    /// The operands (bit 0 for `a`) with which the op does nothing once their object has left (CR 400.7,
+    /// 608.2b): it asks neither what the object last was nor where it went. An op that does not say so asks.
+    pub idle: u8,
 }
 
 impl OpInfo {
@@ -286,7 +295,7 @@ const fn row(
     slots: [Slot; 3],
     reads: FacetSet,
     chars_reads: FieldMask,
-    emits: u128,
+    (emits, idle): (u128, u8),
 ) -> OpInfo {
     let mut info = OpInfo {
         code,
@@ -296,6 +305,7 @@ const fn row(
         reads,
         chars_reads,
         emits,
+        idle,
     };
     if info.has(Slot::Obj) {
         info.reads |= f::INCARNATION;
@@ -309,7 +319,8 @@ const fn row(
 macro_rules! ops {
     ($(
         $v:ident = $code:literal $name:literal $g:ident [$a:ident $b:ident $c:ident]
-        reads [$($r:ident)*] chars [$($ch:ident)*] emits [$($e:ident)*];
+        reads [$($r:ident)*] chars [$($ch:ident)*] emits [$($e:ident)*]
+        $(idle $idle:literal)?;
     )*) => {
         /// An opcode: the first byte of an op (02, "Op catalogue"). Numbers are frozen.
         #[repr(u8)]
@@ -334,7 +345,7 @@ macro_rules! ops {
                     [Slot::$a, Slot::$b, Slot::$c],
                     0 $(| f::$r)*,
                     0 $(| cf::$ch)*,
-                    0 $(| K::$e.mask())*,
+                    (0 $(| K::$e.mask())*, 0 $(| $idle)?),
                 ),
             )*
         ];
@@ -358,7 +369,7 @@ ops! {
     Call = 0x05 "CALL" Control [Routine Val Dst] reads [] chars [] emits [];
     Test = 0x06 "TEST" Control [Dst Filter Obj] reads [] chars [] emits [];
     ForEachObj = 0x07 "FOR_EACH_OBJ" Control [Dst Filter Pc] reads [ZONE ORDER] chars [] emits [];
-    ForEachSeat = 0x08 "FOR_EACH_SEAT" Control [Dst Filter Pc] reads [SEAT_STATUS TURN] chars [] emits [];
+    ForEachSeat = 0x08 "FOR_EACH_SEAT" Control [Dst Val Pc] reads [SEAT_STATUS TURN] chars [] emits [];
     Next = 0x09 "NEXT" Control [Pc None None] reads [ZONE ORDER SEAT_STATUS TURN] chars [] emits [];
     BatchOpen = 0x0A "BATCH_OPEN" Control [None None None] reads [] chars [] emits [];
     BatchClose = 0x0B "BATCH_CLOSE" Control [None None None] reads [] chars [] emits [];
@@ -395,7 +406,7 @@ ops! {
     TargetCount = 0x29 "TARGET_COUNT" Query [Dst Obj None] reads [STACK] chars [] emits [];
     TargetsAny = 0x2A "TARGETS_ANY" Query [Dst Obj Filter] reads [STACK] chars [] emits [];
     TargetsOnly = 0x2B "TARGETS_ONLY" Query [Dst Obj Filter] reads [STACK] chars [] emits [];
-    Follow = 0x2C "FOLLOW" Query [Dst Val None] reads [LKI ZONE] chars [] emits [];
+    Follow = 0x2C "FOLLOW" Query [Dst Val Other] reads [LKI ZONE LINK] chars [] emits [];
     GetTally = 0x2D "GET_TALLY" Query [Dst Obj Index]
         reads [TALLY LIFE_TALLY DRAW_TALLY CAST_TALLY] chars [] emits [];
     CountSet = 0x2E "COUNT_SET" Query [Dst Set Filter] reads [ZONE] chars [] emits [];
@@ -422,7 +433,7 @@ ops! {
 
     Move = 0x40 "MOVE" Zone [Obj Zone Cause] reads [ZONE ORDER CHARS_BASE] chars [] emits [ZoneMove];
     PutOntoBattlefield = 0x41 "PUT_ONTO_BATTLEFIELD" Zone [Obj Obj Index] reads [ZONE ORDER] chars [] emits [ZoneMove];
-    Destroy = 0x42 "DESTROY" Zone [Obj None None] reads [ZONE] chars [CHARS_ABILITIES] emits [ZoneMove];
+    Destroy = 0x42 "DESTROY" Zone [Obj None None] reads [ZONE] chars [CHARS_ABILITIES] emits [ZoneMove] idle 1;
     Sacrifice = 0x43 "SACRIFICE" Zone [Obj None None] reads [ZONE] chars [CHARS_CONTROLLER] emits [ZoneMove];
     Discard = 0x44 "DISCARD" Zone [Obj Val Index] reads [ZONE ORDER RNG] chars [] emits [ZoneMove Chance];
     Mill = 0x45 "MILL" Zone [Obj Val None] reads [ZONE ORDER] chars [] emits [ZoneMove];
@@ -434,7 +445,8 @@ ops! {
     Search = 0x4A "SEARCH" Zone [Dst Filter Obj] reads [ZONE ORDER KNOWN] chars [] emits [LookAt ChoiceMade];
     Scry = 0x4B "SCRY" Zone [Obj Val Obj] reads [ZONE ORDER KNOWN] chars []
         emits [LookAt ChoiceMade LibraryOrder Conceal];
-    Surveil = 0x4C "SURVEIL" Zone [Obj Val None] reads [ZONE ORDER KNOWN] chars []
+    // CR 701.25a: `c` is the register that takes how many of the cards stayed on top.
+    Surveil = 0x4C "SURVEIL" Zone [Obj Val IndexOr] reads [ZONE ORDER KNOWN] chars []
         emits [LookAt ChoiceMade ZoneMove LibraryOrder Conceal];
     Reveal = 0x4D "REVEAL" Zone [Obj Val None] reads [KNOWN] chars [] emits [Reveal];
     LookAt = 0x4E "LOOK_AT" Zone [Obj Obj None] reads [KNOWN] chars [] emits [LookAt];
@@ -465,14 +477,14 @@ ops! {
     CopyStackObjectTo = 0x5F "COPY_STACK_OBJECT_TO" Zone [Dst Obj Obj] reads [STACK] chars [CHARS_COPY]
         emits [CopyStack StackWord];
 
-    Tap = 0x60 "TAP" Status [Obj IndexOr None] reads [TAPPED] chars [] emits [Tap];
-    Untap = 0x61 "UNTAP" Status [Obj None None] reads [TAPPED] chars [] emits [Untap];
+    Tap = 0x60 "TAP" Status [Obj IndexOr None] reads [TAPPED] chars [] emits [Tap] idle 1;
+    Untap = 0x61 "UNTAP" Status [Obj None None] reads [TAPPED] chars [] emits [Untap] idle 1;
     PhaseOut = 0x62 "PHASE_OUT" Status [Obj None None] reads [PHASING ATTACH] chars [] emits [PhaseOut];
     PhaseAll = 0x63 "PHASE_ALL" Status [Obj None None] reads [PHASING ATTACH CONTROLLER] chars []
         emits [PhaseOut PhaseIn];
     TurnFaceUp = 0x64 "TURN_FACE_UP" Status [Obj None None] reads [FACE_DOWN] chars [] emits [TurnFaceUp];
     SetFace = 0x65 "SET_FACE" Status [Obj Index Index] reads [CHARS_BASE PILE] chars [] emits [SetFace];
-    AttachTo = 0x66 "ATTACH_TO" Status [Obj Obj None] reads [ATTACH ZONE] chars [] emits [Attach];
+    AttachTo = 0x66 "ATTACH_TO" Status [Obj Obj None] reads [ATTACH ZONE] chars [] emits [Attach] idle 2;
     Unattach = 0x67 "UNATTACH" Status [Obj None None] reads [ATTACH] chars [] emits [Unattach];
     ExchangeControl = 0x68 "EXCHANGE_CONTROL" Status [Obj Obj None] reads [TIMESTAMP] chars [CHARS_CONTROLLER]
         emits [CeAdd ControlChange];
@@ -482,7 +494,7 @@ ops! {
     PhaseIn = 0x6B "PHASE_IN" Status [Obj None None] reads [PHASING ATTACH] chars [] emits [PhaseIn];
 
     AddCounters = 0x70 "ADD_COUNTERS" Amount [Obj Counter Val] reads [COUNTERS SEAT_COUNTERS] chars []
-        emits [AddCounters];
+        emits [AddCounters] idle 1;
     RemoveCounters = 0x71 "REMOVE_COUNTERS" Amount [Obj Counter Val] reads [COUNTERS SEAT_COUNTERS] chars []
         emits [RemoveCounters];
     MoveCounters = 0x72 "MOVE_COUNTERS" Amount [Obj Obj Counter] reads [COUNTERS] chars []
@@ -490,11 +502,13 @@ ops! {
     GainLife = 0x73 "GAIN_LIFE" Amount [Obj Val None] reads [LIFE] chars [] emits [GainLife];
     LoseLife = 0x74 "LOSE_LIFE" Amount [Obj Val None] reads [LIFE] chars [] emits [LoseLife];
     SetLife = 0x75 "SET_LIFE" Amount [Obj Val None] reads [LIFE] chars [] emits [GainLife LoseLife];
-    ExchangeLife = 0x76 "EXCHANGE_LIFE" Amount [Obj Obj None] reads [LIFE] chars [] emits [GainLife LoseLife];
+    // `c` absent: the totals of seats `a` and `b`. Else `b` is a permanent, whose size that takes part
+    // and the register that says whether the exchange was made are packed in it (`op::life_for`).
+    ExchangeLife = 0x76 "EXCHANGE_LIFE" Amount [Obj Obj IndexOr] reads [LIFE] chars [CHARS_PT] emits [GainLife LoseLife];
     PayLife = 0x77 "PAY_LIFE" Amount [Obj Val None] reads [LIFE] chars [] emits [LoseLife];
     DealDamage = 0x78 "DEAL_DAMAGE" Amount [Obj Obj Val] reads [DAMAGE LIFE COUNTERS SHIELDS]
         chars [CHARS_TYPES CHARS_ABILITIES]
-        emits [MarkDamage LoseLife DamageDealt AddCounters RemoveCounters GainLife ShieldUse Act];
+        emits [MarkDamage LoseLife DamageDealt AddCounters RemoveCounters GainLife ShieldUse Act] idle 2;
     RemoveDamage = 0x79 "REMOVE_DAMAGE" Amount [Obj Val None] reads [DAMAGE] chars [] emits [ClearDamage];
     AddMana = 0x7A "ADD_MANA" Amount [Obj Val None] reads [POOL] chars [] emits [AddMana];
     PayCost = 0x7B "PAY_COST" Amount [Dst Index Filter] reads [POOL TAPPED LIFE ZONE COUNTERS] chars []
@@ -502,14 +516,14 @@ ops! {
     PoolCount = 0x7C "POOL_COUNT" Amount [Dst Obj Val] reads [POOL] chars [] emits [];
     DealDamageUnpreventable = 0x7D "DEAL_DAMAGE_UNPREVENTABLE" Amount [Obj Obj Val] reads [DAMAGE LIFE COUNTERS SHIELDS]
         chars [CHARS_TYPES CHARS_ABILITIES]
-        emits [MarkDamage LoseLife DamageDealt AddCounters RemoveCounters GainLife ShieldUse Act];
+        emits [MarkDamage LoseLife DamageDealt AddCounters RemoveCounters GainLife ShieldUse Act] idle 2;
 
     AddEffect = 0x80 "ADD_EFFECT" Effect [Effect Obj Index] reads [TIMESTAMP CE] chars [] emits [CeAdd ControlChange];
     Delay = 0x81 "DELAY" Effect [Routine Filter Key] reads [DELAYED] chars [] emits [DelayedAdd];
-    Reflex = 0x82 "REFLEX" Effect [Routine None None] reads [PENDING] chars [] emits [TriggerPend];
+    Reflex = 0x82 "REFLEX" Effect [Routine IndexOr None] reads [PENDING] chars [] emits [TriggerPend];
     Link = 0x83 "LINK" Effect [Obj Index None] reads [LINK] chars [] emits [LinkSet];
     Note = 0x84 "NOTE" Effect [Index Obj Obj] reads [] chars [] emits [Act];
-    Flip = 0x85 "FLIP" Effect [Dst Obj None] reads [RNG] chars [] emits [Chance];
+    Flip = 0x85 "FLIP" Effect [Dst Obj IndexOr] reads [RNG] chars [] emits [Chance];
     Roll = 0x86 "ROLL" Effect [Dst Val Obj] reads [RNG] chars [] emits [Chance];
     Unearth = 0x87 "UNEARTH" Effect [Obj None None] reads [LINK DELAYED] chars []
         emits [LinkSet DelayedAdd];
@@ -528,21 +542,21 @@ ops! {
         emits [ZoneMove];
     LinkedSet = 0x8F "LINKED_SET" Effect [Set Index None] reads [LINK ZONE INCARNATION] chars [] emits [];
 
-    AddTurn = 0x90 "ADD_TURN" Turn [Obj None None] reads [TURN_PLAN] chars [] emits [AddTurn];
+    AddTurn = 0x90 "ADD_TURN" Turn [Obj IndexOr None] reads [TURN_PLAN] chars [] emits [AddTurn];
     AddStep = 0x91 "ADD_STEP" Turn [Step Obj None] reads [TURN TURN_PLAN] chars [] emits [AddStep];
     SkipNext = 0x92 "SKIP_NEXT" Turn [Obj Step None] reads [TURN_PLAN] chars [] emits [SkipNext];
     EndTurn = 0x93 "END_TURN" Turn [None None None] reads [STACK PENDING TURN] chars []
         emits [ZoneMove PopStack TriggerPut];
     EndCombat = 0x94 "END_COMBAT" Turn [None None None] reads [STACK PENDING COMBAT] chars []
         emits [ZoneMove PopStack TriggerPut RemoveFromCombat];
-    EnterAttacking = 0x95 "ENTER_ATTACKING" Turn [Obj Obj None] reads [COMBAT ZONE] chars [] emits [DeclareAttacker];
+    EnterAttacking = 0x95 "ENTER_ATTACKING" Turn [Obj Obj IndexOr] reads [COMBAT ZONE] chars [] emits [DeclareAttacker];
     RemoveFromCombat = 0x96 "REMOVE_FROM_COMBAT" Turn [Obj None None] reads [COMBAT] chars []
         emits [RemoveFromCombat];
     LoseGame = 0x97 "LOSE_GAME" Turn [Obj None None] reads [SEAT_STATUS] chars [] emits [SeatLeaves];
     WinGame = 0x98 "WIN_GAME" Turn [Obj None None] reads [SEAT_STATUS] chars [] emits [GameOver];
     DrawGame = 0x99 "DRAW_GAME" Turn [None None None] reads [SEAT_STATUS] chars [] emits [GameOver];
     Restart = 0x9A "RESTART" Turn [None None None] reads [GAME] chars [] emits [Restart];
-    EnterBlocking = 0x9B "ENTER_BLOCKING" Turn [Obj Obj None] reads [COMBAT ZONE] chars [] emits [DeclareBlocker];
+    EnterBlocking = 0x9B "ENTER_BLOCKING" Turn [Obj Obj IndexOr] reads [COMBAT ZONE] chars [] emits [DeclareBlocker];
     Reselect = 0x9C "RESELECT" Turn [Obj Val None] reads [COMBAT ZONE CONTROL SEAT_STATUS] chars []
         emits [ReselectAttack Designate ChoiceMade];
     BecomeBlocked = 0x9D "BECOME_BLOCKED" Turn [Obj None None] reads [COMBAT] chars [] emits [DeclareBlocker];
@@ -553,7 +567,7 @@ ops! {
     Regenerate = 0xA4 "REGENERATE" Overflow [Obj Index None] reads [SHIELDS INCARNATION] chars []
         emits [ShieldAdd];
     DestroyNoRegen = 0xA5 "DESTROY_NO_REGEN" Overflow [Obj None None] reads [ZONE] chars [CHARS_ABILITIES]
-        emits [ZoneMove];
+        emits [ZoneMove] idle 1;
     // M1P-0b (seam M1P)
     ImpulseExile = 0xA6 "IMPULSE_EXILE" Overflow [Obj Val Index] reads [ZONE LINK] chars []
         emits [ZoneMove TurnFaceDown Conceal LookAt LinkSet];
@@ -589,7 +603,7 @@ ops! {
     Airbend = 0xB4 "AIRBEND" Overflow [Obj Index None] reads [ZONE] chars [] emits [ZoneMove LinkSet];
     // CR 707.10d: `n` copies on top of the stack, ordered by their controller.
     OrderCopies = 0xB5 "ORDER_COPIES" Overflow [Val None None] reads [STACK] chars [] emits [StackWord];
-    // CR 702.62a, 702.170d: the card in exile gains suspend or becomes plotted (`casting::exiled_gains`).
+    // CR 702.62a, 702.170d: the card in exile gains suspend, or becomes plotted or foretold (`casting::exiled_gains`).
     MayPlay = 0xB6 "MAY_PLAY" Overflow [Obj Index None] reads [LINK ZONE TURN] chars [] emits [LinkSet];
     // CR 115.1, 707.10d: the only target of a stack object, when it is one object.
     SoleTarget = 0xB7 "SOLE_TARGET" Overflow [Dst Obj None] reads [STACK] chars [] emits [];
@@ -609,8 +623,15 @@ ops! {
     RunShare = 0xBC "RUN_SHARE" Overflow [Dst Obj Index] reads [STACK] chars [] emits [];
     // CR 115.7a: the one target of stack object `a` becomes another legal target; unchanged when there is none.
     MustChangeTarget = 0xBD "MUST_CHANGE_TARGET" Overflow [Obj None None] reads [STACK] chars [] emits [];
+    // CR 101.4: the answer in register `a`, that seat `b` chose secretly, moves to the resolving object; the register is 0.
+    HideAnswer = 0xBE "HIDE_ANSWER" Overflow [Dst Obj None] reads [LINK] chars [] emits [LinkSet];
+    // The resolving object's secret answers are shown to all at once (`filter::secret::SHOW`), or freed (`FORGET`).
+    RevealAnswers = 0xBF "REVEAL_ANSWERS" Overflow [Index None None] reads [LINK] chars [] emits [LinkSet LinkClear];
     // CR 601.3, 611.2a: the seat `b` may play the card `a` as permission `idx` of the routine says (`Program::permit_made`).
     Permit = 0xC0 "PERMIT" Overflow [Obj Obj Index] reads [LINK ZONE TURN] chars [] emits [LinkSet];
+    // CR 113.10, 611.2c, 613.1f: into `dst` and the register after it, the keywords that the objects of the set have
+    // of the list that effect part `idx` names (`gx_prog::keyword_set`); none leaves both dead, or 0 for a quality alone.
+    KeywordsOf = 0xC1 "KEYWORDS_OF" Overflow [Dst Set Index] reads [ZONE] chars [CHARS_ABILITIES] emits [];
     // CR 707.9, 707.10: a copy with exceptions. The first operand is `copy::pack_op` of the register, whether
     // its controller may choose new targets, and the template.
     CopyStackObjectExcept = 0xDC "COPY_STACK_OBJECT_EXCEPT" Overflow [Index Obj Obj] reads [STACK] chars [CHARS_COPY]
@@ -618,6 +639,21 @@ ops! {
     // CR 707.12: `val` copies of each card of the set, made in the zone the card is in and owned by the seat; the set
     // then holds the copies in place of the cards.
     CopyCard = 0xDD "COPY_CARD" Overflow [Set Val Obj] reads [ZONE] chars [] emits [ZoneMove FrameSet];
+    // CR 702.192a, 707.12: one copy of the card with number `val`, made in exile and owned by the seat, into the set.
+    CopyOfCard = 0xDE "COPY_OF_CARD" Overflow [Set Val Obj] reads [ZONE] chars [] emits [ZoneMove FrameSet];
+    // CR 701.51b: the top card of the seat's Attraction deck, for the `PUT_ONTO_BATTLEFIELD` that opens it.
+    OpenAttraction = 0xDF "OPEN_ATTRACTION" Overflow [Dst Obj None] reads [ZONE ORDER] chars [] emits [];
+    // CR 123.3, 123.6b: with an immediate `val`, the sticker of those kinds that the seat chooses for the object in
+    // `dst`; else the place of the word of the sticker `val` in the name of the object.
+    ChooseSticker = 0xE0 "CHOOSE_STICKER" Overflow [Dst Obj Val] reads [ZONE ORDER STICKERS SEAT_COUNTERS]
+        chars [] emits [FrameSet];
+    // CR 123.3, 123.3c: the sticker on the object, its ticket cost paid.
+    PutSticker = 0xE1 "PUT_STICKER" Overflow [Obj Val Val] reads [ZONE ORDER SEAT_COUNTERS] chars []
+        emits [RemoveCounters StickerPut Act];
+    // CR 123.4: a number of stickers by `sticker::measure`: of an object, now or as it last was; of the sticker in `dst`
+    // on a sheet of the seat; or of what the seat controls.
+    CountStickers = 0xE2 "COUNT_STICKERS" Overflow [Dst Obj Index] reads [ZONE ORDER STICKERS] chars [CHARS_CONTROLLER]
+        emits [];
 }
 
 const NO_ROW: u8 = 0xFF;
@@ -696,6 +732,7 @@ const FALLBACK: OpInfo = OpInfo {
     reads: 0,
     chars_reads: 0,
     emits: 0,
+    idle: 0,
 };
 
 impl Opcode {

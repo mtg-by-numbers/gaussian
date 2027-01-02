@@ -1,0 +1,81 @@
+# With two such creatures a player votes up to three times and may stop after any vote but the first (rulings of 2016-08-23). In the
+# second vote the player casts all three.
+scenario two-real-creatures-let-their-player-vote-up-to-three-times
+cites 701.38d
+source cr-rule 701.38d
+seats 4
+format commander
+tag oracle multiplayer vote static trigger counter
+def "Vote Seller" oracle e8df915f-f509-4c6c-9261-a5a16c3f06c5
+def "Ripe Elk" oracle 189b7c2b-81df-41c3-94ae-6b32dbd48cec
+
+[setup]
+card p1 battlefield "Vote Seller" as @m1
+card p1 battlefield "Vote Seller" as @m2
+card p1 hand "Ripe Elk" as @a
+card p1 hand "Ripe Elk" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @a battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+offered choose no
+
+[actions]
+p1 choose yes
+p1 choose 0
+
+[expect]
+decision p1 choose
+offered choose no
+
+[actions]
+p1 choose no
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 1
+p3 choose 1
+p4 choose 1
+
+[expect]
+decision p1 priority
+counter @a +1/+1 4
+life p1 49
+
+[actions]
+p1 op MOVE @b battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 choose yes
+p1 choose 0
+p1 choose yes
+p1 choose 0
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 1
+p3 choose 1
+p4 choose 1
+
+[expect]
+counter @b +1/+1 6
+life p1 58

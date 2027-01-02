@@ -244,25 +244,46 @@ class GateScript(unittest.TestCase):
         self.assertEqual(p.returncode, 124)
         self.assertIn("gate: TIMEOUT static deadline (in step sleeper)", p.stdout)
 
+    # A step that leaves its lane's mark and waits for the others': lanes run one after the other never get
+    # past it. Order proves "side by side", not a stopwatch; the bound (600 waits of 0.1 s) only ends the wait
+    # of a broken run, and the first lane to give up ends the others' too.
+    MEET = """meet() {
+    touch "$MARKS/$1"; shift
+    local o n=0
+    for o; do
+        until [ -e "$MARKS/$o" ]; do
+            n=$((n + 1))
+            if [ -e "$MARKS/alone" ] || [ "$n" -gt 600 ]; then
+                touch "$MARKS/alone"; echo "lane $o never started: the lanes did not run side by side"; return 1
+            fi
+            sleep 0.1
+        done
+    done
+}
+"""
+
+    def side_by_side(self, steps, group):
+        """Run `steps` (which call `meet`) as `group`."""
+        marks = tempfile.mkdtemp(dir=os.path.join(ROOT, ".spike"))
+        self.addCleanup(shutil.rmtree, marks, True)
+        return self.gate(f"MARKS={marks}\n" + self.MEET + steps, "--group", group, wait=180)
+
     def test_lanes_run_together_and_print_lane_by_lane(self):
-        steps = ("la() { step a1 bash -c 'sleep 1; echo A1'; step a2 bash -c 'echo A2'; }\n"
-                 "lb() { step b1 bash -c 'sleep 1; echo B1'; }\n"
+        steps = ("la() { step a1 eval 'meet la lb && echo A1'; step a2 bash -c 'echo A2'; }\n"
+                 "lb() { step b1 eval 'meet lb la && echo B1'; }\n"
                  "group_static() { lanes la lb; step after true; }\n")
-        t0 = time.time()
-        rc, text, out = self.gate(steps, "--group", "static")
-        self.assertLess(time.time() - t0, 6)
-        self.assertEqual((rc, out), (0, "verdict=PASS\n"))
-        order = [text.index(x) for x in ("==== lane la", "A1", "A2", "== a2: rc=0", "==== lane lb", "B1", "== b1: rc=0",
-                                         "== after: rc=0")]
+        rc, text, out = self.side_by_side(steps, "static")
+        self.assertEqual((rc, out), (0, "verdict=PASS\n"), text)
+        order = [text.index(x) for x in ("==== lane la", "A1\n", "A2\n", "== a2: rc=0", "==== lane lb", "B1\n",
+                                         "== b1: rc=0", "== after: rc=0")]
         self.assertEqual(order, sorted(order))
         self.assertEqual(text.strip().splitlines()[-1], "gate: PASS")
 
     def test_lanes_run_in_parallel(self):
-        steps = "".join(f"l{i}() {{ step s{i} sleep 2; }}\n" for i in range(4)) + "group_lint() { lanes l0 l1 l2 l3; }\n"
-        t0 = time.time()
-        rc, text, _ = self.gate(steps, "--group", "lint")
+        lanes = [f"l{i}" for i in range(4)]
+        steps = "".join(f"{a}() {{ step s{a} meet {a} {' '.join(b for b in lanes if b != a)}; }}\n" for a in lanes)
+        rc, text, _ = self.side_by_side(steps + "group_lint() { lanes l0 l1 l2 l3; }\n", "lint")
         self.assertEqual(rc, 0, text)
-        self.assertLess(time.time() - t0, 6)
 
     def test_a_failed_step_ends_its_lane_and_fails_the_gate_after_all_lanes(self):
         steps = ("la() { step ok1 true; step bad1 false; step never1 true; }\n"

@@ -1,0 +1,57 @@
+# The dragon (Oracle id 06496a05-7f1a-402c-9594-304cd82bfefd) attacks p2, who has the most life, and
+# triggers. It is removed from combat before the ability resolves. The ability asks again whether it
+# is attacking the player with the most life: it attacks nobody now, so nothing untaps
+# (CR 603.4, 506.4).
+scenario a-real-attacker-removed-from-combat-attacks-no-richest-player
+cites 506.4
+source cr-rule 506.4
+seats 4
+format commander
+tag combat attack trigger multiplayer oracle
+def "Throne Dragon" oracle 06496a05-7f1a-402c-9594-304cd82bfefd
+def "Ash Bear" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+
+[setup]
+life p1 40
+life p2 45
+life p3 40
+life p4 40
+card p1 battlefield "Throne Dragon" as @d
+card p1 battlefield "Ash Bear" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @d p2
+p1 attack @b p2
+p1 order 0
+p1 op REMOVE_FROM_COMBAT @d
+
+[expect]
+zone @d battlefield
+out-of-combat @d
+tapped @b
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+tapped @b
+tapped @d

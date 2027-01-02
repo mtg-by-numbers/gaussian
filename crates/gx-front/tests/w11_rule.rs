@@ -10,7 +10,7 @@ use gx_front::ir::change::Change;
 use gx_front::ir::filter::Filter;
 use gx_front::ir::rule::Rule;
 use gx_front::json;
-use gx_front::lower::{families, rule};
+use gx_front::lower::{rule};
 
 fn change(text: &str) -> Option<Result<Change, String>> {
     let v = json::parse(text.as_bytes()).expect("valid json");
@@ -22,32 +22,6 @@ fn rule_of(text: &str) -> Rule {
         Some(Ok(Change::Rule(r))) => *r,
         other => panic!("not a rule change: {other:?}"),
     }
-}
-
-#[test]
-fn rule_registers_its_kinds_at_its_version() {
-    for k in [
-        "Change::Rule",
-        "RuleChange::Prohibit",
-        "RuleChange::CombatCost",
-        "RuleChange::RequireCombat",
-        "RequirementAmount::AtLeast",
-        "ObjectAction::Attack",
-        "AttackDefenders::Any",
-        "AttackDefenders::Players",
-        "AttackDefenders::PlayersAndPlaneswalkers",
-        "PlayerRef::DeclaringPlayer",
-        "ObjectAction::Block",
-        "ObjectAction::BeBlocked",
-    ] {
-        assert!(rule::KINDS.contains(&k), "{k}");
-    }
-    let f = families::ALL
-        .iter()
-        .find(|f| f.name == "rule")
-        .expect("the family is registered");
-    assert_eq!(f.kinds, rule::KINDS);
-    assert_eq!(f.version, rule::VERSION);
 }
 
 /// CR 508.1c, 509.1b: an unconditional prohibition lowers.
@@ -128,8 +102,8 @@ fn the_rest_refuses_by_name() {
         "shape:rule attack who"
     );
     assert_eq!(
-        refused(c(r#"{"Prohibit":"Sacrifice"}"#)),
-        "ObjectAction::Sacrifice"
+        refused(c(r#"{"Prohibit":"Transform"}"#)),
+        "ObjectAction::Transform"
     );
     assert_eq!(
         refused(c(r#"{"RequireCombat":{"action":{"Attack":"Any"}}}"#)),
@@ -151,5 +125,34 @@ fn a_counter_prohibition_lowers() {
 fn an_activation_prohibition_lowers() {
     let c = |body: &str| format!(r#"{{"kind":"Rule","args":{{"Prohibit":{body}}}}}"#);
     assert_eq!(rule_of(&c(r#"{"Activate":"Any"}"#)), Rule::CantActivate);
-    assert!(rule::KINDS.contains(&"ObjectAction::Activate"));
+}
+
+/// An event that can't happen to an object (CR 614.17): counters of one kind or of any, and an untap;
+/// a kind only a player has refuses.
+#[test]
+fn an_event_that_cant_happen_lowers_with_its_kind() {
+    use gx_front::ir::effect::Counter;
+    use gx_front::ir::rule::Happening;
+    let prohibit = |a: &str| format!(r#"{{"kind":"Rule","args":{{"Prohibit":{a}}}}}"#);
+    let of = |a: &str| match rule_of(&prohibit(a)) {
+        Rule::CantHappen(h) => h,
+        r => panic!("{r:?}"),
+    };
+    assert_eq!(of(r#""Untap""#), Happening::Untap);
+    assert_eq!(of(r#""TurnFaceUp""#), Happening::TurnFaceUp);
+    assert_eq!(of(r#""PhaseIn""#), Happening::PhaseIn);
+    assert_eq!(of(r#""BecomeSuspected""#), Happening::BecomeSuspected);
+    assert_eq!(of(r#""Sacrifice""#), Happening::Sacrificed);
+    assert_eq!(
+        of(r#"{"ReceiveCounters":null}"#),
+        Happening::ReceiveCounters(None)
+    );
+    assert_eq!(
+        of(r#"{"ReceiveCounters":{"PowerToughness":[-1,-1]}}"#),
+        Happening::ReceiveCounters(Some(Counter::MinusOne))
+    );
+    let poison = change(&prohibit(
+        r#"{"ReceiveCounters":{"Named":"PoisonCounter"}}"#,
+    ));
+    assert!(matches!(poison, Some(Err(_))), "{poison:?}");
 }

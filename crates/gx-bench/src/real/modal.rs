@@ -12,8 +12,9 @@
 //! Cost: built once with the program; a read is one vector index, made
 //! only for a modal spell's or trigger's mode and target stages.
 
-use super::{ABILITIES, statics, trigger_split};
+use super::{ability_split, statics, trigger_split};
 use gx_compile::layout::Row;
+use gx_prog::spell::mode_history::NONE;
 use gx_prog::spell::{ModePick, ModeWhen};
 
 /// A trigger's mode offsets, its pick and the counts a condition brings.
@@ -32,8 +33,8 @@ pub struct Modes {
     extra: Vec<(Vec<u8>, Vec<gx_prog::spell::Pips>, u32)>,
     costs: bool,
     by_trigger: Vec<Vec<TriggerModes>>,
-    /// Each card's activated abilities' offsets (CR 602.2b, 700.2c).
-    by_ability: Vec<Vec<Vec<u8>>>,
+    /// Each card's activated abilities' offsets and `AbilityRow::mode_history` (CR 602.2b, 700.2c).
+    by_ability: Vec<Vec<(Vec<u8>, u8)>>,
     /// Each card's triggers' `TriggerRow::mode_history`.
     history: Vec<Vec<u8>>,
 }
@@ -59,7 +60,12 @@ impl Modes {
                 .collect(),
             by_ability: rows
                 .iter()
-                .map(|r| r.abilities.iter().map(|a| a.mode_targets.clone()).collect())
+                .map(|r| {
+                    let of = |a: &gx_compile::layout::AbilityRow| {
+                        (a.mode_targets.clone(), a.mode_history)
+                    };
+                    r.abilities.iter().map(of).collect()
+                })
                 .collect(),
             history: rows
                 .iter()
@@ -74,11 +80,8 @@ impl Modes {
         if let Some(t) = trigger_split(routine) {
             return self.trigger(t).map_or(&[], |t| &t.0);
         }
-        if let Some(k) = routine.checked_sub(ABILITIES) {
-            return usize::from(k / 8)
-                .checked_sub(1)
-                .and_then(|c| self.by_ability.get(c)?.get(usize::from(k % 8)))
-                .map_or(&[], Vec::as_slice);
+        if let Some(a) = ability_split(routine) {
+            return self.ability(a).map_or(&[], |a| &a.0);
         }
         (routine < statics::BASE)
             .then(|| {
@@ -88,6 +91,12 @@ impl Modes {
             })
             .flatten()
             .map_or(&[], Vec::as_slice)
+    }
+
+    /// The offsets and mode memory of the activated ability `i` of card `c`.
+    fn ability(&self, (c, i): (u16, u8)) -> Option<&(Vec<u8>, u8)> {
+        let c = usize::from(c).checked_sub(1)?;
+        self.by_ability.get(c)?.get(usize::from(i))
     }
 
     /// The offsets and pick of trigger `i` of card `c`.
@@ -162,12 +171,15 @@ impl Modes {
     /// How long the trigger whose routine is `routine` remembers its chosen
     /// modes (`Program::mode_history`); `NONE` for a spell or another id.
     pub fn history_of_routine(&self, routine: u16) -> u8 {
+        if let Some(a) = ability_split(routine) {
+            return self.ability(a).map_or(NONE, |a| a.1);
+        }
         trigger_split(routine)
             .and_then(|(c, i)| {
                 let c = usize::from(c).checked_sub(1)?;
                 self.history.get(c)?.get(usize::from(i)).copied()
             })
-            .unwrap_or(gx_prog::spell::mode_history::NONE)
+            .unwrap_or(NONE)
     }
 }
 

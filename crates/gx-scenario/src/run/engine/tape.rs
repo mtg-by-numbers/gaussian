@@ -8,7 +8,7 @@
 
 use super::Refusal;
 use crate::dsl::TapeEntry;
-use gx_state::event::{Purpose, SourceFlag};
+use gx_state::event::{EventKind, Purpose, SourceFlag};
 use gx_state::rng::{Ask, ChanceError, ChanceSource, Rng, Xoshiro256};
 
 /// One queued random result.
@@ -90,6 +90,22 @@ pub struct ScenarioTape {
     /// shuffles of 2 or more cards (a result the corpus's own generator would
     /// give differently).
     fallback_draws: (u32, u32),
+    /// What the engine asked for last that no line gives, and the next line's kind if there is one.
+    unmet: Option<(Ask, Option<Ask>)>,
+}
+
+/// The `tape` line that answers `a`, and what the action does with it.
+fn wants(a: Ask) -> (&'static str, String) {
+    let n = a.bound;
+    if a.kind != EventKind::Chance as u8 {
+        return ("shuffle", format!("shuffles {n} cards"));
+    }
+    match Purpose::from_u8(a.purpose) {
+        Some(Purpose::Coin) => ("coin", "flips a coin".into()),
+        Some(Purpose::Die) => ("die", format!("rolls a die with {n} sides")),
+        Some(Purpose::Pick) => ("pick", format!("picks 1 of {n} at random")),
+        _ => ("...", format!("asks for 1 of {n} random results")),
+    }
 }
 
 impl ScenarioTape {
@@ -118,6 +134,24 @@ impl ScenarioTape {
     pub fn is_empty(&self) -> bool {
         self.at >= self.recs.len()
     }
+
+    /// Why the engine stopped, when a random result it asked for is the cause: the board has no `tape`
+    /// line for it. The engine's own error is a bare number there.
+    pub(super) fn unmet(&mut self) -> Option<String> {
+        let (want, next) = self.unmet.take()?;
+        let (word, does) = wants(want);
+        Some(match next {
+            None => format!("no `tape {word}` is left: the action {does}"),
+            Some(got) => {
+                let (is, _) = wants(got);
+                let of = got.bound;
+                format!(
+                    "the next result is a `tape {is}` of {of} or of another seat: the action {does}"
+                )
+            }
+        })
+    }
+
     fn next(&self, expected: Ask) -> Result<&Rec, ChanceError> {
         let draw = u32::try_from(self.at).unwrap_or(u32::MAX);
         self.recs
@@ -137,6 +171,11 @@ impl ChanceSource for ScenarioTape {
     const FLAG: SourceFlag = SourceFlag::Tape;
 
     fn chance(&mut self, purpose: Purpose, bound: u32) -> Result<u32, ChanceError> {
+        // A `tape pick` line answers a draw that orders hidden cards too.
+        let purpose = match purpose {
+            Purpose::Order => Purpose::Pick,
+            p => p,
+        };
         if self.at >= self.recs.len()
             && let Some(rng) = &mut self.rng_fallback
         {
@@ -144,6 +183,7 @@ impl ChanceSource for ScenarioTape {
             return rng.chance(purpose, bound);
         }
         let expected = Ask::chance(purpose, bound);
+        self.unmet = Some((expected, self.recs.get(self.at).map(Rec::ask)));
         let r = self.next(expected)?;
         match r {
             Rec::Chance {
@@ -153,6 +193,7 @@ impl ChanceSource for ScenarioTape {
             } if *p == purpose && *b == bound => {
                 let v = *value;
                 self.at += 1;
+                self.unmet = None;
                 Ok(v)
             }
             _ => Err(self.diverged(expected, r)),
@@ -189,11 +230,13 @@ impl ChanceSource for ScenarioTape {
             return rng.shuffle(order);
         }
         let expected = Ask::shuffle(order.len());
+        self.unmet = Some((expected, self.recs.get(self.at).map(Rec::ask)));
         let r = self.next(expected)?;
         match r {
             Rec::Shuffle { seat, order: o } if o.len() == order.len() && want == Some(*seat) => {
                 order.copy_from_slice(o);
                 self.at += 1;
+                self.unmet = None;
                 Ok(())
             }
             _ => Err(self.diverged(expected, r)),

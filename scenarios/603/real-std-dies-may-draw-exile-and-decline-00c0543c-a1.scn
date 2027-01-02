@@ -1,0 +1,87 @@
+# CR 603.10a, 700.4: a real {4} 2/2 artifact creature (Oracle id
+# 00c0543c-2a1f-4425-8283-4062d74a1637) triggers when it dies to let its
+# controller optionally draw a card. On an opponent's turn, exiling one copy
+# does not trigger the ability, while destroying two other copies triggers it
+# twice so p1 can decline the first draw and accept the second. Four seats.
+scenario real-std-dies-may-draw-exile-and-decline-00c0543c-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger dies draw optional
+def "Stand-in Golem" oracle 00c0543c-2a1f-4425-8283-4062d74a1637
+def "Stand-in Exile" oracle b1544f21-7e98-461b-aed5-e748b0168c52
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Golem" as @g1
+card p1 battlefield "Stand-in Golem" as @g2
+card p1 battlefield "Stand-in Golem" as @g3
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Stand-in Bear" as @d2
+card p1 library "Filler Card" x 8
+card p2 hand "Stand-in Exile" as @ex
+card p2 hand "Stand-in Doom" as @k1
+card p2 hand "Stand-in Doom" as @k2
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p2 {W}{2}{B}{B}{B}{B}
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @ex target @g1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @g1 exile
+count p1 stack 0
+zone @d1 library
+
+[actions]
+p2 cast @k1 target @g2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @g2 graveyard
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+zone @d1 library
+
+[actions]
+p2 cast @k2 target @g3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @g3 graveyard
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @d1 hand
+zone @d2 library

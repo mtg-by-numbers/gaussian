@@ -1,0 +1,52 @@
+# CR 701.58a, 608.2h: a real instant (Oracle id 71faaee5) exiles a permanent of p1, one p2 controls and p3 owns, and one of p4. p1,
+# p2 and p4 each cloak the top card of their own library; p3 cloaks none.
+scenario a-real-instant-has-the-controller-of-each-permanent-it-exiled-cloak-a-card
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag cloak exile face down oracle multiplayer
+def "Stand-in Absence" oracle 71faaee5-70ff-449c-85c8-560eb189a0a7
+def "Stand-in Gem" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+def "Stand-in Wastes" oracle 0222414f-98b5-458a-a0fd-831a66cd8b07
+
+[setup]
+card p1 hand "Stand-in Absence" as @a
+card p1 battlefield "Stand-in Gem" as @x1
+card p3 battlefield "Stand-in Gem" as @x2 controller p2
+card p4 battlefield "Stand-in Gem" as @x4
+card p1 library "Stand-in Wastes" as @t1
+card p2 library "Stand-in Wastes" as @t2
+card p3 library "Stand-in Wastes" as @t3
+card p4 library "Stand-in Wastes" as @t4
+mana p1 {3}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a target @x1 target @x2 target @x4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @x1 exile
+zone @x2 exile
+zone @x4 exile
+zone @t1 battlefield
+zone @t2 battlefield
+zone @t3 library
+zone @t4 battlefield
+controller @t1 p1
+controller @t2 p2
+controller @t4 p4
+power @t2 2
+toughness @t2 2
+count p2 battlefield 1
+count p3 battlefield 0

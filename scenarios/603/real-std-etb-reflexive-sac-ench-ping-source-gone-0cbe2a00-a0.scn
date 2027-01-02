@@ -1,0 +1,83 @@
+# CR 603.3, 113.7a (ruling 2024-09-20): a real {4}{R} 4/4 Assassin (Oracle id
+# 0cbe2a00-4303-4ade-98b5-4172d97f15fb) triggers on entry to optionally
+# sacrifice another creature or enchantment; when you do, a reflexive trigger
+# deals 2 damage to any target. It cannot sacrifice itself; sacrificing an
+# enchantment puts the reflexive trigger on the stack targeting p2's 2/2, and
+# destroying the Assassin in response still deals 2 lethal damage to that 2/2.
+# Four seats.
+scenario real-std-etb-reflexive-sac-ench-ping-source-gone-0cbe2a00-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger reflexive sacrifice damage
+def "Stand-in Assassin" oracle 0cbe2a00-4303-4ade-98b5-4172d97f15fb
+def "Stand-in Banner" oracle e3886fe8-9b76-4613-8891-4ec74657c087
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 hand "Stand-in Assassin" as @asn
+card p1 battlefield "Stand-in Banner" as @ench
+card p2 battlefield "Stand-in Bear" as @foe
+card p2 hand "Stand-in Doom" as @kill
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{R}
+mana p2 {1}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @asn
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @ench
+not-offered choose @asn
+offered choose done
+
+[actions]
+p1 choose @ench
+
+[expect]
+zone @ench graveyard
+decision p1 choose
+
+[actions]
+p1 choose @foe
+
+[expect]
+count p1 stack 1
+decision p1 priority
+
+[actions]
+p1 pass
+p2 cast @kill target @asn
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @asn graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @foe graveyard

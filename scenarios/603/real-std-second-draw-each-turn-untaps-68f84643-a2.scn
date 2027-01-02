@@ -1,0 +1,81 @@
+# Four seats. CR 603.3 (ruling 2025-10-02): a real {U} 3/3 vigilance Cat Seal
+# (Oracle id 68f84643-c0f9-4d31-ba2e-38b65ab45d04) triggers once each turn when
+# its controller draws their second card to untap itself. Drawing a first card
+# leaves it tapped; drawing a second card triggers and untaps it; after tapping
+# it again via another effect, drawing a third card the same turn does not
+# trigger it.
+scenario real-std-second-draw-each-turn-untaps-68f84643-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger second-draw untap multiplayer
+def "Stand-in Seal" oracle 68f84643-c0f9-4d31-ba2e-38b65ab45d04
+def "Stand-in Cantrip" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Stand-in Craft" oracle 4ccc91f2-4d6e-4d64-b438-3d8b4361040a
+
+[setup]
+card p1 battlefield "Stand-in Seal" as @seal tapped
+card p1 battlefield "Stand-in Craft" as @craft
+card p1 hand "Stand-in Cantrip" as @c1
+card p1 hand "Stand-in Cantrip" as @c2
+card p1 hand "Stand-in Cantrip" as @c3
+mana p1 {U}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @seal
+stack 0
+
+[actions]
+p1 cast @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+untapped @seal
+
+[actions]
+p1 activate @craft ability 5
+p1 choose @seal
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @seal
+
+[actions]
+p1 cast @c3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @seal
+stack 0

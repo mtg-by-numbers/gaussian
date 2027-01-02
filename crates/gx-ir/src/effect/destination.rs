@@ -1,5 +1,9 @@
 //! `gx-ir::effect::destination`: [`Destination`], moved out of [`super`] (the file-length cap).
 
+/// The id under which a move beneath a counted number of cards binds that number, just before it: no other
+/// `Effect::BindValue` numbers this high.
+pub const BENEATH: u8 = 0xFE;
+
 /// A destination of a move (CR 400.3: a card goes to its owner's zone).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Destination {
@@ -49,6 +53,39 @@ pub enum Destination {
     /// gives the order to them, where [`Destination::LibraryTop`] leaves it to the owner (CR 401.4, 101.1).
     LibraryTopYourOrder,
     /// Exile, face down: the player who looked at the card before may look at it as long as it stays
-    /// there, and no other player (CR 406.3). Only the take of a look names it.
+    /// there, and no other player (CR 406.3). The take of a look and the move of a whole hand name it.
     ExileFaceDown,
+    /// Its owner's library, on top or on the bottom as the ability's controller chooses on resolution: the
+    /// text gives the choice to them, where [`Destination::LibraryTopOrBottom`] leaves it to the owner (CR 608.2d,
+    /// 401.4, 101.1). One object only.
+    LibraryTopOrBottomYours,
+    /// Its owner's library, beneath as many cards from the top as the number an earlier
+    /// `Effect::BindValue` of this id counted, or on the bottom when the library holds no more (CR 401.7, 608.2h).
+    LibraryBeneath(u8),
+    /// The command zone (CR 408.1): "returns each commander they control from the battlefield to the command
+    /// zone".
+    CommandZone,
+    // #8145 (D-LABEL append)
+    /// [`Destination::ExileFaceDown`] for a pile that is then shuffled (CR 701.24a): nobody can tell which of its
+    /// cards is which, so a later put of the pile onto the battlefield is in a random order.
+    ExilePileShuffled,
+}
+
+impl Destination {
+    /// Whether the move is to a library (CR 401.4, 605.1a).
+    #[must_use]
+    pub const fn is_library(self) -> bool {
+        matches!(
+            self,
+            Self::LibraryTop
+                | Self::LibraryBottom
+                | Self::LibraryFromTop(_)
+                | Self::LibraryShuffled
+                | Self::LibraryTopOrBottom
+                | Self::LibraryBottomRandom
+                | Self::LibraryTopYourOrder
+                | Self::LibraryTopOrBottomYours
+                | Self::LibraryBeneath(_)
+        )
+    }
 }

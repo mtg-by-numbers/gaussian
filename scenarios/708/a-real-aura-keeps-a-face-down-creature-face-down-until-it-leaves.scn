@@ -1,0 +1,58 @@
+# CR 101.2, 116.2b, 708.7. Four seats. An Aura of p1 (Oracle id 3d240726) is on a face-down creature of p2, which can't
+# be turned face up: not by p2's special action and not by an effect. p2's other face-down creature turns up. As the
+# Aura leaves in response to the second spell that would turn the creature up, it does so (Oracle id e16cbcbd).
+scenario a-real-aura-keeps-a-face-down-creature-face-down-until-it-leaves
+cites 708.7 116.2b 611.3a
+source cr-rule 708.7
+seats 4
+format commander
+tag faces special attach oracle multiplayer
+def "Stand-in Morph" oracle e09b24a0-675b-4c64-ac44-74ddf109598a
+def "Stand-in Gag" oracle 3d240726-5214-4493-8537-29bf65db1e4b
+def "Stand-in Reveal" oracle e16cbcbd-b03a-404c-8d1e-0a05848181d9
+
+[setup]
+autopay
+card p2 battlefield "Stand-in Morph" as @a face-down
+card p2 battlefield "Stand-in Morph" as @b face-down
+card p1 battlefield "Stand-in Gag" attached @a as @aura
+card p2 hand "Stand-in Reveal" as @u1
+card p2 hand "Stand-in Reveal" as @u2
+mana p2 {7}{G}{R}{R}{R}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 upkeep
+priority p2
+
+[expect]
+not-playable @a up
+playable @b up
+power @a 0
+
+[actions]
+p2 cast @u1 target @a
+p2 play @b up
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+face-up @b
+face-down @a
+
+[actions]
+p2 cast @u2 target @a
+p2 op DESTROY @aura
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @aura graveyard
+face-up @a
+power @a 4
+zone @b graveyard

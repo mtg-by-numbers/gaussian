@@ -20,6 +20,13 @@ use gx_state::store::d10_combat::{FlowArc, FlowNode};
 use super::Unit;
 use super::checks::Active;
 
+mod by_some;
+mod company;
+mod once;
+use by_some::{BySome, solve_branch};
+use company::Together;
+use once::Once;
+
 /// Most blockers or attackers modeled in one seat's block flow.
 pub(super) const MAX_SIDE: usize = 48;
 /// Most requirement-touched fresh menace attackers branched on (`2^10 = 1024`).
@@ -36,8 +43,8 @@ const INF: i32 = i32::MAX / 4;
 const SRC: u16 = 0;
 /// Sink node index.
 const SNK: u16 = 1;
-/// Ring-buffer capacity for SPFA (`> 2 + 2 * MAX_SIDE = 98`).
-const QUEUE_CAP: usize = 128;
+/// Ring-buffer capacity for SPFA (`> 2 + 2 * MAX_SIDE + MAX_SIDE + by_some::MOST`).
+const QUEUE_CAP: usize = 256;
 
 /// Whether attacking `target` with `slot` is extendable (CR 508.1c, 508.1d).
 /// Attack requirements are independent per creature today and checked in
@@ -53,6 +60,7 @@ pub const fn block_extendable(_slot: u16, _row: u32) -> bool {
 }
 
 /// One defending seat's block-requirement instance (CR 509.1c).
+#[derive(Clone)]
 pub(super) struct BlockProblem {
     nb: usize,
     na: usize,
@@ -61,6 +69,13 @@ pub(super) struct BlockProblem {
     b_cap: [u16; MAX_SIDE],
     a_row: [u16; MAX_SIDE],
     att_rew: [u16; MAX_SIDE],
+    /// What the second creature more obeys beside [`Self::att_rew`] of the first (CR 509.1c): never
+    /// more than it, so the flow takes the first unit first.
+    att_rew_2: [u16; MAX_SIDE],
+    /// The attackers that must be blocked by a creature of some kind (CR 509.1c).
+    by_some: BySome,
+    /// The attackers that must be blocked by exactly one creature (CR 509.1c).
+    once: Once,
     /// Lure requirement weight for legal pair `(b_idx, a_idx)` (CR 509.1c),
     /// per pair so filtered lures (`Check::by`) compel only matching blockers.
     pair_lure: [[u8; MAX_SIDE]; MAX_SIDE],
@@ -72,6 +87,8 @@ pub(super) struct BlockProblem {
     legal: [u64; MAX_SIDE],
     /// Bit `j` set iff blocker `i` can block attacker `j` with zero block cost (CR 509.1c).
     free: [u64; MAX_SIDE],
+    /// What checks say of who may block together (CR 509.1b).
+    together: Option<Together>,
 }
 
 impl BlockProblem {
@@ -85,12 +102,16 @@ impl BlockProblem {
             b_cap: [1; MAX_SIDE],
             a_row: [0; MAX_SIDE],
             att_rew: [0; MAX_SIDE],
+            att_rew_2: [0; MAX_SIDE],
+            by_some: BySome::NONE,
+            once: Once::NONE,
             pair_lure: [[0; MAX_SIDE]; MAX_SIDE],
             a_owed_min: [0; MAX_SIDE],
             a_fresh_min: [0; MAX_SIDE],
             a_cap: [u16::MAX; MAX_SIDE],
             legal: [0; MAX_SIDE],
             free: [0; MAX_SIDE],
+            together: None,
         }
     }
 
@@ -150,11 +171,22 @@ impl BlockProblem {
         }
         if let Some(w) = self.att_rew.get_mut(j) {
             // CR 509.1c: "must be blocked if able" is already satisfied once >= 1 blocker exists.
-            *w = if counts.0 == 0 {
-                active.be_blocked_req(a).min(MAX_WEIGHT)
-            } else {
-                0
+            let (one, two) = active.be_blocked_req(a);
+            let (one, two) = (one.min(MAX_WEIGHT), two.min(one).min(MAX_WEIGHT));
+            let (first, second) = match counts.0 {
+                0 => (one, two),
+                1 => (two, 0),
+                _ => (0, 0),
             };
+            *w = first;
+            if let Some(w) = self.att_rew_2.get_mut(j) {
+                *w = second;
+            }
+        }
+        // One creature never obeys it where two must block.
+        if min == 0 {
+            let once = active.once_req(a).min(MAX_WEIGHT);
+            self.once.push(j, once, counts.0);
         }
         if let Some(o) = self.a_owed_min.get_mut(j) {
             *o = if counts.1 > 0 && min > counts.0 {
@@ -229,12 +261,22 @@ impl BlockProblem {
                 .is_some_and(|&m| m & (1u64 << a_idx) != 0)
     }
 
+    /// Whether blocker `b_idx` may block attacker `a_idx`, but only for a cost.
+    pub(super) fn is_taxed(&self, b_idx: usize, a_idx: usize) -> bool {
+        let free = self.free.get(b_idx).copied().unwrap_or(0);
+        self.is_legal(b_idx, a_idx) && free & (1u64 << a_idx) == 0
+    }
+
     /// Direct requirement gain of declaring `(b_idx, a_idx)` (CR 509.1c).
     fn gain(&self, b_idx: usize, a_idx: usize) -> i32 {
         let br = self.blk_req.get(b_idx).copied().unwrap_or(0);
         let lr = self.pair_lure(b_idx, a_idx);
         let ar = self.att_rew.get(a_idx).copied().unwrap_or(0);
-        i32::from(br) + i32::from(lr) + i32::from(ar)
+        i32::from(br)
+            + i32::from(lr)
+            + i32::from(ar)
+            + self.by_some.gain(b_idx, a_idx)
+            + self.once.gain(a_idx)
     }
 
     /// Maximum additional tax-free requirements obeyable across `2^k` fresh
@@ -247,7 +289,25 @@ impl BlockProblem {
         skip_mask: u64,
         extra_a: Option<usize>,
     ) -> Option<i32> {
-        self.max_reward_with(nodes, arcs, skip_mask, None, extra_a)
+        if let Some(t) = &self.together {
+            return self.together(nodes, arcs, t, (skip_mask, None, extra_a, None));
+        }
+        self.max_reward_with(nodes, arcs, skip_mask, None, extra_a, true)
+    }
+
+    /// Like [`Self::max_reward`], but allows only tax-free completions even for half-made
+    /// minimum-blocker attackers (CR 509.1c-d: never forces paying when a free completion exists).
+    pub(super) fn max_reward_free(
+        &self,
+        nodes: &mut [FlowNode],
+        arcs: &mut [FlowArc],
+        skip_mask: u64,
+        extra_a: Option<usize>,
+    ) -> Option<i32> {
+        if let Some(t) = &self.together {
+            return self.together(nodes, arcs, t, (skip_mask, None, extra_a, None));
+        }
+        self.max_reward_with(nodes, arcs, skip_mask, None, extra_a, false)
     }
 
     fn max_reward_with(
@@ -257,8 +317,9 @@ impl BlockProblem {
         skip_mask: u64,
         extra_b: Option<usize>,
         extra_a: Option<usize>,
+        allow_taxed_owed: bool,
     ) -> Option<i32> {
-        let (branch, n_branch) = self.menace_branches(skip_mask, extra_a);
+        let (branch, n_branch) = self.menace_branches(skip_mask, 0, extra_a);
         let cases = 1u32 << n_branch;
         let mut best: Option<i32> = None;
         for mask in 0..cases {
@@ -269,7 +330,15 @@ impl BlockProblem {
                 }
             }
             let fixed = (extra_b, extra_a);
-            if let Some(v) = solve_branch(self, nodes, arcs, skip_mask, fixed, active_menace) {
+            if let Some(v) = solve_branch(
+                self,
+                nodes,
+                arcs,
+                (skip_mask, None),
+                fixed,
+                active_menace,
+                allow_taxed_owed,
+            ) {
                 best = Some(best.map_or(v, |b| b.max(v)));
             }
         }
@@ -307,8 +376,18 @@ impl BlockProblem {
         } else {
             (skip_mask | (1u64 << b_idx), None)
         };
-        self.max_reward_with(nodes, arcs, mask, extra_b, Some(a_idx))
-            .is_some_and(|rem| self.gain(b_idx, a_idx) + rem >= base_m)
+        let blocked;
+        let after = if self.by_some.gain(b_idx, a_idx) == 0 {
+            self
+        } else {
+            blocked = self.obeyed_by(b_idx, a_idx);
+            &blocked
+        };
+        let rest = match &after.together {
+            Some(t) => after.together(nodes, arcs, t, (mask, extra_b, Some(a_idx), Some(b_idx))),
+            None => after.max_reward_with(nodes, arcs, mask, extra_b, Some(a_idx), true),
+        };
+        rest.is_some_and(|rem| self.gain(b_idx, a_idx) + rem >= base_m)
     }
 
     /// Whether excluding `b_idx` on top of `skip_mask` still obeys `>= base_m`.
@@ -326,41 +405,42 @@ impl BlockProblem {
                 .is_some_and(|rem| rem >= base_m)
     }
 
+    /// Whether fresh minimum-blocker attacker `j` is touched by a requirement and has at least `need` free blockers.
+    fn fresh_menace_branch(&self, j: usize, need: usize, skip_mask: u64, force: u64) -> bool {
+        if need < 2 || usize::from(self.a_cap.get(j).copied().unwrap_or(u16::MAX)) < need {
+            return false;
+        }
+        let bit = 1u64 << j;
+        let mut free_cnt = 0usize;
+        let mut touched = self.att_rew.get(j).copied().unwrap_or(0) > 0 || self.by_some.about(j);
+        for i in 0..self.nb {
+            if skip_mask & (1u64 << i) == 0 && self.free.get(i).copied().unwrap_or(0) & bit != 0 {
+                free_cnt += 1;
+                touched |= self.blk_req.get(i).copied().unwrap_or(0) > 0
+                    || self.pair_lure(i, j) > 0
+                    || force & (1u64 << i) != 0;
+            }
+        }
+        touched && free_cnt >= need
+    }
+
     /// Fresh minimum-blocker attackers touched by a requirement with enough capacity and free blockers.
     fn menace_branches(
         &self,
         skip_mask: u64,
+        force: u64,
         extra_a: Option<usize>,
     ) -> ([usize; MAX_BRANCH], usize) {
         let mut out = [0usize; MAX_BRANCH];
         let mut n = 0usize;
         for j in 0..self.na {
+            if n >= MAX_BRANCH {
+                break;
+            }
             let need = usize::from(self.a_fresh_min.get(j).copied().unwrap_or(0));
-            if n >= MAX_BRANCH
-                || extra_a == Some(j)
-                || need < 2
-                || usize::from(self.a_cap.get(j).copied().unwrap_or(u16::MAX)) < need
-            {
-                continue;
-            }
-            let bit = 1u64 << j;
-            let mut free_cnt = 0usize;
-            let mut touched = self.att_rew.get(j).copied().unwrap_or(0) > 0;
-            for i in 0..self.nb {
-                if skip_mask & (1u64 << i) != 0 {
-                    continue;
-                }
-                if self.free.get(i).copied().unwrap_or(0) & bit != 0 {
-                    free_cnt += 1;
-                    if self.blk_req.get(i).copied().unwrap_or(0) > 0 || self.pair_lure(i, j) > 0 {
-                        touched = true;
-                    }
-                }
-            }
-            if touched
-                && free_cnt >= need
-                && let Some(dst) = out.get_mut(n)
-            {
+            let branch = (self.once.asks(j) && self.draws_more(j, skip_mask, force, extra_a))
+                || (extra_a != Some(j) && self.fresh_menace_branch(j, need, skip_mask, force));
+            if branch && let Some(dst) = out.get_mut(n) {
                 *dst = j;
                 n += 1;
             }
@@ -396,6 +476,19 @@ impl<'a> Graph<'a> {
             n_nodes,
             n_arcs: 0,
         })
+    }
+
+    /// One more node, if there is room.
+    fn add_node(&mut self) -> Option<u16> {
+        let at = self.n_nodes;
+        *self.nodes.get_mut(at)? = FlowNode {
+            dist: INF,
+            potential: 0,
+            first: NO_ARC,
+            prev: NO_ARC,
+        };
+        self.n_nodes += 1;
+        Some(at as u16)
     }
 
     fn add_edge(&mut self, u: u16, v: u16, cap: u16, cost: i16) -> bool {
@@ -540,29 +633,28 @@ fn attacker_state(
     j: usize,
     extra_a: Option<usize>,
     active_menace: u64,
-) -> (u16, bool, i16) {
+) -> (u16, bool, (i16, i16)) {
     let owed = u16::from(prob.a_owed_min.get(j).copied().unwrap_or(0));
     let fresh = u16::from(prob.a_fresh_min.get(j).copied().unwrap_or(0));
+    // Fits: both are capped at MAX_WEIGHT (16) in `push_attacker`.
+    let first = prob.att_rew.get(j).copied().unwrap_or(0) as i16;
+    let second = prob.att_rew_2.get(j).copied().unwrap_or(0) as i16;
     if extra_a == Some(j) {
         if fresh >= 2 {
-            return (fresh - 1, true, 0);
+            return (fresh - 1, true, (second, 0));
         }
-        return (owed.saturating_sub(1), true, 0);
+        return (owed.saturating_sub(1), true, (second, 0));
     }
     if owed > 0 {
-        return (owed, true, 0);
+        return (owed, true, (first, second));
     }
     if fresh >= 2 {
         if active_menace & (1u64 << j) != 0 {
-            // Fits: `att_rew` is capped at MAX_WEIGHT (16) in `push_attacker`.
-            let rew = prob.att_rew.get(j).copied().unwrap_or(0) as i16;
-            return (fresh, true, rew);
+            return (fresh, true, (first, second));
         }
-        return (0, false, 0);
+        return (0, false, (0, 0));
     }
-    // Fits: `att_rew` is capped at MAX_WEIGHT (16) in `push_attacker`.
-    let rew = prob.att_rew.get(j).copied().unwrap_or(0) as i16;
-    (0, true, rew)
+    (0, true, (first, second))
 }
 
 /// Remaining sink capacity for attacker `j` under `MaxBlockers`, or `None` if
@@ -577,43 +669,33 @@ fn attacker_cap(prob: &BlockProblem, j: usize, extra_a: Option<usize>, lb: u16) 
     (lb <= rem).then_some(rem)
 }
 
-/// Solves one menace branch of `prob`; `None` if a lower bound or capacity
-/// cannot be satisfied.
-fn solve_branch(
+/// [`solve_branch`] with a node for each of [`BySome`] as it stands.
+fn solve_apart(
     prob: &BlockProblem,
     nodes: &mut [FlowNode],
     arcs: &mut [FlowArc],
-    skip_mask: u64,
+    (skip_mask, chosen): (u64, Option<&mut u64>),
     (extra_b, extra_a): (Option<usize>, Option<usize>),
     active_menace: u64,
+    allow_taxed_owed: bool,
 ) -> Option<i32> {
-    let n_nodes = 2 + prob.nb + prob.na;
-    let mut g = Graph::new(nodes, arcs, n_nodes)?;
-    let mut sum_lb = 0i32;
+    let force = chosen.as_deref().copied().unwrap_or(0);
+    let mut g = Graph::new(nodes, arcs, 2 + prob.nb + prob.na)?;
     let cap_max = u16::try_from(prob.nb).unwrap_or(u16::MAX);
-
-    for i in 0..prob.nb {
-        if skip_mask & (1u64 << i) != 0 {
-            continue;
-        }
-        let raw_cap = prob.b_cap.get(i).copied().unwrap_or(1);
-        let (cap, br) = if extra_b == Some(i) {
-            (raw_cap.saturating_sub(1), 0i16)
-        } else {
-            (raw_cap, prob.blk_req.get(i).copied().unwrap_or(0) as i16)
-        };
-        let b_node = (2 + i) as u16;
-        if cap >= 1 && !g.add_edge(SRC, b_node, 1, -br) {
-            return None;
-        }
-        if cap > 1 && !g.add_edge(SRC, b_node, cap - 1, 0) {
-            return None;
-        }
-    }
+    let mut once_lost = 0i32;
+    let mut sum_lb = add_source_arcs(&mut g, prob, skip_mask, force, extra_b)?;
 
     for j in 0..prob.na {
         let (lb, active, att_rew) = attacker_state(prob, j, extra_a, active_menace);
         let rem_cap = attacker_cap(prob, j, extra_a, lb)?;
+        let more = active_menace & (1u64 << j) != 0;
+        let (one, lost) = prob.once.of(j, extra_a == Some(j), more);
+        if one.is_some_and(|(cap, _)| cap < lb) {
+            return None;
+        }
+        once_lost += lost;
+        let rem_cap = one.map_or(rem_cap, |(cap, _)| cap.min(rem_cap));
+        let att_rew = (att_rew.0 + one.map_or(0, |(_, w)| w), att_rew.1);
         if !active {
             continue;
         }
@@ -623,8 +705,28 @@ fn solve_branch(
             continue;
         }
         let a_node = (2 + prob.nb + j) as u16;
+        // CR 509.1c-d: a half-made block of a taxed min-2 attacker may be completed with taxed
+        // partners (up to `lb`), while fresh attackers never use taxed edges.
+        // Engine point (CR 509.1c-d): wrong, a half-made taxed min-2 attacker needs free partners.
+        let taxed_lb = (allow_taxed_owed
+            && lb > 0
+            && (extra_a == Some(j) || prob.a_owed_min.get(j).copied().unwrap_or(0) > 0)
+            && !gx_state::mutant::on("taxed-min-needs-free-partner"))
+        .then_some(lb);
         if !add_sink_arcs(&mut g, a_node, lb, att_rew, sink_cap)
             || !add_pair_arcs(&mut g, prob, j, a_node, skip_mask, (extra_b, extra_a))
+            || (taxed_lb.is_some_and(|cap| {
+                !add_taxed_owed_arcs(
+                    &mut g,
+                    prob,
+                    (j, a_node, cap),
+                    skip_mask,
+                    (extra_b, extra_a),
+                )
+            }))
+            || (prob.by_some)
+                .add_arcs(&mut g, prob, (j, a_node), skip_mask, (extra_b, extra_a))
+                .is_none()
         {
             return None;
         }
@@ -649,29 +751,72 @@ fn solve_branch(
     if sat_lb < sum_lb {
         return None;
     }
-    Some(-(total_cost + sum_lb * i32::from(BIG)))
+    if let Some(chosen) = chosen {
+        *chosen = company::sources(&g);
+    }
+    Some(-(total_cost + sum_lb * i32::from(BIG)) - once_lost)
 }
 
-fn add_sink_arcs(g: &mut Graph<'_>, a_node: u16, lb: u16, att_rew: i16, cap_max: u16) -> bool {
-    let mut rem = cap_max;
-    if lb >= 1 && rem >= 1 {
-        if !g.add_edge(a_node, SNK, 1, -BIG - att_rew) {
-            return false;
+/// The arcs from the source to each blocker not in `skip_mask`: how many of them `force` names, which
+/// must block. `None` when the graph has no more room.
+#[inline]
+fn add_source_arcs(
+    g: &mut Graph<'_>,
+    prob: &BlockProblem,
+    skip_mask: u64,
+    force: u64,
+    extra_b: Option<usize>,
+) -> Option<i32> {
+    let mut sum_lb = 0i32;
+    for i in 0..prob.nb {
+        if skip_mask & (1u64 << i) != 0 {
+            continue;
         }
-        rem -= 1;
-        let extra_lb = (lb - 1).min(rem);
-        if extra_lb >= 1 {
-            if !g.add_edge(a_node, SNK, extra_lb, -BIG) {
-                return false;
-            }
-            rem -= extra_lb;
+        let raw_cap = prob.b_cap.get(i).copied().unwrap_or(1);
+        let (cap, br) = if extra_b == Some(i) {
+            (raw_cap.saturating_sub(1), 0i16)
+        } else {
+            (raw_cap, prob.blk_req.get(i).copied().unwrap_or(0) as i16)
+        };
+        let b_node = (2 + i) as u16;
+        let forced = force & (1u64 << i) != 0;
+        sum_lb += i32::from(forced);
+        let first = if forced { -BIG - br } else { -br };
+        if cap >= 1 && !g.add_edge(SRC, b_node, 1, first) {
+            return None;
         }
-    } else if att_rew > 0 && rem >= 1 {
-        if !g.add_edge(a_node, SNK, 1, -att_rew) {
-            return false;
+        if cap > 1 && !g.add_edge(SRC, b_node, cap - 1, 0) {
+            return None;
         }
-        rem -= 1;
     }
+    Some(sum_lb)
+}
+
+fn add_sink_arcs(
+    g: &mut Graph<'_>,
+    a_node: u16,
+    lb: u16,
+    (first, second): (i16, i16),
+    cap_max: u16,
+) -> bool {
+    let mut rem = cap_max;
+    let mut due = lb;
+    // A unit each while it obeys something; then those that are only needed.
+    for reward in [first, second].into_iter().filter(|&r| r > 0) {
+        if rem == 0 {
+            return true;
+        }
+        let floor = if due > 0 { BIG } else { 0 };
+        if !g.add_edge(a_node, SNK, 1, -floor - reward) {
+            return false;
+        }
+        (rem, due) = (rem - 1, due.saturating_sub(1));
+    }
+    let due = due.min(rem);
+    if due > 0 && !g.add_edge(a_node, SNK, due, -BIG) {
+        return false;
+    }
+    rem -= due;
     rem == 0 || g.add_edge(a_node, SNK, rem, 0)
 }
 
@@ -688,11 +833,54 @@ fn add_pair_arcs(
         if skip_mask & (1u64 << i) != 0 || (extra_b == Some(i) && extra_a == Some(j)) {
             continue;
         }
-        if prob.free.get(i).copied().unwrap_or(0) & bit != 0 {
+        // One way for each pair. Engine point (CR 509.1a): wrong, a creature that may block two goes
+        // both ways, and obeys a lure twice with one block.
+        let straight =
+            prob.by_some.gain(i, j) == 0 || gx_state::mutant::on("one-block-goes-two-ways");
+        if prob.free.get(i).copied().unwrap_or(0) & bit != 0 && straight {
             let b_node = (2 + i) as u16;
             // Fits: `pair_lure` is capped at MAX_WEIGHT (16); `blk_req` sits on SRC->b_node.
             let lr = i16::from(prob.pair_lure(i, j));
             if !g.add_edge(b_node, a_node, 1, -lr) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Taxed legal partners for a half-made minimum-blocker attacker `j` (CR 509.1c-d): routed
+/// through one node of capacity `cap` (`lb`) so taxed edges can complete an owed lower bound
+/// without ever adding extra taxed blockers beyond `lb`.
+fn add_taxed_owed_arcs(
+    g: &mut Graph<'_>,
+    prob: &BlockProblem,
+    (j, a_node, cap): (usize, u16, u16),
+    skip_mask: u64,
+    (extra_b, extra_a): (Option<usize>, Option<usize>),
+) -> bool {
+    let any = (0..prob.nb).any(|i| {
+        skip_mask & (1u64 << i) == 0
+            && (extra_b != Some(i) || extra_a != Some(j))
+            && prob.is_taxed(i, j)
+    });
+    if !any {
+        return true;
+    }
+    let Some(tax_node) = g.add_node() else {
+        return false;
+    };
+    if !g.add_edge(tax_node, a_node, cap, 0) {
+        return false;
+    }
+    for i in 0..prob.nb {
+        if skip_mask & (1u64 << i) != 0 || (extra_b == Some(i) && extra_a == Some(j)) {
+            continue;
+        }
+        if prob.is_taxed(i, j) {
+            let b_node = (2 + i) as u16;
+            let lr = i16::from(prob.pair_lure(i, j));
+            if !g.add_edge(b_node, tax_node, 1, -lr) {
                 return false;
             }
         }

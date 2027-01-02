@@ -1,0 +1,62 @@
+# Four seats. While the same real sorcery is on the stack a spell that targets another spell costs no more (CR 113.6b,
+# 601.2f): with {U}{U} a counterspell can be cast, at the instant above it and not at the sorcery (CR 601.2c, 601.2h).
+# The sorcery then deals X damage (CR 107.3), and gone from the stack it taxes nothing.
+scenario a-real-sorcerys-tax-is-on-its-own-targeting-alone
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cost oracle multiplayer stack target counter
+def "Noon Torch" oracle c629feae-084c-452f-9c09-4b9716331498
+def "Flat No" oracle cc187110-1148-4090-bbb8-e205694a39f5
+def "Quick Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Noon Torch" as @torch
+card p1 hand "Quick Spark" as @spark
+card p2 hand "Flat No" as @no
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}{R}{R}
+mana p2 {U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @torch x 3 target p3
+p1 cast @spark target p3
+p1 pass
+
+[expect]
+castable @no
+
+[actions]
+p2 cast @no
+
+[expect]
+offered target @spark
+not-offered target @torch
+
+[actions]
+p2 choose target @spark
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @spark graveyard
+zone @torch stack
+life p3 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @torch graveyard
+life p3 37

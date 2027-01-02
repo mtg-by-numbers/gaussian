@@ -1,0 +1,56 @@
+# A dying creature would be exiled by the Knife, or by an enchantment that exiles every card. Its controller chooses the
+# enchantment, so it has no hit counter (CR 616.1, 614.6).
+scenario a-creature-another-effect-exiles-has-no-counter-of-a-real-knife
+cites 616.1
+source cr-rule 616.1
+seats 4
+format commander
+tag replace exile oracle multiplayer
+def "Quiet Knife" oracle 1822f924-51ba-4f81-92cc-6c5d741a33f9
+def "Green Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Strike Down" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Quiet Grave" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+
+[setup]
+card p1 battlefield "Quiet Knife" as @s
+card p3 battlefield "Quiet Grave" as @n
+card p2 battlefield "Green Bear" as @a
+card p2 battlefield "Green Bear" as @b
+card p1 hand "Strike Down" as @one
+card p1 hand "Strike Down" as @two
+mana p1 {B}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @n
+
+[expect]
+zone @a exile
+now-counter @a hit 0
+
+[actions]
+p1 cast @two target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @s
+
+[expect]
+zone @b exile
+now-counter @b hit 1

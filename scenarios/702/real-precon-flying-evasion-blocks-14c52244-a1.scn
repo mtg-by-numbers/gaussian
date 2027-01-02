@@ -1,0 +1,63 @@
+# Four seats. CR 702.9b: a real {2}{W} 2/2 flying creature with battle cry
+# (Oracle id 14c52244-4d09-49b9-b7c2-17ef1ffa2561) cannot be blocked by a ground
+# creature, whereas a flying creature can block it. Attacking p2 alongside a 2/2
+# ground Bear, p2's ground blocker cannot block the flying creature (paired with
+# blocking the Bear), while p2's 2/2 flying Drake can block and trade with it as
+# the battle-cry pumped 3/2 Bear deals 3 unblocked damage to p2.
+scenario real-precon-flying-evasion-blocks-14c52244-a1
+cites 702.9b
+source cr-rule 702.9b
+seats 4
+format commander
+tag oracle keyword flying combat blocking multiplayer
+def "Stand-in Warrior" oracle 14c52244-4d09-49b9-b7c2-17ef1ffa2561
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Drake" oracle d6ffdaf0-ac08-4de9-bbce-2eab2f86bcca
+
+[setup]
+card p1 battlefield "Stand-in Warrior" as @flyer
+card p1 battlefield "Stand-in Bear" as @ground
+card p2 battlefield "Stand-in Bear" as @g_block
+card p2 battlefield "Stand-in Drake" as @f_block
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[expect]
+has-keyword @flyer flying
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @flyer p2
+p1 attack @ground p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @ground 3
+offered block @g_block @ground
+not-offered block @g_block @flyer
+offered block @f_block @flyer
+
+[actions]
+p2 block @f_block @flyer
+p2 block done
+p1 pass-to p1 main2
+
+[expect]
+zone @flyer graveyard
+zone @f_block graveyard
+zone @ground battlefield
+life p2 37

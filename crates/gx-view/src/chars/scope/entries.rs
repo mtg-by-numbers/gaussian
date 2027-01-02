@@ -1,6 +1,7 @@
 //! `gx-view::chars::scope::entries`: what a scope test reads of the member it
 //! tests beyond its entry: its counters and its attachments (CR 122.1, 700.9, 611.3a).
 
+use crate::chars::abilities::{self, Given};
 use crate::chars::{ChEntry, entry_at};
 use crate::derive::{Facts, Program};
 use gx_prog::filter::{self as pf, Candidate};
@@ -10,23 +11,24 @@ use gx_state::store::d01_store_identity_zones::Slot;
 /// walk's own entries as it stands, or the committed `chars` bytes.
 #[derive(Clone, Copy)]
 pub(in crate::chars) enum Entries<'a> {
-    /// The walk's own entries for slots in R, committed `chars` bytes outside R.
-    Walk(&'a [ChEntry], &'a [u8], &'a [u32]),
-    /// The committed `chars` bytes.
-    Committed(&'a [u8]),
+    /// The walk's own entries for slots in R, committed `chars` bytes outside R; R; the grants the
+    /// walk recorded.
+    Walk(&'a [ChEntry], &'a [u8], &'a [u32], &'a [u32]),
+    /// The committed `chars` bytes, and their pool of grants.
+    Committed(&'a [u8], &'a [u8]),
 }
 
 impl Entries<'_> {
-    fn get(&self, x: usize) -> Option<ChEntry> {
+    pub(super) fn get(&self, x: usize) -> Option<ChEntry> {
         match self {
-            Entries::Walk(w, c, r) => {
+            Entries::Walk(w, c, r, _) => {
                 if crate::derive::has(r, x) {
                     w.get(x).copied()
                 } else {
                     (x < w.len()).then(|| entry_at(c, x))
                 }
             }
-            Entries::Committed(b) => Some(entry_at(b, x)),
+            Entries::Committed(b, _) => Some(entry_at(b, x)),
         }
     }
 
@@ -64,6 +66,15 @@ impl Entries<'_> {
     ) {
         if !gx_state::mutant::on("static-scope-counters-unread") {
             crate::chars::fill_counters(c, f, facts.counter_spill, Some(slot));
+        }
+        let given = match *self {
+            Entries::Walk(_, _, _, grants) => Given::Walk(grants, o),
+            Entries::Committed(_, spill) => Given::Pool(spill),
+        };
+        abilities::fill(c, f, prog, w, (given, facts.patches));
+        // CR 716.1, 702.14a: the families of a card in exile, the words of anything.
+        if f.reads_printed() {
+            crate::chars::subtype::fill_families(c, f, (given, facts.patches), prog, w);
         }
         crate::chars::fill_worn_walk(
             c,

@@ -1,0 +1,41 @@
+scenario a-real-permission-is-given-up-for-the-mana-of-the-spell-it-lets-cast-for-three-cards
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost oracle
+def "C0" oracle 340bbe8b-e987-4c3e-ab4e-9dee63e57d4f
+def "C1" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "C2" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "C3" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "C4" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "C5" oracle 0177b410-b559-491f-b393-ac3ed774653c
+def "C6" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "C7" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "C8" oracle d0ee5bdc-2b69-4b73-9a20-ffcc18783b29
+def "C9" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+
+[setup]
+card p1 battlefield "C5" as @o0
+card p1 battlefield "C6" as @o1
+card p1 battlefield "C7" as @o2
+card p1 battlefield "C8" as @o3
+card p1 battlefield "C9" as @o4
+card p1 graveyard "C0" as @s
+card p1 graveyard "C3" as @k0
+card p1 graveyard "C3" as @k1
+card p1 graveyard "C4" as @n0
+card p1 graveyard "C4" as @n1
+card p1 graveyard "C4" as @n2
+card p2 battlefield "C1" as @tg
+card p2 battlefield "C2" as @tl
+life p1 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @s grave-limited

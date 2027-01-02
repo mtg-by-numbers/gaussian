@@ -126,6 +126,10 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if !choose::has(cx.live_mask(), who) {
         return settle(cx, f, row, false).map(|()| Flow::Continue);
     }
+    // CR 614.17b: the opponent can't choose counters that can't be put on it.
+    if value_of(cx, f, row) != MARK_PENDING && super::bars_counter(cx, f, (row, TRIBUTE_LINK))? {
+        return settle(cx, f, row, false).map(|()| Flow::Continue);
+    }
     let spec = choose::Spec {
         kind: choose::kind::WORD,
         seat: who,
@@ -169,9 +173,7 @@ fn settle<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     row: usize,
     paid: bool,
 ) -> Result<(), StepError> {
-    let n = super::copy::entering_face(cx, f, row).map_or(0, |(card, face)| {
-        cx.env.derive.prog.entry(card, face).tribute
-    });
+    let n = super::copy::entering_entry(cx, f, row).map_or(0, |e| e.tribute);
     // Engine point (CR 702.104a): the counters come whether or not it was paid.
     let counters = paid || gx_state::mutant::on("tribute-counters-always");
     set_value(cx, f, row, if paid { TRIBUTE_PAID } else { TRIBUTE_UNPAID })?;

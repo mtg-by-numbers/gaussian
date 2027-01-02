@@ -1,0 +1,90 @@
+# Four seats. CR 603.3, 603.4, 122.1a (ruling 2025-06-06): a real {1}{U} 2/1
+# legendary blue creature (Oracle id b6f4b524-1081-4263-b7e4-9aee93131b31) has
+# an intervening-if trigger when its controller casts a noncreature spell
+# spending at least eight mana to put eight +1/+1 counters on itself before the
+# spell resolves. Casting an {X}{2}{U} instant for 7 mana triggers only the
+# 4-mana ability (zero +1/+1 counters); casting a second for 8 mana triggers
+# both abilities and puts eight +1/+1 counters on it (10/9) while the instant
+# is still on the stack.
+scenario real-std-spend-eight-mana-eight-counters-b6f4b524-a1
+cites 603.3 603.4 122.1a
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger intervening-if mana-spent-eight counters
+def "Stand-in Ceph" oracle b6f4b524-1081-4263-b7e4-9aee93131b31
+def "Stand-in XDraw" oracle 0cc6d683-366f-4ae4-be60-20ad9621fdaf
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Ceph" as @ceph
+card p1 hand "Stand-in XDraw" as @x7
+card p1 hand "Stand-in XDraw" as @x8
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 library "Filler Card" x 14
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {13}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x7 x 4 target p1
+p1 choose target @foe
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @foe
+counter @ceph +1/+1 0
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+
+[actions]
+p1 cast @x8 x 5 target p1
+p1 order 0
+p1 choose target @foe
+
+[expect]
+stack 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @ceph +1/+1 8
+power @ceph 10
+toughness @ceph 9
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0

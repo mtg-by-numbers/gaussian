@@ -1,0 +1,110 @@
+# Four seats. p1 would scry 1 while they control cards D and E (Oracle ids 45b3a028-5705-4dc8-bfab-04bb5e01eea6 and
+# 65e15354-4258-411f-a8f1-f64f4ccb873b): they choose which applies first (CR 616.1). E first: one card is drawn, and
+# nothing is a scry any more. D first: it is a scry of two (CR 614.6), which E then has them draw instead (CR 616.1f).
+# The permanent that counts scries (Oracle id 0efbf29c) hears none of either, a scry of 0 is no event that D or E sees
+# (CR 701.22b), and with D alone two cards are looked at.
+scenario a-player-chooses-between-two-real-effects-on-a-scry
+cites 616.1 616.1f 614.6 701.22b
+source cr-rule 616.1
+seats 4
+format commander
+tag replace scry oracle multiplayer
+def "Card D" oracle 45b3a028-5705-4dc8-bfab-04bb5e01eea6
+def "Card E" oracle 65e15354-4258-411f-a8f1-f64f4ccb873b
+def "Stand-in Thopter" oracle ccf13531-60bd-4ebd-9a5b-68e2d05ce620
+def "Stand-in Verse" oracle 0efbf29c-09a0-4472-83ad-8d692c0232a5
+
+[setup]
+card p1 battlefield "Card D" as @d
+card p1 battlefield "Card E" as @e
+card p1 battlefield "Stand-in Verse" as @verse
+card p1 hand "Stand-in Thopter" as @none
+card p1 hand "Stand-in Thopter" as @x
+card p1 hand "Stand-in Thopter" as @y
+card p1 hand "Stand-in Thopter" as @z
+card p1 library "Filler Card" as @l1
+card p1 library "Filler Card" as @l2
+card p1 library "Filler Card" as @l3
+card p1 library "Filler Card" as @l4
+card p1 library "Filler Card" as @l5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @none battlefield
+p1 op ADD_COUNTERS @none -1/-1 4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+library p1 @l1 @l2 @l3
+counter @verse verse 0
+
+[actions]
+p1 op MOVE @x battlefield
+p1 op ADD_COUNTERS @x -1/-1 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+not-offered choose @l1
+
+[actions]
+p1 choose @e
+
+[expect]
+zone @l1 hand
+zone @l2 library
+counter @verse verse 0
+count p1 stack 0
+
+[actions]
+p1 op MOVE @y battlefield
+p1 op ADD_COUNTERS @y -1/-1 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @d
+
+[expect]
+zone @l2 hand
+zone @l3 hand
+zone @l4 library
+counter @verse verse 0
+count p1 stack 0
+
+[actions]
+p2 op DESTROY @e
+p1 op MOVE @z battlefield
+p1 op ADD_COUNTERS @z -1/-1 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @l4
+p1 choose @l5
+p1 choose @l4
+
+[expect]
+zone @l4 library
+count p1 library 7
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @verse verse 1

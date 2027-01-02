@@ -1,0 +1,26 @@
+# The creature given up for the mana need not be the one whose -1/-1 counter pays the rest.
+scenario remove-minus-counter-ability-offered-with-sacrifice-mana
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag payment oracle multiplayer
+def "Test Beast" oracle b8c748ed-7ba2-4f92-a9de-5080382c2fc2
+def "Altar A" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Altar B" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Test Beast" as @b
+card p1 battlefield "Altar A"
+card p1 battlefield "Altar B"
+card p1 battlefield "Stand-in Bear" counter -1/-1 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @b 0

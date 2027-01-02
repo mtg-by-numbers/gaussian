@@ -53,6 +53,7 @@ const fn grant(types_any: u16, subtype: u16, counter: u8, n: u8) -> Grant {
         per_types: 0,
         per_subtype: 0,
         flags: 0,
+        ..Grant::NONE
     }
 }
 
@@ -91,8 +92,8 @@ impl Program for Book {
     }
     fn subtypes(&self, card: u16, face: u8) -> Subtypes {
         match card {
-            HIDDEN_ANGEL | ANGEL_GRANTER if face == 0 => [SUB_ANGEL, 0, 0, 0],
-            _ => [0; 4],
+            HIDDEN_ANGEL | ANGEL_GRANTER if face == 0 => [SUB_ANGEL, 0, 0, 0, 0, 0],
+            _ => [0; gx_prog::filter::SUBTYPE_CELLS],
         }
     }
     fn has_entries(&self) -> bool {

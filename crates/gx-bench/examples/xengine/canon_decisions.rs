@@ -32,7 +32,9 @@ use gx_core::control::{
     frame_at,
 };
 use gx_core::legal::operand::{Action, OBJECT_BASE, Ref, decode, object_base, target};
-use gx_oracle::canon::{Pick, REF_NONE, act, kind, owner_flag, pack, seat_ref, unpack};
+use gx_oracle::canon::{
+    Pick, REF_NONE, act, kind, owner_flag, pack, seat_ref, target_ability_action, unpack,
+};
 use gx_oracle::trace::ExceptionClass;
 use gx_prog::spell::MAX_TRIGGERS;
 use gx_state::event::EmitStore;
@@ -47,6 +49,7 @@ use gx_view::ce::part::Program;
 use gx_view::sba_cand::obj as sba_obj;
 
 use super::{Cand, CanonKind, CanonSession};
+use crate::canon_state::stack_ability_pos;
 
 /// One posed blocker: `(ref, slot, native index, native code, attacker row)`.
 type BlockerRow = (u16, u16, u16, u32, u32);
@@ -511,12 +514,27 @@ impl<P: Program> CanonSession<'_, P> {
             };
             let code = match target(n) {
                 Ref::Seat(s) => pack(act::TARGET, 0, seat_ref(s), 0, 0),
-                Ref::Object(sl) => {
-                    // A target that is an ability on the stack has no ref in the
-                    // contract: it encodes as REF_NONE (CR 113, #3720).
-                    let r = self.refs.ref_of(self.g, sl).unwrap_or(REF_NONE);
-                    pack(act::TARGET, 0, r, 0, owner_flag(self.owner_of(sl)))
-                }
+                Ref::Object(sl) => match self.refs.ref_of(self.g, sl) {
+                    Some(r) => pack(act::TARGET, 0, r, 0, owner_flag(self.owner_of(sl))),
+                    None => {
+                        // A target that is an ability on the stack has no ref in
+                        // the contract (CR 113, #3720): encode it as REF_NONE
+                        // with `x` set to its 0-based position from the bottom
+                        // over all uncopied abilities on the stack (#7878).
+                        let Some(pos) = stack_ability_pos(self.g, sl) else {
+                            self.stop_with(
+                                ExceptionClass::Unencodable,
+                                "target without ref is not a stack ability",
+                            );
+                            return None;
+                        };
+                        // An ability has no owner (CR 113.8): the flags
+                        // carry its controller.
+                        let slots = EmitStore::regions(self.g).slots;
+                        let by = slots.get(usize::from(sl)).map(|s| s.controller());
+                        target_ability_action(pos, by)
+                    }
+                },
             };
             self.cands.push(Cand {
                 code,

@@ -63,7 +63,7 @@ fn a_dealt_world_keeps_a_foretold_record() {
         }
         let slots = g.slots;
         let mut copy = g.links;
-        seat_view::redact_links(&mut copy, &slots, searcher, N);
+        seat_view::redact_links(&mut copy, (&slots, &g.seat_facts), searcher, N);
         let mut re = Redeal::new();
         let blanked = re.blank_hidden_links(&mut g, searcher);
         assert!(blanked > 0, "the named card of a hidden object is blanked");

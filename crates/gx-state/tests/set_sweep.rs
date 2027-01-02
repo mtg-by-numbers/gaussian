@@ -7,7 +7,7 @@
 gx_alloc::install!();
 
 use gx_state::event::emit::{
-    COLLECT_NO_EXTRA, COLLECT_NONE, CREATE_EXTRA, CREATE_TOKEN, NO_BODY, NO_COLLECT, RESOLVE_KIND,
+    COLLECT_DAMAGED, COLLECT_NO_EXTRA, COLLECT_NONE, CREATE_EXTRA, CREATE_TOKEN, NO_BODY, NO_COLLECT, RESOLVE_KIND,
     enter_face, frame_bytes, frame_set, set_tail,
 };
 use gx_state::event::{EmitError, Event, EventKind as K, emit, open_mark, rollback};
@@ -220,4 +220,78 @@ fn collect_no_extra_skips_extra_tokens_and_rolls_back() {
     )
     .unwrap();
     assert!(bit(&g, t, 1, kept.slot), "plain collect keeps CREATE_EXTRA");
+}
+
+/// A register that collects what the batch deals damage to takes the recipient of each row written, where
+/// it is (CR 120.3, 608.2c): not one dealt 0, not one of another batch, and not what the batch moves. The
+/// other registers keep their members, and rollback is byte-equal (D6).
+#[test]
+fn the_damaged_objects_of_the_collect_batch_are_members() {
+    let hit = |batch: u16, from: ObjRef, to: ObjRef, n: u32| {
+        Event::new(K::DamageDealt, batch)
+            .with_a(from.to_u32())
+            .with_b(to.to_u32())
+            .with_c(n)
+    };
+    let (mut g, mut d, t, [a, b]) = game();
+    set(&mut g, &mut d, t + set_tail::BATCH, 4, 7);
+    let at0 = t + set_tail::SETS + b.slot as usize / 8;
+    set(&mut g, &mut d, at0, 1, 1u64 << (b.slot % 8));
+    // The register takes what the batch moves: damage is nothing to it.
+    set(&mut g, &mut d, t + set_tail::COLLECT, 1, 1);
+    em::<NoJournal>(&mut g, &mut d, hit(7, a, b, 2)).unwrap();
+    assert!(!bit(&g, t, 1, b.slot), "a set of moved objects");
+    let what = u64::from(COLLECT_DAMAGED | 1);
+    set(&mut g, &mut d, t + set_tail::COLLECT, 1, what);
+    let snap = *g;
+    let armed = gx_alloc::check::arm();
+    let m = open_mark::<NoJournal, (), St>(&mut g, &()).unwrap();
+    em::<NoJournal>(&mut g, &mut d, hit(7, a, b, 0)).unwrap();
+    em::<NoJournal>(&mut g, &mut d, hit(8, a, b, 2)).unwrap();
+    assert!(!bit(&g, t, 1, b.slot), "nothing dealt, or another batch");
+    em::<NoJournal>(&mut g, &mut d, hit(7, a, b, 2)).unwrap();
+    assert!(bit(&g, t, 1, b.slot) && bit(&g, t, 0, b.slot), "a member");
+    assert!(!bit(&g, t, 1, a.slot), "the source is none");
+    let to = pack_dest(zone::graveyard(0), Pos::Top);
+    for o in [a, b] {
+        let gone = Event::zone_move(7, o.to_u32(), to, Cause::Destroy);
+        em::<NoJournal>(&mut g, &mut d, gone).unwrap();
+        assert!(!bit(&g, t, 1, o.slot) && !bit(&g, t, 0, o.slot), "400.7");
+    }
+    rollback::<NoJournal, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert!(*g == snap, "byte-equal after rollback");
+}
+
+/// Beside the set, the frame keeps the seats the collect batch dealt damage to and the damage in all
+/// (CR 120.3, 120.8): rows of another batch add nothing, and rollback is byte-equal (D6).
+#[test]
+fn the_damage_of_the_collect_batch_is_counted_with_the_seats_it_hit() {
+    let hit = |batch: u16, from: ObjRef, to: u32, n: u32| {
+        Event::new(K::DamageDealt, batch)
+            .with_a(from.to_u32())
+            .with_b(to)
+            .with_c(n)
+    };
+    let (mut g, mut d, t, [a, b]) = game();
+    set(&mut g, &mut d, t + set_tail::BATCH, 4, 7);
+    let what = u64::from(COLLECT_DAMAGED | 1);
+    set(&mut g, &mut d, t + set_tail::COLLECT, 1, what);
+    let read = |g: &St| {
+        let sum = &g.frames[t + set_tail::DEALT..t + set_tail::DEALT + 4];
+        let sum = u32::from_le_bytes(sum.try_into().unwrap());
+        (g.frames[t + set_tail::HURT], sum)
+    };
+    let snap = *g;
+    let m = open_mark::<NoJournal, (), St>(&mut g, &()).unwrap();
+    em::<NoJournal>(&mut g, &mut d, hit(7, a, 3, 2)).unwrap();
+    assert_eq!(read(&g), (0b1000, 2), "a player");
+    em::<NoJournal>(&mut g, &mut d, hit(7, a, b.to_u32(), 5)).unwrap();
+    em::<NoJournal>(&mut g, &mut d, hit(7, a, 0, 1)).unwrap();
+    assert_eq!(read(&g), (0b1001, 8), "a creature adds to the sum alone");
+    em::<NoJournal>(&mut g, &mut d, hit(8, a, 1, 4)).unwrap();
+    em::<NoJournal>(&mut g, &mut d, hit(7, a, 1, 0)).unwrap();
+    assert_eq!(read(&g), (0b1001, 8), "another batch, or none dealt");
+    rollback::<NoJournal, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
+    assert!(*g == snap, "byte-equal after rollback");
 }

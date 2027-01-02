@@ -38,8 +38,24 @@ pub mod kind {
     /// The amount of the event that triggered the ability whose target this is, "that much"
     /// (CR 603.2, 608.2h), as its stack object keeps it.
     pub const EVENT_AMOUNT: u8 = 11;
+    /// A set, not a number: the objects the packed count `arg` and `ext` names, which each candidate
+    /// is compared with by its property `prop` ([`share`](crate::filter::host_ref::share)). Read
+    /// by the [`SHARES_SET`](crate::filter::host_ref::SHARES_SET) atom. With `reg` [`OTHERS`] the
+    /// candidate is not compared with itself.
+    pub const SET: u8 = 12;
+    /// What the scan's source chose as it entered: the value of kind `arg` of
+    /// [`chosen`](crate::chosen) (CR 607.2d); one that chose nothing has none, and its atom fails.
+    pub const CHOSEN: u8 = 13;
+    /// The `reg` of a [`PROP_OF`] that is the object the source is attached to (CR 301.5, 303.4): no target's, whose
+    /// places end at [`MAX_TARGET_REFS`](crate::filter::MAX_TARGET_REFS).
+    pub const HOST: u8 = 9;
     /// The `reg` of an [`EVENT_AMOUNT`] that is the X its source was cast with (CR 107.3m).
     pub const CAST_X: u8 = 1;
+    /// The `reg` of a [`SET`] that leaves the candidate itself out: "another" of the set.
+    pub const OTHERS: u8 = 1;
+    /// The `reg` of a [`SET`] that is the cards exiled with the ability's source: `arg` is their link
+    /// ([`set_arg`](crate::count::set_arg); CR 607.2a).
+    pub const LINKED: u8 = 2;
     /// The `reg` of a [`COUNTERS_OF`] that reads the scan's controller, not its source.
     pub const YOU: u8 = 1;
 }
@@ -60,6 +76,7 @@ pub struct Operand {
 }
 
 const _: () = assert!(core::mem::size_of::<Operand>() == 16);
+const _: () = assert!(crate::filter::MAX_TARGET_REFS < kind::HOST as usize);
 
 impl Operand {
     /// The unused slot.
@@ -76,9 +93,34 @@ impl Operand {
     pub const fn is_computed(&self) -> bool {
         !matches!(self.kind, kind::NONE | kind::X)
     }
+
+    /// The earlier target whose property the operand is ("with power less than or equal to that
+    /// creature's power"; CR 115.3, 601.2c): it is set with that target, not with the other operands.
+    pub const fn of_target(&self) -> Option<u8> {
+        if self.kind == kind::PROP_OF && self.reg != 0 && self.reg != kind::HOST {
+            Some(self.reg - 1)
+        } else {
+            None
+        }
+    }
+
+    /// Whether it is a property of the object the source is attached to (CR 301.5, 303.4).
+    pub const fn of_host(&self) -> bool {
+        self.kind == kind::PROP_OF && self.reg == kind::HOST
+    }
 }
 
 impl super::Filter {
+    /// The earlier targets its atoms ([`Atom::earlier`](super::Atom::earlier)) and operands
+    /// ([`Operand::of_target`]) name, a bit for each place (CR 115.3).
+    pub fn target_places(&self) -> u8 {
+        let ops = self.ops.iter().take(usize::from(self.ops_n));
+        (self.atoms.iter().take(usize::from(self.atoms_n)))
+            .filter_map(super::Atom::earlier)
+            .chain(ops.filter_map(Operand::of_target))
+            .fold(0, |m, i| m | 1 << (i & 7))
+    }
+
     /// Whether an operand reads the mana spent to cast the source
     /// (`Program::has_mana_spent`: the spend must be recorded, CR 601.2h).
     pub fn reads_mana_spent(&self) -> bool {
@@ -96,6 +138,13 @@ impl super::Filter {
             .iter()
             .take(usize::from(self.ops_n))
             .any(|o| o.kind == kind::SUM_GROUP)
+    }
+
+    /// The this-turn tallies its operands read ([`kind::TALLY`], CR 500.4).
+    pub fn tallies(&self) -> impl Iterator<Item = u16> + '_ {
+        (self.ops.iter().take(usize::from(self.ops_n)))
+            .filter(|o| o.kind == kind::TALLY)
+            .map(|o| o.arg as u16)
     }
 
     /// Whether an operand is the triggering event's amount (CR 603.2): read from the stack

@@ -37,8 +37,8 @@ p4 pass
 p1 choose @one
 p2 choose @two
 p3 choose @three
-p1 choose 0
-p2 choose 1
+p1 choose @shown
+p2 choose done
 
 [expect]
 decision p3 choose

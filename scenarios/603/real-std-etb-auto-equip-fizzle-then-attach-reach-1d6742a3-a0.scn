@@ -1,0 +1,96 @@
+# CR 603.3, 608.2b: a real {G} Equipment (Oracle id
+# 1d6742a3-592b-4e67-8cc6-56e2962ad7c7) triggers on entry to attach to target
+# creature p1 controls, granting +2/+1 and reach. Copy 1's target dies in
+# response so copy 1 remains unattached; copy 2 attaches to a controlled 2/2
+# (not p2's creature) for 4/3 with reach, letting it block p2's flyer. Four
+# seats.
+scenario real-std-etb-auto-equip-fizzle-then-attach-reach-1d6742a3-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger enters equip reach fizzle
+def "Stand-in Bow" oracle 1d6742a3-592b-4e67-8cc6-56e2962ad7c7
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Hawk" oracle a8d31e2f-7b2e-4135-8074-9e6ef778bd80
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 hand "Stand-in Bow" as @b1
+card p1 hand "Stand-in Bow" as @b2
+card p1 battlefield "Stand-in Bear" as @a1 sick
+card p1 battlefield "Stand-in Bear" as @a2 sick
+card p2 battlefield "Stand-in Hawk" as @flyer
+card p2 hand "Stand-in Doom" as @kill
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {G}{G}
+mana p2 {1}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a1
+offered choose @a2
+not-offered choose @flyer
+
+[actions]
+p1 choose @a1
+p1 pass
+p2 cast @kill target @a1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a1 graveyard
+unattached @b1
+
+[actions]
+p1 cast @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @b2 @a2
+power @a2 4
+toughness @a2 3
+has-keyword @a2 reach
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @flyer p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 blockers blockers
+offered block @a2 @flyer

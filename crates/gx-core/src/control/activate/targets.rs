@@ -28,11 +28,13 @@ use gx_state::zone;
 use super::super::cast::candidates::feasible::{joint, x};
 use super::super::cast::candidates::{self, listed, upto};
 use super::super::cast::{chooser, count};
-use super::super::{Ctx, DecisionKind, FrameRef, GameStore, StepError};
+use super::super::{Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError};
+use super::costs;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::target;
 
 mod picks;
+pub(super) mod priced;
 
 const OBJ: usize = offset_of!(CastFrame, obj);
 const CURSOR: usize = offset_of!(CastFrame, cursor);
@@ -43,7 +45,7 @@ pub(super) const STACK_OBJ: usize = offset_of!(CastFrame, modes);
 
 /// Whether `seat` may act at sorcery speed now (CR 307.5, 602.5d): its
 /// own turn, a main phase and an empty stack.
-pub(super) fn sorcery_now<G: GameStore>(g: &mut G, seat: u8) -> bool {
+pub(in crate::control) fn sorcery_now<G: GameStore>(g: &mut G, seat: u8) -> bool {
     let r = g.regions();
     let active = r
         .header
@@ -69,7 +71,10 @@ pub(super) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     slot: u16,
     ab: &Ability<'_>,
 ) -> bool {
-    if ab.effect.timing == Timing::Sorcery && !sorcery_now(cx.g, seat) {
+    if ab.effect.timing == Timing::Sorcery
+        && !sorcery_now(cx.g, seat)
+        && !super::costs::any_time(cx, (seat, slot), ab)
+    {
         return false;
     }
     // CR 107.3a, 602.2b: a leg that compares with X needs an X some object pays with.
@@ -142,21 +147,28 @@ fn x_ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     super::xcost::pays_at(cx, (seat, slot), ab, least, &mut af).unwrap_or(false)
 }
 
-/// The least X that leaves every target of `ab` that reads X a candidate (CR 107.3a, 601.2c), 0 where none
-/// does; `None` where no X does.
+/// The least X its text allows ([`super::xcost::least`]) that leaves every target of `ab` that reads X a
+/// candidate (CR 107.3a, 601.2c); `None` where no X does.
 fn least_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, src): (u8, u32),
     ab: &Ability<'_>,
 ) -> Result<Option<u8>, StepError> {
+    let from = super::xcost::least(ab);
     let spell = Spell {
         x: u8::from(super::xcost::announces(ab)),
         ..ab.effect
     };
     if !x::reads(cx.env.derive.prog, &spell) {
-        return Ok(Some(0));
+        return Ok(Some(from));
     }
-    x::first(cx, &spell, (u16::MAX, seat, src), (false, false))
+    let at = (u16::MAX, seat, src);
+    let first = x::first(cx, &spell, at, (false, false))?;
+    if first.is_none_or(|x| x >= from) {
+        return Ok(first);
+    }
+    let all = x::allowed(cx, &spell, at, u8::MAX)?;
+    Ok((from..=u8::MAX).find(|&x| all.has(x.into())))
 }
 
 /// [`least_of`] ability `ab` of the object in `slot`, which is not begun.
@@ -174,7 +186,12 @@ pub(super) fn least_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 }
 
 /// The frame's ability stack object.
-pub(super) fn stack_obj<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control) fn stack_obj<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> ObjRef {
@@ -210,16 +227,37 @@ pub(super) fn pass_empty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     resume(cx, f, upto::DONE).map(|()| true)
 }
 
-/// The seat asked for the target at the cursor (CR 602.2b, 601.2c; [`chooser`]).
+/// Whether the target at the cursor was chosen at random, unasked, as the ability is activated
+/// (CR 602.2b, 601.2c).
+fn drawn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (seat, ab): (u8, &Ability<'_>),
+) -> Result<bool, StepError> {
+    let i = cx.read(f.at as usize + CURSOR, 1) as usize;
+    if !crate::control::trigger::chooser::at_random(cx.env.derive.prog, (ab.effect.routine, i)) {
+        return Ok(false);
+    }
+    let list = |cx: &mut Ctx<'_, '_, J, L, G, C>, sink: &mut Sink| offered(cx, f, sink);
+    crate::control::trigger::chooser::draw(cx, seat, list, |cx, code| resume(cx, f, code))?;
+    Ok(true)
+}
+
+/// Asks for the target at the cursor who is to choose it (CR 602.2b, 601.2c; [`chooser`]); one chosen
+/// at random asks nobody.
 pub(super) fn asked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    seat: u8,
-) -> Result<u8, StepError> {
-    match place(cx, f) {
-        Some(at) => chooser::asked(cx, at, seat),
-        None => Ok(seat),
+    (seat, ab): (u8, &Ability<'_>),
+) -> Result<Flow, StepError> {
+    if drawn(cx, f, (seat, ab))? {
+        return Ok(Flow::Continue);
     }
+    let by = match place(cx, f) {
+        Some(at) => chooser::asked(cx, at, seat)?,
+        None => seat,
+    };
+    Ok(crate::control::cast::ask(by))
 }
 
 /// The target at the frame's cursor, where a player other than the activator chooses it.
@@ -309,6 +347,9 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if bound == count::Bound::Capped || count::read_capped(cx, &ab.effect, (o, seat, true), i)? {
         return Ok(());
     }
+    if costs::reduce::by_target(&ab) && i == 0 {
+        return priced::offer(cx, f, (seat, src), &ab, sink);
+    }
     listed(cx, ts, (me, true), by_source, |c| {
         sink.push(code(class::CHOOSE, c));
         true
@@ -362,9 +403,10 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Err(StepError::OutOfRange);
     }
     let colours = target::source_colours(cx, src.to_u32())?;
-    // CR 115.3, 601.2c: a spec that reads the earlier targets or the opponent named reads them
-    // off the stack object.
-    let q = if spec.filter.needs & (needs::TARGETS | needs::EVENT_PLAYER) != 0 {
+    // CR 115.3, 601.2c: a spec that reads the earlier targets, the opponent named or what is linked to
+    // the ability (CR 607.5) reads them off the stack object.
+    let named = spec.filter.needs & (needs::TARGETS | needs::EVENT_PLAYER) != 0;
+    let q = if named || spec.filter.reads_linked() {
         o.to_u32()
     } else {
         src.to_u32()
@@ -377,6 +419,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             ab.effect.routine,
             Some((usize::from(i), v)),
         )?
+        || (i == 0 && costs::reduce::by_target(&ab) && !priced::takes(cx, f, (seat, src), &ab, v)?)
     {
         return Err(StepError::OutOfRange);
     }
@@ -399,7 +442,20 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.set(at + CURSOR, 1, next as u64)
 }
 
-/// CR 700.13: the ability is activated; with its targets it may be a crime.
+/// CR 602.2: the frame at `at` keeps the ability `o` on the stack, one with no target too, when a trigger
+/// may hear that it was activated.
+pub(super) fn keep_for_triggers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    o: ObjRef,
+) -> Result<(), StepError> {
+    if cx.env.derive.prog.rare() & gx_prog::rare::ACTIVATED == 0 {
+        return Ok(());
+    }
+    cx.set(at + STACK_OBJ, 4, u64::from(o.to_u32()))
+}
+
+/// CR 602.2b, 700.13: the ability is activated; with its targets it may be a crime.
 pub(super) fn on_commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -408,6 +464,13 @@ pub(super) fn on_commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let raw = cx.read(f.at as usize + STACK_OBJ, 4) as u32;
     if raw != 0 {
         crate::trigger::becomes_target::committed(cx, ObjRef::from_u32(raw), seat)?;
+        // CR 602.2: heard once the costs are paid. Costs one bit test while nothing hears it.
+        if cx.env.derive.prog.rare() & gx_prog::rare::ACTIVATED != 0 {
+            let prog = cx.env.derive.prog;
+            let sort =
+                super::frame_ability(cx, f).map_or(0, |ab| costs::reduce::sort_of(prog, &ab));
+            crate::trigger::activated::heard(cx, ObjRef::from_u32(raw), seat, sort)?;
+        }
     }
     Ok(())
 }

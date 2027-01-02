@@ -1,0 +1,68 @@
+# Four seats. A real creature (Oracle id a25ba5cc-6ff8-4215-b70d-7e86e15e3c1a) gets +1/+0 and haste
+# while its controller has an enduring story (CR 702.195b). It comes beside two artifacts, so there is a
+# story at once, and its ability with {T} in its cost can be activated (CR 302.6): a card is discarded
+# and one drawn. Player 2's, which came this turn too, is beside one artifact and can't.
+scenario a-real-enduring-story-gives-haste-to-a-creature-that-just-came
+cites 702.195b 302.6
+source cr-rule 702.195b
+seats 4
+format commander
+tag oracle multiplayer keyword status continuous activate
+def "Loud Smith" oracle a25ba5cc-6ff8-4215-b70d-7e86e15e3c1a
+def "Tin Walker" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Loud Smith" as @smith
+card p1 hand "Plain Bear" as @bear
+card p1 battlefield "Tin Walker"
+card p1 battlefield "Tin Walker"
+card p2 battlefield "Loud Smith" sick as @theirs
+card p2 battlefield "Tin Walker"
+card p2 hand "Plain Bear"
+mana p1 {1}{1}{R}
+mana p2 {1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @smith
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+designated p1 enduring-story
+power @smith 2
+has-keyword @smith haste
+offered activate @smith
+
+[actions]
+p1 activate @smith ability 0
+p1 choose @bear
+
+[expect]
+zone @bear graveyard
+tapped @smith
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority
+power @theirs 1
+not-keyword @theirs haste
+not-offered activate @theirs
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1

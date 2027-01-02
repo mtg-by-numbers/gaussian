@@ -1,0 +1,84 @@
+# Four seats, two of the source (4f452ce7-1166-4810-afed-ea5e156a6f52). The first, X = 2, targets a
+# token and a creature; the creature dies before the ability resolves, so it is illegal and stays in the
+# graveyard, and the exiled token is gone for good. The second, X = 3 with fewer to choose,
+# exiles one creature card and its own card. Destroying the first returns nothing of the second's (CR
+# 607.2a); destroying the second returns its own.
+scenario a-real-two-turned-up-creatures-each-return-their-own-cards-and-a-dead-target-is-not-exiled
+cites 607.2a
+source cr-rule 607.2a
+seats 4
+format commander
+tag trigger target exile linked oracle
+def "Stand-in Angel" oracle 4f452ce7-1166-4810-afed-ea5e156a6f52
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Angel" as @v1 face-down
+card p1 battlefield "Stand-in Angel" as @v2 face-down
+card p2 battlefield "Stand-in Bear" token as @tok
+card p3 battlefield "Stand-in Bear" as @b3
+card p4 graveyard "Stand-in Bear" as @g4
+card p2 graveyard "Stand-in Bear" as @g2
+mana p1 {W}{C}{C}{C}{C}{C}{W}{C}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @v1 up
+p1 choose 2
+p1 choose @tok
+p1 choose @b3
+p1 op DESTROY @b3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b3 graveyard
+not-offered choose @v1
+tokens p2 0
+zone @g4 graveyard
+
+[actions]
+p1 play @v2 up
+p1 choose 3
+p1 choose @g4
+p1 choose @g2
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g4 exile
+zone @g2 exile
+
+[actions]
+p1 op DESTROY @v1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g4 exile
+zone @g2 exile
+zone @b3 graveyard
+
+[actions]
+p1 op DESTROY @v2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g4 hand
+zone @g2 hand
+zone @b3 graveyard

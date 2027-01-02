@@ -11,13 +11,13 @@ gx_alloc::install!();
 
 use gx_front::json::{Value, parse};
 use gx_front::lower::filter::and;
-use gx_front::lower::{ability, families};
+use gx_front::lower::{ability, mech};
 use gx_ir::ability::{Ability, Limits};
 use gx_ir::cda::{Cda, CdaChange};
 use gx_ir::change::Change;
 use gx_ir::continuous::Continuous;
-use gx_ir::cost::{Cost, CostPart};
-use gx_ir::effect::{Body, Effect, Recipient};
+use gx_ir::cost::{Cost, CostPart, PowerTap};
+use gx_ir::effect::{Body, Effect, KeywordAct, Recipient};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Relation, Zone};
 
 fn json(s: &str) -> Value {
@@ -191,8 +191,36 @@ fn crew_is_a_power_tap_cost() {
             Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
             Filter::Not(Box::new(Filter::Tapped)),
         ])),
+        of: PowerTap::Crew,
     };
     assert_eq!(parts, vec![want]);
+}
+
+/// CR 702.171a: saddle 3 taps other creatures its controller controls for a total power of 3, at
+/// sorcery speed only, and its source becomes saddled; a saddle of no number is refused.
+#[test]
+fn saddle_is_a_power_tap_cost_at_sorcery_speed() {
+    let read = |amount: &str| {
+        let sample = format!(
+            r#"{{"args":{{"amount":{amount},"cost":null,"filter":null,"mechanic":"Saddle"}},"kind":"Mechanic"}}"#
+        );
+        mech::ability(&json(&sample)).expect("a mechanic")
+    };
+    let saddle = read(r#"{"args":3,"kind":"Constant"}"#).expect("the sample lowers");
+    let Ability::Activated { cost, limits, body } = &saddle else {
+        panic!("saddle lowers to an activated ability: {saddle:?}");
+    };
+    let others = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::You),
+        Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
+    ]);
+    let set = ObjSet::Zone { zone: Zone::Battlefield, players: None, filter: others };
+    assert_eq!(cost.parts, vec![CostPart::TapPower { power: 3, set, of: PowerTap::Saddle }]);
+    assert!(limits.sorcery);
+    let became = KeywordAct::Become(gx_ir::filter::Designation::Saddled, ObjSet::One(ObjRef::Source));
+    assert_eq!(body.effects, vec![Effect::KeywordAct(Box::new(became))]);
+    assert!(read("null").is_err());
 }
 
 /// CR 702.122a: crew's effect makes the Vehicle an artifact creature until
@@ -299,35 +327,16 @@ fn a_plain_tap_cost_is_still_the_sources_own() {
     );
 }
 
-/// The kinds the lowering now has a case for. `Count::AnyNumber` is not on
-/// the shared list: it stands on the pick lane's (`lanes::pick_set`), and each
-/// reader of a count refuses the positions it does not read.
+/// A count of "any number" is a number announced (CR 601.2b, 602.2b), which a face known to
+/// announce no other number has; any other refuses.
 #[test]
-fn the_new_kinds_are_fully_lowered() {
-    for k in [
-        "CostPart::Constrained",
-        "SelectionConstraint::TotalProperty",
-        "ActivationOrigin::Crew",
-    ] {
-        assert!(
-            families::lowered(k) || gx_front::lower::LOWERED.contains(&k),
-            "{k}"
-        );
-    }
-    assert!(!gx_front::lower::LOWERED.contains(&"Count::AnyNumber"));
-}
-
-/// A count of "any number" outside a tap cost keeps its own refusal
-/// (CR 602.2b).
-#[test]
-fn any_number_outside_the_cost_position_is_still_refused() {
-    assert!(!gx_front::lower::LOWERED.contains(&"Count::AnyNumber"));
+fn any_number_of_a_face_not_known_to_announce_one_is_refused() {
     let sacrifice = r#"{"Sacrifice":{"choose":"AnyNumber",
         "objects":{"args":{"kind":"Source"},"kind":"One"}}}"#;
-    assert_eq!(refused(ordinary(sacrifice)), "shape:cost count");
+    assert_eq!(refused(ordinary(sacrifice)), "engine:announced cost count");
 }
 
-/// "Tap X untapped artifacts you control" (CR 107.3a, 602.2b) is a `TapX` of the set.
+/// "Tap X untapped artifacts you control" (CR 107.3a, 602.2b) is a tap of the set, X times.
 #[test]
 fn tapping_x_artifacts_is_a_tap_of_the_announced_x() {
     let part = |filter: &str| {
@@ -338,16 +347,17 @@ fn tapping_x_artifacts_is_a_tap_of_the_announced_x() {
     };
     let artifact = r#"{"args":"Artifact","kind":"CardType"}"#;
     let mine = format!(r#"{{"args":[{artifact},{YOU_CONTROL},{NOT_TAPPED}],"kind":"AllOf"}}"#);
-    let want = CostPart::TapX {
+    let want = CostPart::times_x(CostPart::TapUntapped {
+        count: 1,
         set: battlefield(Filter::AllOf(vec![
             Filter::Type(CardType::Artifact),
             Filter::Controller(Relation::You),
         ])),
-    };
+    });
     assert_eq!(cost_of(&activated(ordinary(&part(&mine)))).parts, vec![want]);
 }
 
-/// "Sacrifice X permanents" (CR 107.3a, 602.2b, 701.21a) is a `SacrificeX` of the set;
+/// "Sacrifice X permanents" (CR 107.3a, 602.2b, 701.21a) is a sacrifice of the set, X times;
 /// a constant count stays a plain sacrifice.
 #[test]
 fn sacrificing_x_permanents_is_a_sacrifice_of_the_announced_x() {
@@ -359,10 +369,12 @@ fn sacrificing_x_permanents_is_a_sacrifice_of_the_announced_x() {
     };
     let x = part(r#"{"Exactly":{"kind":"AnnouncedX"}}"#);
     let parts = cost_of(&activated(ordinary(&x))).parts.clone();
-    let [CostPart::SacrificeX { set: x }] = &parts[..] else {
-        panic!("{parts:?}");
-    };
+    let xs = parts;
     let two = part(r#"{"Exactly":{"args":2,"kind":"Constant"}}"#);
     let parts = cost_of(&activated(ordinary(&two))).parts.clone();
-    assert_eq!(parts, vec![CostPart::Sacrifice { set: x.clone(), count: 2 }]);
+    let [CostPart::Sacrifice { set, count: 2 }] = &parts[..] else {
+        panic!("{parts:?}");
+    };
+    let one = CostPart::Sacrifice { set: set.clone(), count: 1 };
+    assert_eq!(xs, vec![CostPart::times_x(one)]);
 }

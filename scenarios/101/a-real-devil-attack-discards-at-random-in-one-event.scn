@@ -1,0 +1,66 @@
+# a7da9ec5 (CR 101.4, 608.2e, 701.9b): when p1 attacks p2 and p3 with Devils,
+# p1, p2, and p3 each draw a card and then choose a card at random before ALL
+# of them are discarded in ONE simultaneous event. When p2's land (3b7e7a11)
+# asks p2 whether to put their discarded card on top of their library, all three
+# random picks have already been taken (tape-empty) and p1's card has not yet
+# moved to the graveyard; after p2 declines, all three discard together and
+# de83b1a4 hears the discard event once.
+scenario a-real-devil-attack-discards-at-random-in-one-event
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag oracle discard random trigger multiplayer
+def "Stand-in Devil" oracle a7da9ec5-f82f-4a6d-9737-06a1556e2dd6
+def "Stand-in Devil Two" oracle 228ee6b0-2012-4ef8-8aab-552feece801d
+def "Stand-in Watcher" oracle de83b1a4-0ce0-4cc1-aff3-6d0239d92302
+def "Stand-in School" oracle 3b7e7a11-bf59-413d-8796-640d17c2c1c6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Devil" as @d1
+card p1 battlefield "Stand-in Devil Two" as @d2
+card p1 battlefield "Stand-in Watcher" as @w
+card p2 battlefield "Stand-in School" as @school
+card p1 hand "Stand-in Bear" as @h1
+card p2 hand "Stand-in Bear" as @h2
+card p3 hand "Stand-in Bear" as @h3
+card p1 library "Stand-in Bear" x 4
+card p2 library "Stand-in Bear" x 4
+card p3 library "Stand-in Bear" x 4
+card p4 library "Stand-in Bear" x 4
+tape pick 2 0
+tape pick 2 0
+tape pick 2 0
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @d1 p2
+p1 attack @d2 p3
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+# During the single simultaneous MOVE_SET, all 3 random picks are already taken
+# (tape-empty) and p1's card has not moved yet!
+decision p2 choose
+tape-empty
+zone @h1 hand
+
+[actions]
+# p2 declines putting on top; all three discard at once.
+p2 choose 32768
+
+[expect]
+zone @h1 graveyard
+zone @h2 graveyard
+zone @h3 graveyard
+decision p1 trigger-order

@@ -1,0 +1,40 @@
+# eedb1527: p1 picks no card, so the first pile is empty, and p2 chooses the pile of five. Nothing went to the
+# graveyard, so the 0/0 token gets no counter and is put into the graveyard (CR 704.5f).
+scenario a-real-token-with-no-card-in-the-graveyard-dies
+cites 700.3d
+source cr-rule 700.3d
+seats 4
+format commander
+tag pile oracle multiplayer
+def "Card A" oracle eedb1527-548a-435a-a3e1-8ad7d9d6d8a9
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @s
+card p1 library "Card B" as @c1
+card p1 library "Card B" as @c2
+card p1 library "Card B" as @c3
+card p1 library "Card B" as @c4
+card p1 library "Card B" as @c5
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+mana p1 {3}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+p1 choose p2
+p2 choose 0
+[expect]
+decision p1 priority
+zone @c1 hand
+zone @c5 hand
+tokens p1 0

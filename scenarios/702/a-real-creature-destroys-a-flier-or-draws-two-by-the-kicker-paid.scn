@@ -1,0 +1,48 @@
+# p1's real card (Oracle id c8fd2232-e499-4889-a2ca-e486ea87d02b) has two kickers. Cast with the
+# first alone, it destroys a creature with flying and p1 draws nothing; with the second alone p1
+# draws two and the other flier stays.
+scenario a-real-creature-destroys-a-flier-or-draws-two-by-the-kicker-paid
+cites 702.33f 603.4
+source cr-rule 702.33f
+seats 2
+format duel
+tag cast kicker trigger flow oracle
+def "Card A" oracle c8fd2232-e499-4889-a2ca-e486ea87d02b
+def "Card B" oracle 59c7496b-19a2-478b-b28f-6f153c2458ae
+
+[setup]
+card p1 hand "Card A" as @first
+card p1 hand "Card A" as @second
+card p2 battlefield "Card B" as @f1
+card p2 battlefield "Card B" as @f2
+mana p1 {C}{C}{W}{C}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first kick 1
+p1 pass
+p2 pass
+p1 choose target @f1
+p1 pass
+p2 pass
+
+[expect]
+zone @f1 graveyard
+count p1 hand 1
+
+[actions]
+p1 op ADD_MANA p1 271616
+p1 op ADD_MANA p1 73728
+p1 op ADD_MANA p1 73984
+p1 cast @second kick 1
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @f2 battlefield
+count p1 hand 2

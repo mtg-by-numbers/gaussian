@@ -1,0 +1,112 @@
+# Four seats. p3 looks at p1's top card and exiles it, p1 looks at p3's top two. Each may look
+# at and play only the cards they exiled, no matter who owns them. p1 plays the land as the
+# land drop of the turn and pays for the red spell with a Plains; on p3's turn p3 pays for
+# p1's white one with Mountains. p2 is offered nothing, with the mana to pay.
+scenario a-real-spell-lets-two-players-play-what-each-of-them-exiled
+cites 406.3
+source cr-rule 406.3
+seats 4
+format commander
+tag exile look cast land mana oracle
+def "Stand-in Balm" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Meld" oracle a6aa204a-0be9-4a38-b54c-82538adfe7f1
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Stand-in Meld" as @c
+mana p1 {U}
+card p1 battlefield "Stand-in Plain" as @p
+card p1 battlefield "Stand-in Plain" as @p0
+card p2 battlefield "Stand-in Plain"
+card p2 battlefield "Stand-in Plain"
+card p3 battlefield "Stand-in Mountain" as @m
+card p3 battlefield "Stand-in Mountain" as @m2
+card p1 library "Stand-in Balm" as @mine
+card p1 library "Filler Card"
+card p3 library "Stand-in Bolt" as @a
+card p3 library "Stand-in Forest" as @l
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mine exile
+zone @a exile
+zone @l exile
+face-down @mine
+face-down @a
+face-down @l
+hidden-from @mine p1
+known-to @mine p3
+hidden-from @mine p2
+known-to @a p1
+known-to @l p1
+hidden-from @a p3
+hidden-from @l p3
+hidden-from @l p4
+castable-as @a held-any
+playable @l
+not-castable-as @mine held-any
+zone @c graveyard
+
+[actions]
+p1 play @l
+
+[expect]
+controller @l p1
+castable-as @a held-any
+
+[actions]
+p1 activate @p
+p1 cast @a as held-any target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+zone @a graveyard
+count p3 graveyard 1
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+decision p2 priority main1
+not-castable-as @mine held-any
+
+[actions]
+p2 pass-to p3 main1
+
+[expect]
+decision p3 priority main1
+castable-as @mine held-any
+
+[actions]
+p3 activate @m
+p3 activate @m2
+p3 cast @mine as held-any
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+life p3 42
+zone @mine graveyard
+count p1 graveyard 2
+count p3 exile 0

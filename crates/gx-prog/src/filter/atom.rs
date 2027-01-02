@@ -5,6 +5,7 @@
 
 use crate::op::spec::chars_field::{self as cf, FieldMask};
 use crate::op::spec::facet::{self as f, FacetSet};
+use crate::touch::Touch;
 
 use super::{needs as n, parts as p};
 
@@ -100,6 +101,8 @@ pub const ATTACKED_CONTROLLER_THIS_COMBAT: u8 = 19;
 pub const DEFENDING_PLAYER: u8 = 20;
 /// The `value` of a [`DEFENDING_PLAYER`] atom about the triggering event's object.
 pub const OF_EVENT_OBJECT: i16 = 2;
+/// The `value` of an [`ENCHANTED_PLAYER`] atom about the owner, not the controller (CR 108.3).
+pub const OF_OWNER: i16 = 2;
 /// Its controller is the player the triggering event names (CR 603.2,
 /// 603.2: "that player controls"): `EQ` is, `NE` is not. Read against
 /// [`FilterCx::event_player`](super::FilterCx::event_player); an ability with
@@ -213,6 +216,12 @@ pub const OF_OBJECT: i16 = 0x100;
 /// [`FilterCx::source_name`](super::FilterCx::source_name); a nameless source
 /// or candidate matches nothing (`EQ` false, `NE` true).
 pub const SOURCE_NAME: u8 = 40;
+/// A [`SOURCE_NAME`] `value`: not the source's own name but the card name chosen for it
+/// (CR 201.4, 607.2d), read from [`FilterCx::chosen_name`](super::FilterCx::chosen_name). It then
+/// needs what an atom of another chosen value does ([`NAME_CHOSEN_NEEDS`]).
+pub const NAME_CHOSEN: i16 = 2;
+/// The [`needs`](super::needs) of a [`SOURCE_NAME`] atom of a [`NAME_CHOSEN`].
+pub const NAME_CHOSEN_NEEDS: u16 = n::CHOSEN;
 /// An ability of the candidate was activated this turn (CR 700.10): `EQ` one
 /// was, `NE` none was. Read against [`Candidate::turn_history`](super::Candidate::turn_history)
 /// bit [`turn_history::ACTIVATED`].
@@ -282,6 +291,8 @@ pub const ENCHANTED_PLAYER: u8 = 56;
 /// does, `NE` it does not. Reads [`Candidate::name`](super::Candidate::name); the
 /// id is read as a `u16`, the name id of a card of the program.
 pub const NAME_IS: u8 = 57;
+/// The [`NAME_IS`] `value` of an object that has no name (CR 201.2a), which no name has as its id.
+pub const NO_NAME: i16 = 0;
 /// The candidate is an attacking creature that became blocked, whether or not a creature still
 /// blocks it (CR 509.1h): [`defender::BLOCKED`](super::defender::BLOCKED).
 pub const BLOCKED: u8 = 58;
@@ -327,6 +338,8 @@ pub const SHARES_COLOUR: u8 = 48;
 /// Candidate shares a card type with earlier target `value` (CR 205.2a, 115.3):
 /// `EQ` only; reads the candidate's type bits against [`FilterCx::sigs`](super::FilterCx::sigs).
 pub const SHARES_TYPE: u8 = 49;
+/// Flag of a [`SHARES_TYPE`] atom's value: permanent types alone ([`PERMANENT_TYPES`]).
+pub const OF_PERMANENT_TYPE: i16 = 0x200;
 
 /// A quality of a target that is a player (CR 115.1, 601.2c, 608.2b): `value` is a
 /// [`seat_quality`], read by `gx-core::target::quality` alone. The rest of its filter is what one
@@ -340,11 +353,114 @@ pub const COUNTERS_PUT: u8 = 68;
 /// planeswalker of that player: read against the [`blocked_by::SOURCE`] bit, as
 /// [`BLOCKING_EVENT_OBJECT`] is, and never beside an atom about a pair of the source.
 pub const ATTACKING_EVENT_PLAYER: u8 = 69;
+/// The candidate is controlled by the player the ability's source chose as it entered (CR 607.2d,
+/// 109.4): [`FilterCx::chosen_player`](super::FilterCx::chosen_player); with none chosen it
+/// matches nothing.
+pub const CHOSEN_PLAYER: u8 = 70;
+/// The candidate's spell, or the permanent it became, was cast (CR 601.2a, 603.4): the facts
+/// word names the zone it was cast from. A copy or an object put onto the battlefield was not
+/// (CR 707.10, 400.7). Read against [`Candidate::was_cast`](super::Candidate::was_cast); the
+/// engine writes the fact for every card only where [`rare::WAS_CAST`](crate::rare::WAS_CAST)
+/// is set.
+pub const WAS_CAST: u8 = 71;
+/// The candidate is paired with another creature (CR 702.95b): `value` is a [`worn`] bit,
+/// [`worn::PAIRED`] or [`worn::PAIRED_WITH_SOURCE`], read against
+/// [`Candidate::worn`](super::Candidate::worn); `EQ` it is, `NE` it is not.
+pub const PAIRED: u8 = 72;
+/// The candidate was tapped to crew or saddle a permanent this turn, or a permanent was tapped so
+/// for it (`value` is a [`crewed`] code; CR 702.122c, 702.171c): `EQ` it was, `NE` it was not.
+/// Read against [`Candidate::turn_history`](super::Candidate::turn_history) bit
+/// [`turn_history::CREWED`]; one filter holds one such code.
+pub const CREWED: u8 = 73;
+/// The candidate's base power, compared with `value` (CR 208.4b).
+pub const BASE_POWER: u8 = 74;
+/// The candidate's base toughness, compared with `value` (CR 208.4b).
+pub const BASE_TOUGHNESS: u8 = 75;
+/// The candidate's power less its base power, compared with `value` (CR 208.4b).
+pub const POWER_OVER_BASE: u8 = 76;
+/// The candidate is a card in exile that the ability's source exiled under link `value` (CR
+/// 607.2a), read against [`Candidate::worn`](super::Candidate::worn) bit [`worn::EXILED_WITH`];
+/// `EQ` it is, `NE` it is not. One filter names one link. Under [`CREATED_WITH_LINK`](crate::enter::CREATED_WITH_LINK)
+/// the candidate is a token on the battlefield that the source created (CR 607.2c).
+pub const EXILED_WITH: u8 = 77;
+/// The candidate has the quality the filter's source chose as it entered (CR 607.2d): `value` is a
+/// [`quality`]. With none chosen it matches nothing.
+pub const CHOSEN_QUALITY: u8 = 78;
+/// The candidate was declared as an attacker during the last finished turn of the player `value`
+/// names, a [`last_turn`] (CR 508.1): `EQ` it was, `NE` it was not. Read against
+/// [`Candidate::worn`](super::Candidate::worn) bit [`worn::ATTACKED_LAST_TURN`]; the compiler
+/// gives a filter one such player at most.
+pub const ATTACKED_LAST_TURN: u8 = 79;
+
+/// The candidate has dealt damage since it became the object it is (CR 120.2a, 400.7): `EQ` it
+/// has, `NE` it hasn't. `value` is the [`crate::enter::has_dealt`] bit asked for. Read against
+/// [`Candidate::worn`](super::Candidate::worn) bit [`worn::HAS_DEALT`]; the compiler gives a filter
+/// one such bit at most, and no [`ATTACKED_LAST_TURN`] beside it.
+pub const HAS_DEALT: u8 = 80;
+/// The candidate has a sticker of one of the kinds of `value`, a bit for each
+/// [`crate::sticker::Kind`] (CR 123.4): `EQ` it has, `NE` it hasn't. Read against
+/// [`Candidate::worn`](super::Candidate::worn) bit [`worn::STICKERED`]; the compiler gives a filter one such mask at
+/// most, and none beside another atom of that bit.
+pub const STICKERED: u8 = 82;
+
+/// Something happened to the candidate this turn (CR 400.7): `EQ` it did, `NE` it didn't. `value` is the bits
+/// of [`crate::spell::DONE_THIS_TURN`] asked for. Read against [`Candidate::worn`](super::Candidate::worn) bit
+/// [`worn::DONE_THIS_TURN`], under the terms of [`HAS_DEALT`].
+pub const DONE_THIS_TURN: u8 = 81;
+/// The candidate attacks the player the filter's source chose (CR 508.1b, 607.2d), and not a
+/// planeswalker of that player: read against the [`blocked_by::SOURCE`] bit, as
+/// [`ATTACKING_EVENT_PLAYER`] is. With none chosen it matches nothing.
+pub const ATTACKING_CHOSEN_PLAYER: u8 = 83;
+/// What the candidate did in combat (`value` is a [`combat_history`] word; CR 508.1, 509.1g): `EQ` it did one of these
+/// things, `NE` it did none. Read against [`Candidate::worn`](super::Candidate::worn) bit [`worn::COMBAT_HISTORY`],
+/// under the terms of [`HAS_DEALT`].
+pub const COMBAT_HISTORY: u8 = 84;
+/// The candidate's controller controls a number of battlefield permanents matching a type or
+/// subtype satisfying `cmp` against `value & 0x7F` (CR 109.4, 611.3a): bit 7 selects subtype
+/// (`Filter.subs[value >> 8]`) vs card type bit (`1 << (value >> 8)`).
+pub const CONTROLLER_HAS: u8 = 85;
+/// The candidate is attached to the player the triggering event names (CR 303.4, 603.2):
+/// `c.attached_to == 0x8000 | cx.event_player`.
+pub const ATTACHED_TO_PLAYER: u8 = 86;
+/// The candidate's power and toughness added up, compared with `value` (CR 208.1).
+pub const POWER_PLUS_TOUGHNESS: u8 = 87;
+/// The candidate has an attached permanent that passes the filter stored in the subtype run
+/// `value` (CR 301.5, 303.4): `EQ` it has one, `NE` it has none. Read against
+/// [`Candidate::worn`](super::Candidate::worn) bit [`worn::HAS_ATTACHED`]; the compiler gives a
+/// filter one such atom at most.
+pub const HAS_ATTACHED: u8 = 88;
+
+/// Values of an [`ATTACKED_LAST_TURN`] atom.
+pub mod last_turn {
+    /// The last turn of the candidate's controller.
+    pub const ITS_CONTROLLERS: i16 = 0;
+    /// "Your last turn", of the filter's "you".
+    pub const YOURS: i16 = 1;
+}
+
+/// Values of a [`CHOSEN_QUALITY`] atom.
+pub mod quality {
+    /// It has the chosen card type (CR 205.2a):
+    /// [`FilterCx::chosen_card_type`](super::super::FilterCx::chosen_card_type).
+    pub const CARD_TYPE: u8 = 0;
+    /// Its mana value is odd or even as chosen (CR 202.3, zero is even):
+    /// [`FilterCx::chosen_parity`](super::super::FilterCx::chosen_parity).
+    pub const PARITY: u8 = 1;
+}
+
+/// The value of a [`CHOSEN_TYPE`] atom that asks for a land type (CR 205.3i): having every creature
+/// type gives none. Any other value asks for a creature type.
+pub const LAND_TYPE: i16 = 2;
 /// The colour bits (white to green; CR 105.1) of the signature's colour field that
 /// [`SHARES_COLOUR`] counts: colourless and multicoloured are not colours.
 pub const SHARED_COLOURS: u32 = 0x1f;
 /// The card type bits of the signature's type field that [`SHARES_TYPE`] counts.
 pub const SHARED_TYPES: u32 = 0xffff;
+/// Those of them that are permanent types (CR 110.4): an instant, a sorcery and kindred are none.
+pub const PERMANENT_TYPES: u32 = {
+    use crate::subtype_kinds::ty::{ARTIFACT, BATTLE, CREATURE, ENCHANTMENT, LAND, PLANESWALKER};
+    (ARTIFACT | BATTLE | CREATURE | ENCHANTMENT | LAND | PLANESWALKER) as u32
+};
 
 /// What the engine knows about one atom kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -359,6 +475,9 @@ pub struct Row {
     pub parts: u32,
     /// Read-sets: `(chars_reads, self_reads, ctx_reads)`.
     pub reads: (FieldMask, FacetSet, FacetSet),
+    /// What changes it while the object stays where it is and is what it is, beside `reads`: these name the
+    /// word a mark of this turn is kept in, not the event that sets it (`Filter::touch`).
+    pub turn: Touch,
 }
 
 impl Row {
@@ -369,6 +488,7 @@ impl Row {
         needs: 0,
         parts: p::UNKNOWN,
         reads: (0, 0, 0),
+        turn: Touch::ALL,
     };
 }
 
@@ -380,6 +500,7 @@ macro_rules! row {
         $(, chars: $ch:expr)?
         $(, own: $o:expr)?
         $(, ctx: $c:expr)?
+        $(, turn: $t:expr)?
     ) => {
         Row {
             kind: $k,
@@ -387,6 +508,7 @@ macro_rules! row {
             needs: 0 $(| $n)?,
             parts: 0 $(| $p)?,
             reads: (0 $(| $ch)?, 0 $(| $o)?, 0 $(| $c)?),
+            turn: Touch::NONE$(.and($t))?,
         }
     };
 }
@@ -426,16 +548,17 @@ pub const ROWS: &[Row] = &[
     row!(DEFENDING_PLAYER, needs: n::DEFENDING, parts: p::DEFENDING, chars: cf::CHARS_CONTROLLER, ctx: f::COMBAT),
     // CR 603.2: controller against the subject seat the trigger's stack object holds.
     row!(EVENT_PLAYER, needs: n::EVENT_PLAYER, parts: p::EVENT_PLAYER, chars: cf::CHARS_CONTROLLER, ctx: f::STACK),
-    row!(PRINTED, needs: n::PRINTED, parts: p::PRINTED, chars: cf::CHARS_COPY),
+    // CR 113.10, 305.6: an ability the object has now may be granted, lost, or a land type's.
+    row!(PRINTED, needs: n::PRINTED, parts: p::PRINTED, chars: cf::CHARS_COPY | cf::CHARS_ABILITIES | cf::CHARS_TYPES | cf::CHARS_SUBTYPES),
     // CR 115.1c: controller against a relative seat offset.
     row!(SEAT_OFFSET, parts: p::SEATS, chars: cf::CHARS_CONTROLLER),
     // CR 509.1h, 702.49c: unblocked status reads combat rows.
     row!(UNBLOCKED, needs: n::DEFENDER, parts: p::COMBAT, own: f::COMBAT),
     // CR 403.4, 701.37b, 702.112b, 701.60a, 702.171b, 702.33d: the facts word and the slot.
     row!(FACT, needs: n::DEFENDER, own: f::DESIGNATION),
-    row!(WAS_DEALT_DAMAGE_THIS_TURN, needs: n::DEFENDER, own: f::DESIGNATION),
+    row!(WAS_DEALT_DAMAGE_THIS_TURN, needs: n::DEFENDER, own: f::DESIGNATION, turn: Touch::of(f::DAMAGE)),
     row!(ATTACKED_THIS_TURN, needs: n::DEFENDER, own: f::DESIGNATION),
-    row!(DEALT_DAMAGE_THIS_TURN, needs: n::DEFENDER, own: f::DESIGNATION),
+    row!(DEALT_DAMAGE_THIS_TURN, needs: n::DEFENDER, own: f::DESIGNATION, turn: Touch::of(f::DAMAGE)),
     row!(ATTACHED_TO_SOURCE, needs: n::ATTACHED, parts: p::SOURCE, own: f::ATTACH, ctx: f::ZONE),
     row!(ATTACHED_TO_TARGET, needs: n::ATTACHED | n::TARGETS, parts: p::TARGETS, own: f::ATTACH),
     // CR 700.9: shares `needs::COUNTERS`; attachment chain, counter cells, and controllers.
@@ -455,18 +578,18 @@ pub const ROWS: &[Row] = &[
     // Keeps legacy `CHARS_PT` read-set from the former default arm.
     row!(CONTROLLER_TARGET_PLAYER, needs: n::TARGETS, parts: p::TARGETS, chars: cf::CHARS_PT),
     row!(SOURCE_NAME, parts: p::SOURCE_NAME, chars: cf::CHARS_NAME),
-    row!(ACTIVATED_THIS_TURN, needs: n::DEFENDER, own: f::DESIGNATION),
+    row!(ACTIVATED_THIS_TURN, needs: n::DEFENDER, own: f::DESIGNATION, turn: Touch::of(f::ACT_LOG)),
     row!(HAD_TO_ATTACK, needs: n::DEFENDER, parts: p::COMBAT, own: f::COMBAT),
     // CR 509.1h, 509.2: combat rows and block pairs.
     row!(BLOCKED_BY_SOURCE, needs: n::DEFENDER, parts: p::COMBAT, own: f::COMBAT, ctx: f::COMBAT),
     // `parts` stays `COMBAT` without `TARGETS`: combat fill reads its target (`gx-core` `combat/mod.rs`).
     row!(BLOCKED_BY_TARGET, needs: n::DEFENDER | n::TARGETS, parts: p::COMBAT, own: f::COMBAT),
     // CR 120.3, 603.10a: bit 54 on the candidate plus per-turn `DAMAGE_PAIR` row.
-    row!(WAS_DEALT_DAMAGE_BY_SOURCE, needs: n::MARK, parts: p::DAMAGE, own: f::DESIGNATION | f::LINK, ctx: f::LINK),
+    row!(WAS_DEALT_DAMAGE_BY_SOURCE, needs: n::MARK, parts: p::DAMAGE, own: f::DESIGNATION | f::LINK, ctx: f::LINK, turn: Touch::of(f::DAMAGE)),
     // CR 702.51c: the source's convoke link rows.
-    row!(CONVOKED_SOURCE, needs: n::DEFENDER | n::MARK, parts: p::COMBAT, ctx: f::LINK),
+    row!(CONVOKED_SOURCE, needs: n::DEFENDER | n::MARK, parts: p::COMBAT, ctx: f::LINK, turn: Touch::of(f::TAPPED)),
     // CR 120.3a, 510.2: the candidate's own per-turn seat rows.
-    row!(DEALT_DAMAGE_TO_PLAYER, needs: n::MARK, parts: p::DAMAGE, own: f::LINK, ctx: f::LINK),
+    row!(DEALT_DAMAGE_TO_PLAYER, needs: n::MARK, parts: p::DAMAGE, own: f::LINK, ctx: f::LINK, turn: Touch::of(f::DAMAGE)),
     // CR 105.2: the candidate's colours.
     row!(SHARES_COLOUR, needs: n::TARGETS, parts: p::TARGETS, chars: cf::CHARS_COLORS),
     // CR 205.2a: the candidate's card types.
@@ -474,7 +597,7 @@ pub const ROWS: &[Row] = &[
     // CR 301.5, 303.4, 613: shares `needs::COUNTERS`; attachment link and host state.
     row!(HOST, needs: n::COUNTERS, parts: p::CELLS, chars: cf::CHARS_TYPES | cf::CHARS_CONTROLLER, own: f::ATTACH | f::CHARS_BASE | f::CONTROLLER | f::COMBAT | f::PHASING | f::ZONE, ctx: f::CONTROLLER),
     // CR 120.3, 603.10a: bit 54 on the candidate plus per-turn `DAMAGE_PAIR` row.
-    row!(DEALT_DAMAGE_TO_EVENT_OBJECT, needs: n::MARK | n::EVENT_PLAYER, parts: p::DAMAGE, own: f::DESIGNATION | f::LINK, ctx: f::LINK),
+    row!(DEALT_DAMAGE_TO_EVENT_OBJECT, needs: n::MARK | n::EVENT_PLAYER, parts: p::DAMAGE, own: f::DESIGNATION | f::LINK, ctx: f::LINK, turn: Touch::of(f::DAMAGE)),
     // CR 301.5, 303.4, 608.2h, 205.3m: attachment link and host creature types.
     row!(HOST_REF, needs: n::SUBTYPES | n::ATTACHED, parts: p::HOST_REF, chars: cf::CHARS_SUBTYPES | cf::CHARS_NAME, own: f::ATTACH | f::CHARS_BASE | f::PHASING | f::ZONE),
     row!(ATTACHED_TO_EVENT_OBJECT, needs: n::ATTACHED | n::EVENT_PLAYER, parts: p::EVENT_OBJECT, own: f::ATTACH),
@@ -500,11 +623,44 @@ pub const ROWS: &[Row] = &[
     // CR 205.2a, 205.3m: the candidate's card types or creature types.
     row!(ALIKE, needs: n::TARGETS | n::SUBTYPES, parts: p::TARGETS, chars: cf::CHARS_TYPES | cf::CHARS_SUBTYPES),
     // CR 115.1: read of a seat, never of a candidate object.
-    row!(SEAT_QUALITY),
+    row!(SEAT_QUALITY, turn: Touch::ALL),
     // CR 122.6: the candidate's own per-turn mark of the seats that put counters on it.
-    row!(COUNTERS_PUT, needs: n::MARK, parts: p::DAMAGE, own: f::LINK),
+    row!(COUNTERS_PUT, needs: n::MARK, parts: p::DAMAGE, own: f::LINK, turn: Touch::of(f::COUNTERS)),
     // CR 508.1b, 603.2: combat rows and the player the stack object's event names.
     row!(ATTACKING_EVENT_PLAYER, needs: n::DEFENDER | n::EVENT_PLAYER, parts: p::COMBAT | p::EVENT_PLAYER, own: f::COMBAT, ctx: f::STACK),
+    row!(CHOSEN_PLAYER, needs: n::CHOSEN, parts: p::CHOSEN, chars: cf::CHARS_CONTROLLER),
+    // CR 601.2a: the cast-from field of the facts word, filled beside the designations.
+    row!(WAS_CAST, needs: n::DEFENDER, own: f::DESIGNATION),
+    row!(PAIRED, needs: n::MARK, parts: p::DAMAGE, own: f::LINK),
+    // CR 702.122c, 702.171c: the per-turn `CREWED` rows of the object that was tapped.
+    row!(CREWED, needs: n::MARK, parts: p::DAMAGE, own: f::LINK, ctx: f::LINK),
+    // CR 208.4b: what the copied face prints, or what an effect set it to.
+    row!(BASE_POWER, needs: n::PRINTED, parts: p::PRINTED, chars: cf::CHARS_PT | cf::CHARS_COPY),
+    row!(BASE_TOUGHNESS, needs: n::PRINTED, parts: p::PRINTED, chars: cf::CHARS_PT | cf::CHARS_COPY),
+    row!(POWER_OVER_BASE, needs: n::PRINTED, parts: p::PRINTED, chars: cf::CHARS_PT | cf::CHARS_COPY),
+    // CR 607.2a: the link rows of the ability's source.
+    row!(EXILED_WITH, needs: n::MARK, parts: p::DAMAGE, own: f::LINK, ctx: f::LINK),
+    // A source chose it: the card types, and the mana value through the copy value.
+    row!(CHOSEN_QUALITY, needs: n::CHOSEN, parts: p::CHOSEN, chars: cf::CHARS_TYPES | cf::CHARS_COPY),
+    // CR 508.1: the candidate's mark of the seats in whose last turn it attacked.
+    row!(ATTACKED_LAST_TURN, needs: n::MARK, parts: p::DAMAGE, chars: cf::CHARS_CONTROLLER, own: f::LINK),
+    // CR 120.2a: the candidate's mark of the damage it has dealt.
+    row!(HAS_DEALT, needs: n::MARK, parts: p::DAMAGE, own: f::LINK),
+    // CR 509.1g: the candidate's mark of what happened to it this turn.
+    row!(DONE_THIS_TURN, needs: n::MARK, parts: p::DAMAGE, own: f::LINK),
+    // CR 123.4: the sticker rows of the candidate.
+    row!(STICKERED, needs: n::MARK, parts: p::DAMAGE, own: f::STICKERS),
+    // CR 508.1b, 607.2d: combat rows and the player the source chose.
+    row!(ATTACKING_CHOSEN_PLAYER, needs: n::DEFENDER | n::CHOSEN, parts: p::COMBAT | p::CHOSEN, own: f::COMBAT),
+    // CR 508.1, 509.1g: the marks of who blocked whom, and the combat phase that is on.
+    row!(COMBAT_HISTORY, needs: n::MARK, parts: p::DAMAGE | p::TARGETS, own: f::LINK | f::COMBAT, ctx: f::LINK),
+    // CR 109.4, 611.3a: controller's permanent count (battlefield walk).
+    row!(CONTROLLER_HAS, chars: cf::CHARS_CONTROLLER | cf::CHARS_TYPES | cf::CHARS_SUBTYPES, own: f::ZONE | f::CONTROLLER | f::PHASING),
+    // CR 303.4, 603.2: attached to the player the event names.
+    row!(ATTACHED_TO_PLAYER, needs: n::ATTACHED | n::EVENT_PLAYER, parts: p::EVENT_PLAYER, own: f::ATTACH),
+    row!(POWER_PLUS_TOUGHNESS, chars: cf::CHARS_PT),
+    // CR 301.5, 303.4: an attached permanent that passes the descriptor run.
+    row!(HAS_ATTACHED, needs: n::COUNTERS, parts: p::CELLS, chars: cf::CHARS_CONTROLLER | cf::CHARS_TYPES | cf::CHARS_SUBTYPES | cf::CHARS_COLORS, own: f::ATTACH | f::COUNTERS | f::CHARS_BASE | f::CONTROLLER),
 ];
 
 /// The row of `kind`, at place `kind - 1` (`tests/id_registry.rs` keeps the kinds without a
@@ -518,7 +674,7 @@ pub const fn row(kind: u8) -> &'static Row {
 
 /// The numbers of [`FACT`]. 0 to 15 are the bits of
 /// [`Candidate::desig`](super::Candidate::desig), the `DESIG` field of the facts word in its
-/// order (`gx_state::facts`); from 16 on, those of
+/// order (`gx_state::facts`), but for 14, [`HARNESSED`](fact::HARNESSED); from 16 on, those of
 /// [`Candidate::turn_history`](super::Candidate::turn_history).
 pub mod fact {
     /// Monstrous (CR 701.37b).
@@ -531,13 +687,24 @@ pub mod fact {
     pub const PREPARED: i16 = 11;
     /// Saddled (CR 702.171b).
     pub const SADDLED: i16 = 13;
+    /// Harnessed (CR 701.64b), from its own bit of the facts word: what `DESIG` has at this place is the
+    /// engine's note of who held a phased-out permanent, which no filter asks for.
+    pub const HARNESSED: i16 = 14;
+    /// Made by the card's own embalm ability (CR 702.128a).
+    pub const EMBALMED: i16 = 15;
     /// Entered the battlefield this turn (CR 400.7, 403.4).
     pub const ENTERED: i16 = 16;
+    /// The only attacker, or the only blocker (CR 506.5): no bit of the facts word but the
+    /// [`ALONE`](super::super::defender::ALONE) bit of the defender word.
+    pub const ALONE: i16 = 22;
     /// The spell, or the permanent it became, was cast with an optional additional cost paid
     /// (CR 601.2b): no bit of the facts word but the option bits of the slot. Kicker and eight
     /// other options share them, so "was kicked" asks [`family::KICKER`](super::family::KICKER)
     /// too. A fact that is not stored takes a number from 21 to 23.
     pub const PAID_OPTION: i16 = 23;
+    /// Some mana was spent to cast the spell the object was (CR 601.2h), of an object of a trigger's
+    /// event group alone: read of the record of the payment, no bit of the facts word.
+    pub const MANA_SPENT: i16 = 21;
 }
 
 /// Bits of [`Candidate::worn`](super::Candidate::worn) for an object on the stack.
@@ -590,10 +757,13 @@ pub mod turn_history {
     pub const DAMAGED_BY_SOURCE: u8 = 1 << 5;
     /// Dealt damage to the triggering event's object this turn (CR 120.3, 603.2).
     pub const DEALT_TO_EVENT: u8 = 1 << 6;
+    /// The pair a [`CREWED`](super::CREWED) atom asks for was crewed or saddled so this turn.
+    pub const CREWED: u8 = 1 << 7;
 }
 
 /// The `value` of a [`SEAT_QUALITY`] atom. Bits 0 to 3 are the quality, bit 4 the other player of
-/// the first three.
+/// the first three, bit 5 when it is asked, bit 6 what of
+/// the objects is counted, bits 8 to 15 the [`lead`](seat_quality::lead).
 pub mod seat_quality {
     /// Is not the other player.
     pub const NOT: i16 = 0;
@@ -613,10 +783,40 @@ pub mod seat_quality {
     pub const COMBAT_DAMAGED: i16 = 7;
     /// The source's owner (CR 108.3), for [`NOT`].
     pub const NOT_OWNER: i16 = 8;
+    /// It has a poison counter (CR 122.1f).
+    pub const POISONED: i16 = 9;
+    /// It is the monarch (CR 726.1).
+    pub const MONARCH: i16 = 10;
+    /// At least [`lead`] objects pass the filter for it.
+    pub const HAS: i16 = 11;
+    /// The source was declared as an attacker attacking it this turn (CR 508.1b, 508.6).
+    pub const ATTACKED_BY_SOURCE: i16 = 12;
+    /// None of the other player's opponents has more life than it (CR 119.1, 102.3).
+    pub const MOST_LIFE: i16 = 13;
+    /// The [`lead`]th count, a mask of players, has the other player's bit; the count is one of the player's own
+    /// last turn (`crate::spell::tally::span::OWN_LAST_TURN`), which the program's link names.
+    pub const KEPT: i16 = 14;
+    /// A possible defending player (CR 506.2, 508.1b): any opponent of the active player still in
+    /// the game during the combat phase.
+    pub const POSSIBLE_DEFENDER: i16 = 15;
     /// Mask of the quality.
     pub const WHAT: i16 = 15;
     /// The other player is the one the triggering event names (CR 603.2), else the controller.
     pub const EVENT: i16 = 16;
+    /// Asked as the target is chosen only, not again on resolution (CR 601.2c, 608.2b).
+    pub const ANNOUNCED: i16 = 32;
+    /// Beside [`HAS`]: so many of the objects share a creature type (CR 205.3m).
+    pub const ALIKE: i16 = 64;
+
+    /// The bits of a number `n` added to the other player's in a comparison: "at least two more".
+    pub const fn with_lead(n: i8) -> i16 {
+        (n as i16) << 8
+    }
+
+    /// What [`with_lead`] put into `value`.
+    pub const fn lead(value: i16) -> i32 {
+        (value >> 8) as i32
+    }
 }
 
 /// The `value` of a [`DEALT_DAMAGE_TO_PLAYER`] atom (CR 120.3a, 102.2).
@@ -629,6 +829,62 @@ pub mod player_damage {
     pub const RELATION: i16 = 3;
     /// Only combat damage counts (CR 510.2).
     pub const COMBAT: i16 = 4;
+}
+
+/// The `value` of a [`CREWED`] atom: which of the pair is tapped, and for what.
+pub mod crewed {
+    /// The candidate was tapped for the ability's source.
+    pub const SOURCE: i16 = 0;
+    /// The candidate was tapped for the object the triggering event names (CR 603.2): the atom
+    /// then needs that object too ([`EVENT_NEEDS`]).
+    pub const EVENT_OBJECT: i16 = 1;
+    /// The ability's source was tapped for the candidate.
+    pub const BY_SOURCE: i16 = 2;
+    /// The bit beside one of these: tapped to saddle it (CR 702.171c), else to crew it (CR
+    /// 702.122c).
+    pub const SADDLED: i16 = 4;
+    /// Whether `value` names the event's object.
+    pub const fn names_event(value: i16) -> bool {
+        value & !SADDLED == EVENT_OBJECT
+    }
+    /// The [`needs`](super::super::needs) of an [`EVENT_OBJECT`] atom beside its kind's.
+    pub const EVENT_NEEDS: u16 = super::n::EVENT_PLAYER;
+}
+
+/// The `value` of a [`COMBAT_HISTORY`] atom: what the candidate did, any of three bits, in which time and with whom.
+pub mod combat_history {
+    /// It was declared as an attacker.
+    pub const ATTACKED: i16 = 1;
+    /// It was declared as a blocker.
+    pub const BLOCKED: i16 = 2;
+    /// It was blocked.
+    pub const WAS_BLOCKED: i16 = 4;
+    /// In the combat phase that is on, not in the turn.
+    pub const THIS_COMBAT: i16 = 8;
+    /// The bits that name the other creature: [`ANY`] and on.
+    pub const WITH: i16 = 48;
+    /// Any creature.
+    pub const ANY: i16 = 0;
+    /// The ability's source.
+    pub const SOURCE: i16 = 16;
+    /// The object the triggering event names (CR 603.2): the atom then needs that object too ([`needs`]).
+    pub const EVENT_OBJECT: i16 = 32;
+    /// The target whose number stands from bit [`TARGET_SHIFT`] on (CR 608.2b).
+    pub const TARGET: i16 = 48;
+    /// See [`TARGET`].
+    pub const TARGET_SHIFT: u32 = 6;
+    /// It enlisted a creature in this combat (CR 702.154c; `marks::link::ENLISTED_BY`).
+    pub const ENLISTED: i16 = 256;
+    /// It, a card in a graveyard, was put there during this combat (CR 404.1, 506.1; `marks::link::COMBAT_PHASES`).
+    pub const PUT_IN_YARD: i16 = 512;
+    /// The [`needs`](super::super::needs) of an atom of `value` beside its kind's.
+    pub const fn needs(value: i16) -> u16 {
+        match value & WITH {
+            EVENT_OBJECT => super::n::EVENT_PLAYER,
+            TARGET => super::n::TARGETS,
+            _ => 0,
+        }
+    }
 }
 
 /// The `value` of a [`COUNTERS_PUT`] atom (CR 122.6, 102.2).
@@ -675,6 +931,20 @@ pub mod printed {
     pub const CYCLING: u8 = 1;
     /// Reinforce (CR 702.77b).
     pub const REINFORCE: u8 = 2;
+    /// Any ability at all (CR 113.1a). `Program::printed_abilities` says it of the face; a
+    /// candidate has it of the object as it is now ([`NOW`]).
+    pub const ANY: u8 = 4;
+    /// A mana ability, activated or triggered (CR 605.1).
+    pub const MANA: u8 = 8;
+    /// An activated ability that is no mana ability (CR 602.1, 605.1a).
+    pub const ACTIVATED: u8 = 16;
+    /// Not of an ability: the card has a face on each side (CR 712.1).
+    pub const TWO_FACES: u8 = 32;
+    /// An activated mana ability (CR 605.1a).
+    pub const MANA_ACTIVATED: u8 = 64;
+    /// What a candidate has of its abilities as they are now: printed, granted, given by a basic
+    /// land type, or lost (CR 113.10, 305.6, 613.1f).
+    pub const NOW: u8 = ANY | MANA | ACTIVATED | MANA_ACTIVATED;
 }
 
 /// Bits of a [`WORN`] atom's mask and of [`Candidate::worn`](super::Candidate::worn).
@@ -686,14 +956,35 @@ pub mod worn {
     /// A counter of any kind, an Equipment, or an Aura its controller
     /// controls (CR 700.9).
     pub const MODIFIED: u8 = 4;
-    /// An Aura the filter's "you" controls is attached (CR 303.4, 109.5). On the stack the
-    /// bit is `stack_fact::AIMS_AT_OTHER`'s, which no permanent has.
-    pub const YOUR_AURA: u8 = 8;
+    /// An attached permanent passes the filter a [`HAS_ATTACHED`](super::HAS_ATTACHED) atom
+    /// stores (CR 301.5, 303.4). On the stack the bit is `stack_fact::AIMS_AT_OTHER`'s, which no
+    /// permanent has.
+    pub const HAS_ATTACHED: u8 = 8;
+    /// The object has something in common with the filter's set
+    /// ([`host_ref::SHARES_SET`](super::super::host_ref::SHARES_SET)); no mask of a `WORN` atom holds it.
+    pub const SHARES_SET: u8 = 16;
+    /// It is paired with another creature (CR 702.95b).
+    pub const PAIRED: u8 = 32;
+    /// It is paired with the ability's source.
+    pub const PAIRED_WITH_SOURCE: u8 = 64;
+    /// The ability's source exiled it, under the link the filter names (CR 607.2a).
+    pub const EXILED_WITH: u8 = 128;
+    /// It attacked in the last turn of the player the filter names (CR 508.1). The bit is
+    /// [`EXILED_WITH`]'s, which no permanent has.
+    pub const ATTACKED_LAST_TURN: u8 = 128;
+    /// It has dealt the damage the filter names (CR 120.2a), the same bit.
+    pub const HAS_DEALT: u8 = 128;
+    /// What the filter names happened to it this turn (CR 509.1g), the same bit.
+    pub const DONE_THIS_TURN: u8 = 128;
+    /// It did in combat what the filter names (CR 509.1g), the same bit.
+    pub const COMBAT_HISTORY: u8 = 128;
+    /// It has a sticker of a kind the filter names (CR 123.4), the same bit.
+    pub const STICKERED: u8 = 128;
 }
 
 /// The `value` of an [`ARRIVED_THIS_TURN`] atom and the codes it reads
 /// ([`blocked_by::ARRIVED_SHIFT`]), equal to `gx_state::facts::arrived` (facts
-/// word bits 61-62).
+/// word bits 61-63).
 pub mod arrived {
     /// As a `value`: from any other zone. As a code: not put there this turn.
     pub const ANY: u8 = 0;
@@ -703,6 +994,12 @@ pub mod arrived {
     pub const LIBRARY: u8 = 2;
     /// From any other zone.
     pub const OTHER: u8 = 3;
+    /// The bits of a code that say which zone.
+    pub const FROM: u8 = 3;
+    /// Milled (CR 701.17a), so from a library too.
+    pub const MILLED: u8 = 6;
+    /// Discarded (CR 701.9a), so from another zone too.
+    pub const DISCARDED: u8 = 7;
 }
 
 /// Bits of a [`FAMILY`] atom's mask and of [`Candidate::family`](super::Candidate::family).
@@ -723,6 +1020,49 @@ pub mod family {
     pub const ADVENTURE: u8 = 64;
     /// Kicker or multikicker (CR 702.33a, 702.33c): the face's keyword.
     pub const KICKER: u8 = 128;
+    // From here the bits are past the byte of a candidate, which holds bit `k` or bit `k + 8`, the
+    // one the filter asks for ([`Filter::family_byte`](super::super::Filter::family_byte)).
+    /// Warp (CR 702.185a): a casting record with that alternative cost.
+    pub const WARP: u16 = 1 << 8;
+    /// Disturb (CR 702.146a): a casting record that lets the owner cast it transformed from their
+    /// graveyard.
+    pub const DISTURB: u16 = 1 << 10;
+    /// Hexproof, or hexproof from a quality (CR 702.11d), as the object has them now.
+    pub const ANY_HEXPROOF: u16 = 1 << 11;
+    /// Mutate (CR 702.140a): the card may be cast for its mutate cost.
+    pub const MUTATE: u16 = 1 << 12;
+    /// With this bit the value is no mask: its low bits are one [`word`].
+    pub const WORD: u16 = 1 << 15;
+
+    /// The keywords that a face names in a side table, and no signature bit or record shows: the
+    /// numbers of their bits (`gx_prog::side::WORDS`).
+    pub mod word {
+        /// Doctor's companion (CR 702.124m).
+        pub const DOCTORS_COMPANION: u8 = 0;
+        /// Partner in each of its three forms (CR 702.124n).
+        pub const PARTNER: u8 = 1;
+        /// Awaken (CR 702.113a).
+        pub const AWAKEN: u8 = 2;
+        /// Fading (CR 702.32a).
+        pub const FADING: u8 = 3;
+        /// Level up (CR 702.87a).
+        pub const LEVEL_UP: u8 = 4;
+        /// Modular (CR 702.43a).
+        pub const MODULAR: u8 = 5;
+        /// Freerunning (CR 702.173a).
+        pub const FREERUNNING: u8 = 6;
+        /// Rampage (CR 702.23a).
+        pub const RAMPAGE: u8 = 7;
+        /// Islandwalk (CR 702.14a). No side table names it: it is read from the landwalks that the object has as
+        /// blockers are declared, those of its face and those it was given.
+        pub const ISLANDWALK: u8 = 8;
+        /// Disguise (CR 702.168a): the face's keyword.
+        pub const DISGUISE: u8 = 9;
+        /// How many there are.
+        pub const COUNT: u8 = 10;
+        // A face's words fill one u16, and no number reaches the bit that marks one.
+        const _: () = assert!(COUNT <= 16 && (COUNT as u16) < super::WORD);
+    }
 }
 
 /// Bits of [`Candidate::blocked_by`](super::Candidate::blocked_by) (CR 509.1h, 509.2, 608.2h).
@@ -734,11 +1074,29 @@ pub mod blocked_by {
     pub const fn target(i: u8) -> u8 {
         if i < 4 { 1u8 << (1 + i) } else { 0 }
     }
-    /// Convoked the ability's source spell (CR 702.51c).
+    /// Convoked the ability's source spell (CR 702.51c). The bit is
+    /// [`ARRIVED_BY_KEYWORD`]'s, which no permanent has.
     pub const CONVOKED_SOURCE: u8 = 1 << 5;
     /// Bits 6-7 hold the candidate's [`arrived`](super::arrived) code (CR 400.7,
     /// 404.1), filled with `turn_history` ([`ARRIVED_THIS_TURN`](super::ARRIVED_THIS_TURN)).
     pub const ARRIVED_SHIFT: u8 = 6;
+    /// That card was milled or discarded: bit 2 of the code. Read only beside bits 6-7.
+    pub const ARRIVED_BY_KEYWORD: u8 = 1 << 5;
+
+    /// The bits of the code `code`.
+    pub const fn arrived(code: u8) -> u8 {
+        let kw = if code & 4 != 0 { ARRIVED_BY_KEYWORD } else { 0 };
+        code << ARRIVED_SHIFT | kw
+    }
+
+    /// Whether the code in `bits` is one that an atom's `value` names.
+    pub const fn arrived_is(bits: u8, value: i16) -> bool {
+        use super::arrived::{ANY, FROM};
+        let from = bits >> ARRIVED_SHIFT;
+        let kw = bits & ARRIVED_BY_KEYWORD != 0;
+        let v = value as u8;
+        from != 0 && (v == ANY || v & FROM == from && (v & !FROM == 0 || kw))
+    }
 }
 
 /// Bits of a [`HOST`] atom's mask and of [`Candidate::host`](super::Candidate::host)

@@ -1,0 +1,88 @@
+# Four seats. p1 casts a real sorcery (Oracle id 9b93ff69-f195-4d72-8e1d-574c3e53bca8)
+# targeting p2: all creatures p2 controls as it resolves (including one already tapped,
+# ruling 2018-07-13) are tapped and do not untap during p2's next untap step. A creature
+# blinked afterward (CR 400.7) and a creature that enters later (CR 611.2c) untap normally
+# during p2's next untap step even if tapped beforehand; p3's creature is unaffected.
+scenario a-real-sorcery-taps-and-freezes-target-players-creatures
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag spell tap untap oracle multiplayer
+def "Deep Slumber" oracle 9b93ff69-f195-4d72-8e1d-574c3e53bca8
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Flicker Flash" oracle 6879f5ce-7a1b-4606-bad1-885779b0d456
+def "Late Fang" oracle 8957f7c2-040c-4048-9f21-efa7c97682b7
+def "Cold Tapper" oracle 3608f1f7-8dc5-4dd1-ae91-c830e1de9529
+
+[setup]
+card p1 hand "Deep Slumber" as @spell
+card p1 battlefield "Cold Tapper" as @tap1
+card p1 battlefield "Cold Tapper" as @tap2
+mana p1 {2}{U}{U}{2}
+card p2 battlefield "Plain Cub" as @p2up
+card p2 battlefield "Plain Cub" as @p2tap tapped
+card p2 battlefield "Plain Cub" as @p2blink
+card p2 hand "Flicker Flash" as @flicker
+card p2 hand "Late Fang" as @p2late
+mana p2 {W}{1}{G}
+card p3 battlefield "Plain Cub" as @p3c
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @p2up
+tapped @p2tap
+tapped @p2blink
+untapped @p3c
+
+[actions]
+# p2 blinks @p2blink (new object, CR 400.7) and flashes in @p2late (late arrival, CR 611.2c).
+p1 pass
+p2 cast @flicker target @p2blink
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 cast @p2late
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+# p1 taps both @p2blink and @p2late before p2's untap step.
+p1 activate @tap1 target @p2blink
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @tap2 target @p2late
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @p2blink
+tapped @p2late
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+tapped @p2up
+tapped @p2tap
+untapped @p2blink
+untapped @p2late
+untapped @p3c

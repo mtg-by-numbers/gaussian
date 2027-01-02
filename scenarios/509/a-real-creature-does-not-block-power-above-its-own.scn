@@ -1,0 +1,64 @@
+# The creature of p2 (Oracle id 01990628) can't block creatures with power greater than its own (CR 509.1b).
+# At power 1 it blocks the creature with power 1 and not the one with power 2. Its ability makes its power 2,
+# and then it may block that one too, and not the one with power 3.
+scenario a-real-creature-does-not-block-power-above-its-own
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Stand-in Handler" oracle 01990628-12b4-49c9-af3d-03120891efc4
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Goblin" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+def "Stand-in Ogre" oracle 83c8a3a6-2e1a-4e26-8847-6d066f42d906
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p2 battlefield "Stand-in Handler" as @handler
+card p2 battlefield "Stand-in Handler" as @weak
+card p2 battlefield "Stand-in Mountain" as @hill
+card p1 battlefield "Stand-in Goblin" as @one
+card p1 battlefield "Stand-in Ogre" as @two
+card p1 battlefield "Stand-in Giant" as @three
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @one p2
+p1 attack @two p2
+p1 attack @three p2
+p1 pass
+p2 activate @hill
+p2 activate @handler ability 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers
+stats @handler 2 1
+offered block @handler @one
+offered block @handler @two
+not-offered block @handler @three
+offered block @weak @one
+not-offered block @weak @two
+
+[actions]
+p2 block @handler @two
+p2 block done
+
+[expect]
+blocking @handler

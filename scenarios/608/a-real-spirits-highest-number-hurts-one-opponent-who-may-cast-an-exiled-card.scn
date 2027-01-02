@@ -1,0 +1,80 @@
+# Oracle id 55b45ac9-9ce7-4d17-9efb-3c0c51482950: p2 secretly chooses 2 and p3 and p4 choose 5. p1 chooses one of the two with the highest
+# number (CR 608.2d); p4 is dealt 5, casts one of the exiled cards without paying, and p1 puts another into their hand.
+scenario a-real-spirits-highest-number-hurts-one-opponent-who-may-cast-an-exiled-card
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag static oracle multiplayer choice exile cast damage upkeep
+def "Stand-in Spirit" oracle 55b45ac9-9ce7-4d17-9efb-3c0c51482950
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Spirit" as @s
+card p1 library "Stand-in Bolt" as @x
+card p1 library "Stand-in Forest" as @f
+card p1 library "Stand-in Bear" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose 2
+p3 choose 5
+p4 choose 5
+
+[expect]
+decision p1 choose
+offered choose p3
+offered choose p4
+not-offered choose p1
+not-offered choose p2
+
+[actions]
+p1 choose p4
+
+[expect]
+life p4 35
+life p3 40
+zone @f exile
+decision p4 choose
+offered choose done
+offered choose @x
+offered choose @b
+not-offered choose @f
+
+[actions]
+p4 choose @b
+
+[expect]
+decision p1 choose
+offered choose @x
+offered choose @f
+not-offered choose @b
+
+[actions]
+p1 choose @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @f hand
+zone @x exile
+zone @b battlefield
+controller @b p4
+decision p1 priority

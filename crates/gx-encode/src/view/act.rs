@@ -113,15 +113,18 @@ impl SeatView<'_> {
             attacker: Named::None,
         };
         match operand::decode(code) {
-            Action::PlayLand { slot, face } => {
+            // The mode is the permission used, of several that differ (CR 601.3).
+            Action::PlayLand { slot, face, permit } => {
                 a.subject = self.named_slot(slot);
                 a.face = face;
+                a.mode = permit;
             }
             // The mode is the special action's kind, the operand's low byte
-            // (`land::action::TURN_FACE_UP`, `SUSPEND`, `FORETELL`, `PLOT`).
+            // (`land::action::TURN_FACE_UP`, `SUSPEND`, `FORETELL`, `PLOT`, `END_EFFECT`).
             Action::TurnFaceUp { slot }
             | Action::Suspend { slot }
             | Action::Foretell { slot }
+            | Action::EndEffect { slot }
             | Action::Plot { slot } => {
                 a.subject = self.named_slot(slot);
                 a.mode = gx_core::control::land::split(gx_core::legal::arg_of(code)).1;

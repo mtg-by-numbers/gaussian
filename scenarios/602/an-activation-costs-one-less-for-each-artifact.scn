@@ -9,7 +9,7 @@ source cr-rule 601.2f
 seats 2
 format duel
 tag activate cost
-def "Ledger Engine" artifact cost {0} activated {5}{U}{T} "DRAW ctx.controller, #1; RET" reduce-each "artifact you-control another" 1
+def "Ledger Engine" artifact cost {0} activated {5}{U}{T} "DRAW ctx.controller, #1; RET; COUNT r0, #0" filter "artifact you-control another" cost-changes less 2
 def "Brass Gear" artifact cost {0}
 def "Mist Spring" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {U}
 def "Prism Shard" artifact cost {0} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {U}

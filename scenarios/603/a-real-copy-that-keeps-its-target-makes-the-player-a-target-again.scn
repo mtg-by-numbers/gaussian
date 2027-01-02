@@ -1,0 +1,51 @@
+# CR 603.2, 707.10c. p2 aims a spell at p1, and p3 copies it and leaves the target as it is: p1 becomes the target of
+# the copy too, and the creature with Oracle id bc5a7015 triggers once for each spell.
+scenario a-real-copy-that-keeps-its-target-makes-the-player-a-target-again
+cites 603.2 707.10c
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger target oracle multiplayer
+def "Card A" oracle bc5a7015-c13b-4d92-8afe-50b7956c14dd
+
+def "Card C" oracle 29d828fa-a813-48f6-8dcb-43f6047b88a3
+
+def "Card R" oracle 50c53ae0-51ba-4046-ac74-87c65e688032
+
+
+[setup]
+card p1 battlefield "Card A" as @a tapped
+card p2 hand "Card C" as @c
+card p3 hand "Card R" as @r
+mana p2 {U}
+mana p3 {R}{R}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass
+p2 cast @c target p1
+[expect]
+events TriggerPend 1
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 cast @r target @c
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+[expect]
+events TriggerPend 1
+decision p3 choose
+
+[actions]
+p3 choose p1
+[expect]
+events TriggerPend 2
+count p1 stack 2

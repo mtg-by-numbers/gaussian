@@ -1,0 +1,46 @@
+# The cost takes {1} and three counters from among creatures; the source has none. One of the four counters of another
+# creature makes two mana while the cost is paid, the other three are the cost, and a card is drawn.
+scenario a-counter-makes-the-mana-and-three-more-are-taken-for-the-cost
+cites 118.3 601.2g 601.2h
+source cr-rule 118.3
+seats 2
+format duel
+tag activate mana cost counters oracle
+def "Card A" oracle ebe988c1-96e0-4a99-86b5-d948837545de
+def "Card B" oracle 28c0fd21-a88a-4a40-853f-2c1810517bc3
+
+[setup]
+card p1 library "Filler Card" as @top
+card p2 library "Filler Card" x 6
+card p1 battlefield "Card A" as @data
+card p1 battlefield "Card B" as @tri counter +1/+1 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @data ability 0
+p1 activate @tri ability 0
+p1 choose done
+
+[expect]
+decision p1 choose
+counter @tri +1/+1 3
+offered choose @tri
+
+[actions]
+p1 choose @tri
+p1 choose @tri
+p1 choose @tri
+
+[expect]
+decision p1 priority
+pool p1 1
+zone @tri graveyard
+zone @top library
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @top hand

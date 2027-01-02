@@ -1,0 +1,29 @@
+# CR 111.1: the spell creates two tokens. Each `token` line names one of them by what it is, so the lines after it can
+# say what became of it, and a third line would find no unnamed token.
+scenario a-token-an-ability-makes-is-named-once-it-is-there
+cites 111.1
+source cr-rule 111.1
+seats 2
+format duel
+def "Maker" sorcery cost {1} token 2 "Bird"
+def "Bird" creature 1/1 subtype Bird
+
+[setup]
+card p1 hand "Maker" as @a
+mana p1 {1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+
+[expect]
+zone @a graveyard
+token @t "1/1 Bird"
+token @u "Bird"
+zone @t battlefield
+controller @u p1

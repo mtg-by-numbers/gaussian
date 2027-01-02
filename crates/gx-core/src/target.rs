@@ -21,7 +21,8 @@
 //! [`Target::YOURS`] also needs the object's controller to be the source's
 //! (CR 702.6a "creature you control").
 
-mod ability_source;
+pub(crate) mod ability_source;
+pub(crate) mod ban;
 pub(crate) mod quality;
 mod source_face;
 
@@ -121,13 +122,21 @@ fn resolve_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if widened(spec.zones) & (1 << code) == 0 {
         return None;
     }
+    // CR 800.4a: a spell or ability that only finishes its text is no object on the stack.
+    if code == zone_code::STACK
+        && (r.slots.get(si))
+            .is_some_and(|s| zone::ceased(s, r.n, zone::left_seats(&r.header.seat_fields)))
+    {
+        return None;
+    }
     Some((si, z, ctl, n))
 }
 
 /// Whether seat `v` is a legal target for `spec` of a spell or ability
 /// controlled by `by` (CR 115.1, 702.11c): a live seat the spec takes, and
 /// not a seat with hexproof that `by` does not control (its own spells and
-/// abilities may still target it, CR 702.11c), nor one without the quality the spec asks
+/// abilities may still target it, CR 702.11c), nor one with shroud or protection from `q` (CR 702.18a,
+/// 702.16b), nor one without the quality the spec asks
 /// ([`quality`]).
 #[inline]
 fn player_legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -135,12 +144,31 @@ fn player_legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     spec: &Target,
     v: u32,
     (by, source, q): (u8, u32, u32),
+    again: bool,
 ) -> Result<bool, StepError> {
     if !(spec.players && v < 8 && spec.seats(cx.live_mask(), by) & (1 << v) != 0) {
         return Ok(false);
     }
-    Ok(!player_rules::hexproof(cx, v as u8, by)?
-        && (!spec.asks_seat() || quality::holds(cx, &spec.filter, v as u8, (by, source, q), None)?))
+    Ok(!player_rules::warded(cx, v as u8, by, |_| q)?
+        && (!spec.asks_seat()
+            || quality::holds(cx, &spec.filter, v as u8, (by, source, q), None, again)?))
+}
+
+/// [`legal_from`] of a target asked again on resolution (CR 608.2b): a quality of a player that is
+/// asked only as the target is chosen is not.
+#[inline]
+pub(crate) fn legal_again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spec: &Target,
+    v: u32,
+    by: (u8, u32),
+    colours: u8,
+    q: u32,
+) -> Result<bool, StepError> {
+    if v < SEAT_LIMIT {
+        return player_legal(cx, spec, v, (by.0, by.1, q), true);
+    }
+    legal_from(cx, spec, v, by, colours, q)
 }
 
 /// Like [`legal`], except "hexproof from [quality]" (CR 702.11d) reads the
@@ -156,13 +184,13 @@ pub fn legal_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     q: u32,
 ) -> Result<bool, StepError> {
     if v < SEAT_LIMIT {
-        return player_legal(cx, spec, v, (by, source, q));
+        return player_legal(cx, spec, v, (by, source, q), false);
     }
     let Some((si, z, ctl, n)) = resolve_candidate(cx, spec, v) else {
         return Ok(false);
     };
     cx.pull(ViewId::Chars)?;
-    let fx = crate::filter_cx::prepare(cx, &spec.filter, by, source, q)?;
+    let fx = crate::filter_cx::prepare_target(cx, spec, by, source, q)?;
     legal_chars(cx, spec, (v, si, z, ctl, n), (by, colours, q), &fx)
 }
 
@@ -185,7 +213,7 @@ pub(crate) fn legal_pulled_prepared<
     fx: &FilterCx,
 ) -> Result<bool, StepError> {
     if v < SEAT_LIMIT {
-        return player_legal(cx, spec, v, (by, fx.source, q));
+        return player_legal(cx, spec, v, (by, fx.source, q), false);
     }
     let Some((si, z, ctl, n)) = resolve_candidate(cx, spec, v) else {
         return Ok(false);
@@ -336,6 +364,12 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
     {
         return Ok(0);
     }
+    // CR 115.1, 101.2: "can't be the target of ..." of some permanent, a graveyard's cards included.
+    if cx.env.derive.prog.rare() & gx_prog::rare::TARGET_BAN != 0
+        && ban::bars(cx, (si, z), (by, q), fx.proposed_spell)?
+    {
+        return Ok(0);
+    }
     // CR 702.6a, 115.1: "you control" names the source's controller, the
     // layer-2 one (613.1b).
     if spec.zones & Target::YOURS != 0 && lc != by {
@@ -354,7 +388,7 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
     let prog = cx.env.derive.prog;
     // CR 115.9: what the spell or ability targets, as its targets are now.
     let aims = if spec.filter.reads_targets_of_stack() {
-        ability_source::aims(cx, spec, si, fx)
+        ability_source::aims(cx.g, (&cx.d.view(), prog), (&spec.filter, fx), si)
     } else {
         0
     };
@@ -364,10 +398,14 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
     } else {
         0
     };
+    let shared = {
+        let at = (&cx.d.view(), prog);
+        crate::filter_cx::shared::bit(&spec.filter, cx.g, at, (si, fx)) // CR 109.3
+    };
     let regions = cx.g.regions();
     let slot = regions.slots.get(si);
     let mut c = e.map_or(Candidate::default(), |e| {
-        chars::candidate(prog, &e, v, &spec.filter, slot)
+        chars::candidate_here(prog, &e, v, &spec.filter, slot)
     });
     // CR 122.1: the count of counters, read from the slot's cells.
     chars::fill_counters(&mut c, &spec.filter, regions.counter_spill, slot);
@@ -379,29 +417,72 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
         (regions.slots, regions.counter_spill),
         (si, fx.controller),
     );
-    chars::fill_printed(&mut c, &spec.filter, prog, slot); // CR 702.29b
+    let (fl, spill) = (&spec.filter, cx.d.view().chars_spill);
+    chars::fill_printed(&mut c, fl, prog, regions.patches, slot); // CR 702.29b
     if let Some(e) = &e {
-        chars::fill_family(&mut c, &spec.filter, cx.d.view().chars_spill, prog, e); // CR 702.51a
+        chars::fill_family(&mut c, fl, (spill, &*regions.patches), prog, e); // CR 702.51a
     }
-    crate::trigger::suspend::fill_given(&mut c, &spec.filter, &regions, si);
-    let fl = &spec.filter;
+    crate::trigger::suspend::fill_given(&mut c, fl, &regions, si);
     if fl.reads_defender() {
         let m = gx_state::mutant::on("target-defender-unblocked-only");
         if (m && fl.reads_unblocked()) || (!m && fl.reads_combat_defender()) {
             c.defender = defender_code(&regions, &cx.d.view(), si, by, fl);
+            crate::control::combat::blocked_known(&regions, fl, q, fx.source)?;
             c.blocked_by = crate::control::combat::blocked_by_bits(&regions, fl, v, fx, q);
         }
         crate::facts::fill_object_facts(&mut c, &regions, si);
     }
     crate::facts::fill_damage_pair(&mut c, fl, &regions, fx, v);
-    c.worn |= aims;
-    Ok(if MASK {
-        filter::x_mask_from(&spec.filter, &c, fx, base) | of_source
-    } else if of_source != 0 || filter::test(&spec.filter, &c, fx) {
+    c.worn |= aims | shared;
+    seat_bits::<MASK, J, L, G, C>(cx, &spec.filter, &c, (fx, base, of_source), (lc, by, q))
+}
+
+/// Evaluates `seat_checks` and the final filter test (or X mask) for an object target.
+#[inline]
+fn seat_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: &gx_prog::filter::Filter,
+    c: &Candidate,
+    (fx, base, of_source): (&FilterCx, u16, u64),
+    (lc, by, q): (u8, u8, u32),
+) -> Result<u64, StepError> {
+    if !seat_checks(cx, f, lc, (by, fx.source, q))? {
+        return Ok(0);
+    }
+    if MASK {
+        return Ok(filter::x_mask_from(f, c, fx, base) | of_source);
+    }
+    Ok(if of_source != 0 || filter::test(f, c, fx) {
         !0
     } else {
         0
     })
+}
+
+/// Out-of-line controller checks (`SEAT_QUALITY`, `CONTROLLER_HAS`) for an object target.
+#[inline]
+fn seat_checks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: &gx_prog::filter::Filter,
+    lc: u8,
+    (by, source, q): (u8, u32, u32),
+) -> Result<bool, StepError> {
+    if f.holds(gx_prog::filter::atom::SEAT_QUALITY)
+        && !quality::holds(cx, f, lc, (by, source, q), None, false)?
+    {
+        return Ok(false);
+    }
+    if f.holds(gx_prog::filter::atom::CONTROLLER_HAS) {
+        let r = cx.g.regions();
+        let v = cx.d.view();
+        let bf = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
+        if !chars::controller_has(cx.env.derive.prog, f, lc, bf, r.slots, |si| {
+            chars::get(&v, si)
+        }) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// Whether protection, shroud or hexproof on battlefield permanent `si` bars targeting by `q`.
@@ -419,13 +500,29 @@ fn battlefield_bars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     // CR 702.16a: protection from a subtype, card type or mana value.
     if prot & chars::PROTECTION_FILTERED != 0
         && let Some(entry) = e
-        && filter_protection_blocks(cx, &entry, lc, (si, q), fx.proposed_spell)?
+        && filter_protection_blocks(cx, &entry, (lc, by), (si, q), fx.proposed_spell)?
     {
         return Ok(true);
     }
     // CR 702.18a, 702.11a, 702.11d: shroud, hexproof, hexproof from [quality].
     const TARGET_KW: u64 = chars::kw::SHROUD | chars::kw::HEXPROOF | chars::kw::HEXPROOF_FROM;
     if k & TARGET_KW != 0 {
+        // CR 609.4: hexproof alone is passed over, and "hexproof from" with it (ruling of 2018-07-13).
+        let (prog, v) = (cx.env.derive.prog, cx.d.view());
+        let k = if by != lc
+            && k & (chars::kw::HEXPROOF | chars::kw::HEXPROOF_FROM) != 0
+            && player_rules::despite_hexproof(prog, cx.g, &v, si, by)
+        {
+            // Engine point (CR 609.4, 702.18a): wrong, shroud is passed over too.
+            let also = if gx_state::mutant::on("despite-hexproof-and-shroud") {
+                chars::kw::SHROUD
+            } else {
+                0
+            };
+            k & !(chars::kw::HEXPROOF | chars::kw::HEXPROOF_FROM | also)
+        } else {
+            k
+        };
         if shroud_or_hexproof_bars(k, by == lc) {
             return Ok(true);
         }
@@ -478,17 +575,18 @@ pub fn mark_of<G: gx_state::event::EmitStore + ?Sized>(
     source: u32,
 ) -> u16 {
     if f.reads_mark() {
-        crate::marks::damage_seats(g, source)
+        crate::marks::combat_seats(g, f, source)
     } else {
         0
     }
 }
 
 /// The X stack object `q` announced (CR 107.3a): a spell's or an activated
-/// ability's `cast_x`; 0 for a triggered ability, whose `cast_x` holds its
+/// ability's `cast_x`, or what a cost recorded there; 0 for a triggered ability, whose `cast_x` holds its
 /// subject's row (D17), and for no object; [`filter::X_UNANNOUNCED`] for a
 /// card not on the stack yet (a castability check before CR 601.2b).
 pub(crate) fn stack_x(
+    prog: &dyn gx_view::derive::Program,
     slots: &[gx_state::store::d01_store_identity_zones::Slot],
     n: usize,
     q: u32,
@@ -503,7 +601,8 @@ pub(crate) fn stack_x(
         return filter::X_UNANNOUNCED;
     }
     if s.stack_source == 0 || s.cast_flags & ACTIVATED != 0 {
-        i16::try_from(s.cast_x).unwrap_or(i16::MAX)
+        let x = crate::control::cast::paid_cost::recorded_x(prog, s);
+        i16::try_from(x).unwrap_or(i16::MAX)
     } else {
         0
     }
@@ -541,7 +640,7 @@ pub fn stack_colours<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if spells_only() {
         return Ok(0);
     }
-    if store::resolve(cx.g.regions().slots, ObjRef::from_u32(src)).is_some() {
+    if crate::act::lki::source_here(cx.g, (None, o), src).is_some() {
         return source_colours(cx, src);
     }
     Ok(crate::act::ability_source_lki(cx.g, si, src).map_or(0, |ch| chars::colours(&ch)))
@@ -570,7 +669,7 @@ pub(crate) fn stack_colours_pulled<
     if spells_only() {
         return 0;
     }
-    if store::resolve(cx.g.regions().slots, ObjRef::from_u32(src)).is_some() {
+    if crate::act::lki::source_here(cx.g, (None, o), src).is_some() {
         return source_colours_pulled(cx, src);
     }
     crate::act::ability_source_lki(cx.g, si, src).map_or(0, |ch| chars::colours(&ch))
@@ -630,13 +729,13 @@ fn source_colours_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 /// Whether `prot`'s protection from a printed quality filter (CR 702.16a)
 /// forbids targeting by `q`, read as a stack object, an ability's source or
 /// a card about to be cast ([`source_entry`]); `ctl` is the protected
-/// permanent's controller and `protected` its slot (whose entry choice a
+/// permanent's controller, `by` the player who targets, and `protected` its slot (whose entry choice a
 /// quality that asks for it reads, CR 607.2).
 #[inline(never)]
 fn filter_protection_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     prot: &gx_state::store::d06_layers::ChEntry,
-    ctl: u8,
+    (ctl, by): (u8, u8),
     (slot, q): (usize, u32),
     proposed_spell: bool,
 ) -> Result<bool, StepError> {
@@ -645,8 +744,12 @@ fn filter_protection_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     };
     // CR 202.3e: the X supposed for the spell counts, though none is announced yet.
     src.mana_value = src.mana_value.saturating_add(cx.x_value);
-    // CR 601.2a, 702.16b: the card to be cast is a spell once on the stack.
+    // CR 601.2a, 702.16b, 702.16k: the card to be cast is a spell of its caster once on the stack.
     if proposed_spell {
+        // Engine point (wrong): it is a spell of its owner.
+        if !gx_state::mutant::on("proposed-spell-is-its-owners") {
+            chars::controlled_by(&mut src, by);
+        }
         src.signature = (u128::from_le_bytes(src.signature)
             | 1 << (filter::sig::STATUS + filter::status::SPELL))
             .to_le_bytes();
@@ -673,21 +776,18 @@ fn filter_protection_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     if chars::protection(prot) & chars::PROTECTION_CHOSEN != 0 && !back_blind {
         crate::chosen::fill_cx(cx.g, &mut fx);
     }
-    Ok(chars::protected_from(
-        cx.env.derive.prog,
-        cx.d.view().chars_spill,
-        prot,
-        &src,
-        obj,
-        &fx,
-    ))
+    let (prog, view) = (cx.env.derive.prog, cx.d.view());
+    let spill = (view.chars_spill, &*cx.g.regions().patches);
+    // CR 702.16k, 113.8: an ability is its controller's too, whoever controls its source.
+    Ok(chars::protected_from(prog, spill, prot, &src, obj, &fx)
+        || src.controller() != by && chars::protected_from_player(prog, spill, prot, by, &fx))
 }
 
 /// The `chars` entry and object of targeting object `o`, as [`source_types`]
 /// finds its types: an ability's source live or from last known information
 /// (CR 113.7a, 608.2h), else its own entry, else its printed face; a departed
 /// spell's from last known information.
-fn source_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn source_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: u32,
 ) -> Result<Option<(gx_state::store::d06_layers::ChEntry, u32)>, StepError> {
@@ -699,9 +799,9 @@ fn source_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let s = cx.g.regions().slots.get(si as usize).copied();
     if let Some(obj) = s.filter(|x| x.stack_source != 0) {
         let src = obj.stack_source;
-        if let Some(ssi) = store::resolve(cx.g.regions().slots, ObjRef::from_u32(src)) {
+        if let Some(ssi) = crate::act::lki::source_here(cx.g, (None, o), src) {
             cx.pull(ViewId::Chars)?;
-            return Ok(chars::get(&cx.d.view(), ssi as usize).map(|e| (e, src)));
+            return Ok(chars::get(&cx.d.view(), ssi).map(|e| (e, src)));
         }
         return Ok(crate::act::ability_source_lki(cx.g, si as usize, src).map(|e| (e, src)));
     }
@@ -713,7 +813,7 @@ fn source_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(s.map(|x| (chars::face_entry(prog, x.card, x.face), o)))
 }
 
-/// Whether `entry`'s "hexproof from [quality]" (CR 702.11d) blocks targeting
+/// Whether `entry`'s "hexproof from [quality]", printed or granted (CR 702.11d, 613.1f), blocks targeting
 /// by `source` with `colours`.
 #[inline(never)]
 fn hexproof_from_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -722,17 +822,22 @@ fn hexproof_from_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     source: u32,
     colours: u8,
 ) -> Result<bool, StepError> {
-    use gx_view::ce::part::copy_val;
-    let face = copy_val::face(entry.copy);
-    if face & copy_val::PROFILE != 0 {
-        return Ok(false);
+    let (given, printed) = if entry.granted == 0 {
+        ((0, 0), true)
+    } else {
+        chars::granted_hexproofs(cx.d.view().chars_spill, entry.spill, entry.granted)
+    };
+    let (mut hf_colours, mut hf_types) = (0, 0);
+    if printed {
+        // CR 702.140e: of a merged permanent the qualities on every card count.
+        let (prog, r) = (cx.env.derive.prog, cx.g.regions());
+        for (card, face) in chars::value_faces(prog, r.patches, entry.copy) {
+            let (colours, types) = hexproof_quality_points(prog.hexproof_from(card, face));
+            (hf_colours, hf_types) = (hf_colours | colours, hf_types | types);
+        }
     }
-    let (hf_colours, hf_types) = hexproof_quality_points(
-        cx.env
-            .derive
-            .prog
-            .hexproof_from(copy_val::card(entry.copy), face),
-    );
+    hf_colours |= given.0;
+    hf_types |= given.1;
     let w = colours & 0x1f;
     if hf_colours & w != 0 {
         return Ok(true);
@@ -803,9 +908,9 @@ fn source_types<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let s = cx.g.regions().slots.get(si as usize).copied();
     if let Some(obj) = s.filter(|x| x.stack_source != 0) {
         let src = obj.stack_source;
-        if let Some(ssi) = store::resolve(cx.g.regions().slots, ObjRef::from_u32(src)) {
+        if let Some(ssi) = crate::act::lki::source_here(cx.g, (None, o), src) {
             cx.pull(ViewId::Chars)?;
-            return Ok(chars::get(&cx.d.view(), ssi as usize).map_or(0, |e| chars::types(&e)));
+            return Ok(chars::get(&cx.d.view(), ssi).map_or(0, |e| chars::types(&e)));
         }
         return Ok(crate::act::ability_source_lki(cx.g, si as usize, src)
             .map_or(0, |ch| chars::types(&ch)));

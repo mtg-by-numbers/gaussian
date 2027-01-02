@@ -127,7 +127,8 @@ fn granted_convoke_compiles_to_grant_cost_mods() {
     use gx_prog::costmod::grant;
     let mk = |scale, pips, increase| {
         card(vec![CardType::Creature], vec![Ability::CostMod(Box::new(CostMod {
-            who: Who::You, spells: Filter::Type(CardType::Artifact), pips, increase, scale, coloured_only: false,
+            of: gx_ir::costred::Priced::Spells,
+            who: Who::You, spells: Filter::Type(CardType::Artifact), pips, increase, scale, coloured_only: false, cond: None,
         }))])
     };
     let rc = compile(&mk(Scale::GrantConvoke, vec![], false)).expect("convoke");
@@ -138,4 +139,31 @@ fn granted_convoke_compiles_to_grant_cost_mods() {
     assert_eq!((rc.cost_mods.mods[0].grant, rc.cost_mods.mods[0].pips), (grant::IMPROVISE, [0; 8]));
     assert_eq!(compile(&mk(Scale::GrantImprovise, vec![(None, 1)], false)).unwrap_err(), "engine:cost modifier grant pips");
     assert_eq!(compile(&mk(Scale::GrantImprovise, vec![], true)).unwrap_err(), "engine:cost modifier grant pips");
+}
+
+/// A spell-cast trigger whose subject filter names the zone it was cast from
+/// (CR 601.2a) compiles its zone test into the subject's signature and the face
+/// asks the cast path for the word (CR 603.4).
+#[test]
+fn a_cast_subject_filter_tests_the_cast_from_fact() {
+    let spell = Filter::AllOf(vec![
+        Filter::AnyOf(vec![Filter::Type(CardType::Instant), Filter::Type(CardType::Sorcery)]),
+        Filter::AllOf(vec![
+            Filter::CastFrom(Zone::Graveyard),
+            Filter::Owner(gx_ir::filter::Relation::You),
+        ]),
+    ]);
+    let c = card(
+        vec![CardType::Creature],
+        vec![Ability::Triggered {
+            event: TriggerEvent::FromNthEachTurn(
+                Box::new(TriggerEvent::Cast { players: PlayerSet::One(PlayerRef::You), spells: spell }),
+                1,
+            ),
+            body: Body { effects: vec![gain(2)], ..Default::default() },
+        }],
+    );
+    let r = compile(&c).expect("compiles");
+    assert!(r.triggers[0].filter.reads_cast_from());
+    assert!(r.mech.cast_from && r.reads_cast_from());
 }

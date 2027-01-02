@@ -1,0 +1,91 @@
+# 3b00068d has each player discard half their cards, then sacrifice half their creatures. Each player knows what the
+# players before chose (CR 101.4b): the cards stay face down until all have chosen, the creatures are seen.
+scenario a-real-counted-sacrifice-shows-the-creatures-chosen-before
+cites 101.4b
+source cr-rule 101.4b
+seats 4
+format commander
+tag oracle choice multiplayer apnap sacrifice
+def "Card half" oracle 3b00068d-ad07-417c-bbb3-5f980615fb06
+def "Card bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card half" as @x
+mana p1 {B}{B}{B}{B}{B}
+card p1 hand "Card bear" as @a
+card p1 hand "Card bear" as @b
+card p2 hand "Card bear" as @c
+card p2 hand "Card bear" as @d
+card p3 hand "Card bear" as @e
+card p3 hand "Card bear" as @l
+card p1 battlefield "Card bear" as @f
+card p1 battlefield "Card bear" as @g
+card p2 battlefield "Card bear" as @h
+card p2 battlefield "Card bear" as @m
+card p3 battlefield "Card bear" as @i
+card p3 battlefield "Card bear" as @j
+card p1 library "Filler Card" x 14
+card p2 library "Filler Card" x 14
+card p3 library "Filler Card" x 14
+card p4 library "Filler Card" x 14
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+picked
+
+[actions]
+p1 choose @a
+
+[expect]
+decision p2 choose
+picked hidden
+
+[actions]
+p2 choose @c
+
+[expect]
+decision p3 choose
+picked hidden hidden
+
+[actions]
+p3 choose @e
+
+[expect]
+zone @a graveyard
+zone @e graveyard
+decision p1 choose
+picked
+
+[actions]
+p1 choose @f
+
+[expect]
+decision p2 choose
+picked @f
+
+[actions]
+p2 choose @h
+
+[expect]
+decision p3 choose
+picked @f @h
+zone @f battlefield
+
+[actions]
+p3 choose @i
+
+[expect]
+decision p1 priority
+zone @f graveyard
+zone @h graveyard
+zone @i graveyard
+zone @g battlefield

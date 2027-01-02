@@ -12,7 +12,7 @@
 //!
 //! Design: [design-layouts-1204.md](../../../../.spike/design-layouts-1204.md) 2.4.
 
-use super::{Refusal, args, kind, push_ability, shape};
+use super::{Refusal, args, kind, presented, push_ability, shape};
 use crate::json::Value;
 use gx_ir::ability::TriggerEvent;
 use gx_ir::card::Card;
@@ -21,22 +21,14 @@ use gx_ir::card::Card;
 const MAX_CHAPTER: i64 = 15;
 
 /// The `Saga` node's args if `a` (through any `WithPresentation`) is one.
-fn unwrap_saga(mut a: &Value) -> Option<&Value> {
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
+fn unwrap_saga(a: &Value) -> Option<&Value> {
+    let a = presented(a);
     (kind(a) == Some("Saga")).then(|| args(a))
 }
 
 /// Whether `a` is a triggered ability on a chapter event.
 fn is_chapter(a: &Value) -> bool {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        match args(a).get("ability") {
-            Some(x) => a = x,
-            None => return false,
-        }
-    }
+    let a = presented(a);
     kind(a) == Some("Triggered")
         && args(a)
             .get("event")

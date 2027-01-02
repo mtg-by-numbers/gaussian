@@ -1,0 +1,105 @@
+# CR 707.10, 707.10c, 115.7f, 601.2d: a divided spell with X = 6 deals twice X, 12,
+# among up to two targets. Its copy has the same X and the same division (5 then 7)
+# and takes two new targets; the division is not asked again, and the new first
+# target takes 5 and the new second target 7. The original then gives its own two
+# targets 5 and 7.
+scenario a-real-copy-of-a-divided-spell-gives-new-targets-its-shares
+cites 707.10c 115.7f 601.2d
+source cr-rule 707.10c
+seats 4
+format commander
+tag copy divide target x oracle multiplayer
+def "Smash Spell" oracle 78301998-fd9b-4cd5-afad-dbcb43cac2a7
+def "Echo Charm" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+card p1 hand "Smash Spell" as @s1
+card p1 hand "Echo Charm" as @echo
+mana p1 {6}{R}{R}{R}{R}
+card p2 battlefield "Plain Cub" as @c1 counter +1/+1 20
+card p3 battlefield "Plain Cub" as @c2 counter +1/+1 20
+card p4 battlefield "Plain Cub" as @c3 counter +1/+1 20
+card p2 battlefield "Plain Cub" as @c4 counter +1/+1 20
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1 number 5
+priority p1
+
+# X = 6: 12 damage, capped at two targets. @c1 and @c2 get shares 5 and 7.
+[actions]
+p1 cast @s1
+p1 choose 6
+p1 choose target @c1
+
+[expect]
+decision p1 choose
+not-offered target @c1
+offered target @c2
+offered target @c3
+offered target @c4
+
+[actions]
+p1 choose target @c2
+
+[expect]
+decision p1 choose
+offered choose 5
+offered choose 11
+not-offered target @c3
+
+[actions]
+p1 choose 5
+p1 choose 7
+p1 cast @echo target @s1
+
+# The copy keeps X = 6 and the division 5/7; both target places may change.
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered target @c1
+offered target @c2
+offered target @c3
+offered target @c4
+
+[actions]
+p1 choose target @c3
+p1 choose target @c4
+
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @c3 5
+damage @c4 7
+damage @c1 0
+damage @c2 0
+zone @s1 stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @c1 5
+damage @c2 7
+damage @c3 5
+damage @c4 7
+zone @s1 graveyard
+zone @echo graveyard

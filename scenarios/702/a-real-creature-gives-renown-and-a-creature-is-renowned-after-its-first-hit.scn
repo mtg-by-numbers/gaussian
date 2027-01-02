@@ -1,0 +1,98 @@
+# Attacking creatures of the player who controls this creature (Oracle id 07326335-45dd-4ebd-8ae6-5191b6eb2928) have renown 1. A
+# creature that hits a player is not renowned as it deals the damage, so the ability that hears a renowned creature does not
+# trigger for that hit (ruling of 2023-11-03); it gets one counter and is renowned (CR 702.112a). The one with double strike
+# is renowned after its first hit: with the second hit renown does nothing, and its counters are doubled. A creature that
+# was blocked is not renowned.
+scenario a-real-creature-gives-renown-and-a-creature-is-renowned-after-its-first-hit
+cites 702.112a 702.112b 702.112c
+source cr-rule 702.112a
+seats 4
+format commander
+tag keyword multiplayer oracle combat trigger designation
+def "Front Captain" oracle 07326335-45dd-4ebd-8ae6-5191b6eb2928
+def "Red Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Twin Blade" oracle 377e4dad-866b-4e02-8c10-072bf7f000be
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Front Captain" as @hero
+card p1 battlefield "Red Giant" as @a
+card p1 battlefield "Twin Blade" as @twin
+card p1 battlefield "Moss Bear" as @held
+card p2 battlefield "Red Giant" as @wall
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @twin p3
+p1 attack @held p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @wall @held
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-renowned @a
+not-renowned @twin
+life p2 37
+life p3 39
+
+[actions]
+p1 order 0
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+renowned @a
+renowned @twin
+not-renowned @held
+power @a 4
+power @twin 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+life p2 37
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @twin 3
+power @a 4
+count p1 stack 0

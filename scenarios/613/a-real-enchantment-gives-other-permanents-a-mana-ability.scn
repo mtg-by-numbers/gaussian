@@ -1,0 +1,44 @@
+# A real enchantment (Oracle id fd230ab5) lets every other permanent its controller has tap for one mana of
+# any color, a land and an artifact without a mana ability too; not itself, and not the permanents of others.
+scenario a-real-enchantment-gives-other-permanents-a-mana-ability
+cites 613.1f
+source cr-rule 613.1f
+seats 4
+format commander
+tag grant mana multiplayer oracle
+def "Stand-in Realm" oracle fd230ab5-874e-4827-9b5c-6d39d079cee6
+def "Stand-in Walker" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Realm" as @r
+card p1 battlefield "Stand-in Walker" as @w
+card p2 battlefield "Stand-in Walker" as @o
+card p1 hand "Stand-in Bolt" as @z
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @z
+not-offered activate @r
+
+[actions]
+p1 activate @w ability 3
+
+[expect]
+pool p1 1
+
+[actions]
+p1 cast @z target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+tapped @w

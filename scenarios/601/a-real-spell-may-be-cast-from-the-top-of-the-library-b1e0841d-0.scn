@@ -1,0 +1,26 @@
+# CR 601.3b: its controller may cast a spell of this kind from the top of their library.
+# The card below the top, and the top of another library, are not offered.
+scenario a-real-spell-may-be-cast-from-the-top-of-the-library-b1e0841d-0
+cites 601.3b
+source cr-rule 601.3b
+seats 2
+format duel
+tag oracle cast graveyard
+def "Card A" oracle b1e0841d-b004-40f9-a644-aecb422f6ad5
+def "Top" oracle e740ce2f-2134-473c-afa1-1b6d2d1e38ef
+
+[setup]
+card p1 battlefield "Card A" as @c
+card p1 library "Top" as @top
+card p1 library "Top" as @second
+card p2 library "Top" as @theirs
+mana p1 {W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @top top
+not-castable-as @second top
+not-castable-as @theirs top

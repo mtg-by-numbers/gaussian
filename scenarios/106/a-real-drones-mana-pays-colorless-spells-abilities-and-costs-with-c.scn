@@ -1,0 +1,66 @@
+# The {C} of 6e62d553-d0d0-400e-a423-f0c3c1fdc911 pays for a colorless spell, one with devoid too,
+# for an ability of a colorless permanent, and for no spell or ability of an object with a color
+# whose cost has no {C} (CR 106.6, 107.4c, 702.114a; rulings of 2016-01-22).
+scenario a-real-drones-mana-pays-colorless-spells-abilities-and-costs-with-c
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Drone" oracle 6e62d553-d0d0-400e-a423-f0c3c1fdc911
+def "Stand-in Feeder" oracle 088d63ec-bd5e-4e80-acf9-2af270a9b395
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Guardian" oracle 594132ac-32a7-41d5-b7f0-3692bbed7f6f
+def "Stand-in Top" oracle 13575cf9-65c1-4861-b21e-eb2155e07766
+
+[setup]
+card p1 battlefield "Stand-in Drone" as @d
+card p1 battlefield "Stand-in Top" as @top
+card p1 battlefield "Stand-in Guardian" as @goblin
+card p1 hand "Stand-in Feeder" as @devoid
+card p1 hand "Stand-in Bear" as @bear
+card p1 hand "Stand-in Top" as @art
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @art
+offered activate @top 0
+not-castable @devoid
+
+[actions]
+p1 activate @d
+
+[expect]
+pool p1 1
+castable @art
+offered activate @top 0
+
+[actions]
+p1 op ADD_MANA p1 74752
+
+[expect]
+not-castable @bear
+
+[actions]
+p1 op ADD_MANA p1 74496
+p1 op ADD_MANA p1 74496
+
+[expect]
+not-offered activate @goblin 0
+
+[actions]
+p1 op ADD_MANA p1 74496
+
+[expect]
+offered activate @goblin 0
+
+[actions]
+p1 activate @top ability 0
+
+[expect]
+count p1 stack 1

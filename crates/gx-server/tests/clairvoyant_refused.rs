@@ -9,7 +9,7 @@ use gx_server::{table, wire};
 fn create(kinds: [&str; 4]) -> Result<table::Create, String> {
     let seats: Vec<String> = kinds.iter().map(|k| format!("\"{k}\"")).collect();
     let line = format!(
-        "{{\"t\":\"create\",\"v\":1,\"format\":0,\"seats\":[{}]}}",
+        "{{\"t\":\"create\",\"v\":2,\"format\":0,\"seats\":[{}]}}",
         seats.join(",")
     );
     table::read_create(&wire::read(&line)?)

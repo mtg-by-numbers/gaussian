@@ -5,6 +5,7 @@
 //! every time, until one of them ends with the play on the stack. Nothing here knows how automatic
 //! payment chooses.
 
+use gx_core::legal::operand::OBJECT_BASE;
 use gx_scenario::dsl::{self, Step, Zone};
 use gx_scenario::run::engine::CoreEngine;
 use gx_scenario::run::{Engine, Observed, Refusal};
@@ -15,6 +16,8 @@ use super::board::{Board, Play};
 const GAMES: u32 = 400;
 /// The topic of the payment window.
 const MANA: &str = "mana";
+/// Stands for the topic of a question which permanent gives a counter: the engine takes its name, not its number.
+const GIVES: &str = "gives";
 /// Answers in a row before the search goes back: some abilities can be used without end. Most plays are
 /// paid for with a few, so those are tried first; where that leaves the question open, all of them are.
 const DEEP: &[usize] = &[5, 10, 30];
@@ -103,13 +106,26 @@ impl Search<'_> {
                 End::Undone
             };
         };
-        let here = self.others.iter().filter(|o| o.0 == asked.topic);
+        let gives = asked.topic != MANA && asked.choices.iter().all(|c| *c >= OBJECT_BASE);
+        let here = self.others.iter().filter(|o| o.0 == asked.topic || gives && o.0 == GIVES);
         let listed = here.filter(|(_, fact, _)| holds(&mut e, fact));
         let mut answers: Vec<String> = listed.map(|(_, _, a)| a.clone()).collect();
+        let gives = gives && !answers.is_empty();
         if asked.done && asked.topic != MANA {
             answers.push("p1 choose done".into());
         }
-        answers.extend(asked.choices.iter().map(|c| format!("p1 choose {c}")));
+        // A target is named: the first numbers of its question are the seats, the others objects,
+        // and an object of the board that can be the target is in `others`.
+        let named = |c: &u32| match asked.topic == "target" {
+            true => (*c < OBJECT_BASE).then(|| format!("p1 choose target p{}", c + 1)),
+            false => Some(format!("p1 choose {c}")),
+        };
+        answers.extend(asked.choices.iter().filter(|_| !gives).filter_map(named));
+        // Said, not left out in silence: an object the engine lists that no name here stands for.
+        let objects = asked.choices.iter().filter(|c| **c >= OBJECT_BASE).count();
+        if asked.topic == "target" && objects > answers.iter().filter(|a| a.contains('@')).count() {
+            println!("payment-truth: a target without a name here, not tried");
+        }
         drop(e);
         let mut end = End::Undone;
         for a in answers {
@@ -130,6 +146,8 @@ pub fn pay(b: &Board, text: &str) -> End {
     let head = format!("{head}[actions]\n");
     let names = (0..b.perms.len()).map(|i| format!("k{i}"));
     let host = matches!(b.play, Play::Use(_)).then(|| "h".to_string());
+    let holds = |n: &String| text.lines().any(|l| l.contains(&format!("@{n} counter ")));
+    let giving: Vec<String> = names.clone().chain(host.clone()).filter(holds).collect();
     let mana = (names.chain(host)).flat_map(|n| {
         (0..ABILITIES).map(move |a| (format!("activate @{n} {a}"), format!("@{n} ability {a}")))
     });
@@ -140,6 +158,7 @@ pub fn pay(b: &Board, text: &str) -> End {
             others.push(("target", format!("target @{at}"), format!("choose target @{at}")));
         }
     }
+    others.extend(giving.iter().map(|n| (GIVES, format!("choose @{n}"), format!("choose @{n}"))));
     others.extend(mana.map(|(fact, a)| (MANA, fact, format!("activate {a}"))));
     let facts = others.iter().map(|o| format!("offered {}\n", o.1));
     let facts = format!("[expect]\n{}", facts.collect::<String>());

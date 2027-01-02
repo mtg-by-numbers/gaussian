@@ -1,0 +1,167 @@
+# Four seats. A real Class enchantment (Oracle id 2c5044ff-a303-4276-8e23-7caac30a275b) at
+# its third level gives the creature cards of its controller's graveyard sneak {3}{B}, and its
+# controller may cast creature spells from that graveyard using their sneak abilities
+# (CR 702.190a, 717.2a). The spell is cast in the declare blockers step only, returning an
+# unblocked attacker, and enters tapped and attacking the player that attacker attacked
+# (CR 702.190b). A card in the hand, in exile, and a blocked attacker are not offered.
+scenario a-real-class-gives-graveyard-creatures-sneak
+cites 702.190a 702.190b
+source cr-rule 702.190a
+seats 4
+format commander
+tag keyword combat cost class oracle multiplayer
+def "Stand-in Class" oracle 2c5044ff-a303-4276-8e23-7caac30a275b
+def "Stand-in Scout" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Runner" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Guard" oracle 24e48968-bfeb-4965-9e06-8b04397fcb53
+def "Stand-in Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Class" as @class
+card p1 battlefield "Stand-in Scout" as @scout
+card p1 battlefield "Stand-in Runner" as @runner
+card p2 battlefield "Stand-in Guard" as @blocker
+card p2 battlefield "Stand-in Guard" as @blocker2
+card p1 graveyard "Stand-in Scout" as @yard
+card p1 graveyard "Stand-in Scout" as @yard2
+card p1 hand "Stand-in Scout" as @hand
+card p1 exile "Stand-in Scout" as @exile
+card p1 battlefield "Stand-in Land" as @l1
+card p1 battlefield "Stand-in Land" as @l2
+card p1 battlefield "Stand-in Land" as @l3
+card p1 battlefield "Stand-in Land" as @l4
+card p1 battlefield "Stand-in Land" as @l5
+card p1 battlefield "Stand-in Land" as @l6
+card p1 battlefield "Stand-in Land" as @l7
+card p1 battlefield "Stand-in Land" as @l8
+card p1 battlefield "Stand-in Land" as @l9
+card p1 battlefield "Stand-in Land" as @l10
+card p1 battlefield "Stand-in Land" as @l11
+card p1 battlefield "Stand-in Land" as @l12
+card p1 battlefield "Stand-in Land" as @l13
+card p1 battlefield "Stand-in Land" as @l14
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @l1 ability 0
+p1 activate @l2 ability 0
+p1 activate @l3 ability 0
+p1 activate @l4 ability 0
+p1 activate @l5 ability 0
+p1 activate @l6 ability 0
+p1 activate @class ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @class ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+not-offered cast @yard face 8 cast-as 15
+not-offered cast @hand
+not-offered cast @exile
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @scout p4
+p1 attack @runner p2
+
+[expect]
+decision p1 priority attackers
+not-offered cast @yard face 8 cast-as 15
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @blocker @runner
+offered block @blocker2 @runner
+
+[actions]
+p2 block @blocker @runner
+p2 block @blocker2 @runner
+
+[expect]
+decision p1 priority blockers
+not-offered cast @hand
+not-offered cast @exile
+
+[actions]
+p1 activate @l7 ability 0
+p1 activate @l8 ability 0
+p1 activate @l9 ability 0
+p1 activate @l10 ability 0
+p1 cast @yard face 8 cast-as 15
+
+[expect]
+offered choose @scout
+not-offered choose @runner
+
+[actions]
+p1 choose @scout
+
+[expect]
+new-object @scout
+zone @scout hand
+zone @yard stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+life p3 39
+life p4 39
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @yard battlefield
+tapped @yard
+attacking @yard
+stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose damage
+
+[actions]
+p1 choose 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority damage
+not-offered cast @yard2 face 8 cast-as 15

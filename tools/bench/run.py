@@ -43,7 +43,10 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-BIN = os.path.join(ROOT, "target", "release", "gx-bench")
+# The cargo profile of the measured program (Cargo.toml), named here alone; BUILD then `--bin` builds it.
+PROFILE = "measured"
+BUILD = ["cargo", "build", "--profile", PROFILE, "-q", "-p", "gx-bench"]
+BIN = os.path.join(ROOT, "target", PROFILE, "gx-bench")
 SCHEMA = 1
 
 # (n_small, n_large) per bench: large enough that the body dominates, small
@@ -270,21 +273,29 @@ def commit():
     return "unknown"
 
 
-def build_profile():
-    """The release profile the bench binary is built with, read from the workspace Cargo.toml."""
+def build_profile(name=PROFILE):
+    """How the cargo profile `name` builds, read from the workspace Cargo.toml: the `build` text of every number."""
     try:
         with open(os.path.join(ROOT, "Cargo.toml")) as f:
             text = f.read()
     except OSError:
-        return "release profile"
-    m = re.search(r"^\[profile\.release\]\n(.*?)(?:^\[|\Z)", text, re.S | re.M)
-    keys = dict(re.findall(r'^([\w-]+)\s*=\s*"?([^"\n]+)"?', m.group(1), re.M)) if m else {}
+        return f"{name} profile"
+    keys = {}
+    for section in ("release", name):  # `name` inherits release; its own keys win
+        m = re.search(rf"^\[profile\.{section}\]\n(.*?)(?:^\[|\Z)", text, re.S | re.M)
+        keys.update(re.findall(r'^([\w-]+)\s*=\s*"?([^"\n]+)"?', m.group(1), re.M) if m else [])
     parts = []
     if keys.get("lto"):
         parts.append(f"{keys['lto']} link-time optimisation" if keys["lto"] != "true" else "link-time optimisation")
     if keys.get("codegen-units"):
         parts.append(f"{keys['codegen-units']} codegen unit" + ("" if keys["codegen-units"] == "1" else "s"))
-    return "release profile" + (f" ({', '.join(parts)})" if parts else "")
+    return f"{name} profile" + (f" ({', '.join(parts)})" if parts else "")
+
+
+def optimised(build):
+    """Whether a baseline's `build` text names an optimised profile, the measured one or `release` before it;
+    earlier rows ran cargo's default settings."""
+    return str(build or "").startswith(("release profile", f"{PROFILE} profile"))
 
 
 def pick_backend(want):
@@ -569,7 +580,7 @@ def main():
         if not shutil.which("cargo"):
             print("bench: skipped (no cargo)")
             return 0
-        b = subprocess.run(["cargo", "build", "--release", "-q", "-p", "gx-bench", "--bin", "gx-bench"], cwd=ROOT)
+        b = subprocess.run(BUILD + ["--bin", "gx-bench"], cwd=ROOT)
         if b.returncode != 0:
             print("bench: skipped (build failed)")
             return 0

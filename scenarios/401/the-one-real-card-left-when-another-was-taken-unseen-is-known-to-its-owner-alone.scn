@@ -1,0 +1,59 @@
+# CR 401.2, 701.20e: p1 puts a card from their graveyard on top of their library (797155cd): all know it there. Then p1
+# looks at the top five cards, which are that one and one more, puts one into their hand without showing it and the
+# rest on the bottom (ffc79d71). Nobody else sees which of the two was taken, so p1 alone knows the one left.
+scenario the-one-real-card-left-when-another-was-taken-unseen-is-known-to-its-owner-alone
+cites 401.2
+source cr-rule 401.2
+seats 4
+format commander
+tag library visibility oracle multiplayer
+def "Take Back" oracle 797155cd-faf4-4321-8629-c8c352392748
+def "Deep Look" oracle ffc79d71-5a1f-40a8-80af-84c85e12ba6e
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 hand "Take Back" as @s
+card p1 hand "Deep Look" as @l
+card p1 graveyard "Moss Bear" as @a
+card p1 library "Hill Brute" as @t
+mana p1 {G}{W}{W}{U}{U}{B}{B}{R}{R}{G}{G}{4}
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+library p1 @a @t
+known @a p1
+known @a p2
+known @a p3
+known @a p4
+
+[actions]
+p1 cast @l target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @t
+
+[expect]
+zone @t hand
+zone @a library
+known @a p1
+not-known @a p2
+not-known @a p3
+not-known @a p4
+known @t p1
+not-known @t p2
+not-known @t p3
+not-known @t p4

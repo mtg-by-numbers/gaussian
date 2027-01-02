@@ -1,0 +1,64 @@
+# Four seats. p1 activates a colour-changing ability targeting p2's green
+# creature and chooses red on resolution (CR 608.2d, 105.3, 613.1e): the
+# creature becomes red until end of turn and reverts to green on the next turn.
+scenario chosen-colour-sets-permanent-until-end-of-turn
+cites 608.2h 613.1e
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle multiplayer choice colour
+def "Sight Sage" oracle f905b72d-734a-44e8-b118-c8de889994a9
+def "Field Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Sight Sage" as @sage
+mana p1 {U}{1}
+card p2 battlefield "Field Bear" as @g2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @sage target @g2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 3
+
+[expect]
+colour @g2 R
+stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+colour @g2 G

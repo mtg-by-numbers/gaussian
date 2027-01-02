@@ -1,0 +1,154 @@
+# CR 731.3, 713.8, 603.2c. Four seats:
+# 1. Card mutated under a token dies -> unbatched "whenever a card" (11a28f60) triggers ONCE (+1), batched "one or more" (4f69d2f9) ONCE.
+# 2. Two cards mutated together die -> unbatched "whenever a card" triggers TWICE (+2 = 3), batched "one or more" ONCE.
+# 3. Melded permanent (two cards: 0e735ba6 + 7cb29569 -> f4905c40) dies -> unbatched "whenever a card" triggers TWICE (+2 = 5).
+scenario a-real-merged-or-melded-permanent-counts-each-card-to-graveyard
+cites 603.1
+source cr-rule 731.3
+seats 4
+format commander
+tag trigger zone graveyard mutate meld token oracle multiplayer
+def "Each Card Watcher" oracle 11a28f60-2456-4ed5-b1cc-03c395f55e59
+def "Batch Card Watcher" oracle 4f69d2f9-c16a-4752-9026-794a29d73af8
+def "Mutate Card 1" oracle 0b718d21-6873-4613-ad15-660d30527fcd
+def "Mutate Card 2" oracle 0b718d21-6873-4613-ad15-660d30527fcd
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Destroy Spell" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Meld Land" oracle 0e735ba6-7fd1-4d12-b20c-21525dc1e2b5
+def "Meld Partner" oracle 7cb29569-48e1-4782-9906-fad155ebfafe
+def "Whole Beast" oracle f4905c40-003e-4992-b8d7-3f07ba09c686
+
+[setup]
+card p1 battlefield "Each Card Watcher" as @each
+card p2 battlefield "Batch Card Watcher" as @batch
+card p2 battlefield "Stand-in Bear" token as @tok
+card p2 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Meld Land" as @land
+card p2 battlefield "Meld Partner" as @partner
+card p2 hand "Mutate Card 1" as @oc1
+card p2 hand "Mutate Card 2" as @oc2
+card p1 hand "Destroy Spell" as @k1
+card p1 hand "Destroy Spell" as @k2
+card p1 hand "Destroy Spell" as @k3
+mana p2 {2}{U}{U}{R}{R}{R}{R}{R}
+mana p1 {6}{B}{B}{B}{B}{B}{B}
+await @whole "Whole Beast"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+# 1. p2 mutates @oc1 UNDER @tok; p1 destroys it -> @each gets +1 counter (1 card), @batch gets 1 plan counter.
+[actions]
+p2 cast @oc1 face 1 target @tok
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose 0
+p2 pass
+p3 pass
+p4 pass
+p1 cast @k1 target @tok
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @oc1 graveyard
+counter @each +1/+1 1
+counter @batch plan 1
+stack 0
+
+# 2. p2 mutates @oc2 onto @bear (2 cards); p1 destroys it -> @each gets +2 counters (total 3), @batch gets 1 plan counter (total 2).
+[actions]
+p2 cast @oc2 face 1 target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose 0
+p2 pass
+p3 pass
+p4 pass
+p1 cast @k2 target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @oc2 graveyard
+zone @bear graveyard
+counter @each +1/+1 3
+counter @batch plan 2
+stack 0
+
+# 3. p2 melds @land and @partner into @whole (2 cards); p1 destroys @whole -> @each gets +2 counters (total 5).
+[actions]
+p2 activate @land ability 2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose @partner
+p2 pass
+p3 pass
+p4 pass
+p1 cast @k3 target @whole
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @land graveyard
+zone @partner graveyard
+zone @batch graveyard
+counter @each +1/+1 6
+stack 0

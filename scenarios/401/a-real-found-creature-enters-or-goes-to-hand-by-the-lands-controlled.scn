@@ -1,0 +1,65 @@
+# Four seats. With two lands a found creature of value two enters. A second death that turn
+# finds nothing. The rest goes under the library.
+scenario a-real-found-creature-enters-or-goes-to-hand-by-the-lands-controlled
+cites 401.4
+source cr-rule 401.4
+seats 4
+format commander
+tag reveal library trigger lands oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Friends" oracle e1a9c467-2d64-4e11-adf3-7333c923b187
+
+[setup]
+card p1 battlefield "Stand-in Friends" as @e
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Forest" as @f
+card p1 battlefield "Stand-in Forest" as @g
+card p1 library "Stand-in Bolt" as @x
+card p1 library "Stand-in Bear" as @y
+card p1 library "Stand-in Bear" as @z
+card p1 hand "Stand-in Bolt" as @i
+card p1 hand "Stand-in Bolt" as @j
+mana p1 {R}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @i target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @y battlefield
+zone @x library
+zone @z library
+count p1 library 11
+
+[actions]
+p1 cast @j target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+count p1 library 11
+decision p1 priority main1

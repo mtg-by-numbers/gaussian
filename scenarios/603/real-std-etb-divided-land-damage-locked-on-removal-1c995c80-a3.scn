@@ -1,0 +1,75 @@
+# CR 603.3, 608.2b (ruling 2025-04-04): a real {5}{G}{U}{R} 10/10 Dragon (Oracle
+# id 1c995c80-3301-409b-822b-9297aa260823) triggers on entry to deal X damage
+# divided among any number of target creatures/planeswalkers opponents control,
+# where X is lands p1 controls. With 4 lands, dividing 2 to p2's 2/2 and 2 to
+# p3's 3/3 then having p2 bounce p2's 2/2 in response leaves p3's 3/3 taking
+# only its locked 2 damage (not 4). Four seats.
+scenario real-std-etb-divided-land-damage-locked-on-removal-1c995c80-a3
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger enters divided-damage
+def "Stand-in Dragon" oracle 1c995c80-3301-409b-822b-9297aa260823
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Centaur" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Stand-in Bounce" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+
+[setup]
+card p1 hand "Stand-in Dragon" as @drag
+card p1 battlefield "Stand-in Wood" as @w1
+card p1 battlefield "Stand-in Wood" as @w2
+card p1 battlefield "Stand-in Wood" as @w3
+card p1 battlefield "Stand-in Wood" as @w4
+card p1 battlefield "Stand-in Bear" as @own_b
+card p2 battlefield "Stand-in Bear" as @p2_b
+card p2 hand "Stand-in Bounce" as @bounce
+card p3 battlefield "Stand-in Centaur" as @p3_c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {5}{G}{U}{R}
+mana p2 {U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @drag
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @p2_b
+offered choose @p3_c
+not-offered choose @own_b
+
+[actions]
+p1 choose @p2_b
+p1 choose @p3_c
+p1 choose 2
+p1 choose 2
+p1 pass
+p2 cast @bounce target @p2_b
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @p2_b hand
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @p3_c battlefield
+damage @p3_c 2

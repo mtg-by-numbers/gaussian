@@ -1,0 +1,46 @@
+# A real captain (Human, Officer) with two raiders (Goblin, Warrior) and a drone (Borg): four creature types among those that
+# are no Borg, so a Faerie enters with four counters and does not count its own type; a Bear gets none, and the next Faerie
+# counts Bear and Faerie too (CR 205.3m, 614.12; ruling 2026-10-07).
+scenario a-faerie-enters-with-a-counter-for-each-creature-type-of-the-others
+cites 614.12 614.1c 205.3m
+source cr-rule 614.12
+seats 2
+format duel
+tag enter counter type oracle
+def "Sky Captain" oracle 3855cb66-2e29-4d4b-a752-214843b647ff
+def "Growth Master" oracle afeba4d7-b659-4fb1-84dd-27704fbb2621
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Raider" oracle 50608184-90d3-43d2-a221-deb186c78323
+def "Drone" oracle 85b67121-340f-4cff-a26d-2160aa923ec3
+def "Small Sprite" oracle 11f77158-0240-4882-94a4-6bd6b3d94bcc
+
+[setup]
+card p1 battlefield "Sky Captain"
+card p1 battlefield "Raider" as @r1
+card p1 battlefield "Raider" as @r2
+card p1 battlefield "Drone"
+card p2 battlefield "Growth Master"
+card p1 hand "Small Sprite" as @f1
+card p1 hand "Small Sprite" as @f2
+card p1 hand "Bear" as @b1
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @f1
+p1 pass
+p2 pass
+p1 cast @b1
+p1 pass
+p2 pass
+p1 cast @f2
+p1 pass
+p2 pass
+
+[expect]
+counter @f1 +1/+1 4
+counter @b1 +1/+1 0
+counter @f2 +1/+1 6

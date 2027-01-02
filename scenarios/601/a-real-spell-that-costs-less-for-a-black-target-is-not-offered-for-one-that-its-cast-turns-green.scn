@@ -1,0 +1,41 @@
+# 36ac8fc6 has flashback {2}{G} from be2b3954 and costs {2} less for a black target. 2fd1707b is black with seven
+# cards in p1's graveyard, and green once 36ac8fc6 is on the stack (CR 601.2a). The cost is {2}{G} then (CR 601.2f),
+# and p1 has one mana. With two more it is cast.
+scenario a-real-spell-that-costs-less-for-a-black-target-is-not-offered-for-one-that-its-cast-turns-green
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast targeting cost oracle multiplayer
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dark Centaur" oracle 2fd1707b-917c-4842-a5c6-dfffbedcf918
+def "Beat Down" oracle 36ac8fc6-98ad-499b-9adf-046433e2c122
+def "Back Fire" oracle be2b3954-e4d7-438c-a549-252bd7f4a9bd
+
+[setup]
+card p1 battlefield "Back Fire"
+card p1 battlefield "Dark Centaur" as @c
+card p1 graveyard "Beat Down" as @s
+card p1 graveyard "Ash Bear" x 6
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {G}
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @s given-flashback
+
+[actions]
+p1 op ADD_MANA p1 140288
+
+[expect]
+castable-as @s given-flashback
+
+[actions]
+p1 cast @s as given-flashback target @c
+
+[expect]
+pool p1 0

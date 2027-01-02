@@ -732,15 +732,15 @@ fn push_spell_carries_face_down_profile_to_stack_and_battlefield() {
     assert_eq!(on_bf.down, profile);
 }
 
-/// CR 708.5, 708.9: a card cast face down is known to who knew it before and to its controller,
-/// on the stack and as the permanent; every seat knows it once it has left. A rollback gives the
-/// first mask back.
+/// CR 708.5, 708.9, 402.3: a card cast face down out of a hand with others in it is known to its
+/// controller alone, on the stack and as the permanent, though a seat knew it in the hand: which card
+/// was cast is not seen. Every seat knows it once it has left. A rollback gives the first mask back.
 #[test]
-fn a_face_down_cast_is_known_to_its_controller_and_who_knew_the_card() {
+fn a_face_down_cast_out_of_a_hand_with_others_is_known_to_its_controller_alone() {
     let slot = 34u16; // seat 2's hand
     let down = u32::from(event::emit::cast_as::FACE_DOWN) << 8;
     let known = |g: &St| g.slots[usize::from(slot)].known;
-    for (shown, before, after) in [(0u32, 0b0100u8, 0b0100u8), (0b0001, 0b0101, 0b0101)] {
+    for (shown, before, after) in [(0u32, 0b0100u8, 0b0100u8), (0b0001, 0b0101, 0b0100)] {
         let (mut g, mut d) = game();
         if shown != 0 {
             let look = Event::new(EventKind::LookAt, 0).with_a(obj(&g, slot)).with_b(shown);

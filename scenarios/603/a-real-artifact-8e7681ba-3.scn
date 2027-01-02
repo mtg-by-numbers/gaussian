@@ -1,0 +1,43 @@
+# A real artifact (Oracle id 8e7681ba), board 3 of 3, played on its own text and rulings.
+scenario a-real-artifact-8e7681ba-3
+cites 603.3 608.1
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer
+def "Stand-in A" oracle ec49dfcf-d16d-4621-af4b-4a6f09043221
+def "Card Under Test" oracle 8e7681ba-6412-4165-b374-5636feec216d
+def "Stand-in C" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 battlefield "Stand-in A" as @r
+card p1 battlefield "Card Under Test" as @s attached @r
+card p2 battlefield "Stand-in C" as @w
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @r p2
+p1 choose target @w
+p1 op MOVE @w hand
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @r +1/+1 0
+decision p1 priority

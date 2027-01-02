@@ -1,0 +1,58 @@
+# Four seats. A double-faced permanent with its back face up becomes a copy of a single-faced creature
+# until end of turn, and a token copy of it is made: by CR 707.8a the token is double-faced with both
+# faces equal to the copied creature and enters with its back face up, so it is a transformed permanent
+# (CR 701.27h) and the 0/5 that counts transformed permanents is 2/5.
+scenario a-real-token-copy-of-a-turned-double-faced-copy-enters-transformed
+cites 701.27h
+source cr-rule 701.27h
+seats 4
+format commander
+tag copy token faces static oracle multiplayer
+def "Card A" oracle 07b4f5b5-47ef-43a5-af71-51693d775d4b
+def "Card B" oracle d2aff0ea-5474-4329-ae6a-80ee4908ee8d
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle 14221c18-7801-49c9-a2c8-53b8c5181d63
+def "Card E" oracle 9e2adca5-f39c-4a09-bcce-8238ebac2c4a
+
+[setup]
+card p1 battlefield "Card A" as @m
+card p1 battlefield "Card B" as @k
+card p1 battlefield "Card C" as @b
+card p2 hand "Card D" as @x
+mana p2 {1}{G}{U}
+card p1 hand "Card E" as @cc
+mana p1 {1}{U}{U}
+mana p1 {4}{G}
+await-copy @t @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @x target @k
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose @b
+p1 cast @cc target @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+stats @k 2 2
+stats @t 2 2
+back-face-up @t
+stats @m 2 5

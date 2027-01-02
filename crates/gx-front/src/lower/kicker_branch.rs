@@ -1,5 +1,6 @@
 //! `gx-front::lower::kicker_branch`: the `CostBranch` spell-branch lowering
-//! family for Kicker (CR 702.33a, 702.33d, 702.33g), Bargain (CR 702.166a), Overload (CR 702.96a),
+//! family for Kicker (CR 702.33a, 702.33d, 702.33g), Bargain (CR 702.166a), Teamwork (CR 702.194a),
+//! an optional additional cost no keyword names (CR 118.8b), Overload (CR 702.96a),
 //! Cleave (CR 702.148a), Awaken (CR 702.113a), Entwine (CR 702.42a), and Madness (CR 702.35a,
 //! 702.35b).
 //!
@@ -9,12 +10,17 @@
 //! lowers to the kicker casting ability and one spell whose effects are
 //! `If Kicked then paid else unpaid`. The unpaid targets are the always
 //! targets; each extra paid target is a `TargetKind::KickedOnly` slot after
-//! them, chosen only when the spell was kicked (CR 702.33g). A kicker cost
-//! that is a sacrifice, with an optional mana part before it, lowers to
-//! [`Casting::KickerCost`] (CR 702.33a, 118.3). Unpaid targets that are not a
-//! prefix of the paid ones, a permanent, a Multikicker, a second kicker on the
-//! face, any other non-mana cost, a labelled presentation and any field the
+//! them, chosen only when the spell was kicked (CR 702.33g). Where the two branches name other
+//! targets, those of the unpaid one are `TargetKind::UnkickedOnly` (CR 601.2b, 601.2c). A cost with
+//! a part past mana lowers to [`Casting::KickerCost`] (CR 702.33a, 118.3), whatever the part is:
+//! `gx-compile` refuses the parts that a cast can't pay yet. An "up to" word
+//! among targets the branches do not share, a permanent, a Multikicker, a second kicker on the
+//! face, a labelled presentation and any field the
 //! lowering does not read are refused by name.
+//!
+//! "Was it paid" is one question whatever the cost is called ([`Cond::Kicked`]); "was it kicked",
+//! asked of a spell or a permanent, asks for the kicker keyword too (CR 702.33d), which the others don't
+//! have. "Choose one. If the cost was paid, choose both instead" is entwine's form ([`lower_entwine`]).
 //!
 //! An `Overload`, `Cleave` or `Awaken` `CostBranch` lowers to [`Casting::Overload`] or, the last
 //! two, [`Casting::Cleave`] (mana-only alternative cost, CR 118.9, 702.96a,
@@ -28,29 +34,21 @@
 
 use super::ability::{announcement, cost};
 use super::gift::{base, program};
-use super::{Refusal, args, kind, mech, null, shape};
+use super::{Refusal, args, field, kind, mech, null, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
-use gx_ir::casting::{Casting, Pips};
+use gx_ir::arith::Expr;
+use gx_ir::casting::{AltCost, Casting, Pips};
 use gx_ir::cost::CostPart;
-use gx_ir::effect::{Body, Effect, Target, TargetBase, TargetKind};
-use gx_ir::filter::{ObjSet, Zone};
+use gx_ir::effect::{
+    Body, Effect, Target, TargetBase, TargetCount, TargetForm, TargetKind, TargetRead,
+};
 use gx_ir::flow::Cond;
-
-/// The parser kinds this family lowers: none of its own, `Ability::CostBranch`
-/// belongs to the casting family, which refuses every branch this one leaves.
-pub const KINDS: &[&str] = &[];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "kicker_branch/9";
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
+use gx_ir::value::Value as Num;
 
 /// The abilities a printed `CostBranch` `a` lowers to, or `None` when `a`
 /// (through its presentation wrapper) is not a `CostBranch` with keyword
-/// `Kicker`, `Bargain`, `Multikicker`, `Overload`, `Cleave`, `Awaken`, `Entwine`, or `Madness`.
+/// `Kicker`, `Bargain`, `Teamwork`, `AdditionalCost`, `Multikicker`, `Overload`, `Cleave`, `Awaken`, `Entwine`, or `Madness`.
 /// `earlier` is the face's abilities so far.
 pub fn abilities(
     a: &Value,
@@ -69,8 +67,13 @@ pub fn abilities(
     let x = args(a);
     match field(x, "keyword").str() {
         // Bargain is an optional additional cost read through the same bits (CR 702.166a, 702.166b);
-        // `mech::kw3::bargain::check_face` refuses a face with both.
+        // `mech::kw3::kick_bits` refuses a face with both.
         Some("Kicker" | "Bargain") => Some(lower(x, one_shot, labelled, earlier)),
+        // CR 702.194a, 118.8b, 700.2: the modes are chosen after the cost is announced.
+        Some("Teamwork" | "AdditionalCost") if modal(field(x, "paid")) => {
+            Some(lower_entwine(x, one_shot, labelled, earlier))
+        }
+        Some("Teamwork" | "AdditionalCost") => Some(lower(x, one_shot, labelled, earlier)),
         Some("Multikicker") => Some(Err(shape("kicker branch multikicker"))),
         Some("Overload") => Some(lower_alt(x, one_shot, labelled, earlier, "overload")),
         Some("Cleave") => Some(lower_alt(x, one_shot, labelled, earlier, "cleave")),
@@ -79,6 +82,11 @@ pub fn abilities(
         Some("Madness") => Some(lower_madness(x, one_shot, labelled, earlier)),
         _ => None,
     }
+}
+
+/// Whether the `Spell` branch `v` has modes to choose (CR 700.2).
+fn modal(v: &Value) -> bool {
+    !null(field(args(v), "announcement").get("modes"))
 }
 
 /// Whether `v` is an object with no key outside `known`.
@@ -106,14 +114,38 @@ fn lower(
         return Err(shape("kicker branch with another kicker"));
     }
     let casting = kicker(x)?;
-    let max = super::lanes::m1_t4::MAX_TARGETS;
-    let (paid_targets, paid) = branch(field(x, "paid"), true, max, (0, 0))?;
+    // CR 601.2b, 700.2: the same modes, and another count of them when the cost is paid.
+    if let Some(text) = super::modal::counted(field(x, "paid"), field(x, "unpaid"), Cond::Kicked) {
+        return Ok(vec![
+            Ability::Casting(Box::new(casting)),
+            Ability::Spell(text?),
+        ]);
+    }
+    // CR 601.2d, 702.33d: a kicked branch that divides an amount over a run word.
+    if let Some(body) = divided_kicked(field(x, "paid"), field(x, "unpaid"))? {
+        return Ok(vec![
+            Ability::Casting(Box::new(casting)),
+            Ability::Spell(body),
+        ]);
+    }
+    let max = super::total_word::MAX_TARGETS;
+    let if_paid = |room, at| {
+        let (v, other) = (field(x, "paid"), field(x, "unpaid"));
+        let _payments = super::pay::number::enter_paid(other, v);
+        branch(v, true, room, at)
+    };
+    let (paid_targets, paid) = if_paid(max, (0, 0))?;
     let (unpaid_targets, unpaid) = branch(field(x, "unpaid"), false, max, (0, 0))?;
-    if unpaid_targets.len() > paid_targets.len()
-        || !paid_targets
+    let continued = unpaid_targets.len() <= paid_targets.len()
+        && paid_targets
             .iter()
             .zip(unpaid_targets.iter())
-            .all(|(p, u)| same_prefix(p, u))
+            .all(|(p, u)| same_prefix(p, u));
+    // An "up to" slot is asked of an unkicked cast too, so it only continues a shared word.
+    if !continued
+        && paid_targets
+            .iter()
+            .any(|t| matches!(t.kind, TargetKind::UpTo(..)))
     {
         return Err(shape("kicker branch targets"));
     }
@@ -125,7 +157,7 @@ fn lower(
     let (targets, paid) =
         if prefix == unpaid_targets.len() || crate::toggle::on("kicked-any-number-min-one") {
             (
-                targets(&paid_targets, &unpaid_targets, unpaid_targets.len())?,
+                targets(&paid_targets, &unpaid_targets, unpaid_targets.len(), KICKED)?,
                 paid,
             )
         } else {
@@ -133,9 +165,15 @@ fn lower(
             if shift >= max {
                 return Err(shape("kicker branch targets"));
             }
-            let (pt, pb) = branch(field(x, "paid"), true, max - shift, (prefix, shift))?;
-            (targets(&pt, &unpaid_targets, prefix)?, pb)
+            let (pt, pb) = if_paid(max - shift, (prefix, shift))?;
+            (targets(&pt, &unpaid_targets, prefix, KICKED)?, pb)
         };
+    // Wrong lowering: the spell does what it does unpaid (CR 118.8b, 608.2c).
+    let paid = if crate::toggle::on("optional-cost-buys-nothing") {
+        unpaid.clone()
+    } else {
+        paid
+    };
     Ok(vec![
         Ability::Casting(Box::new(casting)),
         Ability::Spell(Body {
@@ -151,42 +189,18 @@ fn lower(
 }
 
 /// The kicker casting of the branch's cost: the mana-only `Kicker`, else a
-/// [`Casting::KickerCost`] for an optional mana part and then one sacrifice of
-/// permanents (CR 702.33a, 118.3). The caster's own control is implied by the
-/// sacrifice (CR 701.21a), so the set is the shared battlefield. Any other
-/// cost keeps the mana-only refusal.
+/// [`Casting::KickerCost`] with the parts as they are printed (CR 702.33a, 118.3,
+/// 601.2h). Mana alone that is no fixed count of symbols keeps the mana-only refusal.
 pub(crate) fn kicker(x: &Value) -> Result<Casting, Refusal> {
     let refused = match mech::branch_kicker_cost(x) {
         Ok(pips) => return Ok(Casting::Kicker(pips)),
         Err(e) => e,
     };
-    let c = cost(field(x, "cost")).map_err(|_| refused.clone())?;
-    let ok = match c.parts.as_slice() {
-        [sac] => sacrifice(sac),
-        [CostPart::Mana(m), sac] => m.x == 0 && m.flex.is_empty() && sacrifice(sac),
-        _ => false,
-    };
-    if ok {
-        Ok(Casting::KickerCost(Box::new(c)))
-    } else {
-        Err(refused)
+    let c = cost(field(x, "cost"))?;
+    if c.parts.iter().all(|p| matches!(p, CostPart::Mana(_))) {
+        return Err(refused);
     }
-}
-
-/// Whether `p` sacrifices a constant, non-zero number of permanents of the
-/// shared battlefield.
-fn sacrifice(p: &CostPart) -> bool {
-    matches!(
-        p,
-        CostPart::Sacrifice {
-            set: ObjSet::Zone {
-                zone: Zone::Battlefield,
-                players: None,
-                ..
-            },
-            count: 1..,
-        }
-    )
+    Ok(Casting::KickerCost(Box::new(c)))
 }
 
 /// One `Spell` branch's targets and body JSON, checking every key.
@@ -204,6 +218,15 @@ fn branch_parts<'a>(v: &'a Value, why: &str) -> Result<(Vec<Target>, &'a Value),
     }
     let targets = announcement(args(v).get("announcement"))?;
     Ok((targets, body))
+}
+
+/// The body `b` with its targets and effects only, all that a branch has room for.
+fn plain(b: &Body) -> Body {
+    Body {
+        targets: b.targets.clone(),
+        effects: b.effects.clone(),
+        ..Default::default()
+    }
 }
 
 /// One `Spell` branch's targets and effects, spreading any "up to N",
@@ -234,9 +257,9 @@ fn branch(
         }
         let since = crate::fields::mark();
         let mut ts = announcement(Some(&ms.ann))?;
-        super::lanes::m1_t4::mark(&mut ts, &ms.places)?;
-        super::lanes::m1_t4::apply_opps(&mut ts, &ms.opps);
-        super::lanes::m1_t4::apply_distinct(&mut ts, &ms.distinct, shift as u8);
+        super::total_word::mark(&mut ts, &ms.places)?;
+        super::total_word::apply_opps(&mut ts, &ms.opps);
+        super::total_word::apply_distinct(&mut ts, &ms.distinct, shift as u8);
         let effects = program(&ms.body)?;
         // #3536: the copy with the word's targets spread and shifted lowered in the
         // branch's place (CR 601.2c, 702.33d): what it read is the branch's, read.
@@ -248,7 +271,15 @@ fn branch(
     let v = delayed.as_ref().unwrap_or(v);
     let (ts, bd) = branch_parts(v, "kicker branch fields")?;
     if shift == 0 {
-        return Ok((ts, program(bd)?));
+        let out = program(bd);
+        // A branch is a spell's text: what only the readers of a whole ability take, they take here.
+        if out.is_err()
+            && let Ok(Ability::Spell(b)) = super::ability::ability(v)
+            && b == plain(&b)
+        {
+            return Ok((b.targets, b.effects));
+        }
+        return Ok((ts, out?));
     }
     let shifted = shift_from(bd, from as i64, shift as i64);
     let since = crate::fields::mark();
@@ -287,15 +318,15 @@ fn lower_alt(
         return Err(shape("cost branch with another alternative cost"));
     }
     let pips = alt_pips(x, name)?;
-    let casting = if name == "overload" {
-        Casting::Overload(pips)
+    let (casting, which) = if name == "overload" {
+        (Casting::Overload(pips), AltCost::Overload)
     } else {
-        Casting::Cleave(pips)
+        (Casting::Cleave(pips), AltCost::Cleave)
     };
     let (paid_targets, printed) = branch_parts(field(x, "paid"), "cost branch fields")?;
     let (unpaid_targets, unpaid_body) = branch_parts(field(x, "unpaid"), "cost branch fields")?;
     let (targets, prefix, shift) = alt_targets(&paid_targets, &unpaid_targets)?;
-    // CR 608.2c, 702.96a: "each [object] ... those" reads the group of the paid text.
+    // CR 608.2c, 702.96a: "each [object] ... those" reads the group of the text that is used.
     let marked = super::result_set::body(printed)?;
     let paid_body = marked.as_ref().unwrap_or(printed);
     let paid_shifted = (shift > 0).then(|| shift_from(paid_body, prefix as i64, shift as i64));
@@ -308,7 +339,12 @@ fn lower_alt(
     if let Some(m) = &marked {
         crate::fields::read_rewritten(since, printed, m);
     }
-    let unpaid = program(unpaid_body)?;
+    let since = crate::fields::mark();
+    let single = super::result_set::body(unpaid_body)?;
+    let unpaid = program(single.as_ref().unwrap_or(unpaid_body))?;
+    if let Some(m) = &single {
+        crate::fields::read_rewritten(since, unpaid_body, m);
+    }
     // Scoped wrong lowering (CR 702.148): the cleaved spell keeps its text.
     if name == "cleave" && crate::toggle::on("cleave-keeps-text") {
         paid = unpaid.clone();
@@ -318,7 +354,7 @@ fn lower_alt(
         Ability::Spell(Body {
             targets,
             effects: vec![Effect::If {
-                cond: Cond::AltCostPaid,
+                cond: Cond::AltCostPaid(which),
                 then: paid,
                 otherwise: unpaid,
             }],
@@ -387,7 +423,7 @@ fn alt_targets(paid: &[Target], unpaid: &[Target]) -> Result<(Vec<Target>, usize
 
 /// `v` with every target slot `>= from` moved up by `by` (`Target { slot }`
 /// and `Targets(slot)`), but for an ability in it with targets of its own.
-fn shift_from(v: &Value, from: i64, by: i64) -> Value {
+pub(super) fn shift_from(v: &Value, from: i64, by: i64) -> Value {
     if super::modal::own_targets(v) {
         return v.clone();
     }
@@ -444,13 +480,22 @@ fn same_prefix(paid: &Target, unpaid: &Target) -> bool {
             && paid.players == unpaid.players
 }
 
-/// The announced targets: the unpaid ones, then the paid-only extras as
-/// [`TargetKind::KickedOnly`] slots, or as [`TargetKind::UpTo`] slots when
-/// continuing an optional word (promoted to kicked-only by `gx-compile` while
-/// keeping their up-to mask, CR 702.33g, 601.2c).
-fn targets(paid: &[Target], unpaid: &[Target], prefix: usize) -> Result<Vec<Target>, Refusal> {
+/// The kind of a target chosen only when the spell was kicked.
+const KICKED: fn(TargetBase) -> TargetKind = TargetKind::KickedOnly;
+
+/// The announced targets: the `prefix` both branches share, the unpaid ones
+/// after it as [`TargetKind::UnkickedOnly`] slots, then the paid-only extras as
+/// `only` ([`TargetKind::KickedOnly`], or [`TargetKind::GiftOnly`] of a promised gift), or as
+/// [`TargetKind::UpTo`] slots when continuing an optional word (promoted by `gx-compile` while
+/// keeping their up-to mask, CR 702.33g, 702.174m, 601.2c).
+pub(super) fn targets(
+    paid: &[Target],
+    unpaid: &[Target],
+    prefix: usize,
+    only: fn(TargetBase) -> TargetKind,
+) -> Result<Vec<Target>, Refusal> {
     let total = unpaid.len() + paid.len().saturating_sub(prefix);
-    if prefix < unpaid.len() && total > super::lanes::m1_t4::MAX_TARGETS {
+    if prefix < unpaid.len() && total > super::total_word::MAX_TARGETS {
         return Err(shape("kicker branch targets"));
     }
     let mut out = Vec::with_capacity(total);
@@ -474,7 +519,7 @@ fn targets(paid: &[Target], unpaid: &[Target], prefix: usize) -> Result<Vec<Targ
             continue;
         }
         out.push(Target {
-            kind: TargetKind::KickedOnly(b),
+            kind: only(b),
             ..t.clone()
         });
     }
@@ -577,21 +622,13 @@ fn entwine_branches_ok(paid: &Value, unpaid: &Value) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// Optional additional cost of an Entwine branch (CR 702.42a, 118.8): fixed-pip
-/// mana, a sacrifice of permanents, or both.
+/// Optional additional cost of an Entwine branch (CR 702.42a, 118.8), its parts as they are printed.
 fn entwine_cost(x: &Value) -> Result<Casting, Refusal> {
     let c = cost(field(x, "cost"))?;
-    let ok = match c.parts.as_slice() {
-        [CostPart::Mana(m)] => m.x == 0 && m.flex.is_empty(),
-        [sac] => sacrifice(sac),
-        [CostPart::Mana(m), sac] => m.x == 0 && m.flex.is_empty() && sacrifice(sac),
-        _ => false,
-    };
-    if ok {
-        Ok(Casting::Entwine(Box::new(c)))
-    } else {
-        Err(shape("entwine cost"))
+    if c.parts.is_empty() {
+        return Err(shape("entwine cost"));
     }
+    Ok(Casting::Entwine(Box::new(c)))
 }
 
 /// Lowers a `Madness` `CostBranch` (CR 702.35a, 702.35b, 107.3a) on an instant
@@ -634,6 +671,17 @@ fn lower_madness(
         [CostPart::Mana(m)] if m.flex.is_empty() && m.snow == 0 => *m,
         _ => return Err(shape("madness cost")),
     };
+    // CR 601.2d, 702.35a: both branches divide an amount over the same run word, differing by Madness.
+    if let Some(body) = divided_both(
+        field(x, "paid"),
+        field(x, "unpaid"),
+        Cond::AltCostPaid(AltCost::Madness),
+    ) {
+        return Ok(vec![
+            Ability::Keyword(Keyword::Madness(m)),
+            Ability::Spell(body),
+        ]);
+    }
     let (paid_targets, paid_body) = branch_parts(field(x, "paid"), "madness branch fields")?;
     let (unpaid_targets, unpaid_body) = branch_parts(field(x, "unpaid"), "madness branch fields")?;
     if paid_targets != unpaid_targets {
@@ -644,11 +692,127 @@ fn lower_madness(
         Ability::Spell(Body {
             targets: unpaid_targets,
             effects: vec![Effect::If {
-                cond: Cond::AltCostPaid,
+                cond: Cond::AltCostPaid(AltCost::Madness),
                 then: program(paid_body)?,
                 otherwise: program(unpaid_body)?,
             }],
             ..Default::default()
         }),
     ])
+}
+
+/// Two branches (`paid`, `unpaid`) that both divide an amount over the same single-place run word
+/// (`xrun::divided_run`), differing only in the total (`paid` when `cond` holds, `unpaid` otherwise;
+/// CR 601.2c, 601.2d, 702.35a). `None` for any other shape.
+fn divided_both(paid: &Value, unpaid: &Value, cond: Cond) -> Option<Body> {
+    let (pb, p_tot) = super::xrun::divided_run(paid)?;
+    let (ub, u_tot) = super::xrun::divided_run(unpaid)?;
+    if pb.targets.len() != 1
+        || pb.targets != ub.targets
+        || pb.effects != ub.effects
+        || !pb.totals.is_empty()
+        || !ub.totals.is_empty()
+    {
+        return None;
+    }
+    let spec = ub.targets[0].clone();
+    let max = Num::Expr(Box::new(Expr::Add(
+        Num::When(Box::new(cond.clone()), Box::new(p_tot)),
+        Num::When(Box::new(Cond::Not(Box::new(cond))), Box::new(u_tot)),
+    )));
+    Some(Body {
+        targets: ub.targets,
+        effects: ub.effects,
+        counts: vec![TargetCount {
+            start: 0,
+            places: 1,
+            min_x: false,
+            max_x: false,
+        }],
+        read: Some(TargetRead {
+            start: 0,
+            places: 1,
+            max: max.clone(),
+        }),
+        divided: Some(TargetForm::Divided {
+            spec,
+            up_to: max.clone(),
+            total: max,
+        }),
+        ..Default::default()
+    })
+}
+
+/// A kicker `CostBranch` whose `paid` branch divides an amount over a single-place run word
+/// (`xrun::divided_run`) while its `unpaid` branch has plain fixed targets (CR 601.2d, 702.33d,
+/// 702.33g): the unpaid targets become `UnkickedOnly` at `0..k`, and the run word sits at place `k`
+/// with `TargetRead { max: When(Kicked, p_tot) }`. `Ok(None)` for any other shape.
+fn divided_kicked(paid: &Value, unpaid: &Value) -> Result<Option<Body>, Refusal> {
+    let Some((mut pb, p_tot)) = super::xrun::divided_run(paid) else {
+        return Ok(None);
+    };
+    if pb.targets.len() != 1 || !pb.totals.is_empty() {
+        return Ok(None);
+    }
+    let max_room = super::total_word::MAX_TARGETS;
+    let (unpaid_targets, unpaid_effects) = branch(unpaid, false, max_room, (0, 0))?;
+    if unpaid_targets.len() + 1 > max_room
+        || unpaid_targets
+            .iter()
+            .any(|t| matches!(t.kind, TargetKind::UpTo(..)))
+    {
+        return Ok(None);
+    }
+    let k = u8::try_from(unpaid_targets.len()).map_err(|_| shape("kicker branch targets"))?;
+    let mut out_targets = Vec::with_capacity(unpaid_targets.len() + 1);
+    for t in unpaid_targets {
+        let b = base(t.kind).ok_or_else(|| shape("kicker branch targets"))?;
+        out_targets.push(Target {
+            kind: TargetKind::UnkickedOnly(b),
+            ..t
+        });
+    }
+    let spec = pb.targets.remove(0);
+    out_targets.push(spec.clone());
+    for e in &mut pb.effects {
+        if let Effect::Damage {
+            amount: Num::Share(i),
+            ..
+        } = e
+            && *i == 0
+        {
+            *i = k;
+        }
+    }
+    let max = Num::When(Box::new(Cond::Kicked), Box::new(p_tot));
+    let then = if crate::toggle::on("optional-cost-buys-nothing") {
+        unpaid_effects.clone()
+    } else {
+        pb.effects
+    };
+    Ok(Some(Body {
+        targets: out_targets,
+        effects: vec![Effect::If {
+            cond: Cond::Kicked,
+            then,
+            otherwise: unpaid_effects,
+        }],
+        counts: vec![TargetCount {
+            start: k,
+            places: 1,
+            min_x: false,
+            max_x: false,
+        }],
+        read: Some(TargetRead {
+            start: k,
+            places: 1,
+            max: max.clone(),
+        }),
+        divided: Some(TargetForm::Divided {
+            spec,
+            up_to: max.clone(),
+            total: max,
+        }),
+        ..Default::default()
+    }))
 }

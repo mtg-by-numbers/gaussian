@@ -1,0 +1,61 @@
+# 07799012: each opponent of p1 sacrifices a creature or p1 makes a token. p3 leaves while p2 is asked, and was in the
+# game as the choices began. p1 names p4 to choose for them (CR 800.4g): p1 makes a token. Then p4 chooses for
+# themself and sacrifices (CR 701.55d).
+scenario a-real-villainous-choice-of-an-opponent-who-left-before-it-is-faced-by-another
+cites 701.55d 800.4g
+source cr-rule 800.4g
+seats 4
+format commander
+tag choice trigger token sacrifice oracle multiplayer
+def "Card A" oracle 07799012-7051-400e-adde-b54b41b80c70
+def "Card B" oracle 50608184-90d3-43d2-a221-deb186c78323
+
+[setup]
+card p1 battlefield "Card A" as @e
+card p2 battlefield "Card B" as @k2
+card p3 battlefield "Card B" as @k3
+card p4 battlefield "Card B" as @k4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p3 concede
+p2 choose 0
+p2 choose @k2
+
+[expect]
+zone @k2 graveyard
+decision p1 choose
+offered choose p2
+offered choose p4
+not-offered choose p1
+
+[actions]
+p1 choose p4
+
+[expect]
+decision p4 choose
+
+[actions]
+p4 choose 1
+
+[expect]
+count p1 battlefield 2
+decision p4 choose
+
+[actions]
+p4 choose 0
+p4 choose @k4
+
+[expect]
+count p1 battlefield 2
+zone @k4 graveyard

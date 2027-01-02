@@ -2,7 +2,7 @@
 # then may cast free a noncreature spell among them: of a creature card with an Adventure the
 # Adventure alone, a creature card not at all.
 scenario a-real-look-hides-two-cards-and-casts-a-noncreature-spell-of-them
-cites 601.3e
+cites 601.3e 406.3
 source cr-rule 601.3e
 seats 4
 format commander

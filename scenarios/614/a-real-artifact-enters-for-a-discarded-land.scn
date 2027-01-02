@@ -1,0 +1,51 @@
+# The artifact's price is the discard of a land. It is paid as the artifact would enter: what watches discards
+# hears it, and the artifact enters (CR 614.12a, 118.12).
+scenario a-real-artifact-enters-for-a-discarded-land
+cites 614.12a
+source cr-rule 614.12a
+seats 4
+format commander
+tag entry choice pay oracle multiplayer
+def "Rare Stone" oracle f3c5978a-70fa-431f-933b-b954bd0db0ea
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Caress" oracle a4aec0d6-13fa-4709-b1a9-2f483f032744
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Rare Stone" as @v
+card p1 hand "Green Land" as @a
+card p1 hand "Bear" as @b
+card p2 battlefield "Caress" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+not-offered choose @b
+offered choose done
+
+[actions]
+p1 choose @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @v battlefield
+zone @a graveyard
+zone @b hand
+life p1 38

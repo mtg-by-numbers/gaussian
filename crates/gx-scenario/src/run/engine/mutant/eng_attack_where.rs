@@ -17,6 +17,10 @@ group! {
     AttackWhereForbidsAll,
     /// A creature that must attack is owed even with no defender it may attack.
     AttackWhereOwed,
+    /// Only the last player a creature attacked this turn is remembered.
+    LastAttackedOnly,
+    /// A planeswalker of a player the creature attacked is barred too.
+    AttackedBarsWalkers,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -24,6 +28,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AttackWhereIgnored, "attack-where-ignored"),
     (M::AttackWhereForbidsAll, "attack-where-forbids-all"),
     (M::AttackWhereOwed, "attack-where-owed"),
+    (M::LastAttackedOnly, "only-the-last-attacked-player-counts"),
+    (M::AttackedBarsWalkers, "attacked-player-bars-their-planeswalkers"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -35,18 +41,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AttackWhereIgnored,
         &["802.3a"],
-        &["a-creature-cant-attack-the-player-its-check-names"],
+        &[
+            "a-creature-cant-attack-the-player-its-check-names",
+            "a-creature-under-an-opponent-attacks-each-combat-but-never-its-owner",
+        ],
     ),
     (
         M::AttackWhereForbidsAll,
         &["802.3a"],
-        &["a-creature-cant-attack-the-player-its-check-names"],
+        &[
+            "a-creature-cant-attack-the-player-its-check-names",
+            "a-creature-under-an-opponent-attacks-each-combat-but-never-its-owner",
+        ],
     ),
     (
         M::AttackWhereOwed,
         &["802.3a"],
         &["a-required-attacker-with-no-defender-it-may-attack-is-not-owed"],
     ),
+    (M::LastAttackedOnly, &["508.6"], &["a-real-creature-attacks-each-player-once-in-the-combats-it-adds"]),
+    (M::AttackedBarsWalkers, &["508.1b"], &["a-real-creature-may-attack-a-planeswalker-of-the-player-it-attacked"]),
 ];
 
 /// The module each engine point breaks.
@@ -54,4 +68,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttackWhereIgnored, "gx-core::control::combat::checks"),
     (M::AttackWhereForbidsAll, "gx-core::control::combat::checks"),
     (M::AttackWhereOwed, "gx-core::control::combat::attack"),
+    (M::LastAttackedOnly, "gx-core::control::combat::declared"),
+    (M::AttackedBarsWalkers, "gx-core::control::combat::checks::attack_where"),
 ];

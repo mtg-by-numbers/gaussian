@@ -1,0 +1,36 @@
+# The land pays for the ability and is the second card of the graveyard that its cost exiles (CR 605.3b).
+scenario a-real-land-at-its-last-counter-is-a-card-for-an-ability-to-exile
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle multiplayer
+def "Spent Crag" oracle c8e0a1a5-8188-4677-9d8a-a18eb593343a
+def "Ember Mage" oracle 37445e06-88a1-4e2e-a432-383736c9b977
+def "Bright Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 battlefield "Spent Crag" as @n counter depletion 1
+card p1 battlefield "Ember Mage" as @l
+card p1 graveyard "Bright Ring" as @g1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @l 0
+
+[actions]
+p1 activate @l ability 0 target p2
+p1 activate @n ability 0
+p1 choose @n
+p1 choose @g1
+
+[expect]
+zone @n exile
+zone @g1 exile
+stack 1
+decision p1 priority

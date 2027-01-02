@@ -3,9 +3,6 @@
 //! so `routine.rs` gains one line. Until a lane lands, its stub refuses every
 //! IR shape it owns by name, and a stub no shape calls yet is allowed unused.
 
-#[allow(dead_code)]
-#[path = "m1p_addcost.rs"]
-pub(crate) mod addcost;
 #[path = "m1p_castcond.rs"]
 pub(crate) mod castcond;
 #[allow(dead_code)]
@@ -83,7 +80,7 @@ pub(crate) mod zonerepl;
 pub(crate) fn change<T>(c: &gx_ir::change::Change) -> Result<T, crate::filter::Refusal> {
     use gx_ir::change::Change;
     match c {
-        Change::NoLifeGain => small::not_built(),
+        Change::NoLifeGain | Change::NoLifeLoss => small::not_built(),
         _ => permit::object_scope(),
     }
 }

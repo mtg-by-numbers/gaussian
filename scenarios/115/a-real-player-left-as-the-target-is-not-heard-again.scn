@@ -1,0 +1,45 @@
+# CR 115.7d. p1, the target of p2's spell, answers with new targets for it and names themselves again: they do not
+# become its target again, and the creature with Oracle id bc5a7015 has triggered once for that spell.
+scenario a-real-player-left-as-the-target-is-not-heard-again
+cites 115.7d 603.2
+source cr-rule 115.7d
+seats 4
+format commander
+tag trigger target oracle multiplayer
+def "Card A" oracle bc5a7015-c13b-4d92-8afe-50b7956c14dd
+
+def "Card C" oracle 29d828fa-a813-48f6-8dcb-43f6047b88a3
+
+def "Card R" oracle 74a7d880-5a49-412b-af4d-0b4cdb8453ee
+
+
+[setup]
+card p1 battlefield "Card A" as @a tapped
+card p2 hand "Card C" as @c
+card p1 hand "Card R" as @r
+mana p2 {U}
+mana p1 {U}{U}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass
+p2 cast @c target p1
+p2 pass
+p3 pass
+p4 pass
+p1 cast @r target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p1
+[expect]
+events TriggerPend 1
+zone @r graveyard
+zone @c stack
+count p1 stack 1

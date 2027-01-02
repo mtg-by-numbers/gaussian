@@ -21,9 +21,8 @@
 //!   is, before it moves and becomes a new object, CR 400.7).
 //!
 //! The shuffle is a marker row (`act::shuffle::marker`) after the move: phase 3
-//! shuffles the library only when the batch's final row for that card still
-//! puts it there (a later replacement, CR 616.1, 903.9b, may send it elsewhere),
-//! drawing the order from the caller's chance source (CR 401.3, 701.24a).
+//! shuffles the library, also when a later replacement (CR 616.1, 903.9b) sends the
+//! card elsewhere (CR 701.24c), drawing the order from the caller's chance source (CR 401.3, 701.24a).
 //! Nothing here allocates.
 
 use super::{
@@ -35,14 +34,18 @@ use gx_state::store::ObjRef;
 use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::Program;
-use gx_view::derive::View;
-use gx_view::repl_index::filter;
+use gx_view::derive::{Source, View};
 use gx_view::repl_index::routine::SPELL_TO_HAND;
-pub(super) use gx_view::repl_index::routine::{REVEALED_SHUFFLED, SHUFFLED, TAPPED, UNTAPPED};
+pub(super) use gx_view::repl_index::routine::{
+    ATTACKING, LIBRARY_BOTTOM, LIBRARY_TOP, REVEALED_BOTTOM, REVEALED_SHUFFLED, REVEALED_TOP,
+    SHUFFLED, TAPPED, UNTAPPED,
+};
+use gx_view::repl_index::{filter, routine};
 
 /// Whether `ev` passes entry `e`'s affected filter when it is one of this
 /// lane's; `None` leaves every other filter to the shared test.
-pub(super) fn affected_ok<G: EmitStore + ?Sized>(
+#[inline(always)]
+pub(super) fn affected_ok<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     ch: &View<'_>,
@@ -76,7 +79,14 @@ pub(super) fn affected_ok<G: EmitStore + ?Sized>(
             matches!(affected(ev), Affected::Obj(v) if opponent_owned_nontoken_creature(g, ch, e, v))
         }
         filter::ENTERING_OPPONENT_CREATURE => {
-            let Some(you) = you_of(g, ch, e) else {
+            let you = if e.shield != gx_view::repl_index::NIL
+                && e.source == u32::from(gx_state::event::SEAT_NONE)
+            {
+                super::filters::doer_of(g, ch, e)
+            } else {
+                you_of(g, ch, e)
+            };
+            let Some(you) = you else {
                 return Some(false);
             };
             crate::act::entering::grant::entering_read(g, prog, ch, staged, ev)
@@ -126,6 +136,40 @@ fn opponent_owned_nontoken_creature<G: EmitStore + ?Sized>(
             .is_some_and(|c| gx_view::chars::types(&c) & gx_view::trig_index::TYPE_CREATURE != 0)
 }
 
+/// `ZONE_REPL` [`routine::UNDER_YOU`]: the entering permanent enters under the replacement's
+/// controller's control instead (CR 614.1c, 616.1b).
+pub(super) fn under_you<G: EmitStore + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    rows: &mut Rows<'_>,
+    at: usize,
+    e: &ReplEntry,
+) -> Result<u8, ReplError> {
+    // Engine point (CR 614.1c, 616.1b, wrong): entering controller change is ignored.
+    if gx_state::mutant::on("enter-under-you-ignored") {
+        return Ok(0);
+    }
+    let Some(ctl) = super::filters::doer_of(g, ch, e) else {
+        return Ok(0);
+    };
+    let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
+    let moved = if ev.cause == Cause::Create as u8 {
+        let patched = ev.flags() & gx_state::event::emit::CREATE_PATCH != 0;
+        let ev = ev.with_seat(ctl);
+        if patched {
+            ev
+        } else {
+            ev.with_b((ev.b & 0x00FF_FFFF) | (u32::from(ctl) << 24))
+        }
+    } else {
+        ev.with_c(zone::with_under(ev.c(), ctl))
+    };
+    if let Some(r) = rows.ev.get_mut(at) {
+        *r = moved;
+    }
+    Ok(result::MODIFIED)
+}
+
 /// Runs `ZONE_REPL`'s `arg` on row `at`; returns the result bit.
 pub(super) fn rewrite<G: EmitStore + ?Sized>(
     g: &mut G,
@@ -134,7 +178,7 @@ pub(super) fn rewrite<G: EmitStore + ?Sized>(
     arg: u16,
 ) -> Result<u8, ReplError> {
     let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
-    if arg == TAPPED {
+    if arg == TAPPED || arg == ATTACKING {
         let tapped = if ev.cause == Cause::Create as u8 {
             ev.with_flags(ev.flags() | enter_face::CREATE_TAPPED)
         } else {
@@ -142,6 +186,9 @@ pub(super) fn rewrite<G: EmitStore + ?Sized>(
         };
         if let Some(r) = rows.ev.get_mut(at) {
             *r = tapped;
+        }
+        if arg == ATTACKING {
+            crate::act::joins::arrive(g, rows, at)?;
         }
         return Ok(result::MODIFIED);
     }
@@ -165,24 +212,103 @@ pub(super) fn rewrite<G: EmitStore + ?Sized>(
         let hand = u16::from(crate::exec::zone_code::HAND);
         return Ok(super::redirect_row(g, rows, at, &ev, hand, false));
     }
-    if arg != SHUFFLED && arg != REVEALED_SHUFFLED {
-        return Ok(0);
+    if arg == routine::ON_ADVENTURE {
+        // CR 716.3d: the move says why the card is exiled, for no other exile lets it be played.
+        let exile = u16::from(crate::exec::zone_code::EXILE);
+        let own = ev.with_b(ev.b | enter_face::ON_ADVENTURE);
+        return Ok(super::redirect_row(g, rows, at, &own, exile, false));
     }
+    if let Some(more) = routine::more_counters(routine::code(routine::ZONE_REPL, arg)) {
+        // Engine point (CR 614.1c, wrong): it enters with none more.
+        if !gx_state::mutant::on("enters-with-more-dropped") {
+            crate::act::entering::own::more_counters(g, rows, (at, &ev), more)?;
+        }
+        return Ok(result::MODIFIED);
+    }
+    match arg {
+        LIBRARY_TOP | LIBRARY_BOTTOM | REVEALED_BOTTOM | REVEALED_TOP => {
+            to_an_end(g, rows, (at, &ev), arg)
+        }
+        SHUFFLED | REVEALED_SHUFFLED => shuffled_in(g, rows, (at, &ev), arg),
+        _ => Ok(0),
+    }
+}
+
+/// The move `ev`, which goes to `library` instead. A card put from there into a graveyard was never gone: the set that
+/// collects the move doesn't take it, so the rest of a large mill doesn't move it again (CR 614.5).
+fn back_in<G: EmitStore + ?Sized>(g: &mut G, n: usize, ev: &Event, library: u8) -> Event {
+    let from = slot_of(g, ev.a).and_then(|si| g.regions().slots.get(si).map(|s| s.zone));
+    let put = ev.cause == Cause::Mill as u8 || ev.cause == Cause::Effect as u8;
+    // Engine point (CR 614.5): wrong, the card is one of those that moved, till it is the last one left.
+    let again = n > 1 && gx_state::mutant::on("card-put-back-is-collected");
+    if from == Some(library) && put && !again {
+        ev.with_flags(ev.flags() | gx_state::event::emit::NO_COLLECT)
+    } else {
+        *ev
+    }
+}
+
+/// Shuffles what the move `ev` at row `at` moves into its owner's library (CR 401.3, 701.24a).
+fn shuffled_in<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    (at, ev): (usize, &Event),
+    arg: u16,
+) -> Result<u8, ReplError> {
     let owner = owner_of(g, ev.a).ok_or(ReplError::Staging)?;
     let library = gx_state::zone::library(usize::from(owner));
     let all = (1u32 << g.regions().n) - 1;
     if let Some(r) = rows.ev.get_mut(at) {
-        *r = ev.with_c(pack_dest(library, Pos::Top));
+        *r = back_in(g, rows.n, ev, library).with_c(pack_dest(library, Pos::Top));
     }
     crate::act::entering::changed::drop_after(rows, at + 1);
     // CR 800.4a: a seat that has left has no library to shuffle (phase 3 skips it).
     rows.insert_child(at, crate::act::shuffle::marker(ev.batch, owner, ev.a))?;
     if arg == REVEALED_SHUFFLED {
-        let reveal = Event::new(K::Reveal, ev.batch).with_a(ev.a).with_b(all);
-        rows.insert_child(at, reveal)?;
-        // The reveal comes first: the move makes a new object (CR 400.7).
-        rows.ev.swap(at, at + 1);
-        rows.applied.swap(at, at + 1);
+        reveal_first(rows, (at, ev), all)?;
+    }
+    Ok(result::MODIFIED)
+}
+
+/// Puts a reveal of what row `at`, `ev`, moves in front of it: the move makes a new object (CR 400.7).
+fn reveal_first(rows: &mut Rows<'_>, (at, ev): (usize, &Event), all: u32) -> Result<(), ReplError> {
+    let reveal = Event::new(K::Reveal, ev.batch).with_a(ev.a).with_b(all);
+    rows.insert_child(at, reveal)?;
+    rows.ev.swap(at, at + 1);
+    rows.applied.swap(at, at + 1);
+    Ok(())
+}
+
+/// Sends the move `ev` at row `at` to the top or the bottom of the owner's library, with the marker of a card whose
+/// owner may have to order it among others (CR 401.4; `act::placed`). A token has no place there (CR 111.7).
+fn to_an_end<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    (at, ev): (usize, &Event),
+    arg: u16,
+) -> Result<u8, ReplError> {
+    let owner = owner_of(g, ev.a).ok_or(ReplError::Staging)?;
+    let library = zone::library(usize::from(owner));
+    // Engine point (CR 614.1a, wrong): what goes on the bottom goes on top.
+    let top =
+        matches!(arg, LIBRARY_TOP | REVEALED_TOP) || gx_state::mutant::on("replaced-bottom-is-top");
+    let end = if top { Pos::Top } else { Pos::Bottom };
+    if let Some(r) = rows.ev.get_mut(at) {
+        *r = back_in(g, rows.n, ev, library).with_c(pack_dest(library, end));
+    }
+    crate::act::entering::changed::drop_after(rows, at + 1);
+    let is_token = slot_of(g, ev.a).and_then(|si| {
+        g.regions()
+            .slots
+            .get(si)
+            .map(|s| s.status & status::TOKEN != 0)
+    });
+    if is_token == Some(false) {
+        rows.insert_child(at, crate::act::placed::marker(ev.batch, owner, ev.a))?;
+    }
+    if matches!(arg, REVEALED_BOTTOM | REVEALED_TOP) {
+        let all = (1u32 << g.regions().n) - 1;
+        reveal_first(rows, (at, ev), all)?;
     }
     Ok(result::MODIFIED)
 }
@@ -228,21 +354,30 @@ fn dredge_ok<G: EmitStore + ?Sized>(
         })
         .count();
     let r = g.regions();
-    let lib = zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat))).len();
+    let lib = zone::library(usize::from(seat));
+    let lib = zone::cards_in(r.order, r.zones, r.index, r.slots, lib, r.n);
     lib.saturating_sub(milled) >= n || gx_state::mutant::on("dredge-ignores-library-size")
 }
 
-/// Next top card of `seat`'s library not yet staged to move in `rows`.
-fn next_mill_card<G: EmitStore + ?Sized>(g: &mut G, rows: &Rows<'_>, seat: u8) -> Option<u32> {
+/// Next top card of `seat`'s library not yet staged to move in `rows`, past `wait` that go in a further batch.
+pub(super) fn next_mill_card<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &Rows<'_>,
+    (seat, mut wait): (u8, u32),
+) -> Option<u32> {
     let r = g.regions();
-    for &slot in zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat))) {
+    let lib = (zone::library(usize::from(seat)), r.n);
+    for slot in zone::cards(r.order, r.zones, r.index, r.slots, lib) {
         let obj = ObjRef {
             slot,
             incarnation: r.slots.get(usize::from(slot))?.incarnation,
         }
         .to_u32();
         if !super::then::moves(rows, obj) {
-            return Some(obj);
+            if wait == 0 {
+                return Some(obj);
+            }
+            wait -= 1;
         }
     }
     None
@@ -263,7 +398,7 @@ pub(super) fn apply_dredge<G: EmitStore + ?Sized>(
     let hand = pack_dest(zone::hand(usize::from(owner)), Pos::Top);
     let (mut wrote, mut last) = (0usize, at);
     while wrote < n
-        && let Some(obj) = next_mill_card(g, rows, seat)
+        && let Some(obj) = next_mill_card(g, rows, (seat, 0))
     {
         let mill = Event::zone_move(ev.batch, obj, gy, Cause::Mill);
         if wrote == 0 {

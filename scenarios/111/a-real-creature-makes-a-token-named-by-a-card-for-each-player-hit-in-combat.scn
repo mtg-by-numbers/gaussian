@@ -1,0 +1,63 @@
+# Four seats. Two creatures of p1 deal combat damage to p2 and one to p3: the real legendary creature (Oracle id 283bfc53) makes one
+# token for each player hit (CR 603.2c), and the token is the card of that name (CR 111.11): its power counts the card
+# types among the cards in all graveyards, here creature and land.
+scenario a-real-creature-makes-a-token-named-by-a-card-for-each-player-hit-in-combat
+cites 111.11
+source cr-rule 111.11
+seats 4
+format commander
+tag token trigger combat oracle multiplayer
+def "Grave Caller" oracle 283bfc53-afd3-4d21-b7d5-5baba4232422
+def "Reed Lurker" oracle 45900b2f-f6a9-4c42-9642-008f3c1cf6dd
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Grave Caller" as @caller
+card p1 battlefield "Moss Bear" as @a
+card p1 battlefield "Moss Bear" as @b
+card p1 battlefield "Moss Bear" as @c
+card p4 graveyard "Pale Field"
+card p4 graveyard "Moss Bear"
+card p4 library "Reed Lurker"
+turn p1 begin-combat number 5
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 attack @c p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose ordered-ordinals 1 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 6
+life p2 36
+life p3 38

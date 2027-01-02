@@ -4,12 +4,12 @@
 //! [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Splice".
 //!
 //! While the spell is on the stack its slot tells the right half and its
-//! targets run holds every part's targets. Both go with it: when its owner or
-//! controller leaves the game (CR 800.4a), or when its own text moves it. So
-//! [`keep`] writes them just before, as link rows of the spell (`LATER_TEXT`,
-//! `LATER_SEAT`, `LATER_OBJECT`), which stay when their owner is gone, as the
-//! `SPLICE_i` marks do; [`next`] turns the frame to the next part from those
-//! rows and frees them.
+//! targets run holds every part's targets. Both go with it when its own text
+//! moves it. So [`keep`] writes them just before, as link rows of the spell
+//! (`LATER_TEXT`, `LATER_SEAT`, `LATER_OBJECT`), which stay when their owner is
+//! gone, as the `SPLICE_i` marks do; [`next`] turns the frame to the next part
+//! from those rows and frees them. A departure (CR 800.4a) leaves the slot of
+//! what resolves until its text has ended ([`departing`]).
 //!
 //! A target is kept by its place from the end of the run, so a part's place
 //! follows from the parts still owed. An illegal or unchosen one is not kept.
@@ -192,9 +192,38 @@ pub(super) fn forget<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     Ok(())
 }
 
-/// Seats `mask` left the game and their objects are about to (CR 800.4a):
-/// [`keep`] for each resolving spell one of them owns or controls. One walk
-/// of the control stack, on a departure only.
+/// The slots of the spells and abilities that [`departing`] leaves: more than one while a routine
+/// runs in place of a draw that a resolving spell or another routine makes (CR 614.11).
+#[derive(Clone, Copy)]
+pub(in crate::control) struct Held([u64; gx_state::store::n8::S.div_ceil(64)]);
+
+impl Held {
+    pub(in crate::control) const NONE: Held = Held([0; gx_state::store::n8::S.div_ceil(64)]);
+
+    /// Whether slot `i` is one of them.
+    pub(in crate::control) fn has(&self, i: usize) -> bool {
+        self.0.get(i / 64).is_some_and(|w| w >> (i % 64) & 1 != 0)
+    }
+
+    fn add(&mut self, i: usize) {
+        // Engine point (CR 608.2m): wrong, only the spell whose draw was replaced stays.
+        if gx_state::mutant::on("departed-routine-goes-with-its-player") {
+            *self = Held::NONE;
+        }
+        if let Some(w) = self.0.get_mut(i / 64) {
+            *w |= 1 << (i % 64);
+        }
+    }
+}
+
+/// Seats `mask` left the game and their objects are about to (CR 800.4a): the
+/// slot of each resolving spell or ability that one of them owns or controls.
+/// It resolves fully (CR 608.2m): the rest of its text reads its X, kicks,
+/// choices and targets, or its source, amount and event objects, from the stack
+/// object, so the departure leaves it and the frame removes it when the text
+/// has ended (CR 608.2n), before any player gets priority. Until then it has
+/// ceased to exist for every other reader (`zone::ceased`). One walk of the
+/// control stack, on a departure only.
 #[cold]
 #[inline(never)]
 pub(in crate::control) fn departing<
@@ -205,8 +234,9 @@ pub(in crate::control) fn departing<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     mask: u8,
-) -> Result<(), StepError> {
+) -> Result<Held, StepError> {
     let mut at = cx.top();
+    let mut held = Held::NONE;
     for _ in 0..=u8::MAX {
         let Some(f) = at else {
             break;
@@ -216,11 +246,20 @@ pub(in crate::control) fn departing<
             let o = ObjRef::from_u32(cx.read(base + OBJ, 4) as u32);
             let fl = cx.read(base + FLAGS, 1) as u8;
             let r = cx.g.regions();
-            let goes = gx_state::store::resolve(r.slots, o)
-                .and_then(|si| r.slots.get(usize::from(si)))
-                .is_some_and(|s| mask & (seat_bit(s.owner()) | seat_bit(s.controller())) != 0);
-            if goes && fl & flag::RECHECKED != 0 && fl & flag::LEAVING == 0 {
-                keep(cx, f, o)?;
+            let seen = gx_state::store::resolve(r.slots, o)
+                .and_then(|si| Some((usize::from(si), r.slots.get(usize::from(si))?)));
+            if fl & flag::RECHECKED == 0 || fl & flag::LEAVING != 0 {
+                // Nothing of its text is left to do, or it has not begun.
+            } else if let Some((si, s)) = seen {
+                let ability = s.stack_source != 0;
+                let owner = if ability { 0 } else { seat_bit(s.owner()) };
+                // Engine points (CR 608.2m): wrong, what resolves goes as its controller leaves: an ability is
+                // over, and a spell's text goes on without what was chosen for it as it was cast.
+                let lost = gx_state::mutant::on("departed-ability-text-lost")
+                    || !ability && gx_state::mutant::on("departed-spell-values-lost");
+                if mask & (seat_bit(s.controller()) | owner) != 0 && !lost {
+                    held.add(si);
+                }
             }
         }
         if f.below == gx_state::event::emit::frame::NONE_BELOW {
@@ -228,7 +267,7 @@ pub(in crate::control) fn departing<
         }
         at = cx.frame(f.below);
     }
-    Ok(())
+    Ok(held)
 }
 
 fn seat_bit(s: u8) -> u8 {

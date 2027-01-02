@@ -1,0 +1,62 @@
+# Five counters may go onto three creatures. While the controller is asked about the second, its owner
+# leaves: it takes none, and the third may get all that is left (CR 800.4a, 608.2d).
+scenario a-real-player-who-leaves-among-the-questions-takes-no-counter
+cites 800.4
+source cr-rule 800.4
+seats 4
+format commander
+tag counter oracle
+def "Stand-in Keeper" oracle 2ef75cf3-30dc-4852-a6d1-1d6391fad022
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Keeper" as @f counter +1/+1 5
+card p1 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Bear" as @c
+card p3 battlefield "Stand-in Bear" as @d
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p1 choose @c
+p1 choose @d
+p1 choose 2
+
+[expect]
+decision p1 choose
+offered mode 3
+not-offered mode 4
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+offered mode 1
+offered mode 3
+not-offered mode 4
+
+[actions]
+p1 choose 3
+
+[expect]
+counter @f +1/+1 0
+counter @a +1/+1 2
+counter @d +1/+1 3
+stack 0

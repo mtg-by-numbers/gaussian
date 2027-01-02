@@ -1,0 +1,31 @@
+# A storage counter of a land pays the {R} to suspend a card (CR 116.2f, 605.3a).
+scenario a-real-card-is-suspended-with-a-counter-of-a-real-land
+cites 116.2f 605.3a
+source cr-rule 116.2f
+seats 4
+format commander
+tag mana cost oracle multiplayer
+def "Stand-in Hold" oracle 4a6625bd-3dd2-45f1-8dc9-034c833fa90c
+def "Stand-in Bolt" oracle 2b8afa9f-4236-4c02-a8d5-3c145caecfd6
+
+[setup]
+card p1 battlefield "Stand-in Hold" as @l counter storage 1
+card p1 hand "Stand-in Bolt" as @f
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+playable @f suspend
+
+[actions]
+p1 play @f suspend
+p1 activate @l
+p1 choose 1
+
+[expect]
+zone @f exile
+counter @l storage 0

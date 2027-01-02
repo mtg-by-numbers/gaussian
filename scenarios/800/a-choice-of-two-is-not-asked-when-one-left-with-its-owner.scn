@@ -1,0 +1,53 @@
+# A counter on one Dragon of each colour; the first player is asked between two
+# white ones, one of which the third player owns. The third player concedes and
+# that Dragon leaves (CR 800.4a). One is left, so there is nothing to ask
+# (CR 608.2d) and the ability goes on.
+scenario a-choice-of-two-is-not-asked-when-one-left-with-its-owner
+cites 800.4a
+source cr-rule 800.4a
+seats 4
+format commander
+tag concede oracle multiplayer choice counters trigger
+def "Stand-in Hall" oracle 3ceb23f5-abb1-4569-a1e4-1eed9a9babcf
+def "Stand-in White" oracle f4e0e2e0-8d64-40a3-92da-3951a696b5f3
+def "Stand-in Blue" oracle de1316f2-1cca-4ac4-aead-0fd8b4036d88
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Hall" as @hall
+# The third player controls a land of the second with no effect that gave it: it is exiled when they leave.
+card p2 battlefield "Stand-in Plains" controller p3 as @lent
+card p1 battlefield "Stand-in White" as @w1
+card p3 battlefield "Stand-in White" controller p1 as @w2
+card p1 battlefield "Stand-in Blue" as @u
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p4 untap
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @w1
+offered choose @w2
+
+[actions]
+p3 concede
+
+[expect]
+lost p3
+stale @w2
+zone @lent exile
+not-offered choose @w2
+# The engine goes on with the ability; nobody was asked, so the next question is who has priority.
+decision p1 priority
+stack 0
+counter @w1 +1/+1 1
+counter @u +1/+1 1

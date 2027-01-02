@@ -23,6 +23,9 @@ group! {
     /// A grant whose amount reads its granter (its toughness, its counters)
     /// compiles as one counter (wrong, CR 614.1c, 208.1, 122.1).
     GranterAmountDropped,
+    /// An effect whose parts fill its places loses the last one, here the last colour of the mana
+    /// ability it gives (wrong, CR 113.10a).
+    EffectLastPartDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to its scenarios.
@@ -32,9 +35,18 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
+        M::EffectLastPartDropped,
+        &["113.10a"],
+        &["a-real-thief-makes-one-permanent-of-each-player-a-treasure"],
+    ),
+    (
         M::GrantedRowSharedNamesFirst,
         &["113.10a"],
-        &["a-printed-and-granted-mana-ability-are-one-row-per-colour"],
+        &[
+            "a-real-thief-makes-one-permanent-of-each-player-a-treasure",
+            "a-printed-and-granted-mana-ability-are-one-row-per-colour",
+            "a-real-saga-gives-the-same-mana-abilities-in-two-chapters",
+        ],
     ),
     (
         M::GrantedChoiceDropped,
@@ -75,6 +87,7 @@ pub const HOMES: &[(M, &str)] = &[
         M::GrantedRowSharedNamesFirst,
         "gx-compile::layout::granted",
     ),
+    (M::EffectLastPartDropped, "gx-compile::effects::grant"),
     (M::GrantedChoiceDropped, "gx-compile::enter"),
     (M::UnleashBarDropped, "gx-compile::enter"),
     (M::UnleashBarAnySeat, "gx-compile::enter"),
@@ -86,6 +99,7 @@ pub const fn toggle(m: M) -> &'static str {
     match m {
         M::GrantedRowSharedNamesFirst => "granted-row-shared-names-first",
         M::GrantedChoiceDropped => "granted-choice-dropped",
+        M::EffectLastPartDropped => "effect-last-part-dropped",
         M::UnleashBarDropped => "granted-unleash-bar-dropped",
         M::UnleashBarAnySeat => "granted-unleash-bar-any-seat",
         M::GranterAmountDropped => "granter-amount-dropped",

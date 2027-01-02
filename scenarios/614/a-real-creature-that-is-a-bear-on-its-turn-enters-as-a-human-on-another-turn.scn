@@ -1,0 +1,28 @@
+# It loses its other creature types during its controller's turn only. On another player's turn it enters as a Human,
+# so the permanent that gives a counter to creatures that are no Humans gives it none (CR 614.12, 611.3a).
+scenario a-real-creature-that-is-a-bear-on-its-turn-enters-as-a-human-on-another-turn
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag counters entry oracle multiplayer
+engine-only "the permanent is put onto the battlefield by an op: how it enters is the fact, and casting it adds nothing"
+def "Other Giver" oracle fa4afcf7-9cf7-4f67-95b9-1f7fe66bf332
+def "Bear Form" oracle 90569b99-8b63-4d2e-b7de-b578b8adbdcb
+
+[setup]
+card p1 battlefield "Other Giver" as @g
+card p1 hand "Bear Form" as @x
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p1 op MOVE @x battlefield
+
+[expect]
+counter @x +1/+1 0
+subtype @x Human

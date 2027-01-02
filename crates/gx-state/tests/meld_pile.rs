@@ -1,6 +1,6 @@
 //! Meld event emission and pile creation/departure (CR 701.42a, 713.5c, 713.8).
 gx_alloc::install!();
-use gx_state::event::emit::pile::{COMP_TOKEN, MAX_COMPONENTS, MERGE_OVER, PILE_MELD, PILE_MERGE, REVERSE_ORDER, pack_comp, pile_comp};
+use gx_state::event::emit::pile::{COMP_TOKEN, MAX_COMPONENTS, MERGE_OVER, ORDER_WAITS, PILE_MELD, PILE_MERGE, Tucked, pack_comp, pile_comp, with_orig_dest};
 use gx_state::event::emit::{NO_BODY, RESOLVE_KIND, RESOLVE_OBJ, face_change, frame_bytes, frame_set, set_tail};
 use gx_state::event::verify::StoreFacets;
 use gx_state::event::{EmitError, Event, EventKind as K, WRITES, emit, emit_batch, open_mark, rollback};
@@ -53,10 +53,11 @@ fn set_face_meld_and_pile_departure() {
     assert!(bit(&h.0.piles_free, 0) && h.0.piles[0] == Pile::ZERO && (zs.len(), s0.card, s1.card, s0.pile, s1.pile) == (2, 10, 11, 0, 0));
     h.rb(&snap, m);
     let (snap, m) = h.mark();
-    h.mv(2, a.to_u32(), ex, Cause::Exile, REVERSE_ORDER);
-    let zs = h.seg(ex);
+    let said = Tucked::default().named(1, 2).put(Event::ZERO);
+    h.mv(2, a.to_u32(), zone::library(0), Cause::Effect, said.b);
+    let zs = h.seg(zone::library(0));
     let (s0, s1) = (h.0.slots[zs[0] as usize], h.0.slots[zs[1] as usize]);
-    assert!((s0.card, s1.card) == (11, 10) && s0.timestamp < s1.timestamp);
+    assert_eq!((s0.card, s1.card), (11, 10));
     h.rb(&snap, m);
     let t = FrameResolve::SIZE;
     h.em(Event::new(K::FramePush, 2).with_a(NO_BODY).with_c(frame_bytes(RESOLVE_KIND, t + set_tail::SETS + h.0.slots.len() / 8, 0)));
@@ -134,4 +135,27 @@ fn set_face_merge_token_top_and_limits() {
     let snap = h.0.clone();
     assert!(matches!(h.em_res(&merge(a, 99, 0, false)), Err(EmitError::Capacity(k)) if k.what == Capacity::Pile) && *h.0 == *snap);
     assert_eq!(pile_comp(&h.0.piles[0], 0) as u16, 12);
+}
+
+/// An order said of up to ten cards is read back from the move, also beside a second destination (CR 731.3a, 903.9c).
+#[test]
+fn an_order_of_many_cards_stands_in_the_move() {
+    let plain = Event::new(K::ZoneMove, 0).with_c(zone::pack_dest(zone::library(0), zone::Pos::Bottom));
+    let home = Event::new(K::ZoneMove, 0).with_c(u32::from(zone::command(n4::N)));
+    let home = home.with_b(with_orig_dest(ORDER_WAITS, plain.c()));
+    for (ev, most) in [(plain, 10u32), (home, 9)] {
+        for (k, first) in (2..=most).flat_map(|k| [(k, false), (k, true)]) {
+            let mut e = Tucked::default().put(ev);
+            for step in 0..k - 1 {
+                assert_eq!(Tucked::of(&e).step(k), step);
+                let left = k - step;
+                let said = Tucked::of(&e).named(if first { 0 } else { left - 1 }, left);
+                e = said.put(e);
+                assert_eq!(Tucked::of(&e), said);
+            }
+            assert_eq!(Tucked::of(&e).step(k), k - 1);
+            assert_eq!((e.b & 7, e.c() & 0xFF), (ev.b & 7, ev.c() & 0xFF));
+        }
+    }
+    assert_eq!(home.b >> 8, plain.c());
 }

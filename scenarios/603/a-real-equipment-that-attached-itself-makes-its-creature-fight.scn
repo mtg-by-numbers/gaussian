@@ -1,0 +1,74 @@
+# CR 603.12, 701.3a, 701.14a. The Equipment enters and is attached to p1's creature. Only then is a creature of an opponent chosen,
+# and the equipped creature, one power up, fights it. Moved by its equip ability it sets off no fight.
+scenario a-real-equipment-that-attached-itself-makes-its-creature-fight
+cites 603.3d 701.14a
+source cr-rule 603.3d
+seats 4
+format commander
+tag trigger attach fight oracle multiplayer
+def "Twin Sticks" oracle 6d819742-3d02-4d60-9b10-82caa49a9d49
+def "Hill Ogre" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "High Wing" oracle 4b7ac066-e5c7-43e6-9e7e-2739b24a905d
+
+[setup]
+card p1 hand "Twin Sticks" as @n
+card p1 battlefield "Hill Ogre" as @o
+card p1 battlefield "Plain Cub" as @c
+card p2 battlefield "High Wing" as @w
+card p3 battlefield "Plain Cub" as @d
+mana p1 {5}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @n @o
+power @o 4
+offered choose @w
+offered choose @d
+not-offered choose @c
+offered choose done
+
+[actions]
+p1 choose target @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @d graveyard
+damage @o 2
+damage @w 0
+
+[actions]
+p1 activate @n target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @n @c
+power @c 3
+toughness @c 3
+has-keyword @c trample
+power @o 3
+stack 0
+decision p1 priority main1

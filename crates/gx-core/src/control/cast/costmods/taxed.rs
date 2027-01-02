@@ -72,11 +72,15 @@ impl Place {
         true
     }
 
-    /// Without the object `v`.
-    fn drop(&mut self, v: u32) {
-        let slot = ObjRef::from_u32(v).slot;
-        if let Some(w) = self.objects.get_mut(usize::from(slot) / 32) {
-            *w &= !(1 << (slot % 32));
+    /// Without the candidate `c`.
+    fn drop(&mut self, c: u32) {
+        match c.checked_sub(SLOT_BASE) {
+            None => self.players = self.players.saturating_sub(1),
+            Some(s) => {
+                if let Some(w) = self.objects.get_mut(s as usize / 32) {
+                    *w &= !(1 << (s % 32));
+                }
+            }
         }
     }
 }
@@ -752,7 +756,10 @@ pub(in crate::control::cast) fn listing_refuses<
     way: Way,
 ) -> Result<bool, StepError> {
     match memo.active.as_ref().filter(|a| a.taxes()) {
-        Some(active) if !spell.targets.is_empty() => whole::hopeless(cx, active, who, spell, way),
+        Some(active) if !spell.targets.is_empty() => {
+            let symbols = memo.symbols(cx.env.derive.prog, (who.2, who.3), way.printed_cost);
+            whole::hopeless(cx, active, who, (spell, symbols), way)
+        }
         _ => Ok(false),
     }
 }

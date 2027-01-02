@@ -1,0 +1,78 @@
+# Four seats. CR 702.6a, 602.2: a real hybrid Equipment (Oracle id
+# eda99a16-6a7c-4f39-8a6b-a284e6afd3fc) gives +1/+0 and menace and has Equip
+# {4}. Starting attached to one Bear (3/2), Equip is not offered during combat;
+# in main2 it uses the stack, cannot target an opponent's creature, and moves
+# the attachment and bonus to a second Bear.
+scenario real-std-amass-equip-four-move-sorcery-eda99a16-a2
+cites 702.6a
+source cr-rule 702.6a
+seats 4
+format commander
+tag oracle equip activated sorcery-only attach multiplayer
+def "Stand-in Gear" oracle eda99a16-6a7c-4f39-8a6b-a284e6afd3fc
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 battlefield "Stand-in Bear" as @b2
+card p1 battlefield "Stand-in Gear" as @gear attached @b1
+card p1 battlefield "Stand-in Wood" as @w1
+card p1 battlefield "Stand-in Wood" as @w2
+card p1 battlefield "Stand-in Wood" as @w3
+card p1 battlefield "Stand-in Wood" as @w4
+card p2 battlefield "Stand-in Bear" as @foe tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[expect]
+attached @gear @b1
+power @b1 3
+not-offered activate @gear 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+p1 activate @w1
+p1 activate @w2
+p1 activate @w3
+p1 activate @w4
+
+[expect]
+offered activate @gear 0
+
+[actions]
+p1 activate @gear ability 0
+
+[expect]
+decision p1 choose
+offered target @b1
+offered target @b2
+not-offered target @foe
+
+[actions]
+p1 choose target @b2
+
+[expect]
+count p1 stack 1
+attached @gear @b1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @gear @b2
+power @b1 2
+power @b2 3
+toughness @b2 2

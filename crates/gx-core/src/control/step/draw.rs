@@ -33,29 +33,38 @@ pub(super) fn draw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if gx_state::mutant::on("draw-step-lost") {
         return Ok(());
     }
-    propose_one(cx, f, Event::draw(0, a as u8, 0))?;
+    // Engine point (CR 121.2a, wrong): the draw of the step is no instruction to draw a card.
+    let whole = if gx_state::mutant::on("step-draw-is-no-instruction") {
+        None
+    } else {
+        crate::replace::whole_draw(cx.g, cx.d, &mut cx.env.derive, (a as u8, 1))
+            .map_err(|e| super::act_error(e.into(), f))?
+    };
+    propose_one(cx, f, whole.unwrap_or(Event::draw(0, a as u8, 0)))?;
     Ok(())
 }
 
 /// The seat's maximum hand size (CR 402.2): seven plus its hand modifier
-/// (902.3) and what the rules about it add or take away ([`player_rules::hand_size`]), and no
-/// maximum at all while one says so.
+/// (902.3) as the rules about it change or set it ([`player_rules::hand_size`]).
 pub fn max_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     s: usize,
 ) -> Result<u32, StepError> {
     let m = cx.g.regions().seats.get(s).map_or(0, |x| x.hand_mod);
-    let Some(more) = player_rules::hand_size(cx, s as u8)? else {
+    let Some(most) = player_rules::hand_size(cx, s as u8, HAND_SIZE + m as i32)? else {
         return Ok(u32::MAX);
     };
     // Engine point (CR 703.4n): wrong, the cleanup leaves one card over the maximum.
     let over = i32::from(gx_state::mutant::on("hand-size-off-by-one"));
-    Ok((HAND_SIZE + m as i32 + more + over).max(0) as u32)
+    Ok((most + over).max(0) as u32)
 }
 
-fn hand_count<G: EmitStore>(g: &mut G, s: usize) -> u32 {
-    let r = g.regions();
-    zone::segment(r.order, r.zones, r.index, zone::hand(s)).len() as u32
+/// How many cards seat `s` holds over `max`, 0 for none.
+fn hand_over<G: EmitStore>(g: &mut G, s: usize, max: u32) -> u32 {
+    let (r, z) = (g.regions(), zone::hand(s));
+    let want = (max as usize).saturating_add(1);
+    let have = zone::cards_from(r.order, r.zones, r.index, r.slots, (z, r.n), want);
+    (have as u32).saturating_sub(max)
 }
 
 /// CR 514.1: with more cards than the maximum hand size, the active seat
@@ -73,7 +82,8 @@ pub(super) fn discard_to_hand_size<
     f: FrameRef,
     a: usize,
 ) -> Result<bool, StepError> {
-    let over = hand_count(cx.g, a).saturating_sub(max_hand(cx, a)?);
+    let max = max_hand(cx, a)?;
+    let over = hand_over(cx.g, a, max);
     if over == 0 {
         return Ok(false);
     }

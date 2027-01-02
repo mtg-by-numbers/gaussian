@@ -1,0 +1,75 @@
+# Four seats. A real creature (Oracle id d8ce3f18-26fe-47e8-be8b-0d89d7de7038) is tapped as p1's second main phase
+# begins: it gets a flying counter, "only once" (CR 603.2h). The counter is taken off, and in p1's next turn,
+# tapped again, it does not trigger. The same creature that stayed untapped in the first turn did not trigger
+# then, so it does in the second.
+scenario a-real-creature-triggers-only-once-though-its-counter-is-gone
+cites 603.2h
+source cr-rule 603.2h
+seats 4
+format commander
+tag keyword trigger counters oracle multiplayer
+def "Tired Flyer" oracle d8ce3f18-26fe-47e8-be8b-0d89d7de7038
+
+[setup]
+card p1 battlefield "Tired Flyer" as @c tapped
+card p1 battlefield "Tired Flyer" as @d
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c flying 1
+counter @d flying 0
+count p1 stack 0
+
+[actions]
+p1 op REMOVE_COUNTERS @c flying 1
+p1 op ADD_TURN p1
+p1 pass-to p1 main1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c p2
+p1 attack @d p2
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main2
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c flying 0
+counter @d flying 1

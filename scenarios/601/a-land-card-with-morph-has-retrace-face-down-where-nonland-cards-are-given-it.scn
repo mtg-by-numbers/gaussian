@@ -1,0 +1,61 @@
+# A creature gives the nonland permanent cards of a graveyard retrace. A land card with morph has none as it is, and
+# is a nonland creature card once it is turned face down, so it is cast so for {3} and a discarded land card (CR
+# 601.3e, 702.37c). Another player's card of the kind is not, nor this one once the creature has left.
+scenario a-land-card-with-morph-has-retrace-face-down-where-nonland-cards-are-given-it
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Old Rootwalker" oracle dbcbdf37-c40f-4068-b4a7-a849cab1056c
+def "Hidden Cave" oracle 3763de30-28e1-4689-a71c-07d2fea3a466
+def "Quick End" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Tide Flat" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Old Rootwalker" as @giver
+card p1 graveyard "Hidden Cave" as @a
+card p1 graveyard "Hidden Cave" as @b
+card p2 graveyard "Hidden Cave" as @theirs
+card p1 hand "Tide Flat" as @l1
+card p1 hand "Tide Flat" as @l2
+card p1 hand "Quick End" as @kill
+mana p1 {U}{U}{U}{U}{U}{U}{B}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @a retrace
+castable-as @a retrace-face-down
+not-castable-as @a yard-face-down
+not-castable-as @theirs retrace-face-down
+
+[actions]
+p1 cast @a as retrace-face-down
+p1 choose @l1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+face-down @a
+stats @a 2 2
+zone @l1 graveyard
+castable-as @b retrace-face-down
+
+[actions]
+p1 cast @kill target @giver
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @giver graveyard
+not-castable-as @b retrace-face-down

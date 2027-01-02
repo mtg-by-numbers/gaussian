@@ -176,9 +176,147 @@ fn a_changed_hand_size_and_a_land_ban_are_rules_of_the_seat() {
     let less = of(Rule::HandSizeBy(-2)).expect("compiles");
     assert_eq!((less.kind, less.n as i8), (kind::HAND_SIZE, -2));
     assert!(!less.is_wide());
+    use gx_ir::value::Value;
+    let set = of(Rule::HandSizeIs(Value::Fixed(31))).expect("compiles");
+    assert_eq!((set.kind, set.n), (kind::HAND_SIZE_IS, 31));
+    let over = of(Rule::HandSizeIs(Value::Fixed(32)));
+    assert_eq!(over.err().as_deref(), Some("engine:hand size number"));
     let ban = of(Rule::CantPlayLands).expect("compiles");
     assert_eq!(ban.kind, kind::CANT_PLAY_LANDS);
     assert!(ban.is_wide() && !ban.binds(false));
+}
+
+/// CR 614.1, 611.3a: the floor and the place of its condition share a byte; a condition on anything but the
+/// seat refuses.
+#[test]
+fn a_life_floor_holds_its_amount_beside_its_condition() {
+    use gx_front::ir::filter::CardType;
+    use gx_front::ir::statics::StaticCond;
+    use gx_prog::player_rule::gate;
+    let of = |n: u8, cond: Option<StaticCond>| {
+        let mut row = Row::default();
+        let s = StaticAbility {
+            scope: IrScope::Players(PlayerSet::One(PlayerRef::You)),
+            changes: vec![Change::Rule(Box::new(Rule::DamageFloor(n)))],
+            cond,
+        };
+        gx_compile::player_rule::seat_static(&s, &Subtypes::default(), &mut row).map(|()| row)
+    };
+    let row = of(1, None).expect("compiles");
+    assert_eq!((row.player_rules[0].kind, row.player_rules[0].n), (kind::DAMAGE_FLOOR, 1));
+    for cond in [
+        StaticCond::LifeAtLeast(7),
+        StaticCond::ControlsAtLeast(CardType::Creature, 1),
+    ] {
+        let row = of(7, Some(cond)).expect("compiles");
+        let n = row.player_rules[0].n;
+        assert_eq!((gate::plain(n), gate::index(n), row.repl_conds.len()), (7, Some(0), 1));
+    }
+    // CR 120.3a: a floor of 0 is damage that takes no life at all.
+    assert_eq!(of(0, None).expect("compiles").player_rules[0].n, 0);
+    assert!(of(32, None).is_err());
+    assert!(of(1, Some(StaticCond::SourceAttackingAlone)).is_err());
+}
+
+/// CR 502.3, 611.3a: a limit on what untaps counts for a program whomever it binds, and may hang on the
+/// state of its source.
+#[test]
+fn an_untap_limit_may_ask_whether_its_source_is_untapped() {
+    use gx_front::ir::filter::{CardType, Filter};
+    use gx_front::ir::statics::StaticCond;
+    use gx_prog::player_rule::{gate, whom};
+    let of = |n: u8, who: PlayerSet, cond: Option<StaticCond>| {
+        let mut row = Row::default();
+        let lands = Filter::Type(CardType::Land);
+        let s = StaticAbility {
+            scope: IrScope::Players(who),
+            changes: vec![Change::Rule(Box::new(Rule::UntapLimit(n, lands)))],
+            cond,
+        };
+        gx_compile::player_rule::seat_static(&s, &Subtypes::default(), &mut row).map(|()| row)
+    };
+    let you = PlayerSet::One(PlayerRef::You);
+    let row = of(1, you, None).expect("compiles");
+    assert_eq!((row.player_rules[0].kind, row.player_rules[0].n), (kind::UNTAP_LIMIT, 1));
+    assert!(row.player_rules[0].is_wide());
+    let row = of(2, PlayerSet::All, Some(StaticCond::SourceUntapped)).expect("compiles");
+    let r = row.player_rules[0];
+    assert_eq!(r.kind, kind::UNTAP_LIMIT | whom::EACH);
+    assert_eq!((gate::plain(r.n), gate::index(r.n), row.repl_conds.len()), (2, Some(0), 1));
+    assert!(of(0, you, None).is_err());
+    assert!(of(1, you, Some(StaticCond::LifeAtLeast(7))).is_ok());
+    assert!(of(1, you, Some(StaticCond::SourceAttackingAlone)).is_err());
+}
+
+/// CR 115.1, 113.7: the objects stand in the rule and what may not target them in a condition row, the
+/// clause about abilities as one about their source.
+#[test]
+fn a_target_ban_keeps_what_it_guards_apart_from_what_it_bars() {
+    use gx_front::ir::filter::{Colour, Filter};
+    use gx_front::ir::statics::StaticCond;
+    use gx_prog::player_rule::guard;
+    let ban = |f: Filter| Change::Rule(Box::new(Rule::CantBeTargeted(f)));
+    let of = |scope: IrScope, changes: Vec<Change>, cond: Option<StaticCond>| {
+        let mut row = Row::default();
+        let s = StaticAbility { scope, changes, cond };
+        gx_compile::player_rule::seat_static(&s, &Subtypes::default(), &mut row).map(|()| row)
+    };
+    let black = Filter::Colour(Colour::B);
+    let by_ability = Filter::AbilityOf(Box::new(black.clone()));
+    let row = of(
+        IrScope::This,
+        vec![
+            ban(Filter::AllOf(vec![black.clone(), Filter::Spell])),
+            ban(by_ability.clone()),
+        ],
+        None,
+    )
+    .expect("compiles");
+    assert_eq!((row.player_rules.len(), row.repl_conds.len()), (2, 2));
+    for (k, r) in row.player_rules.iter().enumerate() {
+        assert_eq!(r.what(), kind::CANT_BE_TARGETED);
+        assert_eq!((guard::index(r.n) as usize, r.n & guard::GRAVEYARDS), (k, 0));
+        assert!(!r.is_wide());
+    }
+    assert_ne!(row.repl_conds[0].0.filter, row.repl_conds[1].0.filter);
+    let yard = IrScope::Objects(ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(PlayerSet::All),
+        filter: Filter::Any,
+    });
+    let row = of(yard, vec![ban(Filter::Any)], None).expect("compiles");
+    assert_eq!(row.player_rules[0].n, guard::GRAVEYARDS);
+    let when = Some(StaticCond::SourceAttackingAlone);
+    let not = Filter::Not(Box::new(by_ability));
+    assert!(of(IrScope::This, vec![ban(black)], when).is_err());
+    assert!(of(IrScope::This, vec![ban(not)], None).is_err());
+}
+
+/// CR 602.5: "its activated abilities can't be activated" names its objects in the rule's filter, for
+/// every player; one said of a player binds that player, and none has a condition.
+#[test]
+fn an_activation_ban_names_its_sources_in_its_filter() {
+    use gx_front::ir::filter::Filter;
+    use gx_front::ir::rule::Activated;
+    use gx_front::ir::statics::StaticCond;
+    use gx_prog::player_rule::unusable;
+    let of = |scope: IrScope, which: Activated, cond: Option<StaticCond>| {
+        let mut row = Row::default();
+        let rule = Rule::CantActivateSome(which, Filter::Any);
+        let changes = vec![Change::Rule(Box::new(rule))];
+        let s = StaticAbility { scope, changes, cond };
+        gx_compile::player_rule::seat_static(&s, &Subtypes::default(), &mut row).map(|()| row)
+    };
+    let row = of(IrScope::This, Activated::NotMana, None).expect("compiles");
+    let r = row.player_rules[0];
+    assert_eq!((r.what(), unusable::which(r.n)), (kind::CANT_ACTIVATE, unusable::NOT_MANA));
+    assert!(r.binds(false) && !r.is_wide());
+    let you = IrScope::Players(PlayerSet::One(PlayerRef::You));
+    let row = of(you, Activated::Loyalty, None).expect("compiles");
+    let r = row.player_rules[0];
+    assert_eq!((r.kind, unusable::which(r.n)), (kind::CANT_ACTIVATE, unusable::LOYALTY));
+    let when = Some(StaticCond::SourceAttackingAlone);
+    assert!(of(IrScope::This, Activated::NotMana, when).is_err());
 }
 
 /// CR 702.11c: the seat's hexproof is one rule, with no filter.
@@ -296,7 +434,7 @@ fn cant_be_countered_is_a_face_fact() {
         }}"#
     );
     let row = compile(&json).expect("compiles");
-    assert!(row.cant_be_countered);
+    assert_eq!(row.cant_be_countered, Some(gx_prog::spell::Cond::NONE));
     assert!(row.statics.is_empty());
 }
 
@@ -376,4 +514,62 @@ fn untap_in_each_other_players_step_keeps_what_untaps() {
     assert!(all.1[0].filter.is_any());
     let anyones = rule(yours(vec![Filter::Type(CardType::Artifact)]));
     assert_eq!(anyones, Ok((false, Vec::new())));
+}
+
+/// "`who`" of an Aura or an artifact, as the one player it names.
+fn named(who: &str) -> String {
+    format!(r#"{{"Players":{{"kind":"One","args":{who}}}}}"#)
+}
+
+/// The card `json` with "as this enters, choose an opponent" before its other abilities (CR 607.2d).
+fn choosing(json: &str) -> String {
+    const CHOICE: &str = r#"{"args": {"active": "SourceEntering", "body": {"instructions": [{"args": {"operation": {"args":
+        {"choosers": {"args": {"kind": "AbilityController"}, "kind": "One"}, "kind": "Player", "terms":
+        {"count": {"Exactly": {"args": 1, "kind": "Constant"}}, "except": [], "options": [{"args":
+        {"args": {"kind": "AbilityController"}, "kind": "OpponentsOf"}, "kind": "Players"}], "ordered":
+        false, "random": false, "secret": false, "unchosen": false}}, "kind": "ChooseValue"}, "result":
+        4294967295}, "kind": "Effect"}]}, "event": {"Enter": {"objects": {"args": {"kind": "Source"},
+        "kind": "SameObject"}}}}, "kind": "Replacement"},"#;
+    let at = json.find(r#"{
+                "kind": "Static""#).expect("a static ability");
+    format!("{}{CHOICE}{}", &json[..at], &json[at..])
+}
+
+#[test]
+fn a_rule_about_the_player_its_source_names_binds_nobody_by_control() {
+    let four = player_rule(r#"{"HandSize":{"Set":{"kind":"Constant","args":4}}}"#);
+    for who in [
+        r#"{"kind":"Chosen"}"#,
+        r#"{"kind":"EnchantedBy","args":{"kind":"Source"}}"#,
+        r#"{"kind":"ControllerOf","args":{"kind":"AttachedTo","args":{"kind":"Source"}}}"#,
+    ] {
+        let r = rules(&choosing(&card(&named(who), &[&four])));
+        assert_eq!(r.len(), 1, "{who}");
+        assert_eq!((r[0].what(), r[0].n), (kind::HAND_SIZE_IS, 4));
+        assert!(r[0].names_player() && r[0].is_wide());
+        assert!(!r[0].binds(true) && !r[0].binds(false));
+    }
+    // The land limit is read where nobody can say whom the permanent names.
+    let land = player_rule(r#"{"Prohibit":{"PlayLand":{"filter":"Any","from":null}}}"#);
+    let chosen = named(r#"{"kind":"Chosen"}"#);
+    assert!(compile(&card(YOU, &[&land])).is_ok());
+    assert!(compile(&choosing(&card(&chosen, &[&land]))).is_err());
+    // An attachment names what it is attached to, so a chosen player beside that refuses.
+    let worn = choosing(&card(&chosen, &[&four])).replace(r#""subtypes": []"#, r#""subtypes": ["Equipment"]"#)
+        .replace(r#"["Enchantment"]"#, r#"["Artifact"]"#);
+    assert_eq!(
+        compile(&worn).expect_err("refuses"),
+        "engine:player rule of a chosen player on an attachment"
+    );
+}
+
+#[test]
+fn a_ban_on_all_but_mana_and_loyalty_abilities_is_one_rule() {
+    use gx_prog::player_rule::unusable;
+    let ban = player_rule(
+        r#"{"Prohibit":{"Activate":{"All":[{"Not":"Mana"},{"Not":{"Is":"Loyalty"}}]}}}"#,
+    );
+    let r = rules(&card(YOU, &[&ban]));
+    assert_eq!((r.len(), r[0].what()), (1, kind::CANT_ACTIVATE));
+    assert_eq!(unusable::which(r[0].n), unusable::NOT_MANA_OR_LOYALTY);
 }

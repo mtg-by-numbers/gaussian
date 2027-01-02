@@ -7,9 +7,10 @@
 gx_alloc::install!();
 
 use gx_front::json::{Value, parse};
-use gx_front::lower::{casting, families};
+use gx_front::lower::{casting};
 use gx_ir::ability::Ability;
 use gx_ir::casting::{Casting, FlashCost};
+use gx_ir::cost::CostPart;
 use gx_ir::effect::Mana;
 
 fn json(s: &str) -> Value {
@@ -45,29 +46,6 @@ fn flashback(cost: &str) -> String {
 }
 
 const THREE_RED: &str = r#"{"Mana":[{"Generic":3},{"Color":"Red"}]}"#;
-
-#[test]
-fn casting_registers_its_kinds() {
-    for k in [
-        "Ability::Casting",
-        "Ability::CostBranch",
-        "CastingOrigin::Flashback",
-        "CastingRule::Permission",
-        "CastingRule::AlternativeCost",
-        "CastingRule::ReduceCost",
-        "CastingRule::AdditionalCost",
-        "CastingRule::If",
-        "CastingRule::Flash",
-        "CostRepetition::Once",
-    ] {
-        assert!(casting::KINDS.contains(&k), "{k}");
-    }
-    let f = families::ALL
-        .iter()
-        .find(|f| f.name == "casting")
-        .expect("the family is registered");
-    assert_eq!(f.kinds, casting::KINDS);
-}
 
 /// CR 702.34a: "Flashback {3}{R}".
 #[test]
@@ -121,11 +99,24 @@ fn a_permission_that_is_not_flashback_is_refused() {
     );
 }
 
-/// A hybrid, phyrexian or X symbol in a flashback cost is refused by shape.
+/// CR 107.4e, 702.34a: a hybrid symbol in a flashback cost is kept as one choice of two colours.
 #[test]
-fn a_flashback_symbol_the_engine_has_no_pip_for_is_refused() {
+fn a_flashback_with_a_hybrid_symbol_lowers() {
     let hybrid = r#"{"Mana":[{"Hybrid":["White","Black"]}]}"#;
-    assert_eq!(refusal(&flashback(hybrid)), "shape:cost symbol");
+    let Casting::Flashback(FlashCost::Cost(cost)) = lowered(&flashback(hybrid)) else {
+        panic!("not a flashback at a cost of its own");
+    };
+    let [CostPart::Mana(mana)] = cost.parts.as_slice() else {
+        panic!("not one mana part: {:?}", cost.parts);
+    };
+    assert_eq!((mana.flex.len(), mana.pips, mana.generic), (1, [0; 6], 0));
+}
+
+/// A symbol that no reader names in a flashback cost is refused by shape.
+#[test]
+fn a_flashback_symbol_no_reader_names_is_refused() {
+    let unknown = r#"{"Mana":[{"NoSuchSymbol":1}]}"#;
+    assert_eq!(refusal(&flashback(unknown)), "shape:flashback cost");
 }
 
 /// CR 601.2f, 118.7: "This spell costs {1} less".

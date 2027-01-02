@@ -238,9 +238,10 @@ fn each_player_picks_one_list_per_kind_and_the_rest_is_sacrificed() {
     // sacrifice (cause 2) with one `MOVE_SET` (opcode 86).
     assert_eq!(got.matches("opcode: 50,").count(), 2, "{got}");
     assert_eq!(got.matches("opcode: 86, modes: 21, a: 2, b: 3, c: 2").count(), 1, "{got}");
-    // One `FOR_EACH_SEAT` (opcode 8) holds both picks, each by the loop's seat.
+    // One `FOR_EACH_SEAT` (opcode 8) holds both picks, each by the loop's seat plus a constant: the count,
+    // and the set the players before picked, which the player is shown (CR 101.4, 608.2d).
     assert_eq!(got.matches("opcode: 8,").count(), 1, "{got}");
-    assert_eq!(got.matches("opcode: 19, modes: 16, a: 1, b: 0, c: 256").count(), 2, "{got}");
+    assert_eq!(got.matches("opcode: 19, modes: 32, a: 1, b: 0").count(), 2, "{got}");
 }
 
 #[test]
@@ -299,7 +300,7 @@ fn each(seats: EachSeats, chooser: EachChooser) -> Body {
 fn each_opponent_chooses_in_a_seat_loop_and_the_picks_are_one_batch() {
     same(
         &each(EachSeats::Opponents, EachChooser::Seat),
-        "SET_OP #0, #0, #0\nFOR_EACH_SEAT r0, #1, #19\nLOAD r1, #0\nSUB r1, r1, #32767\nLOAD r2, r1\nFOR_EACH_OBJ r3, #0, #13\nGET r5, r3, #4\nEQ r6, r5, r0\nJUMP_IF r6, #10\nJUMP #12\nGET r4, r3, #1\nMAX r2, r2, r4\nNEXT #5\nEQ r1, r2, r1\nJUMP_IF_NOT r1, #16\nLOAD r2, #0\nCHOOSE_OBJ r1, #10, r0\nSET_OP #0, #1, #2\nNEXT #1\nBATCH_OPEN\nFOR_EACH_IN r0, #0, #23\nDESTROY r0\nNEXT #20\nBATCH_CLOSE\nRET",
+        "SET_OP #0, #0, #0\nFOR_EACH_SEAT r0, #1, #20\nLOAD r1, #0\nSUB r1, r1, #32767\nLOAD r2, r1\nFOR_EACH_OBJ r3, #0, #13\nGET r5, r3, #4\nEQ r6, r5, r0\nJUMP_IF r6, #10\nJUMP #12\nGET r4, r3, #1\nMAX r2, r2, r4\nNEXT #5\nEQ r1, r2, r1\nJUMP_IF_NOT r1, #16\nLOAD r2, #0\nADD r3, r0, k26\nCHOOSE_OBJ r1, #10, r3\nSET_OP #0, #1, #2\nNEXT #1\nBATCH_OPEN\nFOR_EACH_IN r0, #0, #24\nDESTROY r0\nNEXT #21\nBATCH_CLOSE\nRET",
     );
 }
 

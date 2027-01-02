@@ -1,0 +1,127 @@
+# CR 715.2b, 701.66a, 712.14a: a real {4}{G}{G} transforming Saga (Oracle id
+# e41e8754-028c-4399-b530-de9e134d04b0) plays all three chapters and both
+# back-face abilities. Chapter I draws cards equal to greatest power among
+# controlled creatures (3). Chapter II earthbends X equal to hand size and adds
+# the blue basic land subtype. Chapter III exiles and returns it transformed as a 5/4
+# Avatar granting controlled lands trample and hexproof and tapping for X mana
+# of one colour equal to greatest power (5). Destroying the earthbent land
+# returns it tapped.
+scenario real-dfc-saga-greatest-power-earthbend-avatar-e41e8754
+cites 715.2b 701.66a
+source cr-rule 715.2b
+seats 2
+format duel
+tag oracle saga dfc earthbend transform mana
+def "Stand-in Legend" oracle e41e8754-028c-4399-b530-de9e134d04b0
+def "Stand-in Beast" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Murder" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 hand "Stand-in Legend" as @saga
+card p1 hand "Stand-in Murder" as @kill
+card p1 battlefield "Stand-in Beast" as @beast
+card p1 battlefield "Stand-in Wood" as @wood
+card p1 battlefield "Stand-in Bog" as @b1
+card p1 battlefield "Stand-in Bog" as @b2
+card p1 battlefield "Stand-in Bog" as @b3
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Stand-in Bear" as @d2
+card p1 library "Stand-in Bear" as @d3
+card p1 library "Stand-in Bear" as @d4
+card p1 library "Stand-in Bear" as @d5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 10
+mana p1 {4}{G}{G}
+turn p1 main1
+priority p1
+
+[actions]
+# Chapter I: draws 3 cards equal to @beast's power (3). Hand becomes 4 cards.
+p1 cast @saga
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @saga battlefield
+counter @saga lore 1
+zone @d1 hand
+zone @d2 hand
+zone @d3 hand
+count p1 hand 4
+
+[actions]
+# Turn 2: draw step draws @d4 (hand size 5). Chapter II earthbends 5 on @wood and makes it an Island.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p1 draw
+p1 pass
+p2 pass
+p1 choose target @wood
+p1 pass
+p2 pass
+
+[expect]
+counter @saga lore 2
+zone @d4 hand
+has-type @wood creature
+has-type @wood land
+subtype @wood Island
+subtype @wood Forest
+has-keyword @wood haste
+counter @wood +1/+1 5
+power @wood 5
+toughness @wood 5
+
+[actions]
+# Turn 3: chapter III exiles @saga and returns it transformed as a 5/4 Avatar.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 pass
+p2 pass
+
+[expect]
+zone @saga battlefield
+back-face-up @saga
+power @saga 5
+toughness @saga 4
+has-keyword @wood trample
+has-keyword @wood hexproof
+
+[actions]
+# Turn 4: Avatar is no longer summoning sick; tap for X=5 {G} mana (ability 4, greatest power is 5),
+# then destroy @wood to verify Earthbend returns it tapped with counters cleared.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 activate @saga ability 4
+
+[expect]
+tapped @saga
+pool p1 5
+
+[actions]
+p1 cast @kill target @wood pay @b1 pay @b2 pay @b3
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @wood battlefield
+tapped @wood
+counter @wood +1/+1 0

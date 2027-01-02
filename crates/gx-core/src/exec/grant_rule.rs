@@ -17,7 +17,6 @@
 //! the seat's next turn (`turn_rule::UNTIL_TURN`, value bit 15) is spared by
 //! it and ends as that seat's turn begins (`step::end_turn_start`). One resolution that
 //! gives the same rule twice is refused by the compiler (`engine:turn rule`).
-//! The kind's `FOR_GAME` bit writes `GAME_RULE` instead, a row no sweep frees.
 //!
 //! Declared by `route.rs` with `#[path]`. Cost: one staged event per op.
 
@@ -27,9 +26,10 @@ use gx_view::derive::Source;
 
 use super::super::{Exec, ExecError, live};
 use super::At;
-use crate::marks::link::{GAME_RULE, TURN_RULE};
+use crate::marks::link::NEXT_SPELL_TYPE;
 use crate::marks::turn_rule::{self, pack};
-use gx_prog::player_rule::{FOR_GAME, UNTIL_NEXT_TURN};
+use gx_prog::player_rule::kind::NEXT_SPELL;
+use gx_prog::player_rule::{UNTIL_NEXT_TURN, spells};
 use gx_state::store::ObjRef;
 
 impl Exec<'_> {
@@ -46,37 +46,46 @@ impl Exec<'_> {
         // begins, not to the turn's end (CR 611.2a, 500.1).
         let until = kind & UNTIL_NEXT_TURN != 0;
         let kind = kind & !UNTIL_NEXT_TURN;
-        // Bit 5: the rule lasts the rest of the game (CR 611.2a, 402.2).
-        let game = kind & FOR_GAME != 0;
-        let kind = kind & !FOR_GAME;
-        if kind > 15 || n > 255 {
+        // Bit 6: the second page of kinds (`player_rule::operand`).
+        let kind = gx_prog::player_rule::of_operand(kind);
+        if kind > 31 || n > 255 {
             return Err(ExecError::Operand { pc, op: ins.op });
         }
         let slot = |c: Ctx| self.ctx.slots.get(c as usize).copied().unwrap_or(0);
         let seat = slot(Ctx::Controller) as u8;
-        // Wrong on purpose under a mutant: the source owns the row, or an owner that moved is none (the
-        // source's own row is not found again either).
+        // Wrong on purpose under a mutant: the source owns the row.
         let by_source = gx_state::mutant::on("turn-rule-owned-by-source");
-        let left = by_source || gx_state::mutant::on("grant-rule-owner-left");
         let owner = if by_source {
             Some(slot(Ctx::Source))
         } else {
             self.rule_owner(g)
         };
-        let Some(owner) = owner.filter(|_| !left || live(g, self.resolving(by_source)).is_some())
+        let Some(owner) =
+            owner.filter(|_| !by_source || live(g, self.resolving(by_source)).is_some())
         else {
             return Ok(());
         };
-        let value = pack(seat, kind as u8, n as u8) | if until { turn_rule::UNTIL_TURN } else { 0 };
-        // Wrong on purpose under a mutant: a rule for the game ends with the turn.
-        let id = if game && !gx_state::mutant::on("game-rule-ends-with-turn") {
-            GAME_RULE
-        } else {
-            TURN_RULE
-        };
+        let (turn, value) = pack(seat, kind as u8, n as u8);
+        let value = value | if until { turn_rule::UNTIL_TURN } else { 0 };
+        // CR 607.2d: a rule about the next spell of "the chosen type" keeps the type beside it; with none
+        // chosen there is no such rule.
+        if kind == u16::from(NEXT_SPELL) && n & spells::SET == 0 {
+            let mut cx = gx_prog::filter::FilterCx {
+                source: slot(Ctx::Source),
+                ..Default::default()
+            };
+            crate::chosen::fill_ability(g, &mut cx, self.stack_obj);
+            if cx.chosen_type == 0 {
+                return Ok(());
+            }
+            let ty = Event::new(K::LinkSet, 1)
+                .with_a(owner)
+                .with_b(u32::from(NEXT_SPELL_TYPE) | u32::from(cx.chosen_type) << 16);
+            self.stage(ty, pc)?;
+        }
         let ev = Event::new(K::LinkSet, 1)
             .with_a(owner)
-            .with_b(u32::from(id) | (u32::from(value) << 16))
+            .with_b(u32::from(turn) | (u32::from(value) << 16))
             .with_cause(gx_state::event::emit::LINK_BY_VALUE);
         self.stage(ev, pc)
     }

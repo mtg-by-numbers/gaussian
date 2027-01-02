@@ -1,0 +1,184 @@
+# Four seats. One card copies a creature, one taps a creature that stays tapped, one taps or
+# untaps two permanents. The copies pick other ones, and the creature a copy taps stays tapped
+# in its controller's next untap step.
+scenario a-real-cipher-copy-taps-untaps-and-copies-a-permanent
+cites 702.99a
+source cr-rule 702.99a
+seats 4
+format commander
+tag keyword cipher target token tap oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Blade" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Hands" oracle 9bc82078-2f3e-44ee-906d-707f3430d414
+def "Stand-in Strings" oracle a50737d7-dd2d-40da-817c-f913f76b5011
+def "Stand-in Twin" oracle 30b533a3-afc3-4500-a8f0-54e84301988f
+
+[setup]
+card p1 hand "Stand-in Twin" as @m
+card p1 hand "Stand-in Hands" as @v
+card p1 hand "Stand-in Strings" as @g
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Forest" as @f
+card p2 battlefield "Stand-in Bear" as @x
+card p3 battlefield "Stand-in Blade" as @k
+card p3 battlefield "Stand-in Bear" as @z
+card p4 battlefield "Stand-in Bear" as @w
+await-copy @cm @m
+await-copy @cv @v
+await-copy @cg @g
+mana p1 {6}{U}{U}{U}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m target @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1
+
+[actions]
+p1 choose @b
+p1 cast @v target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @x
+
+[actions]
+p1 choose @b
+p1 cast @g target @f target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose no
+not-offered choose yes
+
+[actions]
+p1 choose 0
+
+[expect]
+tapped @f
+
+[actions]
+p1 choose 1
+
+[expect]
+untapped @x
+
+[actions]
+p1 choose @b
+
+[expect]
+count p1 exile 3
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 order 1
+
+[expect]
+stack 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @cg
+p1 choose target @f
+p1 choose target @z
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+untapped @f
+
+[actions]
+p1 choose 2
+
+[expect]
+untapped @z
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @cv
+p1 choose target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @w
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @cm
+p1 choose target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2
+count p1 exile 3
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p3 main1
+p3 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack done
+p3 pass-to p4 main1
+
+[expect]
+tapped @w

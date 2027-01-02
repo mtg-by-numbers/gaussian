@@ -2,6 +2,7 @@
 //! decision's list, made with real steps tried and taken back inside it, is held against
 //! the one made with none, from `derived` as it is, with its memos emptied and rebuilt from zero.
 
+use super::places::copy;
 use super::views;
 use super::{Counts, Game, Layout, ScenarioTape};
 use crate::run::trials;
@@ -39,13 +40,16 @@ pub(super) fn check<G: Layout>(g: &mut Game<G>) {
     trial::arm(was);
 }
 
-/// Lets each player leave at each question, on copies of the game ([`super::leaves`]).
+/// Lets each player leave at each question, and takes each special action offered with priority, on copies of the
+/// game ([`super::leaves`], [`super::idle`]).
 fn leaves<G: Layout>(g: &mut Game<G>) {
-    let Some(dec) = pending(g).filter(|d| d.kind != ctl::DecisionKind::Priority) else {
-        return;
-    };
+    let Some(dec) = pending(g) else { return };
     if trials::first(dec.tag, &blob(g)) {
-        let (n, wrong) = super::leaves::check(g, &dec);
+        let (n, wrong) = if dec.kind == ctl::DecisionKind::Priority {
+            super::idle::check(g, &dec)
+        } else {
+            super::leaves::check(g, &dec)
+        };
         trials::left(n, wrong);
     }
 }
@@ -113,13 +117,6 @@ pub(super) fn empty_memos<G: Layout>(g: &mut Game<G>) {
     if let Some(memo) = parts.mana_potential.get_mut(at..) {
         memo.fill(0);
     }
-}
-
-/// `derived` as it is.
-pub(super) fn copy<G: Layout>(g: &mut Game<G>) -> Box<G::Derived> {
-    let mut to = G::fresh_derived();
-    G::copy_derived(&g.d, &mut to);
-    to
 }
 
 pub(super) fn blob<G: Layout>(g: &Game<G>) -> Vec<u8> {

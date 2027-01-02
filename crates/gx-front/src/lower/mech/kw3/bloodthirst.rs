@@ -65,13 +65,27 @@ fn bloodthirst_x() -> Ability {
 /// CR 702.54a: the entry with `n` counters when an opponent was dealt damage
 /// this turn.
 fn bloodthirst(n: i32) -> Ability {
+    Ability::Enter(Box::new(Entry {
+        counters: vec![(Counter::PlusOne, damaged(n))],
+        ..Entry::default()
+    }))
+}
+
+/// The counters of the bloodthirst with the mechanic arguments `x` ([`damaged`]).
+pub(in crate::lower) fn given(x: &Value) -> Option<Num> {
+    amount(x).map(damaged)
+}
+
+/// How many counters bloodthirst `n` puts (CR 702.54a), which is asked as the permanent enters, of a spell
+/// that gained the ability too (CR 614.1c, 614.12).
+fn damaged(n: i32) -> Num {
     // Wrong compile (`cr_702_real_a`): it enters with one counter, not N.
     let n = Num::Fixed(if toggle::on("bloodthirst-one-counter") {
         1
     } else {
         n
     });
-    let amount = if toggle::on("bloodthirst-unconditional") {
+    if toggle::on("bloodthirst-unconditional") {
         n
     } else {
         Num::When(
@@ -82,9 +96,5 @@ fn bloodthirst(n: i32) -> Ability {
             )),
             Box::new(n),
         )
-    };
-    Ability::Enter(Box::new(Entry {
-        counters: vec![(Counter::PlusOne, amount)],
-        ..Entry::default()
-    }))
+    }
 }

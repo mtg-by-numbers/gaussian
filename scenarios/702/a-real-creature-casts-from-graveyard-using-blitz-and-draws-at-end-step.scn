@@ -1,0 +1,45 @@
+# Four seats (CR 601.3, 702.152a): a real {1}{B} creature (Oracle id
+# 598e3ed2-659f-4400-b41d-3aee8068fba6) with Blitz {2}{B}{B}, Pay 2 life may be cast from
+# its owner's graveyard using its blitz ability alone. Casting it from the graveyard pays
+# its blitz cost (including 2 life), sacrifices it at the beginning of the next end step,
+# and draws a card when it dies.
+scenario a-real-creature-casts-from-graveyard-using-blitz-and-draws-at-end-step
+cites 702.152a
+source cr-rule 702.152a
+seats 4
+format commander
+tag cast graveyard blitz oracle multiplayer
+def "Grave Brawler" oracle 598e3ed2-659f-4400-b41d-3aee8068fba6
+def "Plain Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+turn p1 main2
+card p1 graveyard "Grave Brawler" as @dog
+card p1 library "Plain Field" as @d1
+card p1 library "Plain Field" x 5
+card p2 library "Plain Field" x 5
+card p3 library "Plain Field" x 5
+card p4 library "Plain Field" x 5
+mana p1 {2}{B}{B}
+autopay
+
+[actions]
+p1 cast @dog as yard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 38
+zone @dog graveyard
+zone @d1 hand

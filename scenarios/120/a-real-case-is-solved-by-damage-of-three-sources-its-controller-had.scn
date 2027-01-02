@@ -1,0 +1,129 @@
+# CR 120.4, 109.5, 615.1, 608.2h, 603.4: in p1's turn two sources of p1 deal damage, that of a third is prevented and a source of
+# p2 deals some: two, so the case is not solved. A turn later one of the three is sacrificed
+# before its ability resolves and still counts, also when the turn ends.
+scenario a-real-case-is-solved-by-damage-of-three-sources-its-controller-had
+cites 120.4 608.2h
+source cr-rule 120.4
+seats 4
+format commander
+tag damage this-turn end-step oracle multiplayer
+def "Mask Case" oracle 7c1eb874-97f3-463f-bf4e-4d82dcc16e69
+def "Pinger" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Salve" oracle 013c42a4-d555-46c9-9d57-b50d6b59ae9e
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "White Land" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+
+[setup]
+autopay
+card p1 battlefield "Mask Case" as @case
+card p1 battlefield "Pinger" as @ping1
+card p1 battlefield "Pinger" as @ping2
+card p1 battlefield "Pinger" as @ping3
+card p1 battlefield "Altar" as @altar
+card p1 battlefield "Red Land" x 3
+card p2 battlefield "Pinger" as @their
+card p3 battlefield "White Land"
+card p3 hand "Salve" as @salve
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @ping1
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @ping2
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @ping3
+p1 choose target p3
+p1 pass
+p2 pass
+p3 cast @salve
+p3 choose target p3
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 activate @their
+p2 choose target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p2 38
+life p3 39
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @case
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 activate @ping1
+p1 choose target p2
+p1 activate @ping2
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @ping3
+p1 choose target p4
+p1 activate @altar sacrifice @ping3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ping3 graveyard
+life p2 37
+life p3 38
+life p4 39
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @case

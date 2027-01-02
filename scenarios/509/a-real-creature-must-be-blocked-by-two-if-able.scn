@@ -1,0 +1,63 @@
+# Four seats. A real creature (Oracle id a7195e9f-53fa-4fb5-b1f1-099c0a772090) must be blocked if able, and by two
+# or more creatures if able. Both creatures of the defending player have to block it; of three, any two.
+scenario a-real-creature-must-be-blocked-by-two-if-able
+cites 509.1c
+source cr-rule 509.1c
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Stand-in Giant" oracle a7195e9f-53fa-4fb5-b1f1-099c0a772090
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Giant" as @a
+card p1 battlefield "Moss Bear" as @c
+card p2 battlefield "Moss Bear" as @g1
+card p2 battlefield "Moss Bear" as @g2
+card p2 battlefield "Moss Bear" as @g3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @c p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+done-not-offered
+offered block @g1 @c
+
+[actions]
+p2 block @g1 @c
+
+[expect]
+done-not-offered
+offered block @g2 @a
+not-offered block @g2 @c
+
+[actions]
+p2 block @g2 @a
+
+[expect]
+done-not-offered
+offered block @g3 @a
+not-offered block @g3 @c
+
+[actions]
+p2 block @g3 @a
+
+[expect]
+blocking @g1
+blocking @g2
+blocking @g3

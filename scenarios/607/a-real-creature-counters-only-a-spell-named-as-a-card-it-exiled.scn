@@ -1,0 +1,97 @@
+# The creature exiled a spark from the library of another player. A third player's card in exile was not exiled with it. The creature
+# is sacrificed for the ability, which still finds the name as it resolves.
+scenario a-real-creature-counters-only-a-spell-named-as-a-card-it-exiled
+cites 607.2a
+source cr-rule 607.2a
+seats 4
+format commander
+tag oracle multiplayer name exile linked counter target
+def "Mind Reader" oracle f606ab91-1f20-4351-acd3-6366b1895f72
+def "Tall Order" oracle 042cc9d9-ad13-401f-b2f5-c2f1558d7e44
+def "Hot Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Plain Cat" oracle 014d00fc-434a-4b06-84b2-afd930677d61
+def "Short End" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Mind Reader" as @m
+card p1 hand "Tall Order" as @g
+card p2 library "Hot Spark" as @l1
+card p2 library "Plain Cat" as @l2
+card p2 library "Plain Cat" as @l3
+card p3 exile "Short End" as @z
+card p2 hand "Hot Spark" as @a
+card p2 hand "Short End" as @k
+card p4 battlefield "Plain Bear" as @b
+mana p1 {G}{U}{U}
+mana p2 {1}{B}{B}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g target @m
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l1 exile
+zone @l3 exile
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @k target @b
+p2 cast @a target p1
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 2
+offered activate @m
+
+[actions]
+p1 activate @m ability 0
+
+[expect]
+offered choose @a
+not-offered choose @k
+
+[actions]
+p1 choose @a
+
+[expect]
+stack 3
+zone @m graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+zone @a graveyard
+life p1 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @b graveyard

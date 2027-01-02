@@ -10,12 +10,12 @@
 //! in place of `auto` the first payment window is read.
 //!
 //! Cards are the first eight characters of their Oracle id. `dear`: the spell is aimed at the
-//! creature that makes it cost {2} more. `mod` names a permanent that changes the life gained,
+//! creature that makes it cost {2} more. `28c0fd21+3` is a permanent with three counters on it. `mod` names a permanent that changes the life gained,
 //! `yard` counts cards in the player's graveyard.
 
 use std::fmt;
 
-use super::cards::Cards;
+use super::cards::{Cards, counters};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Play {
@@ -198,7 +198,7 @@ impl Board {
             Play::Use(h) => {
                 let host = cards.host(h);
                 defs.push(("Host", &host.perm.id));
-                setup += "card p1 battlefield \"Host\" as @h\n";
+                setup += &format!("card p1 battlefield \"Host\" as @h{}\n", put(h, &host.perm.holds));
                 format!("[expect]\noffered activate @h {}\n", host.ability)
             }
         };
@@ -210,7 +210,8 @@ impl Board {
             if !defs.iter().any(|d| d.0 == p) {
                 defs.push((p, &cards.perm(p).id));
             }
-            setup += &format!("card p1 battlefield \"{p}\" as @k{i}\n");
+            let marks = put(p, &cards.perm(p).holds);
+            setup += &format!("card p1 battlefield \"{p}\" as @k{i}{marks}\n");
             if let Some(aura) = &cards.perm(p).wears {
                 if !defs.iter().any(|d| d.0 == "Aura") {
                     defs.push(("Aura", aura));
@@ -266,6 +267,14 @@ impl Board {
              {format}\ntag cast mana oracle\n{defs}\n[setup]\n{setup}turn p1 main1\npriority p1\n\n{ask}",
             self.seats
         )
+    }
+}
+
+/// The counters of a permanent as the scenario puts them on it.
+fn put(word: &str, kind: &str) -> String {
+    match counters(word) {
+        0 => String::new(),
+        n => format!(" counter {kind} {n}"),
     }
 }
 

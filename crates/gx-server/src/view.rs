@@ -7,8 +7,8 @@
 //! in its hand, nobody in a library, a face-down permanent's controller
 //! only). Action codes are decoded by `gx_core::legal::operand`. Every
 //! object reference on the wire is written
-//! `{"o":slot,"card":id,...}` with `card` right after `o` and only when
-//! visible, so a test can check the bytes sent for a hidden slot.
+//! `{"o":number,"card":id,...}` with `card` right after `o` and only when
+//! visible; the number is [`Numbers`]'s, never the slot of a hidden card.
 //!
 //! Design: [17-wire-protocol.md](../../../docs/hld/17-wire-protocol.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -18,8 +18,9 @@ use gx_core::control::Topic;
 use gx_core::legal::operand::{self as legal_operand, Action, Ref};
 use gx_core::legal::{class, class_of};
 use gx_state::event::emit::commander as cmdr;
+use gx_state::event::emit::{SECRET_LINK, revealed_at_end, secret};
 use gx_state::event::stack_word;
-use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::event::{EmitStore, Event, EventKind as K, Gone};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::{CounterCell, Slot};
 use gx_state::zone::{self, ZoneKind};
@@ -29,13 +30,21 @@ use gx_view::derive::View as DView;
 use gx_view::seat_view;
 
 use crate::json::Out;
+use crate::record::Happened;
 use crate::session::{N, St};
 
 mod ask;
 mod combat;
+mod numbers;
 mod operand;
 
 pub use ask::write_ask;
+pub(crate) use ask::{About, write_given_attacks, write_share};
+pub use numbers::Numbers;
+pub(crate) use numbers::{
+    OrderRows, code_of, codes_of, has_apart_attacker, ids_of, told_order, told_order_with,
+    unknown_order,
+};
 
 /// Status bits every seat sees (`gx-view::seat_view`).
 pub use gx_view::seat_view::PUBLIC_STATUS;
@@ -71,6 +80,8 @@ pub struct For<'a> {
     pub seat: u8,
     /// Its definitions.
     pub defs: &'a mut Defs,
+    /// The number each object is told by.
+    pub nums: &'a Numbers,
 }
 
 /// Whether seat `seat` may know slot `slot`'s identity (`gx-view::seat_view`).
@@ -78,13 +89,16 @@ pub struct For<'a> {
 /// writer serves both: `PUBLIC` may know what every seat still in the game
 /// knows, `ALL` every live object.
 pub fn visible(g: &mut St, slot: usize, seat: u8) -> bool {
-    if !is_viewer(seat) {
-        return seat_view::sees_at(EmitStore::regions(g).slots, slot, seat, N);
-    }
     let r = EmitStore::regions(g);
-    let Some(s) = r.slots.get(slot) else {
-        return false;
-    };
+    let left = zone::left_seats(&r.header.seat_fields);
+    r.slots.get(slot).is_some_and(|s| knows(s, left, seat))
+}
+
+/// [`visible`] of the object in `s`, with the seats `left` out of the game.
+fn knows(s: &Slot, left: u8, seat: u8) -> bool {
+    if !is_viewer(seat) {
+        return seat_view::sees(s, seat, N);
+    }
     if !seat_view::live(s, N) {
         return false;
     }
@@ -93,7 +107,6 @@ pub fn visible(g: &mut St, slot: usize, seat: u8) -> bool {
     }
     // PUBLIC (CR 400.2): the viewer knows an object exactly when every seat
     // still in the game knows it, so nothing it is sent is hidden from a seat.
-    let left = r.header.seat_fields[4];
     (0..N as u8).all(|k| left & (1u8 << (k & 7)) != 0 || s.known & (1u8 << (k & 7)) != 0)
 }
 
@@ -127,13 +140,24 @@ pub fn hidden_from(g: &mut St, seat: u8) -> Vec<u16> {
 }
 
 /// Writes object reference `v` (an ObjRef, or a seat below 16) as member
-/// `k`: `{"o":slot,"card":id}` or `{"seat":s}`.
+/// `k`: `{"o":number,"card":id}` or `{"seat":s}`.
 pub(super) fn obj_ref(o: &mut Out, f: &mut For<'_>, k: &str, v: u32) {
+    let r = EmitStore::regions(f.g);
+    let left = zone::left_seats(&r.header.seat_fields);
+    let s = r.slots.get(usize::from(v as u16)).copied();
+    named(o, f, k, v, s.as_ref(), left);
+}
+
+/// [`obj_ref`] of an object that is, or was, `s`, with the seats `left` out of the game.
+fn named(o: &mut Out, f: &mut For<'_>, k: &str, v: u32, s: Option<&Slot>, left: u8) {
     o.obj_at(k);
     if v < SEAT_LIMIT {
         o.int("seat", i64::from(v));
     } else {
-        object(o, f, usize::from(v as u16));
+        o.int("o", f.num(usize::from(v as u16)));
+        if let Some(s) = s {
+            members(o, f, s, left);
+        }
     }
     o.end_obj();
 }
@@ -141,13 +165,17 @@ pub(super) fn obj_ref(o: &mut Out, f: &mut For<'_>, k: &str, v: u32) {
 /// The members of one object: `"o"`, then `"card"` when visible, then
 /// owner, controller, public status and damage.
 pub(super) fn object(o: &mut Out, f: &mut For<'_>, slot: usize) {
-    o.int("o", slot as i64);
-    let vis = visible(f.g, slot, f.seat);
+    o.int("o", f.num(slot));
     let r = EmitStore::regions(f.g);
-    let Some(s) = r.slots.get(slot).copied() else {
-        return;
-    };
-    if vis {
+    let left = zone::left_seats(&r.header.seat_fields);
+    if let Some(s) = r.slots.get(slot).copied() {
+        members(o, f, &s, left);
+    }
+}
+
+/// The members of [`object`] after `"o"`, of the object in `s`.
+fn members(o: &mut Out, f: &mut For<'_>, s: &Slot, left: u8) {
+    if knows(s, left, f.seat) {
         o.int("card", i64::from(s.card));
         if s.face != 0 {
             o.int("face", i64::from(s.face));
@@ -172,7 +200,10 @@ pub(super) fn object(o: &mut Out, f: &mut For<'_>, slot: usize) {
 
 /// A zone number's name and, for a seat's own zone, its seat.
 pub fn zone_name(z: u8) -> (&'static str, Option<u8>) {
-    let seat = (usize::from(z) < 3 * N).then_some(z / 3);
+    let seat = match zone::kind(z, N) {
+        ZoneKind::AttractionDeck | ZoneKind::Junkyard => Some(z % 16),
+        _ => (usize::from(z) < 3 * N).then_some(z / 3),
+    };
     let name = match zone::kind(z, N) {
         ZoneKind::Library => "library",
         ZoneKind::Hand => "hand",
@@ -181,6 +212,8 @@ pub fn zone_name(z: u8) -> (&'static str, Option<u8>) {
         ZoneKind::Stack => "stack",
         ZoneKind::Exile => "exile",
         ZoneKind::Command => "command",
+        ZoneKind::AttractionDeck => "attraction deck",
+        ZoneKind::Junkyard => "junkyard",
         ZoneKind::None => "none",
         _ => "reserved",
     };
@@ -196,9 +229,13 @@ fn zone_members(o: &mut Out, z: u8) {
 }
 
 /// The slots of zone `z`, top first.
-fn segment(g: &mut St, z: u8) -> Vec<u16> {
+pub(crate) fn segment(g: &mut St, z: u8) -> Vec<u16> {
     let r = EmitStore::regions(g);
-    zone::segment(r.order, r.zones, r.index, z).to_vec()
+    let left = zone::left_seats(&r.header.seat_fields);
+    // CR 800.4a: a spell or ability that only finishes its text is not shown.
+    let shown = |i: &u16| (r.slots.get(usize::from(*i))).is_none_or(|s| !zone::ceased(s, N, left));
+    let all = zone::segment(r.order, r.zones, r.index, z).iter();
+    all.copied().filter(shown).collect()
 }
 
 /// Writes the view as member `"view"`: header fields, each seat's public
@@ -257,13 +294,14 @@ pub fn write_view_with(o: &mut Out, f: &mut For<'_>, ch: Option<&DView<'_>>) {
         zone::command(n),
     ]);
     for z in zs {
-        let slots = segment(f.g, z);
+        let mut slots = segment(f.g, z);
         if slots.is_empty() {
             continue;
         }
         o.obj();
         zone_members(o, z);
         o.arr_at("objs");
+        f.listed(z, &mut slots);
         for slot in slots {
             o.obj();
             object(o, f, usize::from(slot));
@@ -279,7 +317,7 @@ pub fn write_view_with(o: &mut Out, f: &mut For<'_>, ch: Option<&DView<'_>>) {
 
 /// An object's board facts after its `object` members: counters
 /// `"ctr":[kind,n,...]` (inline cells, then the spill chain; public, CR
-/// 122), the host it is attached to `"att":slot` (CR 701.3, public), its
+/// 122), the host it is attached to `"att":number` (CR 701.3, public), its
 /// targets `"tg":[..]` while on the stack (CR 601.2c, announced), and,
 /// only when the seat knows the object, or it is face down (CR 708.2:
 /// its face-down characteristics are public), and it is on the battlefield,
@@ -318,12 +356,12 @@ fn board_facts(
         o.ints("ctr", ctr);
     }
     if let Some(h) = att {
-        o.int("att", i64::from(h));
+        o.int("att", f.num(usize::from(h)));
     }
     if s.zone == zone::stack(N) {
         stack_facts(o, f, &s);
     }
-    combat::write(o, cb, slot);
+    combat::write(o, f, cb, slot);
     if s.zone == zone::stack(N) && !tg.is_empty() {
         o.arr_at("tg");
         for t in tg.into_iter().filter(|&t| t != gx_core::exec::UNCHOSEN) {
@@ -394,7 +432,7 @@ fn stack_facts(o: &mut Out, f: &mut For<'_>, s: &Slot) {
     }
     let r = EmitStore::regions(f.g);
     if let Some(h) = gx_state::store::resolve(r.slots, ObjRef::from_u32(s.stack_source)) {
-        o.int("src", i64::from(h));
+        o.int("src", f.num(usize::from(h)));
     }
 }
 
@@ -468,99 +506,186 @@ fn commander_row(o: &mut Out, f: &mut For<'_>, s: usize) {
     }
 }
 
+/// Which events tell of several objects at once. The engine writes those in slot order, or in that of the combat rows,
+/// which tells hidden ones apart (CR 708.5): `numbers::run` orders them by the reader's numbers.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Together {
+    /// The order is the game's own, as on the stack (CR 405.2), or no object is named.
+    Alone,
+    /// Those of one player, who declares all of them at once (CR 508.1, 509.1).
+    Declared,
+    /// Those of one batch and kind.
+    Batch,
+    /// Those of one batch, of any of these kinds: damage dealt at once and what it does (CR 120.3, 510.2).
+    Harm,
+    /// The changes of control of one batch, with the look at a face-down permanent that follows each (CR 708.5).
+    Taken,
+    /// Those in a row on hidden objects of one owner; moves of one batch to a zone that has no order.
+    Unseen,
+}
+
 /// The wire name of an event kind seats are sent, `None` for the kinds no
 /// seat is sent (frame bookkeeping, effect records, designations, history:
 /// engine internals or values a hidden choice may carry).
 pub const fn wire_name(k: K) -> Option<&'static str> {
+    match told_as(k) {
+        Some((name, _)) => Some(name),
+        None => None,
+    }
+}
+
+/// [`wire_name`], and how events of the kind that come several at once are told: a kind seats are sent has to say it.
+pub(crate) const fn told_as(k: K) -> Option<(&'static str, Together)> {
+    use Together::{Alone, Batch, Declared, Harm, Taken, Unseen};
     Some(match k {
-        K::ZoneMove => "move",
-        K::Draw => "draw",
-        K::Shuffle => "shuffle",
-        K::Reveal => "reveal",
-        K::LookAt => "look",
-        K::Tap => "tap",
-        K::Untap => "untap",
-        K::PhaseOut => "phase_out",
-        K::PhaseIn => "phase_in",
-        K::TurnFaceUp => "face_up",
-        K::TurnFaceDown => "face_down",
-        K::SetFace => "set_face",
-        K::Attach => "attach",
-        K::Unattach => "unattach",
-        K::ControlChange => "control",
-        K::AddCounters => "add_counters",
-        K::RemoveCounters => "remove_counters",
-        K::GainLife => "gain_life",
-        K::LoseLife => "lose_life",
-        K::MarkDamage => "mark_damage",
-        K::DamageDealt => "damage",
-        K::AddMana => "add_mana",
-        K::SpendMana => "spend_mana",
-        K::EmptyPool => "empty_pool",
-        K::PushSpell => "cast",
-        K::PushAbility => "ability",
-        K::PopStack => "resolve",
-        K::CastCommitted => "cast_done",
-        K::TurnBegin => "turn",
-        K::StepBegin => "step",
-        K::PriorityTo => "priority",
-        K::DeclareAttacker => "attack",
-        K::DeclareBlocker => "block",
-        K::RemoveFromCombat => "leave_combat",
-        K::Chance => "chance",
-        K::SeatLeaves => "seat_leaves",
-        K::GameOver => "game_over",
+        K::ZoneMove => ("move", Unseen),
+        K::Draw => ("draw", Unseen),
+        K::Shuffle => ("shuffle", Alone),
+        K::Reveal => ("reveal", Unseen),
+        K::LookAt => ("look", Unseen),
+        K::Tap => ("tap", Batch),
+        K::Untap => ("untap", Batch),
+        K::PhaseOut => ("phase_out", Batch),
+        K::PhaseIn => ("phase_in", Batch),
+        K::TurnFaceUp => ("face_up", Batch),
+        K::TurnFaceDown => ("face_down", Unseen),
+        K::SetFace => ("set_face", Batch),
+        K::Attach => ("attach", Batch),
+        K::Unattach => ("unattach", Batch),
+        K::ControlChange => ("control", Taken),
+        K::AddCounters => ("add_counters", Harm),
+        K::RemoveCounters => ("remove_counters", Harm),
+        K::GainLife => ("gain_life", Harm),
+        K::LoseLife => ("lose_life", Harm),
+        K::MarkDamage => ("mark_damage", Harm),
+        K::DamageDealt => ("damage", Harm),
+        K::AddMana => ("add_mana", Alone),
+        K::SpendMana => ("spend_mana", Alone),
+        K::EmptyPool => ("empty_pool", Alone),
+        K::PushSpell => ("cast", Alone),
+        K::PushAbility => ("ability", Alone),
+        K::PopStack => ("resolve", Alone),
+        K::CastCommitted => ("cast_done", Alone),
+        K::TurnBegin => ("turn", Alone),
+        K::StepBegin => ("step", Alone),
+        K::PriorityTo => ("priority", Alone),
+        K::DeclareAttacker => ("attack", Declared),
+        K::DeclareBlocker => ("block", Declared),
+        K::RemoveFromCombat => ("leave_combat", Batch),
+        K::Chance => ("chance", Alone),
+        // Only an answer that is shown ([`is_sent`]); all of one reveal name the same spell or ability.
+        K::LinkSet => ("chose", Alone),
+        K::SeatLeaves => ("seat_leaves", Alone),
+        K::GameOver => ("game_over", Alone),
         _ => return None,
     })
 }
 
-/// Writes event `ev` for `f.seat` as an array element; `false` (nothing
-/// written) for a kind no seat is sent. Operands go out only where 03's
+/// The row of a `LinkSet`.
+const fn shown(ev: &Event) -> u16 {
+    (ev.b >> 16) as u16
+}
+
+/// Whether seats are sent `ev` at all.
+pub(crate) fn is_sent(ev: &Event) -> bool {
+    ev.event_kind().is_some_and(|k| match k {
+        // The end of a combat that every creature had left names none (CR 511.3).
+        K::RemoveFromCombat => ev.a != 0,
+        // CR 101.4: a secret choice once all are revealed, and no other record.
+        K::LinkSet => ev.b as u16 == SECRET_LINK && shown(ev) & secret::SHOWN != 0,
+        k => wire_name(k).is_some(),
+    })
+}
+
+/// Writes event `h` for `f.seat` as an array element; `false` (nothing
+/// written) for a kind no seat is sent. An object is written as the event
+/// left it, and named to who knew it then (CR 400.2, 701.20a; [`Happened`]). Operands go out only where 03's
 /// payload makes them public: a shuffle's new order, a reveal's seat mask
 /// beyond the object, and every record id stay home.
-pub fn write_event(o: &mut Out, f: &mut For<'_>, ev: &Event) -> bool {
-    let Some(k) = ev.event_kind() else {
+pub fn write_event(o: &mut Out, f: &mut For<'_>, h: &Happened) -> bool {
+    let ev = &h.ev;
+    let Some(k) = ev.event_kind().filter(|_| is_sent(ev)) else {
         return false;
     };
     let Some(name) = wire_name(k) else {
         return false;
     };
-    // The end of a combat that every creature had left names none (CR 511.3).
-    if k == K::RemoveFromCombat && ev.a == 0 {
-        return false;
-    }
     o.obj();
     o.str("k", name);
     if ev.seat() < 15 {
         o.int("seat", i64::from(ev.seat()));
     }
-    operands(o, f, k, ev);
+    operands(o, f, k, h);
     o.end_obj();
     true
 }
 
-fn operands(o: &mut Out, f: &mut For<'_>, k: K, ev: &Event) {
-    let c = ev.c();
+/// The card that lay face down and is revealed as it leaves the game with its owner (CR 708.9, 702.143f, 800.4a):
+/// its slot is empty after the move, so the move itself names it.
+fn revealed_as_it_left(ev: &Event) -> Option<u16> {
+    match ev.gone() {
+        Some(Gone::Revealed(card)) => Some(card),
+        _ => None,
+    }
+}
+
+/// CR 708.9, 702.143f: the face-down permanents and spells and the foretold cards, which the end of the game
+/// revealed, as `shown`.
+fn shown_at_the_end(o: &mut Out, f: &mut For<'_>) {
+    let mut down = segment(f.g, zone::battlefield(N));
+    down.extend(segment(f.g, zone::stack(N)));
+    down.extend(segment(f.g, zone::exile(N)));
+    let r = EmitStore::regions(f.g);
+    down.retain(|&i| revealed_at_end(r.slots, i.into(), (r.links, r.links_free), N));
+    if down.is_empty() {
+        return;
+    }
+    o.arr_at("shown");
+    for slot in down {
+        o.obj();
+        object(o, f, usize::from(slot));
+        o.end_obj();
+    }
+    o.end_arr();
+}
+
+fn operands(o: &mut Out, f: &mut For<'_>, k: K, h: &Happened) {
+    let (ev, c) = (&h.ev, h.ev.c());
+    let [a, b] = &h.objs;
     match k {
         K::ZoneMove => {
-            obj_ref(o, f, "obj", obj_of(ev.a));
+            match revealed_as_it_left(ev) {
+                Some(card) => {
+                    o.obj_at("obj");
+                    o.int("o", f.num(usize::from(ev.a as u16)));
+                    o.int("card", i64::from(card));
+                    f.defs.saw(card);
+                    o.end_obj();
+                }
+                None => named(o, f, "obj", obj_of(ev.a), a.as_ref(), h.left),
+            }
+            if let Some(was) = f.nums.was(f.seat, ev.a as u16) {
+                o.int("was", i64::from(was));
+            }
             let (to, _) = zone::unpack_dest(c);
             o.obj_at("to");
             zone_members(o, to);
             o.end_obj();
             o.int("cause", i64::from(ev.cause));
         }
-        K::Draw if ev.a != u32::MAX && ev.a != 0 => obj_ref(o, f, "obj", obj_of(ev.a)),
+        K::Draw if ev.a != u32::MAX && ev.a != 0 => {
+            named(o, f, "obj", obj_of(ev.a), a.as_ref(), h.left)
+        }
         K::Attach | K::DeclareAttacker | K::DeclareBlocker | K::MarkDamage => {
-            obj_ref(o, f, "obj", obj_of(ev.a));
-            obj_ref(o, f, "with", ev.b);
+            named(o, f, "obj", obj_of(ev.a), a.as_ref(), h.left);
+            named(o, f, "with", ev.b, b.as_ref(), h.left);
             if k == K::MarkDamage {
                 o.int("n", i64::from(c));
             }
         }
         K::DamageDealt => {
-            obj_ref(o, f, "obj", obj_of(ev.a));
-            obj_ref(o, f, "with", ev.b);
+            named(o, f, "obj", obj_of(ev.a), a.as_ref(), h.left);
+            named(o, f, "with", ev.b, b.as_ref(), h.left);
             o.int("n", i64::from(c));
             o.bool("combat", ev.flags() & 1 != 0);
         }
@@ -569,31 +694,55 @@ fn operands(o: &mut Out, f: &mut For<'_>, k: K, ev: &Event) {
         }
         K::AddMana | K::SpendMana | K::AddCounters | K::RemoveCounters | K::StepBegin => {
             if matches!(k, K::AddCounters | K::RemoveCounters) {
-                obj_ref(o, f, "obj", ev.a);
+                named(o, f, "obj", ev.a, a.as_ref(), h.left);
                 if ev.b != 0 {
-                    obj_ref(o, f, "source", ev.b);
+                    named(o, f, "source", ev.b, b.as_ref(), h.left);
                 }
             }
             o.int("n", i64::from(c));
         }
-        K::PushAbility => {
-            obj_ref(o, f, "obj", obj_of(ev.a));
-            obj_ref(o, f, "with", ev.b);
-        }
+        K::PushAbility => push_ability_operands(o, f, ev, a.as_ref(), b.as_ref(), h.left),
         K::Chance => {
             o.int("bound", i64::from(ev.a));
-            o.int("value", i64::from(ev.b));
+            // CR 401.4, 701.24a: the value of a draw that orders hidden cards would tell their order.
+            if ev.cause != gx_state::event::Purpose::Order as u8 {
+                o.int("value", i64::from(ev.b));
+            }
             o.int("cause", i64::from(ev.cause));
         }
-        K::SeatLeaves | K::GameOver => {
+        K::LinkSet => {
+            o.int("seat", i64::from(secret::seat(shown(ev))));
+            named(o, f, "obj", obj_of(ev.a), a.as_ref(), h.left);
+            o.int("n", i64::from(shown(ev) & secret::ANSWER));
+        }
+        K::SeatLeaves => {
             o.int("seats", i64::from(ev.b));
         }
+        K::GameOver => {
+            o.int("seats", i64::from(ev.b));
+            shown_at_the_end(o, f);
+        }
         K::PopStack | K::SetFace => {
-            obj_ref(o, f, "obj", obj_of(ev.a));
+            named(o, f, "obj", obj_of(ev.a), a.as_ref(), h.left);
             o.int("cause", i64::from(ev.cause));
         }
         K::Shuffle | K::EmptyPool | K::TurnBegin | K::PriorityTo => {}
-        _ => obj_ref(o, f, "obj", obj_of(ev.a)),
+        _ => named(o, f, "obj", obj_of(ev.a), a.as_ref(), h.left),
+    }
+}
+
+/// Operands of `PushAbility`: always `"obj"`, and `"with"` only when its source resolves live.
+fn push_ability_operands(
+    o: &mut Out,
+    f: &mut For<'_>,
+    ev: &Event,
+    a: Option<&Slot>,
+    b: Option<&Slot>,
+    left: u8,
+) {
+    named(o, f, "obj", obj_of(ev.a), a, left);
+    if b.is_some() {
+        named(o, f, "with", ev.b, b, left);
     }
 }
 
@@ -614,6 +763,7 @@ pub const fn action_name(a: Action) -> &'static str {
         Action::Suspend { .. } => "suspend",
         Action::Foretell { .. } => "foretell",
         Action::Plot { .. } => "plot",
+        Action::EndEffect { .. } => "end_effect",
         Action::Mana { .. } => "mana",
         Action::Cast { .. } => "cast",
         Action::Activate { .. } => "activate",
@@ -631,8 +781,28 @@ pub const fn action_name(a: Action) -> &'static str {
 /// structured description (source object, target, cost), decoded by
 /// `gx_core::legal::operand`.
 pub fn write_option(o: &mut Out, f: &mut For<'_>, prog: &dyn Program, code: u32, topic: Topic) {
+    let orders = match legal_operand::decode(code) {
+        Action::Order { row } => numbers::OrderRows::of_row(f.g, f.nums, f.seat, row),
+        _ => None,
+    };
+    write_option_with(o, f, prog, code, topic, orders.as_ref());
+}
+
+/// [`write_option`] reusing a per-question [`OrderRows`] mapping so waiting
+/// triggers are not scanned once per option.
+pub(crate) fn write_option_with(
+    o: &mut Out,
+    f: &mut For<'_>,
+    prog: &dyn Program,
+    code: u32,
+    topic: Topic,
+    orders: Option<&OrderRows>,
+) {
     o.obj();
-    o.int("id", i64::from(code));
+    o.int(
+        "id",
+        i64::from(numbers::told_code_with(f, code, topic, orders)),
+    );
     let act = legal_operand::decode(code);
     o.str("act", action_name(act));
     match act {
@@ -641,10 +811,25 @@ pub fn write_option(o: &mut Out, f: &mut For<'_>, prog: &dyn Program, code: u32,
         | Action::Suspend { slot }
         | Action::Foretell { slot }
         | Action::Plot { slot }
+        | Action::EndEffect { slot }
         | Action::Cast { slot, .. } => {
             src(o, f, slot);
             if class_of(code) == class::CAST {
                 cost(o, f.g, prog, slot);
+            }
+            // The same land with another of the permissions that cover it (CR 601.3).
+            if let Action::PlayLand {
+                permit: n @ 1.., ..
+            } = act
+            {
+                o.int("permit", i64::from(n));
+            }
+            // The same plot for the cost a rule gives the card (CR 702.170a).
+            let kind = gx_core::control::land::split(gx_core::legal::arg_of(code)).1;
+            if matches!(act, Action::Plot { .. })
+                && u32::from(kind) == gx_core::control::land::action::GIVEN_PLOT
+            {
+                o.int("permit", 1);
             }
         }
         Action::Mana { slot, ability } | Action::Activate { slot, ability } => {
@@ -657,22 +842,67 @@ pub fn write_option(o: &mut Out, f: &mut For<'_>, prog: &dyn Program, code: u32,
         }
         Action::Block { slot, attacker_row } => {
             src(o, f, slot);
-            o.int("attacker_row", i64::from(attacker_row));
+            let row = numbers::told_row(f, attacker_row);
+            o.int("attacker_row", i64::from(row));
+            if let Some(a) = combat::attacker(f.g, attacker_row) {
+                obj_ref(o, f, "attacker", obj_of(u32::from(a)));
+            }
         }
         Action::Choose { n } => operand::choose(o, f, n, topic),
         Action::Order { row } => {
-            o.int("n", i64::from(row));
-            let src = EmitStore::regions(f.g)
-                .pending
-                .get(row as usize)
-                .map(|p| p.source);
-            if let Some(v) = src {
-                obj_ref(o, f, "src", obj_of(v));
-            }
+            let told = orders.map_or(row, |m| m.told(row));
+            o.int("n", i64::from(told));
+            write_order_source(o, f, row);
         }
         _ => {}
     }
     o.end_obj();
+}
+
+/// `"src"` of a pending trigger option: follows the object (`resolve`), or falls back to LKI +
+/// its departed told number when the source has left its zone; writes nothing when `p.source == 0`
+/// or no live/LKI record exists.
+fn write_order_source(o: &mut Out, f: &mut For<'_>, row: u32) {
+    let source = EmitStore::regions(f.g)
+        .pending
+        .get(row as usize)
+        .map(|p| p.source)
+        .filter(|&v| v != 0);
+    let Some(v) = source else {
+        return;
+    };
+    let live = gx_state::store::resolve(EmitStore::regions(f.g).slots, ObjRef::from_u32(v));
+    if let Some(slot) = live {
+        obj_ref(o, f, "src", obj_of(u32::from(slot)));
+        return;
+    }
+    if let Some((card, own, ctl)) = lki_of(f.g, v)
+        && let Some((num, was_known)) = f.nums.past(f.seat, v)
+    {
+        o.obj_at("src");
+        o.int("o", i64::from(num));
+        if was_known && card != 0 {
+            o.int("card", i64::from(card));
+            f.defs.saw(card);
+        }
+        o.int("own", i64::from(own));
+        o.int("ctl", i64::from(ctl));
+        o.end_obj();
+    }
+}
+
+/// Last-known `(card, owner, controller)` for departed object `obj` (packed `ObjRef`).
+fn lki_of(g: &mut St, obj: u32) -> Option<(u16, u8, u8)> {
+    let r = EmitStore::regions(g);
+    let l = r.lki.iter().enumerate().find_map(|(k, l)| {
+        let used = r
+            .lki_free
+            .get(k / 32)
+            .is_some_and(|w| w & (1 << (k % 32)) == 0);
+        (used && l.old == obj).then_some(l)
+    })?;
+    let e = chars::from_bytes(&l.chars_copy);
+    Some((e.copy as u16, l.owner(), l.controller()))
 }
 
 /// `"src"`: the action's object.
@@ -739,7 +969,10 @@ pub fn write_defs(o: &mut Out, defs: &mut Defs, prog: &dyn Program, names: &[Str
         }
         o.int("types", i64::from(face.types));
         o.int("super", i64::from(face.supertypes));
-        o.int("colours", i64::from(face.colours));
+        o.int(
+            "colours",
+            i64::from(face.colours & !gx_prog::cda::COLOURS_BY_ABILITY),
+        );
         o.int("kw", face.keywords as i64);
         o.int("p", i64::from(face.power));
         o.int("t", i64::from(face.toughness));

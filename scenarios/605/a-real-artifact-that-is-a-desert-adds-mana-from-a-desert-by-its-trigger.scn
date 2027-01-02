@@ -1,0 +1,48 @@
+# A sorcery for {X}{R}{R} makes a Treasure for each mana from a Desert spent to cast it. Its player's artifacts are lands
+# and their lands Deserts, so the {R} that an artifact adds whenever a Mountain is tapped for mana is from a Desert too. One
+# Mountain pays for it with X = 0, two Treasures come, and the {G} that is from no Desert stays. A spell of {1}{R} can take
+# either.
+scenario a-real-artifact-that-is-a-desert-adds-mana-from-a-desert-by-its-trigger
+cites 605.4a
+source cr-rule 605.4a
+seats 4
+format commander
+tag mana payment cast oracle multiplayer
+def "Red Gauntlet" oracle d38ad188-515e-4865-a0ed-5d0fd4c7b453
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Desert Queen" oracle 7811b50d-af76-43cd-8753-43cf65fbefa3
+def "Metal Bender" oracle fbfef028-b10c-4ade-9503-d9af5b0c211b
+def "Rich Strike" oracle 76dc9452-4e81-4152-bb4d-cdec6db767ed
+def "Red Spark" oracle 21465dcd-c93a-4a2c-ae10-e22ebd5cae2f
+
+[setup]
+autopay
+card p1 battlefield "Desert Queen" as @q
+card p1 battlefield "Metal Bender" as @b
+card p1 battlefield "Red Gauntlet" as @g tapped
+card p1 battlefield "Red Land" as @m
+card p1 hand "Rich Strike" as @s
+card p1 hand "Red Spark" as @t
+mana p1 {G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+castable @s
+castable @t
+
+[actions]
+p1 cast @s x 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @m
+pool p1 1
+tokens p1 2

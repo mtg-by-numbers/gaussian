@@ -198,97 +198,36 @@ pub fn asked_plan<G: EmitStore>(g: &mut G, at: u16) -> Option<crate::cost::WideP
     crate::cost::WidePips::from_slice(r.frames.get(i..i + 9))
 }
 
-/// The restricted-mana `admit` mask for the `Cast` or `Activate` frame at
-/// byte `at` of the control stack (CR 106.6, 106.6a; read-only, for a
-/// session's `"owed"` readout). Returns `0` when `!prog.has_restricted_mana()`,
-/// when no `Cast` or `Activate` frame sits at `at`, and for a cost-only
-/// `Activate` frame (Ward, a `PAY_COST`, a turn-face-up): those pay a cost an
-/// instruction makes, which is no activated ability (CR 116.2b, 708.7, 118.12).
+/// The `admit` mask for the `Cast` or `Activate` frame at byte `at` of the control
+/// stack (read-only, for a session's `"owed"` readout): how a cast lets mana be
+/// spent (CR 609.4b), and the restricted mana it admits (CR 106.6, 106.6a). No
+/// restricted mana when `!prog.has_restricted_mana()`, when no `Cast` or `Activate`
+/// frame sits at `at`, and for a cost-only `Activate` frame (Ward, a `PAY_COST`, a
+/// turn-face-up): those pay a cost an instruction makes, which is no activated
+/// ability (CR 116.2b, 708.7, 118.12).
 pub fn asked_admit<G: EmitStore>(
     g: &mut G,
     ch: Option<&gx_view::derive::View<'_>>,
     prog: &dyn gx_view::derive::Program,
     at: u16,
 ) -> u128 {
-    if !prog.has_restricted_mana() {
-        return 0;
-    }
-    let (kind, slot, s, flags, on_bf) = {
-        let r = g.regions();
-        let Some(f) = super::super::frame_at(r.frames, r.control.used, at) else {
-            return 0;
-        };
-        let Some(ob) = r
-            .frames
-            .get(usize::from(at) + OBJ..usize::from(at) + OBJ + 4)
-        else {
-            return 0;
-        };
-        let mut buf = [0u8; 4];
-        buf.copy_from_slice(ob);
-        let o = ObjRef::from_u32(u32::from_le_bytes(buf));
-        let Some(s) = r.slots.get(usize::from(o.slot)).copied() else {
-            return 0;
-        };
-        let flags = r.frames.get(usize::from(at) + FLAGS).copied().unwrap_or(0);
-        let on_bf = s.zone == gx_state::zone::battlefield(r.n);
-        (f.kind, o.slot, s, flags, on_bf)
-    };
-    let list = prog.mana_subtypes();
-    match kind {
-        FrameKind::Cast => {
-            let face_down = s.status & gx_state::zone::status::FACE_DOWN != 0
-                || s.cast_as == gx_state::event::emit::cast_as::FACE_DOWN;
-            if face_down {
-                let types = prog.face_down(s.down).types;
-                return crate::control::admit::mask(Some(types), None, &[], list)
-                    | crate::control::admit::prop::bits(
-                        list,
-                        crate::control::admit::prop::Props::DOWN,
-                    );
-            }
-            let face = prog.face(s.card, s.face);
-            let subs = prog.subtypes(s.card, s.face);
-            let mut m = crate::control::admit::mask(Some(face.types), None, &subs, list);
-            m |= crate::control::admit::prop::spell_bits(
-                list,
-                ch.and_then(|v| gx_view::chars::get(v, usize::from(slot)))
-                    .as_ref(),
-                &face,
-            );
-            let changeling = match ch.and_then(|v| gx_view::chars::get(v, usize::from(slot))) {
-                Some(e) => e.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0,
-                None => face.keywords & gx_view::chars::kw::CHANGELING != 0,
-            };
-            // A printed face has at most four types: never a stall.
-            m |= crate::control::admit::typed_bits(prog, face.types, &subs, changeling, false)
-                .unwrap_or(0);
-            if changeling {
-                for (k, &e) in list.iter().take(64).enumerate() {
-                    let id = crate::control::admit::entry_id(e);
-                    if id != 0
-                        && prog.is_creature_subtype(id)
-                        && crate::control::admit::entry_admits(e, face.types)
-                    {
-                        m |= 1u128 << (64 + k as u32);
-                    }
-                }
-            }
-            m
-        }
-        FrameKind::Activate => {
-            if flags & super::super::activate::flag::COST_ONLY != 0 {
-                return crate::control::admit::cost_only_mask(list);
-            }
-            let e = ch.and_then(|v| gx_view::chars::get(v, usize::from(slot)));
-            let t = e
-                .as_ref()
-                .map_or_else(|| prog.face(s.card, s.face).types, gx_view::chars::types);
-            let typed = crate::control::admit::typed_ability(prog, e.as_ref(), on_bf);
-            typed | crate::control::admit::mask_ability(t, on_bf, &[], list)
+    let r = g.regions();
+    let how = match super::super::frame_at(r.frames, r.control.used, at) {
+        Some(f) if f.kind == FrameKind::Cast && f.pc >= super::stage::MANA => {
+            super::total::locked_as(r.frames, f)
         }
         _ => 0,
+    };
+    if !prog.has_restricted_mana() {
+        return how;
     }
+    let r = g.regions();
+    let Some(f) = super::super::frame_at(r.frames, r.control.used, at) else {
+        return how;
+    };
+    // More than five creature types: the frame that pays reports the stall.
+    how | crate::control::admit::frame_mask(prog, (r.n, &*r.slots, &*r.frames), ch, f, 0)
+        .unwrap_or(0)
 }
 
 /// A `Choose`-class decision for the caster, posed by this frame.

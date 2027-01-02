@@ -3,7 +3,7 @@
 //! (CR 303.4g).
 //!
 //! An Aura spell enters attached to its target (CR 608.3c: the resolution
-//! stages an `Attach` row beside the move). Any other move of an Aura card
+//! asks [`fits`] and stages an `Attach` row beside the move). Any other move of an Aura card
 //! onto the battlefield carries no `Attach` row; when no permanent on the
 //! battlefield and no player is legal for its enchant ability (the attach
 //! legality of `gx_view::sba_cand::attach::host_fits`: its enchant
@@ -76,6 +76,15 @@ pub(crate) fn host_pending(ev: &Event) -> bool {
     kind_of(ev.kind) == Some(K::Attach) && ev.b == HOST_PENDING
 }
 
+/// Whether `ev` waits for a player or permanent that is chosen from a list made as it is asked: the host of an
+/// Aura ([`host_pending`]), what an entering creature attacks (CR 508.4; `act::joins`), or the card that goes into a
+/// library next (CR 401.4;
+/// `act::placed`). All are asked under
+/// [`HOST_TAG`].
+pub(crate) fn object_pending(ev: &Event) -> bool {
+    host_pending(ev) || crate::act::placed::is(ev) || crate::act::joins::asked(ev)
+}
+
 /// Whether seat `seat`, still in the game by the mask `live`, is a legal player
 /// for the Aura `e` (its controller set as for [`fits`]) to enchant (CR 303.4f,
 /// 702.5d). Engine point `aura-host-permanents-only`: wrong, no player is.
@@ -90,6 +99,20 @@ pub(crate) fn seat_fits(
         && !gx_state::mutant::on("aura-host-permanents-only")
 }
 
+/// The seats still in the game that have no protection from the Aura `e` of the object `me` (CR 303.4g,
+/// 702.16c, 800.4a): the mask [`seat_fits`] takes.
+pub(crate) fn open_seats<G: EmitStore + Source>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    prog: &dyn Program,
+    (e, me): (&gx_state::store::d06_layers::ChEntry, u32),
+) -> u8 {
+    let barred = crate::control::player_rules::protected_seats(prog, g, v, &(*e, me));
+    let at = core::mem::offset_of!(store::d13_multiplayer::SeatHeader, left);
+    let left = (g.regions().header.seat_fields.get(at)).map_or(0, |b| *b);
+    !(left | barred)
+}
+
 /// Whether the permanent in slot `h` is a legal object for the Aura `e`
 /// (`e`'s controller already set to the one it enters under) to enchant:
 /// phased in, not the Aura itself (`si`), and passing
@@ -97,7 +120,10 @@ pub(crate) fn seat_fits(
 /// control", protection; CR 303.4f, 702.16c).
 pub(crate) fn fits<B: ?Sized>(
     r: &gx_state::event::emit::Regions<'_, B>,
-    v: &gx_view::derive::View<'_>,
+    (v, patches): (
+        &gx_view::derive::View<'_>,
+        &[gx_state::store::d11_copy_faces::Patch],
+    ),
     prog: &dyn Program,
     (si, e): (usize, &gx_state::store::d06_layers::ChEntry),
     h: usize,
@@ -120,14 +146,14 @@ pub(crate) fn fits<B: ?Sized>(
     } else {
         chars::chosen::Marks::EMPTY
     };
-    gx_view::sba_cand::attach::host_fits(prog, e, &he, chosen)
+    gx_view::sba_cand::attach::host_fits(prog, (r.slots, v, patches), (si, h), e, &he, chosen)
 }
 
 /// Whether non-`Create`, non-`Cease` `ZoneMove` `ev` puts an Aura card onto
 /// the battlefield face up with no `Attach` row for the object it makes: the
 /// moves [`outcome`] tests (CR 303.4g). A face-down entry is a 2/2 creature,
 /// no Aura (CR 708.2a).
-pub(super) fn is_entry<G: EmitStore + ?Sized>(
+pub(crate) fn is_entry<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     events: &[Event],
@@ -170,6 +196,23 @@ pub(super) fn is_entry<G: EmitStore + ?Sized>(
     !events
         .iter()
         .any(|r| kind_of(r.kind) == Some(K::Attach) && r.a == me)
+}
+
+/// Whether the Aura that the entry `ev` ([`is_entry`]) puts onto the battlefield would stay where it is, with
+/// nothing to enchant (CR 303.4g): asked of a card that is offered for such a put, before the pick.
+pub(crate) fn stays<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    ev: &Event,
+) -> Result<bool, ReplError>
+where
+    G::Derived: Buffer,
+{
+    Ok(matches!(
+        decide(g, d, pcx, ev, None)?,
+        Outcome::Stay | Outcome::To(_)
+    ))
 }
 
 /// What staging does with row `ev` of `events` (CR 303.4g): [`Outcome::Keep`]
@@ -282,22 +325,14 @@ where
     if let Some(v) = copy {
         e = copy_entry(pcx.prog, v, seat);
     }
+    let open = open_seats(g, &v, pcx.prog, (&e, ev.a));
+    let r = g.regions();
+    let patches = &*r.patches;
     let bf = zone::battlefield(r.n);
     let any_host = zone::segment(r.order, r.zones, r.index, bf)
         .iter()
-        .any(|&h| fits(&r, &v, pcx.prog, (si, &e), usize::from(h)))
-        || {
-            let left = r
-                .header
-                .seat_fields
-                .get(core::mem::offset_of!(
-                    store::d13_multiplayer::SeatHeader,
-                    left
-                ))
-                .copied()
-                .unwrap_or(0);
-            (0..r.n as u8).any(|s| seat_fits(pcx.prog, !left, &e, s))
-        };
+        .any(|&h| fits(&r, (&v, patches), pcx.prog, (si, &e), usize::from(h)))
+        || (0..r.n as u8).any(|s| seat_fits(pcx.prog, open, &e, s));
     // The wrong engine lets the Aura enter with nothing to enchant.
     if any_host {
         // CR 303.4f: its controller-to-be chooses the host as it enters. The

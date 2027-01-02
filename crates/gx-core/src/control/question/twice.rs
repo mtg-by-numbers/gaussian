@@ -15,6 +15,7 @@ use super::super::activate::{ability_of, each, mana_mask};
 use super::super::cast::costmods::eased::Price;
 use super::listed::play_as;
 use super::listing::Purse;
+use super::packed::OTHER;
 use super::*;
 
 /// The most ways to pay its symbols a play is asked about with.
@@ -36,32 +37,55 @@ pub(in crate::control) fn purse<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     Purse::new(cx, seat).ok().map(Purse::half)
 }
 
-/// The engine points that make the count pay with one thing twice. While one is on the judge is not
-/// asked, so that its scenario still tests the count.
+/// The engine points that make the count pay with one thing twice, or miscount what a cost part can take.
+/// While one is on neither the judge nor the search is asked, so that its scenario still tests the count.
 #[cfg(debug_assertions)]
 const COUNT: &[&str] = &[
     "act-cost-leg-unreserved",
     "act-read-sacrifice-unreserved",
     "act-tap-leg-unreserved",
+    "behold-counts-itself",
+    "cast-behold-no-hand",
     "cast-cost-leg-again-unkept",
+    "cast-sacrifice-leg-unreserved",
     "convoke-pays-mana-ability-cost",
-    "cost-choice-sacrifice-unreserved",
+    "cost-with-mana-takes-what-is-taken",
+    "coupled-sacked-source-adds",
     "coupled-takers-beside-tap-pay",
+    "discard-cost-exiles-the-card",
     "hand-leg-takes-the-cost-card",
     "improvise-and-ability-both",
     "many-plain-taps-unpaired",
+    "one-card-pays-two-discards",
     "outer-tap-leg-unread",
+    "sac-leg-feeds-tap-filter",
+    "sacrifice-cost-exiles-the-permanent",
+    "sacrifice-cost-needs-an-untapped-one",
     "tap-alt-fodder-keeps-mana",
     "tap-cost-helper-counted-twice",
     "tap-cost-source-keeps-mana",
+    "tap-cost-takes-a-tapped-permanent",
     "tap-pair-helpers-not-taken",
     "tap-pair-keeps-plain-unit",
     "tap-pay-beside-own-sacrifice",
     "tap-pay-beside-sacrificed-victim",
     "tap-sac-source-also-helps",
+    "two-discard-costs-take-one",
+    "two-exile-costs-take-one",
+    "two-sacrifice-costs-take-one",
+    "two-tap-costs-take-one",
+    "x-discard-unbounded",
+    "x-exile-unbounded",
+    "x-life-unbounded",
+    "x-sacrifice-unbounded",
 ];
 #[cfg(not(debug_assertions))]
 const COUNT: &[&str] = &[];
+
+/// Whether a wrong engine is on whose count pays with one thing twice, or decides alone.
+pub(in crate::control) fn count_alone() -> bool {
+    gx_state::mutant::on("listing-counts-one-thing-twice") || gx_state::mutant::one_of(COUNT)
+}
 
 /// What a play takes besides mana that a mana ability could take too.
 #[derive(Clone, Copy, Debug, Default)]
@@ -77,9 +101,10 @@ pub(in crate::control) struct Takes {
 impl Takes {
     /// These and what the cost part `l` takes.
     pub(in crate::control) fn and(mut self, l: &Leg) -> Self {
-        if mixed::takes(l.kind) {
+        // What is only shown or gets counters is taken too: it has to be there still (CR 701.4a, 701.20a).
+        if l.part().picked() {
             self.objects = true;
-            self.n = self.n.saturating_add(l.n.into());
+            self.n = self.n.saturating_add(l.picks().into());
         }
         if l.kind == leg::LIFE {
             self.life = self.life.saturating_add(l.n.into());
@@ -293,8 +318,7 @@ pub(in crate::control) fn refuses<
     price: Option<Price>,
     purse: &mut Purse,
 ) -> bool {
-    // Engine point (wrong): the count decides alone.
-    if gx_state::mutant::on("listing-counts-one-thing-twice") || gx_state::mutant::one_of(COUNT) {
+    if count_alone() {
         return false;
     }
     let ways = symbols
@@ -303,12 +327,12 @@ pub(in crate::control) fn refuses<
     let Some(ways) = ways.filter(|n| *n <= WAYS) else {
         return false;
     };
-    for way in 0..2 {
+    for way in 0..OTHER {
         for nth in 0..ways {
             let choices = choices(symbols, nth);
             match ask(cx, seat, code, (way, choices), price, purse) {
                 // A cost with no choice is paid one way.
-                Err(Skip::NoPlay) if way == 1 => return true,
+                Err(Skip::NoPlay) if way != 0 => return true,
                 Ok(Answer::No) => {}
                 // Engine point (wrong): what the judge does not know is a no.
                 Ok(Answer::Unknown(_)) if gx_state::mutant::on("listing-doubt-hides-a-play") => {}
@@ -337,6 +361,11 @@ fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(Answer::Unknown(Why::Budget));
     }
     Ok(purse.says(a))
+}
+
+/// How many ways there are to pay `symbols` (CR 107.4e, 107.4f): one where there are none.
+pub(super) fn ways(symbols: &[FlexPip]) -> usize {
+    symbols.iter().map(|p| usize::from(p.options())).product()
 }
 
 /// The `nth` way to pay `symbols`, two bits for each.

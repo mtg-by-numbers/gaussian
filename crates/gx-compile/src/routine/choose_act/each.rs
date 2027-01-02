@@ -25,7 +25,7 @@ const OPPONENTS: u8 = 7;
 
 /// Compiles `Effect::ChooseEach(x)` into `t`.
 pub(super) fn line(x: &ChooseEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:choose each in a mana ability".into());
     }
     if t.batched {
@@ -63,8 +63,12 @@ pub(super) fn line(x: &ChooseEach, c: &mut Compiled, t: &mut Text<'_>) -> Result
     }
     t.next = mark;
     if let Some((zone, cause)) = moved {
-        t.lines
-            .push(format!("MOVE_SET s{picks}, #{zone}, #{cause}"));
+        crate::routine::results::capture(picks, true, t)?;
+        t.lines.push(format!(
+            "MOVE_SET s{picks}, #{zone}, #{}",
+            u16::from(cause) | t.this_way.lki_flag()
+        ));
+        crate::routine::results::record_this_way_reg(t, picks);
         return crate::routine::linked::moved(picks, zone, t);
     }
     choose_act::act_on(x.act, x.chooser == EachChooser::Controller, picks, t)?;
@@ -86,7 +90,7 @@ fn by_seat(
     let head = t.pc();
     t.lines.push(String::new());
     let body = t.next;
-    let f = bound_count::filter(filter, x.binding, bound_count::to(s));
+    let f = bound_count::own_pick(filter, x.binding, s)?;
     let f = filter_ref(c, &f, t)?;
     // Test-only wrong compile (docs/hld/16-scenarios.md, "Oracle faces"): the
     // ability's controller chooses at every seat.
@@ -95,7 +99,9 @@ fn by_seat(
     } else {
         format!("r{s}")
     };
-    t.lines.push(format!("CHOOSE_OBJ r{tmp}, {f}, {who}"));
+    let k = t.reg()?;
+    sacrifice::after_word(k, (&who, 0), picks, c, t);
+    t.lines.push(format!("CHOOSE_OBJ r{tmp}, {f}, r{k}"));
     t.lines.push(format!("SET_OP s{picks}, s{tmp}, #2"));
     c.regs = c.regs.max(t.next);
     t.next = body;

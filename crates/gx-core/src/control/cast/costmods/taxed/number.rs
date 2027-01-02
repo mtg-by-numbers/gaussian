@@ -259,7 +259,9 @@ pub(in crate::control::cast) fn refused<
         let (ts, n) = targets_run(cx.g, o);
         let to = i.min(n);
         for v in ts.get(run.start.min(to)..to).unwrap_or(&[]) {
-            place.drop(*v);
+            if let Some(c) = super::super::super::code_of(cx.g, *v) {
+                place.drop(c);
+            }
         }
         Ok(place)
     };

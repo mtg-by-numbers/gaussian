@@ -9,10 +9,11 @@ use gx_compile::layout::compile as compile_card;
 use gx_compile::statics;
 use gx_front::lower::index::Index;
 use gx_front::ogram::{self, Release};
-use gx_ir::change::Change;
-use gx_ir::filter::{CardType, Filter, KeywordFamily, ObjSet, Zone};
+use gx_ir::change::{Amount, Change};
+use gx_ir::filter::{CardType, Filter, KeywordFamily, ObjSet, Prop, Zone};
 use gx_ir::keyword::Keyword;
 use gx_ir::statics::{Scope as IrScope, StaticAbility};
+use gx_ir::value::Cmp;
 use gx_prog::filter::{self as pf, Candidate, FilterCx, atom, atom::family, cmp, needs};
 
 const SITE: &str = "engine:keyword family site";
@@ -48,6 +49,24 @@ fn the_leaf_compiles_to_one_masked_atom_and_evaluates() {
     assert!(pf::test(&neg, &with(0), &cx));
 }
 
+/// A keyword that no bit shows is a number and no mask: it passes on the one bit that says so, which a
+/// mask of another family never sets, and two of them in one filter refuse.
+#[test]
+fn a_word_is_asked_by_its_number() {
+    let st = Subtypes::default();
+    let of = |k| Filter::HasFamily(k);
+    let at = |f: &Filter| compile_with(f, Site::SpellTarget, &st, fills::TARGET);
+    let f = at(&of(KeywordFamily::Modular)).expect("target site");
+    assert_eq!((f.asked_words(), f.asked_families()), (1 << family::word::MODULAR, 0));
+    let cx = FilterCx::default();
+    assert!(pf::test(&f, &with(f.word_byte(1 << family::word::MODULAR)), &cx));
+    assert!(!pf::test(&f, &with(f.word_byte(1 << family::word::FADING)), &cx));
+    let two = |k| Filter::AnyOf(vec![of(KeywordFamily::Modular), of(k)]);
+    for k in [KeywordFamily::Fading, KeywordFamily::Kicker] {
+        assert_eq!(at(&two(k)).unwrap_err(), "engine:two keyword words of one filter");
+    }
+}
+
 /// A target, a routine's filter operand and a trigger's subject take the atom;
 /// a cost, a blocking rule, a state condition and a site that fills nothing
 /// (a cost reduction's spell filter among them) refuse by name.
@@ -81,6 +100,34 @@ fn a_static_scope_refuses() {
     assert!(err.contains("keyword family"), "{err}");
 }
 
+/// A static that changes rules alone may ask its scope for a word: it applies after all that was given or lost (CR
+/// 613.11), which the walk then reads again. One that gives a keyword may not (CR 613.8a).
+#[test]
+fn a_static_scope_asks_for_a_word_where_it_changes_rules() {
+    let st = Subtypes::default();
+    let of = |change| StaticAbility {
+        scope: IrScope::Objects(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: Filter::AllOf(vec![
+                Filter::Type(CardType::Creature),
+                Filter::Not(Box::new(Filter::HasFamily(KeywordFamily::Islandwalk))),
+            ]),
+        }),
+        changes: vec![change],
+        cond: None,
+    };
+    let ban = of(Change::Rule(Box::new(gx_ir::rule::Rule::CantAttack)));
+    statics::row(&ban, &st, &mut Vec::new()).expect("a ban on attacks");
+    let gives = of(Change::GrantKeyword(Keyword::Haste));
+    let err = statics::row(&gives, &st, &mut Vec::new()).expect_err("refused");
+    assert!(err.contains("keyword word"), "{err}");
+    let word = Filter::HasFamily(KeywordFamily::Islandwalk);
+    let f = compile_with(&word, Site::SpellTarget, &st, fills::TARGET).expect("target site");
+    assert_eq!(f.asked_words(), 1 << family::word::ISLANDWALK);
+    assert_ne!(f.chars_reads & gx_prog::op::spec::chars_field::CHARS_ABILITIES, 0);
+}
+
 /// The commander whose only refusal was "another spell that has convoke"
 /// compiles to a trigger row whose subject filter reads the family.
 #[test]
@@ -102,6 +149,116 @@ fn the_real_cast_trigger_compiles() {
         .filter(|t| t.filter.reads_family())
         .count();
     assert_eq!(family_triggers, 1, "one trigger asks about convoke");
+}
+
+/// Cycling is asked of the printed abilities, and only of a card that can be in a graveyard alone:
+/// elsewhere an effect gives or takes it (CR 702.29b, 613.1f).
+#[test]
+fn cycling_is_a_printed_ability_of_a_card_in_a_graveyard() {
+    let st = Subtypes::default();
+    let of = |zone: Option<Zone>| {
+        let mut all = vec![Filter::HasFamily(KeywordFamily::Cycling)];
+        all.extend(zone.map(Filter::Zone));
+        compile_with(&Filter::AllOf(all), Site::SpellTarget, &st, fills::TARGET)
+    };
+    let f = of(Some(Zone::Graveyard)).expect("a card in a graveyard");
+    assert!(f.reads_printed() && !f.reads_family());
+    for zone in [None, Some(Zone::Battlefield), Some(Zone::Hand)] {
+        let e = of(zone).expect_err("elsewhere").to_string();
+        assert_eq!(e, "engine:cycling outside a graveyard", "{zone:?}");
+    }
+}
+
+/// What is about to go to a graveyard, and the spell of a permission, are asked for cycling as they are;
+/// the spell for no other ability (CR 113.10, 601.3e).
+#[test]
+fn cycling_is_asked_of_what_moves_and_of_a_permitted_spell() {
+    let st = Subtypes::default();
+    let of = |k, fills| compile_with(&Filter::HasFamily(k), Site::Other, &st, fills);
+    for fills in [fills::GOING, fills::PERMITTED] {
+        assert!(of(KeywordFamily::Cycling, fills).expect("read now").reads_abilities_printed());
+    }
+    of(KeywordFamily::Convoke, fills::GOING).expect("read of the object");
+    for k in [KeywordFamily::Convoke, KeywordFamily::AnyAbility] {
+        assert_eq!(of(k, fills::PERMITTED).expect_err("not read").to_string(), SITE);
+    }
+}
+
+/// The abilities an object has now are read at every site that reads its characteristics, a static's
+/// scope too; "double-faced" is read of a permanent at a routine, where a token's faces are known
+/// by what made it and a melded permanent is not one (CR 707.8a, 712.1).
+#[test]
+fn abilities_now_are_read_where_the_object_is() {
+    let st = Subtypes::default();
+    let of = |k, fills| compile_with(&Filter::HasFamily(k), Site::Other, &st, fills);
+    for (k, bits) in [
+        (KeywordFamily::AnyAbility, atom::printed::ANY),
+        (KeywordFamily::ManaAbility, atom::printed::MANA),
+        (KeywordFamily::ActivatedNotMana, atom::printed::ACTIVATED),
+        (KeywordFamily::Activated, atom::printed::ACTIVATED | atom::printed::MANA_ACTIVATED),
+    ] {
+        for fills in [fills::TARGET, fills::ROUTINE, fills::TRIGGER, fills::SCOPE] {
+            let f = of(k, fills).expect("a site that reads the object");
+            assert_eq!((f.atoms[0].kind, f.atoms[0].value), (atom::PRINTED, i16::from(bits)));
+            assert!(f.reads_abilities_now() && !f.reads_family());
+        }
+        assert_eq!(of(k, fills::COST).unwrap_err(), SITE);
+    }
+    of(KeywordFamily::DoubleFaced, fills::ROUTINE).expect("a card looked at");
+    let dfc = Filter::AllOf(vec![
+        Filter::HasFamily(KeywordFamily::DoubleFaced),
+        Filter::Zone(Zone::Battlefield),
+    ]);
+    compile_with(&dfc, Site::Other, &st, fills::ROUTINE).expect("a double-faced permanent");
+    for fills in [fills::TARGET, fills::TRIGGER, fills::SCOPE] {
+        let e = of(KeywordFamily::DoubleFaced, fills).unwrap_err();
+        assert_eq!(e, SITE);
+    }
+}
+
+/// CR 613.8: what gives an ability can change who has one, so a scope that asks for it is taken of a
+/// change of size and refused of a layer 6 change.
+#[test]
+fn a_scope_of_abilities_takes_a_size_and_no_keyword() {
+    let st = Subtypes::default();
+    let row = |c: Change| {
+        let ab = StaticAbility {
+            scope: IrScope::Objects(ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter: Filter::AllOf(vec![
+                    Filter::Type(CardType::Creature),
+                    Filter::HasFamily(KeywordFamily::ManaAbility),
+                ]),
+            }),
+            changes: vec![c],
+            cond: None,
+        };
+        statics::row(&ab, &st, &mut Vec::new())
+    };
+    let size = Change::Pump { power: Amount::Fixed(2), toughness: Amount::Fixed(2) };
+    row(size).expect("a size");
+    let err = row(Change::GrantKeyword(Keyword::Haste)).expect_err("refused");
+    assert!(err.contains("abilities"), "{err}");
+}
+
+/// CR 208.4b: a base size is read of the object, not of a spell a watch heard, and never beside a test
+/// of what is attached, which has the same word of the candidate.
+#[test]
+fn a_base_size_is_read_of_the_object_alone() {
+    let st = Subtypes::default();
+    let base = || Filter::BaseSize(Prop::Power, Cmp::Eq, Some(1));
+    let f = compile_with(&base(), Site::Other, &st, fills::ROUTINE).expect("a permanent");
+    assert!(f.reads_base_size());
+    let mut c = Candidate::default();
+    for size in [(1, -3), (-1, 7), (i16::MIN, i16::MAX)] {
+        c.set_base_size(size);
+        assert_eq!(c.base_size(), size);
+        assert_eq!(pf::test(&f, &c, &FilterCx::default()), size.0 == 1);
+    }
+    let both = Filter::AllOf(vec![base(), Filter::IsAttached]);
+    assert_eq!(compile_with(&both, Site::Other, &st, fills::ROUTINE).unwrap_err(), SITE);
+    assert_eq!(compile_with(&base(), Site::Other, &st, fills::CAST_WATCH).unwrap_err(), SITE);
 }
 
 /// Each family reads its own bit of the mask: no two share one (#4398).
@@ -128,4 +285,24 @@ fn each_family_has_its_own_bit() {
             assert_eq!(pf::test(&f, &with(other), &cx), other == bit, "{fam:?} vs {other}");
         }
     }
+}
+
+/// CR 702.185a, 702.146a, 702.34a: the families past the first byte share the bits of the candidate's
+/// byte. "Flashback or disturb" holds both; warp beside the family of its bit is refused.
+#[test]
+fn the_late_families_share_the_byte() {
+    let st = Subtypes::default();
+    let of = |f: &[KeywordFamily]| {
+        let any = f.iter().map(|&k| Filter::HasFamily(k)).collect();
+        compile_with(&Filter::AnyOf(any), Site::Routine, &st, fills::ROUTINE)
+    };
+    let two = of(&[KeywordFamily::Flashback, KeywordFamily::Disturb]).expect("compiles");
+    let cx = FilterCx::default();
+    let holds = |has: u16| pf::test(&two, &with(two.family_byte(has)), &cx);
+    assert!(holds(u16::from(family::FLASHBACK)) && holds(family::DISTURB));
+    assert!(!holds(family::WARP) && !holds(u16::from(!family::FLASHBACK)));
+    let same = [family::CONVOKE, family::KICKER].map(|b| family::WARP >> 8 == u16::from(b));
+    assert_eq!(same, [true, false]);
+    let err = of(&[KeywordFamily::Warp, KeywordFamily::Convoke]).expect_err("one bit");
+    assert_eq!(err, "engine:two keyword families of one bit");
 }

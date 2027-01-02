@@ -1,0 +1,34 @@
+scenario two-cards-drawn-instead-of-one-were-both-drawn-this-way
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag oracle
+def "Real Growth Enchantment" oracle b3235d21-ce52-4a99-a2fe-99b0fe7cc8bc
+def "Real Draw Doubler" oracle 692a6833-3014-42f6-b1ad-333bb3292c65
+
+[setup]
+card p1 battlefield "Real Growth Enchantment" as @g counter growth 2
+card p2 battlefield "Real Draw Doubler" as @n
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 upkeep number 6
+priority p2
+
+[actions]
+p2 pass-to p2 draw
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p2 36
+count p2 hand 6

@@ -86,12 +86,12 @@ fn text(c: &routine::Compiled) -> String {
 fn a_sacrifice_count_reads_the_sacrificed_set() {
     let got = compile(vec![sacrifice(), tokens(moved(0))]).expect("compiles");
     let own = compile(vec![sacrifice()]).expect("a sacrifice alone compiles");
-    // The sacrifice's own three ops are untouched; `COUNT_SET r0, s0, #0` follows.
+    // The sacrifice's own three ops are untouched; `COUNT_SET r0, s0, #1` follows.
     assert_eq!(
         format!("{:?}", &got.ops[..3]),
         format!("{:?}", &own.ops[..3])
     );
-    let want = assemble_text("COUNT_SET r0, s0, #0\nRET").expect("assembles");
+    let want = assemble_text("COUNT_SET r0, s0, #1\nRET").expect("assembles");
     assert_eq!(format!("{:?}", got.ops[3]), format!("{:?}", want[0]));
     assert_eq!(got.regs >> 4, 1, "one set register");
 }
@@ -277,12 +277,12 @@ fn a_move_that_is_read_goes_through_the_set_path() {
     assert_eq!(format!("{:?}", got.ops[mv]), format!("{:?}", want[0]));
 }
 
-/// A count of what a move made also reads its set; the move to hand and to
-/// the graveyard name their zones.
+/// A count of what a move made also reads its set; the move to hand and to the graveyard name their zones. Of
+/// permanents that go to a hand the set gathers one card each (`op::ONE_FOR_EACH`; CR 713.8e, 731.3).
 #[test]
 fn a_moved_count_reads_the_set() {
     for (d, line) in [
-        (Destination::Hand, "MOVE_SET s0, #1, #0"),
+        (Destination::Hand, "MOVE_SET s0, #1, #8192"),
         (Destination::Graveyard, "MOVE_SET s0, #3, #0"),
         (Destination::LibraryBottom, "MOVE_SET s0, #256, #0"),
     ] {
@@ -605,7 +605,7 @@ fn exile_batch_optional_and_under_owner_compile() {
     assert_eq!(put_op.c, 32, "owner flag (32)");
 }
 
-/// CR 712.11a, 714.4, 110.2a, 614.1d: `Dest::BattlefieldTransformed` sets
+/// CR 712.11a, 714.4, 110.2a, 614.1d: `Dest::BattlefieldTurned` sets
 /// `put_flag::TRANSFORMED` (2), combines cleanly with `TAPPED` (1) and
 /// `OWNER` (32 via `OwnerOf(SourceCard)`), and compiles a transforming Saga's
 /// exile-and-return chapter.
@@ -624,7 +624,7 @@ fn battlefield_transformed_compiles_flags_and_transforming_saga() {
                 Effect::Move(ObjSet::One(ObjRef::Source), Destination::Exile),
                 Effect::Library(Box::new(Library::Put {
                     from: Chosen::Set(in_exile(0)),
-                    to: Dest::BattlefieldTransformed,
+                    to: Dest::BattlefieldTurned(gx_ir::library::Turned::Transformed),
                     tapped,
                     controller,
                 })),
@@ -632,7 +632,7 @@ fn battlefield_transformed_compiles_flags_and_transforming_saga() {
             ..Default::default()
         };
         let got = routine::compile(&body, &Subtypes::default())
-            .expect("exile source + return BattlefieldTransformed compiles");
+            .expect("exile source + return BattlefieldTurned(Transformed) compiles");
         let put_op = got.ops.iter().find(|o| o.code() == put_code).expect("PUT");
         assert_eq!(
             put_op.c, want_flags,
@@ -697,4 +697,128 @@ fn a_loop_guarded_by_the_seats_moved_count_compiles() {
     // Cause destroy (1), last-known capture (bit 8), can't be regenerated (bit 9).
     let ms = op_code("MOVE_SET s1, #3, #769");
     assert!(got.ops.iter().any(|o| o.code() == ms && o.c == 0x301));
+}
+
+/// CR 400.7j, 614.6: `MOVE_SET` sets `FOUND_IN_PUBLIC` when the later words speak of the card
+/// itself (including `ObjSet::Top` of one card), and leaves it clear for "cards put there this
+/// way" and hidden-zone (`Hand`) moves.
+#[test]
+fn found_in_public_distinguishes_the_card_from_this_way_and_hand() {
+    use gx_ir::effect::{Destination, Target, TargetKind};
+    use gx_ir::filter::{ObjRef, Top};
+    use gx_ir::flow::Cond;
+    use gx_ir::tokens::{CreateTokens, TokenFace};
+    use gx_ir::value::Cmp;
+
+    let ms = op_code("MOVE_SET s0, #3, #0");
+    let flag = gx_prog::op::FOUND_IN_PUBLIC;
+    let has_flag = |b: &Body| {
+        let got = routine::compile(b, &Subtypes::default()).expect("compiles");
+        got.ops
+            .iter()
+            .find(|o| o.code() == ms)
+            .expect("MOVE_SET")
+            .c
+            & flag
+            != 0
+    };
+
+    // 1. Top/bottom card of library -> graveyard; "if it's a creature card, create a token".
+    let top_one = ObjSet::Top(Box::new(Top {
+        player: PlayerRef::You,
+        n: Value::Fixed(1),
+        zone: gx_ir::filter::Zone::Library,
+        bottom: false,
+        filter: gx_ir::filter::Filter::Any,
+    }));
+    let face = TokenFace {
+        types: vec![CardType::Creature],
+        pt: Some((2, 2)),
+        ..Default::default()
+    };
+    let make = Effect::CreateTokens(Box::new(CreateTokens {
+        who: PlayerRef::You,
+        count: Value::Fixed(1),
+        face,
+    }));
+    let the_card = Body {
+        effects: vec![
+            Effect::Move(top_one, Destination::Graveyard),
+            Effect::If {
+                cond: Cond::Compare(
+                    Value::Count(Box::new(ObjSet::MovedWhere(
+                        0,
+                        Box::new(Filter::Type(CardType::Creature)),
+                    ))),
+                    Cmp::Ge,
+                    Value::Fixed(1),
+                ),
+                then: vec![make],
+                otherwise: Vec::new(),
+            },
+        ],
+        ..Default::default()
+    };
+    assert!(
+        has_flag(&the_card),
+        "ObjSet::Top(1) -> Graveyard followed by 'if it is a creature card' sets FOUND_IN_PUBLIC"
+    );
+
+    // 2. "Exile all cards in graveyard. Draw a card for each creature card exiled this way."
+    let this_way = Body {
+        effects: vec![
+            Effect::Move(
+                ObjSet::Zone {
+                    zone: Zone::Graveyard,
+                    players: Some(PlayerSet::One(PlayerRef::You)),
+                    filter: Filter::Any,
+                },
+                Destination::Exile,
+            ),
+            Effect::Draw(
+                PlayerSet::One(PlayerRef::You),
+                Value::Count(Box::new(ObjSet::MovedWhere(
+                    0,
+                    Box::new(Filter::Type(CardType::Creature)),
+                ))),
+            ),
+        ],
+        ..Default::default()
+    };
+    assert!(
+        !has_flag(&this_way),
+        "'for each creature card exiled this way' must NOT set FOUND_IN_PUBLIC"
+    );
+
+    // 3. Target card from graveyard -> hand; "if you return a nonland card to your hand this way..."
+    let to_hand = Body {
+        targets: vec![Target {
+            kind: TargetKind::Object(Zone::Graveyard),
+            filter: Filter::Any,
+            players: gx_ir::effect::Players::All,
+        }],
+        effects: vec![
+            Effect::Move(ObjSet::One(ObjRef::Target(0)), Destination::Hand),
+            Effect::If {
+                cond: Cond::Compare(
+                    Value::Count(Box::new(ObjSet::MovedWhere(
+                        0,
+                        Box::new(Filter::Not(Box::new(Filter::Type(CardType::Land)))),
+                    ))),
+                    Cmp::Ge,
+                    Value::Fixed(1),
+                ),
+                then: vec![Effect::Draw(
+                    PlayerSet::One(PlayerRef::You),
+                    Value::Fixed(1),
+                )],
+                otherwise: Vec::new(),
+            },
+        ],
+        ..Default::default()
+    };
+    assert!(
+        !has_flag(&to_hand),
+        "Move to hidden zone Hand must NOT set FOUND_IN_PUBLIC"
+    );
 }

@@ -1,0 +1,49 @@
+# The stand-in of Oracle id 84391c32 was told Warrior and adds it to the creatures of p1. The one of Oracle id
+# fa43077b is a creature by its own static alone, so the added type depends on that static, which is applied
+# first though it is the newer (CR 613.8a, 613.8b). As it enters it is a Warrior (CR 614.12), and the
+# one of Oracle id be455184 has it enter with a +1/+1 counter.
+scenario stand-in-fa43077b-gets-a-type-others-give-creatures-before-a-grant-for-that-type
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag static entry counters subtype oracle multiplayer
+def "Stand-in fa43077b" oracle fa43077b-5d8b-4fb1-8dda-2a9185e6715e
+def "Stand-in 84391c32" oracle 84391c32-5bb7-4c36-be50-bbb5f8732156
+def "Stand-in be455184" oracle be455184-c57d-4504-8c34-3be42bc3f04b
+
+[setup]
+card p1 battlefield "Stand-in be455184" as @g
+card p1 hand "Stand-in 84391c32" as @r
+card p1 hand "Stand-in fa43077b" as @w
+mana p1 {W}{U}{U}{B}{B}{R}{R}{R}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Warrior
+
+[actions]
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w battlefield
+has-type @w creature
+subtype @w Ninja
+subtype @w Warrior
+counter @w loyalty 4
+counter @w +1/+1 1
+stats @w 4 5

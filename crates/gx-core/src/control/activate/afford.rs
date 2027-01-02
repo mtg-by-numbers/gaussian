@@ -14,8 +14,8 @@
 //! potential is only computed for a cost the full one pays: paying is
 //! monotone in the supply, so the full potential rules an ability out first.
 
+use gx_prog::part::Does;
 use gx_prog::spell::{Ability, Leg, leg};
-use gx_prog::spell_legs;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
@@ -161,6 +161,10 @@ pub(super) fn pays_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         return Ok(!counted_twice(cx, (seat, slot, at), ab, af)
             || costs::could_tap_own(ab) && question::taps_own(cx, (seat, slot), ab));
     }
+    // CR 701.67a: the search knows what else each permanent that could help is wanted for.
+    if at != 0 && super::stages::helps(ab).is_some() {
+        return Ok(offered::helped(cx, seat, (slot, at - 1)));
+    }
     Ok(at != 0
         && (!af.settled() && judged(cx, (seat, slot, at - 1), ab, af)
             || costs::could_tap_own(ab) && question::taps_own(cx, (seat, slot), ab)))
@@ -182,11 +186,11 @@ pub(super) fn counted_twice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         return false;
     };
     let looked = met.looked_any();
+    // Engine point (CR 118.3, 602.2b): wrong, nobody asks for counters taken from among permanents.
     let own = |l: &Leg| {
-        matches!(
-            l.kind,
-            leg::LIFE | leg::FLEX_PIP | leg::REMOVE_COUNTERS_SELF | spell_legs::MANA_COST_OF_SOURCE
-        ) || (looked && question::mixed::takes(l.kind))
+        let p = l.part();
+        p.vies() && !(p.among() && gx_state::mutant::on("counter-part-not-asked"))
+            || (looked && question::mixed::takes(l.kind))
     };
     (met.life_tight
         || (looked && (met.taps_twice() || met.hears_beside_legs()))
@@ -221,8 +225,9 @@ fn counted_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let (symbols, n) = super::flex::own_symbols(ab);
     let symbols = symbols.get(..n).unwrap_or(&[]);
-    // Counters that a mana ability of the same source could remove too.
-    let marks = ab.costs.iter().any(|l| l.kind == leg::REMOVE_COUNTERS_SELF) && beside(cx, slot);
+    // Counters that a mana ability of the same source, or of the permanent they are taken from, could remove too.
+    let marks = (ab.costs.iter().map(Leg::part))
+        .any(|p| p.uncounts() || p.does == Does::Take && beside(cx, slot));
     // What its own cost takes could also make the mana that a mana ability costs (CR 118.3, 601.2g).
     let feeds = takes.n != 0 && af.pot.as_ref().is_some_and(|(pot, _)| pot.coupled.len != 0);
     let shared = marks || feeds || takes.and_symbols(symbols).shared(cx, seat, Some(met));
@@ -281,37 +286,53 @@ pub(super) fn judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     ab: &Ability<'_>,
     af: &mut Afford,
 ) -> bool {
-    let told = af.told;
-    let Some((pot, met)) = af.pot.as_mut().filter(|_| !ab.mana) else {
+    if ab.mana || af.pot.is_none() {
+        return false;
+    }
+    // CR 601.2f: the total is what is asked about.
+    let Ok(t) = costs::reduce::total(cx, seat, slot, ab) else {
         return false;
     };
-    // CR 601.2f: a reduction lowers what is asked about.
-    let t = if reduces_each(ab) {
-        costs::reduce::cost(cx, seat, slot, ab)
-    } else {
-        ab.cost
+    worth(cx, (seat, slot), ab, (&t, None), af)
+        && offered::activation(cx, seat, (slot, i))
+            .unwrap_or_else(|| ask::activation(cx, seat, (slot, i)))
+}
+
+/// Whether the search could know better than the count in `af`, which found no mana for the total `t` of `ab` of the
+/// object in `slot`: the one gate for a cost that is asked about, an ability's or one that something makes. `admit`:
+/// which restricted mana it admits, where that is not the ability's.
+pub(super) fn worth<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+    (t, admit): (&gx_prog::spell::Pips, Option<u128>),
+    af: &mut Afford,
+) -> bool {
+    let told = af.told;
+    let Some((pot, met)) = af.pot.as_mut() else {
+        return false;
     };
     let takes = ab.costs.iter().any(|l| question::mixed::takes(l.kind));
     let coupled = pot.coupled.len != 0;
-    let worth = (ask::worth(met) && reach::within(cx, (pot, met, 0), &t))
+    (ask::worth(met) && reach::within(cx, (pot, met, 0), t))
         || (takes || coupled || ab.tap) && {
             // The walk's own test has told it, but for a supply that dropped a unit.
             let told = told.unwrap_or_else(|| {
                 // CR 106.6: mana that may not pay for it is none.
-                let admit = crate::control::admit::listing(cx, seat, slot, Some(ab));
-                mana::told(pot, &t, admit.unwrap_or(u128::MAX))
+                let admit = admit.map_or_else(
+                    || crate::control::admit::listing(cx, seat, slot, Some(ab)),
+                    Ok,
+                );
+                mana::told(pot, t, admit.unwrap_or(mana::any::BARE))
             });
             // An own cost that takes nothing needs the judge only where the walk's search ended early,
             // or where the walk leaves out a source that its `{T}` taps and that pays all the same.
             // One that takes something needs it too where the count lacks mana, but a source that costs
             // mana could make enough: the count gives up nothing for that which both could use.
-            told == mana::Told::Lacks && takes && feeds(pot, &t)
+            told == mana::Told::Lacks && takes && feeds(pot, t)
                 || told != mana::Told::Lacks
                     && (takes || coupled && told == mana::Told::Open || ab.tap && beside(cx, slot))
-        };
-    worth
-        && offered::activation(cx, seat, (slot, i))
-            .unwrap_or_else(|| ask::activation(cx, seat, (slot, i)))
+        }
 }
 
 /// Whether `pot` has sources that cost mana, and all they add and what else it holds are as many units
@@ -335,7 +356,7 @@ fn feeds(pot: &Supply, total: &gx_prog::spell::Pips) -> bool {
 /// leaves out all of a source whose own `{T}` the cost needs, and that ability can still pay (CR
 /// 601.2g, 602.2b).
 #[cold]
-fn beside<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn beside<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
 ) -> bool {
@@ -355,7 +376,7 @@ fn pays_windowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     af: &mut Afford,
 ) -> Result<bool, StepError> {
     let admit = crate::control::admit::listing(cx, seat, slot, Some(ab))?;
-    let t = costs::reduce::reduced_total(cx, seat, slot, ab)?;
+    let t = costs::reduce::total(cx, seat, slot, ab)?;
     // A cost reduced to nothing needs no mana (CR 601.2f, 118.5).
     if t == [0; 8] {
         return Ok(true);
@@ -419,13 +440,13 @@ fn pays_non_zero<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 }
 
 /// Whether the listing's cached full potential already rules `ab` out: a
-/// non-mana ability with a non-zero mana cost, in a program with no
-/// restricted mana, that the cached, exact potential cannot pay.
-/// No potential is computed here: `false` when none is cached yet.
+/// non-mana ability with a non-zero mana cost that the cached, exact potential cannot pay, its
+/// restricted mana included. None is computed here: `false` when none is cached yet.
 ///
-/// An ability whose total a reduction lowers (CR 601.2f, [`reduces_each`]) is
+/// An ability whose total is not its own cost (CR 601.2f, [`costs::reduce::moves`]) is
 /// never ruled out here: the cached potential could not pay the unreduced
-/// total and still pay the reduced one.
+/// total and still pay the reduced one. Nor is one that permanents may be tapped
+/// for ([`helped`]).
 ///
 /// # Why it is exact
 ///
@@ -433,8 +454,8 @@ fn pays_non_zero<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 /// on every path without it, so the prefilter costs an ability nothing it
 /// would have been listed for. Either one of the tests before [`pays`] is
 /// false (they return `bool`, no error: `targets::ready` maps a candidate
-/// error to "no candidate"), or [`pays`] runs, takes `admit = 0` (no
-/// restricted mana, [`crate::control::admit::listing`]), finds that the
+/// error to "no candidate"), or [`pays`] runs, takes an `admit`
+/// ([`crate::control::admit::listing`]) that lets no more mana pay, finds that the
 /// pool does not pay (the cached potential starts from the pool's cells and
 /// only adds units, so a pool that paid would make the potential pay:
 /// CR 601.2g, 605.3a; `exact` rules out a potential that dropped a unit),
@@ -451,14 +472,20 @@ pub(super) fn ruled_out_cached<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     ab: &Ability<'_>,
     af: &mut Afford,
 ) -> bool {
+    // Mana that may pay for anything stands for all restricted mana (CR 106.6), but for mana of a chosen type.
+    let admit = match cx.env.restricted_mana {
+        true => mana::any::BARE,
+        false => 0,
+    };
     ab.cost != [0; 8]
         && !ab.mana
-        && !cx.env.restricted_mana
         && af.exact
-        && !reduces_each(ab)
+        && !costs::reduce::moves(ab)
+        && super::stages::helps(ab).is_none()
+        && !(admit != 0 && cx.env.derive.prog.chosen_type_mana())
         && af.pot.as_mut().is_some_and(|(pot, met)| {
             !met.taps_again()
-                && mana::lacks(pot, &ab.cost, 0)
+                && mana::lacks(pot, &ab.cost, admit)
                 && !(ask::worth(met) && reach::within(cx, (pot, met, 0), &ab.cost))
                 // As [`judged`] has it, so that no answer depends on which ability filled the cache.
                 && !(feeds(pot, &ab.cost)
@@ -474,9 +501,9 @@ pub(super) fn ruled_out_cached<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
 ///
 /// It only ever fills `af.pot` with what [`pays_with_admit`] would put there,
 /// and moves nothing else. It tries once per [`Afford`], for a non-mana
-/// ability with a mana cost the pool does not pay, in a program with no
-/// restricted mana, and none whose total a reduction lowers (those are the
-/// abilities `pays_with_admit` would walk the potential for, with admit 0),
+/// ability with a mana cost the pool does not pay (restricted mana aside), and
+/// none whose total a reduction lowers (the abilities `pays_with_admit` would
+/// walk the potential for, whatever mana they admit),
 /// and only while `SbaCand`, with its closure `ce` and `chars`, is fresh:
 /// then the walk's pulls do nothing (it pulls `TrigIndex` only in a program
 /// with mana triggers, for which it returns at once). When
@@ -499,11 +526,7 @@ pub(super) fn ruled_out_first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     if af.tried || af.pot.is_some() || ab.cost == [0; 8] || ab.mana {
         return false;
     }
-    if cx.env.restricted_mana {
-        af.tried = true;
-        return false;
-    }
-    if reduces_each(ab)
+    if costs::reduce::moves(ab)
         || mana::plan(&mana::pool(cx.g, seat), &ab.cost, 0).is_some()
         || !gx_view::derive::fresh_or_answered(&*cx.d, gx_view::derive::ViewId::SbaCand)
     {
@@ -569,16 +592,9 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     af: &mut Afford,
     admit: u128,
 ) -> Result<bool, StepError> {
-    // The locked total's reduction (CR 601.2f, 118.7): counted here so the
-    // pool test, the potential and the window all read one number, and only
-    // for an ability that carries the reduction leg ([`reduces_each`]) — an
-    // affordability test runs for every ability of every listing, so the
-    // counting walk is never paid by the rest.
-    let t = if reduces_each(ab) {
-        costs::reduce::cost(cx, seat, slot, ab)
-    } else {
-        ab.cost
-    };
+    // The total that is locked (CR 601.2f, 118.7), so the pool test, the potential and the window all
+    // read one number.
+    let t = costs::reduce::total(cx, seat, slot, ab)?;
     let cells = mana::pool(cx.g, seat);
     let own = if admit == 0 {
         mana::plan(&cells, &t, 0).is_some()
@@ -740,17 +756,6 @@ fn pays_less<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(exact
         || mana::pays(pot, t, admit)
         || (short && super::potential::pays_for_life(cx, (seat, [None::<u16>, None]), t, admit)?))
-}
-
-/// Whether `ab`'s mana total is lowered by the permanents its activator
-/// controls (CR 601.2f, 118.7): the one test that decides whether a total is
-/// `ab.cost` or the reduced one ([`costs::reduce::cost`]). The leg scan is
-/// the whole cost; `ab.costs` is empty for most abilities.
-fn reduces_each(ab: &Ability<'_>) -> bool {
-    ab.costs
-        .iter()
-        .any(|l| matches!(l.kind, leg::REDUCE_EACH | leg::REDUCE_IF))
-        || costs::reduce::is_boast(ab)
 }
 
 /// Whether a walk that started at `mana_approx` `before` and ended at `after`

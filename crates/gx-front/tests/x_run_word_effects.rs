@@ -93,13 +93,12 @@ fn a_move_beside_the_spell_exiling_itself_is_a_run_word() {
     );
 }
 
-/// CR 701.24a: a shuffle into libraries keeps the eight-place spread (the compile step
+/// CR 701.24a: a shuffle into libraries is refused (the compile step
 /// shuffles a word's set once only for the controller's own cards).
 #[test]
-fn a_shuffle_of_the_word_keeps_the_spread() {
-    let b = spell(X_WORD, &[&move_word(SHUFFLED)]);
-    assert_eq!(b.targets.len(), 8, "{:?}", b.targets);
-    assert!(!format!("{:?}", b.effects).contains("RunWord"));
+#[should_panic(expected = "word of any number past eight places")]
+fn a_shuffle_of_the_word_is_refused_by_name() {
+    spell(X_WORD, &[&move_word(SHUFFLED)]);
 }
 
 /// CR 611.2c, 601.2c: "any number of target creatures each get +1/+3 until end of turn;

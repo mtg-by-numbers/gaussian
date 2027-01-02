@@ -1,0 +1,31 @@
+# Four seats. Whenever a real creature (Oracle id cd30de8a-87ad-4870-a89f-5745d57ada0a) deals damage, combat
+# damage or another, p1 gains that much life (CR 603.2, 120.3).
+scenario a-real-knight-that-deals-damage-gains-its-player-that-much-life
+cites 113.3c
+source cr-rule 113.3c
+seats 4
+format commander
+tag trigger damage life oracle multiplayer
+def "Oathed Rider" oracle cd30de8a-87ad-4870-a89f-5745d57ada0a
+
+[setup]
+card p1 battlefield "Oathed Rider" as @k
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @k p2
+p1 pass-to p1 main2
+
+[expect]
+life p2 37
+life p1 43

@@ -26,34 +26,38 @@ fn bits(
     (slots, pool): (&[Slot], &[CounterCell]),
     (si, you): (usize, u8),
     host: &ChEntry,
+    f: &pf::Filter,
 ) -> u8 {
     let mut out = 0;
     let mut kinds = None;
-    for x in gx_state::event::emit::attached_to(slots, si) {
-        let phased = slots
-            .get(x)
-            .is_none_or(|s| s.status & status::PHASED_OUT != 0);
-        let Some(e) = entry(x).filter(|_| !phased) else {
+    let desc = f.attached_filter();
+    for x in gx_state::event::emit::attachments(slots, si) {
+        let Some(e) = entry(x) else {
             continue;
         };
         let [equipment, aura] = *kinds.get_or_insert_with(|| prog.attachment_subtypes());
         let (equips, enchants) = (
             has_subtype(prog, &e, equipment),
-            has_subtype(prog, &e, aura),
+            // Engine point (CR 303.4): wrong, a permanent that an Aura is attached to isn't enchanted.
+            has_subtype(prog, &e, aura) && !gx_state::mutant::on("enchanted-permanent-reads-bare"),
         );
         if equips {
             out |= worn::EQUIPPED | worn::MODIFIED;
         }
         if enchants {
             out |= worn::ENCHANTED;
-            if e.controller() == you {
-                out |= worn::YOUR_AURA;
-            }
             // CR 700.9: only an Aura the host's own controller controls.
             if e.controller() == host.controller()
                 || gx_state::mutant::on("modified-ignores-aura-controller")
             {
                 out |= worn::MODIFIED;
+            }
+        }
+        if let Some(d) = desc {
+            let hit =
+                gx_state::mutant::on("has-attached-any") || attached_matches(&d, prog, &e, you);
+            if hit {
+                out |= worn::HAS_ATTACHED;
             }
         }
     }
@@ -65,6 +69,38 @@ fn bits(
         out |= worn::MODIFIED;
     }
     out
+}
+
+/// Whether attachment `e` passes the served descriptor `d` (CR 301.5, 303.4).
+fn attached_matches(
+    d: &pf::worn::AttachedFilter<'_>,
+    prog: &dyn Program,
+    e: &ChEntry,
+    you: u8,
+) -> bool {
+    use gx_prog::filter::worn::attached;
+    let types = crate::chars::types(e);
+    let col = crate::chars::colours(e);
+    if types & d.types != d.types || col & d.colours != d.colours {
+        return false;
+    }
+    match d.controller {
+        attached::ANY => {}
+        attached::YOU => {
+            if e.controller() != you {
+                return false;
+            }
+        }
+        attached::OPPONENT => {
+            if e.controller() == you {
+                return false;
+            }
+        }
+        _ => return false,
+    }
+    d.subtypes
+        .iter()
+        .all(|&w| has_subtype(prog, e, w & !attached::MARK))
 }
 
 /// The [`host`] bits of the live unphased battlefield permanent slot `si` is
@@ -143,6 +179,23 @@ fn host_bits_entry(types: u16, he: &ChEntry, you: u8) -> u8 {
     out
 }
 
+/// The [`worn`] bits of the live object in slot `si`, controlled by `you`, whatever is asked of it.
+pub fn worn_now(
+    (v, prog): (&View<'_>, &dyn Program),
+    store: (&[Slot], &[CounterCell]),
+    (si, you): (usize, u8),
+) -> u8 {
+    get(v, si).map_or(0, |host| {
+        bits(
+            (&|x| get(v, x), prog),
+            store,
+            (si, you),
+            &host,
+            &pf::Filter::ANY,
+        )
+    })
+}
+
 /// Fills `c.worn` and `c.host` for the live object in slot `si` (filter
 /// controller `you`) when `f` tests attachment state or host characteristics
 /// (CR 700.9, 301.5, 303.4, 613): one bit test for a filter that does not.
@@ -161,7 +214,7 @@ pub fn fill_worn(
     if f.reads_worn()
         && let Some(host) = get(v, si)
     {
-        c.worn = bits((&|x| get(v, x), prog), store, (si, you), &host);
+        c.worn |= bits((&|x| get(v, x), prog), store, (si, you), &host, f);
     }
     if f.reads_host() {
         c.host = host_bits((&|x| get(v, x), prog), store.0, (si, you));
@@ -207,7 +260,7 @@ pub fn fill_worn_walk(
         return;
     }
     if f.reads_worn() {
-        c.worn = bits((entry, prog), store, (si, you), host);
+        c.worn |= bits((entry, prog), store, (si, you), host, f);
     }
     if f.reads_host() {
         c.host = host_bits((entry, prog), store.0, (si, you));

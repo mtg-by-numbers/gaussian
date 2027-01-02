@@ -1,0 +1,78 @@
+# Four seats. CR 602.2b (rulings 2023-11-10): a real Cave land (Oracle id
+# 95c44f28-f7fa-4785-83b9-0d81be0db0c8) has an activated ability costing {1},
+# {T}, and sacrificing itself to destroy target nonbasic land an opponent
+# controls, let that player search for a basic land onto the battlefield, and
+# create a Treasure token for its controller. Targeting offers p2's nonbasic
+# land and neither p2's basic land nor p1's nonbasic land; sacrificing moves
+# the Cave to graveyard as a cost; resolving destroys p2's nonbasic, lets p2
+# fetch a basic land (not a nonbasic), and gives p1 a Treasure token.
+scenario real-std-cave-sac-destroy-nonbasic-treasure-95c44f28-a1
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle standard multiplayer activated sacrifice land-destruction treasure
+def "Stand-in Cave" oracle 95c44f28-f7fa-4785-83b9-0d81be0db0c8
+def "Stand-in Town" oracle 13fbd525-c9ee-4bd6-b269-94fb264024b6
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+tape shuffle p2 1 2 3 4 5 6 7
+card p1 battlefield "Stand-in Cave" as @cave
+card p1 battlefield "Stand-in Town" as @p1_nb
+card p2 battlefield "Stand-in Town" as @p2_nb
+card p2 battlefield "Stand-in Wood" as @p2_basic
+card p2 library "Stand-in Wood" as @p2_lib_basic
+card p2 library "Stand-in Town" as @p2_lib_nb
+card p2 library "Filler Card" x 6
+card p1 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @cave 1
+
+[actions]
+p1 activate @cave ability 1
+
+[expect]
+offered target @p2_nb
+not-offered target @p2_basic
+not-offered target @p1_nb
+
+[actions]
+p1 choose target @p2_nb
+
+[expect]
+zone @cave graveyard
+stack 1
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @p2_nb graveyard
+decision p2 choose
+
+[actions]
+p2 choose yes
+
+[expect]
+decision p2 choose
+offered choose @p2_lib_basic
+not-offered choose @p2_lib_nb
+
+[actions]
+p2 choose @p2_lib_basic
+
+[expect]
+zone @p2_lib_basic battlefield
+token @tr "Treasure"
+tokens p1 1 artifact

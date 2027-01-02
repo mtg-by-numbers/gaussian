@@ -1,0 +1,41 @@
+# A ward is no ability that is activated: the {C}{U} that a creature adds for abilities alone pays nothing of it. That creature and
+# two others help with three of the {4}, so nothing is asked and the spell is countered (CR 106.6, 701.67a, 118.12).
+scenario waterbend-ward-of-be922360-is-one-short-with-mana-for-abilities
+cites 106.6 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag cost waterbend oracle multiplayer
+def "Card Under Test" oracle be922360-ee9f-4cfb-bf10-d481c5de5cb1
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Spell" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Adviser" oracle 215fd0b4-5817-4335-a0ed-1694e44bde41
+
+[setup]
+card p1 battlefield "Card Under Test" as @c
+card p2 hand "Red Spell" as @s
+mana p2 {R}
+card p2 battlefield "Stand-in Adviser" as @a
+card p2 battlefield "Stand-in Bear" as @h1
+card p2 battlefield "Stand-in Bear" as @h2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p2
+
+[actions]
+p2 cast @s target @c
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 priority
+zone @s graveyard
+damage @c 0
+untapped @a
+untapped @h1

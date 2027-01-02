@@ -1,0 +1,64 @@
+# Four seats. A real artifact creature exiles an artifact card from a graveyard and has all activated
+# abilities of the cards exiled with it (Oracle id ea2cbf5a-2def-450b-9db8-40a5b6a604d0). It exiles a
+# second one of itself and so has the first ability twice. What the gained one exiles is not exiled
+# with its own ability (CR 607.5), so that card gives it nothing. What its own one exiles does.
+scenario a-real-creature-given-its-own-text-keeps-the-two-pairs-apart
+cites 607.5
+source cr-rule 607.5
+seats 4
+format commander
+tag multiplayer oracle
+def "Welder" oracle ea2cbf5a-2def-450b-9db8-40a5b6a604d0
+def "Card Tomb" oracle 26e988da-52cf-4382-8646-a27c5ad1b92d
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Welder" as @h
+card p1 graveyard "Welder" as @c
+card p2 graveyard "Card Tomb" as @g
+card p3 graveyard "Card Tomb" as @k
+card p3 graveyard "Moss Bear" as @a
+mana p1 {8}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @h ability 0 target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op UNTAP @h
+
+[expect]
+zone @c exile
+offered activate @h 1
+
+[actions]
+p1 activate @h ability 1 target @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op UNTAP @h
+
+[expect]
+zone @g exile
+offered activate @h 1
+not-offered activate @h 2
+
+[actions]
+p1 activate @h ability 0 target @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op UNTAP @h
+
+[expect]
+zone @k exile
+offered activate @h 2

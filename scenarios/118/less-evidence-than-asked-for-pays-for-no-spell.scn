@@ -1,0 +1,26 @@
+# A creature lets its controller collect evidence 10 rather than pay the mana cost of a spell. The graveyard
+# holds cards with mana value 6 and 3 and there is no mana.
+scenario less-evidence-than-asked-for-pays-for-no-spell
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Test Sleuth" oracle e4541d02-2860-46ef-b630-1d6307b60766
+def "Test Drake" oracle 711eea87-0fa3-46e0-a42b-fa5a86455f04
+def "Test Shambler" oracle 17ae652c-b1c7-4dde-ae9e-50b9e286776c
+
+[setup]
+card p1 battlefield "Test Sleuth" as @source
+card p1 graveyard "Test Drake" as @six
+card p1 graveyard "Test Shambler" as @three
+card p1 hand "Test Drake" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @spell

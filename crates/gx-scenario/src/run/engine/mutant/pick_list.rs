@@ -116,6 +116,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-creature-that-left-with-its-owner-is-not-devoured",
             "a-permanent-whose-only-devoured-creature-left-gets-no-counter",
+            "a-creature-that-left-while-a-token-was-ordered-is-not-devoured",
         ],
     ),
     (
@@ -130,7 +131,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::TokenForAMoveThatIsGone,
         &["614.6", "800.4"],
         &[
-            "no-token-is-made-for-a-sacrifice-that-its-owners-departure-undoes",
+            "no-token-is-made-for-a-sacrifice-undone-while-a-colour-is-asked",
             "no-token-is-made-for-a-creature-that-leaves-with-its-owner-before-it-is-exiled",
             "tokens-added-for-each-of-two-deaths-go-with-the-death-of-the-player-who-leaves",
             "no-token-is-made-for-damage-prevented-to-a-player-who-leaves",

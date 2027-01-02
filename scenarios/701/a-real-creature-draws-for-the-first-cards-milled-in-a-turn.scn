@@ -1,0 +1,83 @@
+# CR 603.2c, 603.2h. The creature with Oracle id 116ef9ea triggers once for one or more nonland cards milled at once by
+# all the players together, and only once each turn. Lands alone do not count.
+scenario a-real-creature-draws-for-the-first-cards-milled-in-a-turn
+cites 701.17a
+source cr-rule 701.17a
+seats 4
+format commander
+tag trigger mill oracle multiplayer
+def "Card A" oracle 116ef9ea-d199-49b8-89c7-d61dd92711f5
+def "Card C" oracle 446a9d7e-9c1a-4e83-8342-2ed5acae2eed
+def "Card W" oracle 940e461c-b205-4075-bd1f-a1534c33db6c
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 library "Stand-in Forest" as @a1
+card p1 library "Stand-in Forest" as @a2
+card p1 library "Stand-in Forest" as @a3
+card p2 library "Stand-in Forest" as @b1
+card p2 library "Stand-in Forest" as @b2
+card p2 library "Stand-in Bear" as @b3
+card p2 library "Stand-in Bear" as @b4
+card p3 library "Stand-in Forest" as @c1
+card p3 library "Stand-in Forest" as @c2
+card p3 library "Stand-in Bear" as @c3
+card p3 library "Stand-in Bear" as @c4
+card p4 library "Stand-in Forest" as @d1
+card p4 library "Stand-in Forest" as @d2
+card p4 library "Stand-in Forest" as @d3
+card p4 library "Stand-in Forest" as @d4
+
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card W" as @w
+card p1 battlefield "Card W" as @w2
+card p1 hand "Card C" as @c
+mana p1 {U}{6}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 0
+stack 0
+
+[actions]
+p1 activate @w2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+counter @a +1/+1 1
+count p1 hand 2
+
+[actions]
+p1 cast @c target p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+counter @a +1/+1 1
+stack 0

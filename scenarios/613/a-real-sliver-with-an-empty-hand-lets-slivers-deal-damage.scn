@@ -1,0 +1,60 @@
+# A real creature (Oracle id a64656b2) gives the Slivers its controller has a tap ability for 1 damage to a
+# player while that player has no card in hand; once the last card is played, not before.
+scenario a-real-sliver-with-an-empty-hand-lets-slivers-deal-damage
+cites 613.1f 611.3a
+source cr-rule 613.1f
+seats 4
+format commander
+tag activate damage target static grant multiplayer oracle
+def "Stand-in Source" oracle a64656b2-0f0c-4239-9dfe-a9ddc7ada733
+def "Stand-in Sliver" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Walker" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+card p1 battlefield "Stand-in Sliver" as @s
+card p2 battlefield "Stand-in Sliver" as @o
+card p2 battlefield "Stand-in Bear" as @b
+card p1 hand "Stand-in Walker" as @h
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @s
+
+[actions]
+p1 cast @h
+
+[expect]
+offered activate @s 0
+
+[actions]
+p1 activate @s ability 0
+
+[expect]
+not-offered target @b
+
+[actions]
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 39
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+not-offered activate @o

@@ -1,0 +1,28 @@
+# Spells cost {1} more. The enchantment spell costs 4 life through the Demon and that {1}, and the only source
+# of mana costs 1 life too. The first player has 4 life and can not cast it.
+scenario the-life-for-a-spell-and-for-its-mana-come-from-the-same-life
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Test Bloodpriest" oracle 53716e0b-4d4e-40b0-8370-38e11f73d195
+def "Test Sphere" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+def "Test Faith" oracle d0ee5bdc-2b69-4b73-9a20-ffcc18783b29
+def "Test Ward" oracle 028bc726-0e86-4c53-9648-625153ae4b01
+
+[setup]
+life p1 4
+card p1 battlefield "Test Bloodpriest" as @demon
+card p2 battlefield "Test Sphere" as @sphere
+card p1 battlefield "Test Faith" as @land
+card p1 hand "Test Ward" as @first
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @first

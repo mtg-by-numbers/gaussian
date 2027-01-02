@@ -1,0 +1,112 @@
+# Four seats. ea3401a9-76db-4f38-b973-2b7754087b97 has four extra creature types in every
+# zone (CR 604.3a, 205.3m, ruling 2020-09-25), costs {1} less per creature in its
+# controller's party (CR 700.8), and has vigilance. With a Cleric, Rogue and Pack Beast
+# (filling Warrior) on the battlefield, {2}{G} casts it; another already on the battlefield
+# stays untapped when attacking.
+scenario a-real-party-scout-costs-less-for-its-party-and-has-vigilance
+cites 604.3a
+source cr-rule 604.3a
+seats 4
+format commander
+tag cda subtype party cost vigilance oracle
+def "Old Scout" oracle ea3401a9-76db-4f38-b973-2b7754087b97
+def "Pack Beast" oracle 782c47c5-b108-415c-9b70-a033ac52956f
+def "Fox Healer" oracle 2281ab3f-fad7-4b42-9621-5c35fec4c0f6
+def "Shade Stalker" oracle 16616aa2-5490-4fab-9de4-f37ca8c8be08
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Old Scout" as @scout
+card p1 graveyard "Old Scout" as @gy
+card p1 library "Old Scout" as @lib
+card p2 battlefield "Old Scout" as @p2_scout
+card p2 battlefield "Pack Beast" as @p2_beast
+card p2 battlefield "Fox Healer" as @p2_cleric
+card p2 battlefield "Shade Stalker" as @p2_rogue
+card p2 battlefield "Green Land" as @p2_f1
+card p2 battlefield "Green Land" as @p2_f2
+card p2 hand "Old Scout" as @p2_hand
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {2}{G}
+turn p1 main1
+priority p1
+
+[expect]
+subtype @scout Human
+subtype @scout Cleric
+subtype @scout Rogue
+subtype @scout Warrior
+subtype @scout Wizard
+subtype @gy Cleric
+subtype @lib Wizard
+not-castable @scout
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 activate @p2_f1
+p2 activate @p2_f2
+p2 cast @p2_hand
+
+[expect]
+zone @p2_hand stack
+subtype @p2_hand Cleric
+subtype @p2_hand Wizard
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @p2_hand battlefield
+pool p2 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @p2_scout p3
+p2 attack done
+
+[expect]
+untapped @p2_scout

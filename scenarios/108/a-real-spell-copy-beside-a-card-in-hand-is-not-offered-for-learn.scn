@@ -1,0 +1,51 @@
+# CR 108.2, 701.48a: when a real card sits beside a spell copy returned to hand during
+# resolution of 7b1c1a0c-f443-4eb5-a430-9eea886361ca, learn offers only the real card (and
+# declining) and never offers the spell copy.
+scenario a-real-spell-copy-beside-a-card-in-hand-is-not-offered-for-learn
+cites 108.2 701.48a
+source cr-rule 108.2
+seats 2
+format duel
+tag copy learn discard oracle
+def "Bounce Lesson" oracle 7b1c1a0c-f443-4eb5-a430-9eea886361ca
+def "Spark Bolt" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Twin Mirror" oracle 8f878efc-850f-43d2-a6fe-5ea8d1dd5afb
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Spark Bolt" as @s
+card p1 hand "Twin Mirror" as @t
+card p1 hand "Bounce Lesson" as @d
+card p1 hand "Green Land" as @real
+mana p1 {U}{U}{U}{U}{U}{R}
+card p1 library "Green Land" x 8
+card p2 library "Green Land" x 8
+await-spell-copy @c @s
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target p2
+p1 cast @t target @s
+p1 pass
+p2 pass
+p1 choose p2
+p1 cast @d target @c
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @real
+not-offered choose @c
+offered choose done
+
+[actions]
+p1 choose @real
+
+[expect]
+decision p1 priority
+zone @real graveyard
+count p1 hand 1
+count p1 library 7
+stale @c

@@ -96,6 +96,25 @@ pub struct SearchJob {
     cards: u16,
 }
 
+/// The position of a posed decision, copied out of the session for a bot that
+/// searches outside this crate ([`Session::position`]).
+///
+/// It is the whole game, hidden cards included: a bot must read it as its seat
+/// sees it (`gx_encode::SeatView`) and deal the hidden cards anew before it
+/// plays anything out.
+pub struct Position {
+    /// The store.
+    pub g: Box<St>,
+    /// Its derived views, the characteristics pulled.
+    pub d: Box<Dv>,
+    /// The posed decision.
+    pub decision: Decision,
+    /// Its legal list, in the engine's order.
+    pub codes: Vec<u32>,
+    /// The tag an [`Answer`] to it carries.
+    pub tag: u32,
+}
+
 impl SearchJob {
     /// Runs the seat's strategy over the copied position with `prog`, adds the
     /// simulations to the seat's game budget, and answers the posed decision.
@@ -173,8 +192,13 @@ impl<P: Program> Session<P> {
         // A declaration's later decisions are not searched again: the tree
         // chose the declaration's macro variant at its first decision, and
         // the seat plays the rest of it with that variant (the play runner's
-        // `choose`).
-        if s.settings.strategy == Strategy::Tree && continues(&d, self.prev.as_ref()) {
+        // `choose`). A buffered `DeclareAttackers` step (`!self.attacks.is_empty()`)
+        // is also a later step of the same declaration.
+        let buffered_attack =
+            d.kind == gx_core::control::DecisionKind::DeclareAttackers && !self.attacks.is_empty();
+        if s.settings.strategy == Strategy::Tree
+            && (continues(&d, self.prev.as_ref()) || buffered_attack)
+        {
             let Some(v) = s.decl else {
                 return self.base_choose(seat, s);
             };
@@ -191,7 +215,7 @@ impl<P: Program> Session<P> {
                 return self.base_choose(seat, s);
             };
             return Some(Answer {
-                tag: d.tag,
+                tag: self.tag()?,
                 ids: vec![i],
             });
         }
@@ -215,23 +239,36 @@ impl<P: Program> Session<P> {
         u16::try_from(self.names.len()).unwrap_or(u16::MAX)
     }
 
+    /// Legal codes for macro continuation, filtering out already-buffered attackers when active.
+    fn continuation_codes(&mut self, d: &Decision) -> Option<Vec<u32>> {
+        let State::Posed(p) = &self.state else {
+            return None;
+        };
+        if d.kind == gx_core::control::DecisionKind::DeclareAttackers && !self.attacks.is_empty() {
+            let p = p.clone();
+            let chosen = self.attacks.clone();
+            return Some(self.remaining_attacks(&p, &chosen));
+        }
+        Some(p.codes.clone())
+    }
+
     /// `base` after attack-focus variant `v`'s rule: the listed attack of the
     /// same creature at the variant's seat, else `base` itself.
-    fn refocus_answer(&self, d: &Decision, v: Variant, base: Answer) -> Answer {
-        let State::Posed(p) = &self.state else {
+    fn refocus_answer(&mut self, d: &Decision, v: Variant, base: Answer) -> Answer {
+        let Some(codes) = self.continuation_codes(d) else {
             return base;
         };
         let at = base
             .ids
             .first()
-            .and_then(|id| p.codes.iter().position(|c| c == id));
+            .and_then(|id| codes.iter().position(|c| c == id));
         let Some(at) = at.and_then(|i| u16::try_from(i).ok()) else {
             return base;
         };
-        let step = macros::macro_step(v, &self.g, d, &p.codes, at);
-        match p.codes.get(usize::from(step)) {
+        let step = macros::macro_step(v, &self.g, d, &codes, at);
+        match codes.get(usize::from(step)) {
             Some(&id) if step != NO_STEP => Answer {
-                tag: d.tag,
+                tag: base.tag,
                 ids: vec![id],
             },
             _ => base,
@@ -240,20 +277,13 @@ impl<P: Program> Session<P> {
 
     /// Option id of the first legal step of macro variant `v` at `d`, or
     /// `None` when the variant has none here.
-    fn macro_answer(&self, d: &Decision, v: Variant) -> Option<u32> {
-        let step = {
-            let State::Posed(p) = &self.state else {
-                return None;
-            };
-            macros::macro_step(v, &self.g, d, &p.codes, NO_STEP)
-        };
+    fn macro_answer(&mut self, d: &Decision, v: Variant) -> Option<u32> {
+        let codes = self.continuation_codes(d)?;
+        let step = macros::macro_step(v, &self.g, d, &codes, NO_STEP);
         if step == NO_STEP {
             return None;
         }
-        match &self.state {
-            State::Posed(p) => p.codes.get(usize::from(step)).copied(),
-            _ => None,
-        }
+        codes.get(usize::from(step)).copied()
     }
 
     /// What a search of the posed decision reads, copied out of the session so
@@ -266,18 +296,15 @@ impl<P: Program> Session<P> {
             State::Posed(p) if p.decision.answerer == seat => (p.decision, p.codes.clone()),
             _ => return None,
         };
-        if s.used >= s.caps.game_sims || !searched(&decision, prev_triple(self.prev)) {
+        if s.used >= s.caps.game_sims
+            || !searched(&decision, prev_triple(self.prev))
+            || (decision.kind == gx_core::control::DecisionKind::DeclareAttackers
+                && !self.attacks.is_empty())
+        {
             return None;
         }
         let ordinal = self.ordinals.get(usize::from(seat) % N).copied()?;
-        // The derived view is pulled before the copy, as `native_choose`
-        // pulls it for the base: the search reads the same view the seat's
-        // policy would.
-        self.pull_chars();
-        let mut g = Box::new(St::EMPTY);
-        *g = *self.g;
-        let mut d = Box::new(Dv::ZERO);
-        *d = *self.d;
+        let (g, d) = self.copied();
         Some(SearchJob {
             g,
             d,
@@ -286,8 +313,44 @@ impl<P: Program> Session<P> {
             prev: self.prev,
             ordinal,
             seat,
-            tag: decision.tag,
+            tag: self.tag()?,
             cards: self.cards(),
+        })
+    }
+
+    /// The store and its derived view by value. The view is pulled before the
+    /// copy, as `native_choose` pulls it for the base: a search reads the same
+    /// view the seat's policy would.
+    fn copied(&mut self) -> (Box<St>, Box<Dv>) {
+        self.pull_chars();
+        let mut g = Box::new(St::EMPTY);
+        *g = *self.g;
+        let mut d = Box::new(Dv::ZERO);
+        *d = *self.d;
+        (g, d)
+    }
+
+    /// The position of the posed decision, for a bot outside this crate to
+    /// search without this session: `None` when the decision is not seat
+    /// `seat`'s, or is a declaration whose first attackers the session holds
+    /// back (`session::attack`), which the position would not show. The answer,
+    /// an option of [`Position::codes`], goes to [`Session::answer_bot`].
+    pub fn position(&mut self, seat: u8) -> Option<Position> {
+        let (decision, codes) = match &self.state {
+            State::Posed(p) if p.decision.answerer == seat => (p.decision, p.codes.clone()),
+            _ => return None,
+        };
+        if !self.attacks.is_empty() {
+            return None;
+        }
+        let tag = self.tag()?;
+        let (g, d) = self.copied();
+        Some(Position {
+            g,
+            d,
+            decision,
+            codes,
+            tag,
         })
     }
 }

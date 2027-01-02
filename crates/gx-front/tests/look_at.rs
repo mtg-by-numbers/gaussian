@@ -65,6 +65,7 @@ fn a_look_at_the_top_or_a_hand_lowers_and_a_near_miss_keeps_its_refusal() {
     assert_eq!(
         spell_effects(&look("AbilityController", &take("Top", 1, YOU))),
         Ok(vec![Effect::LookAtTop {
+            by: PlayerRef::You,
             whose: PlayerRef::You,
             n: Num::Fixed(1)
         }])
@@ -72,6 +73,7 @@ fn a_look_at_the_top_or_a_hand_lowers_and_a_near_miss_keeps_its_refusal() {
     assert_eq!(
         spell_effects(&look("AbilityController", &take("Top", 3, TGT))),
         Ok(vec![Effect::LookAtTop {
+            by: PlayerRef::You,
             whose: PlayerRef::Target(0),
             n: Num::Fixed(3)
         }])

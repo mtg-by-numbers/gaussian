@@ -1,0 +1,60 @@
+# CR 603.2: a real 3/3 trample creature (Oracle id
+# f652c593-e8fa-42ff-a8b4-206556b273de) puts a +1/+1 counter on itself when one
+# or more cards leave its controller's graveyard during their turn (ruling
+# 2025-04-04). Leaving during an opponent's turn does not trigger it.
+scenario real-leave-gy-your-turn-counter-f652c593
+cites 603.2
+source cr-rule 603.2
+seats 2
+format duel
+tag oracle trigger graveyard keyword counter
+def "Stand-in Ranger" oracle f652c593-e8fa-42ff-a8b4-206556b273de
+def "Stand-in Return" oracle f034e8a3-82f7-4c70-93ea-0bf2688f66e1
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Ranger" as @rng
+card p1 battlefield "Stand-in Swamp" as @sw
+card p1 hand "Stand-in Return" as @r1
+card p1 hand "Stand-in Return" as @r2
+card p1 graveyard "Stand-in Bear" as @g1
+card p1 graveyard "Stand-in Bear" as @g2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {B}
+turn p1 main1
+priority p1
+
+[expect]
+has-keyword @rng trample
+
+[actions]
+# Card leaves p1's graveyard on p1's turn -> +1/+1 counter.
+p1 cast @r1 target @g1
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @g1 hand
+counter @rng +1/+1 1
+power @rng 4
+
+[actions]
+# Move to p2's turn: leaving graveyard on p2's turn -> no counter.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass
+p1 cast @r2 target @g2 pay @sw
+p1 pass
+p2 pass
+
+[expect]
+zone @g2 hand
+counter @rng +1/+1 1
+power @rng 4

@@ -1,0 +1,105 @@
+# Four seats. CR 606.2, 606.3 (ruling 2024-11-08): a real blue planeswalker
+# (Oracle id f6d3f145-00e0-47cd-91d8-0381c19a000d) has a +1 loyalty ability
+# making up to one target controlled creature unblockable this turn, then
+# drawing and discarding. Choosing a target that is destroyed in response makes
+# the ability fizzle (no draw or discard, loyalty counter remains at 4); next
+# turn targeting a second Bear resolves, drawing/discarding and stopping p2's
+# Bear from blocking it.
+scenario real-std-walker-plus-one-unblockable-fizzle-f6d3f145-a1
+cites 606.2 606.3
+source cr-rule 606.2
+seats 4
+format commander
+tag oracle planeswalker loyalty unblockable fizzle loot multiplayer
+def "Stand-in Walker" oracle f6d3f145-00e0-47cd-91d8-0381c19a000d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @pw counter loyalty 3
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 battlefield "Stand-in Bear" as @b2
+card p2 battlefield "Stand-in Bear" as @blk tapped
+card p2 hand "Stand-in Bolt" as @bolt
+mana p2 {R}
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Stand-in Bear" as @d2
+card p1 library "Stand-in Bear" as @d3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @pw ability 0
+p1 choose target @b1
+
+[expect]
+counter @pw loyalty 4
+count p1 stack 1
+not-offered activate @pw 0
+
+[actions]
+p1 pass
+p2 cast @bolt
+p2 choose target @b1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b1 graveyard
+counter @pw loyalty 4
+zone @d1 library
+not-offered activate @pw 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 main1
+p1 activate @pw ability 0
+p1 choose target @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @d1
+
+[expect]
+counter @pw loyalty 5
+zone @d1 graveyard
+zone @d2 hand
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b2 p2
+p1 pass-to p1 main2
+
+[expect]
+life p2 38

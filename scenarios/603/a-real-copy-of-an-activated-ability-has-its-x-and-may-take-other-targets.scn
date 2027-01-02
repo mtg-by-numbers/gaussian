@@ -1,0 +1,90 @@
+# CR 603.2, 707.10, 707.10c. As its controller activates an ability that is no mana ability, the artifact with Oracle id
+# bbf9494c lets them pay {2} to copy it. The copy resolves first, with the same X and two targets of its own. It was not
+# activated, so it is not heard. Unpaid, there is no copy.
+scenario a-real-copy-of-an-activated-ability-has-its-x-and-may-take-other-targets
+cites 603.2 707.10
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger activate copy oracle multiplayer
+def "Card A" oracle bbf9494c-c4bb-4d36-98fe-8387846b342e
+def "Card X" oracle c7c7bffa-442d-4ba5-b778-ad394c192f27
+def "Card P" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card X" as @x
+card p1 battlefield "Card P" as @p
+card p1 battlefield "Stand-in Forest" tapped as @f1
+card p1 battlefield "Stand-in Forest" tapped as @f2
+card p1 battlefield "Stand-in Forest" tapped as @f3
+card p1 battlefield "Stand-in Forest" tapped as @f4
+mana p1 {4}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @x x 2 target @f1 target @f2
+[expect]
+events TriggerPend 1
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose target @f3
+p1 choose target @f4
+[expect]
+events TriggerPend 1
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+untapped @f3
+untapped @f4
+tapped @f1
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+untapped @f1
+untapped @f2
+
+[actions]
+p1 activate @p target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+[expect]
+events TriggerPend 2
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 2
+life p2 39
+stack 0

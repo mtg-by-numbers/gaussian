@@ -35,6 +35,13 @@ fn make(count: i32) -> Box<CreateTokens> {
     })
 }
 
+/// So many, made tapped.
+fn tapped(count: i32) -> Effect {
+    let mut k = make(count);
+    k.face.tapped = true;
+    Effect::CreateTokens(k)
+}
+
 /// A sorcery whose spell is `effects`.
 fn sorcery(effects: Vec<Effect>) -> Card {
     Card {
@@ -52,7 +59,7 @@ fn sorcery(effects: Vec<Effect>) -> Card {
 /// itself has no "enters tapped", which a copy of the token would copy (CR 707.2).
 #[test]
 fn a_tapped_creation_makes_a_tapped_face() {
-    let card = sorcery(vec![Effect::CreateTokensTapped(make(13))]);
+    let card = sorcery(vec![tapped(13)]);
     let faces = tokens::rows(&card, &Subtypes::default()).expect("the tapped creation compiles");
     let [face] = faces.spell.as_slice() else {
         panic!("one face, got {}", faces.spell.len());
@@ -66,15 +73,12 @@ fn a_tapped_creation_makes_a_tapped_face() {
 /// An untapped creation of the same recipe has no entry: the two are two faces.
 #[test]
 fn a_tapped_and_an_untapped_creation_are_two_faces() {
-    let card = sorcery(vec![
-        Effect::CreateTokens(make(1)),
-        Effect::CreateTokensTapped(make(1)),
-    ]);
+    let card = sorcery(vec![Effect::CreateTokens(make(1)), tapped(1)]);
     let faces = tokens::rows(&card, &Subtypes::default()).expect("compiles");
     let [plain, tapped] = faces.spell.as_slice() else {
         panic!("two faces, got {}", faces.spell.len());
     };
-    assert_eq!(plain.key, tapped.key);
+    assert_ne!(plain.key, tapped.key);
     assert!(!plain.tapped && tapped.tapped);
     assert!(!plain.row.enter.entry().made_tapped);
     assert!(tapped.row.enter.entry().made_tapped);
@@ -83,7 +87,7 @@ fn a_tapped_and_an_untapped_creation_are_two_faces() {
 /// A count of 0 makes no token and no face, tapped or not.
 #[test]
 fn a_tapped_creation_of_none_has_no_face() {
-    let card = sorcery(vec![Effect::CreateTokensTapped(make(0))]);
+    let card = sorcery(vec![tapped(0)]);
     let faces = tokens::rows(&card, &Subtypes::default()).expect("compiles");
     assert!(faces.spell.is_empty());
 }
@@ -184,7 +188,7 @@ fn a_sacrifice_of_too_many_refuses() {
 #[test]
 fn the_whole_face_compiles() {
     let mut body = sacrifice_n(PlayerSet::All, 6);
-    body.effects.push(Effect::CreateTokensTapped(make(6)));
+    body.effects.push(tapped(6));
     let card = sorcery(body.effects);
     layout::compile(&card, &Subtypes::default()).expect("the whole card compiles");
 }

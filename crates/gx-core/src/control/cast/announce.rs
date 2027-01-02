@@ -3,13 +3,14 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
-use gx_prog::spell::GENERIC;
+use gx_prog::spell::{FlexPip, GENERIC};
 
 use super::candidates::feasible::x;
 use super::costmods::by_x::{self, ByX, XTop};
 use super::costmods::taxed::whole::announced;
 use super::*;
-use crate::control::question::ask;
+use crate::control::question::packed::{Of, Price};
+use crate::control::question::{ask, choice};
 use gx_state::event::emit::{MODE_TAG, TAG_BITS};
 
 /// How many of `spell`'s targets a spell cast with `kicks` has (CR 702.33g,
@@ -17,9 +18,21 @@ use gx_state::event::emit::{MODE_TAG, TAG_BITS};
 /// kicked-only one. A spell with no kicked-only target pays one test.
 #[inline]
 pub(super) fn has_kick_targets(s: &Spell<'_>) -> bool {
-    s.targets
-        .last()
-        .is_some_and(|t| t.kicked_only || t.unkicked_only)
+    s.targets.last().is_some_and(|t| {
+        t.kicked_only
+            || t.unkicked_only
+            || (t.gift_only && s.targets.iter().any(|t| t.unkicked_only))
+    })
+}
+
+/// Whether the optional extra that spell `o` offers was chosen: a kick (CR 702.33d), or the promise
+/// of its gift (CR 702.174a). No card offers both with targets of its own (`gx-compile` refuses it).
+#[inline]
+pub(super) fn extra<G: EmitStore + ?Sized>(g: &mut G, spell: &Spell<'_>, o: ObjRef) -> bool {
+    gx_prog::casting::kick::total(kicks_of(g, o)) != 0
+        || (spell.gift
+            && gift::promised(g, o)
+            && !gx_state::mutant::on("promised-gift-keeps-declined-target"))
 }
 
 #[inline]
@@ -41,15 +54,15 @@ pub(super) fn targets_for(spell: &Spell<'_>, kicks: u16) -> usize {
     spell.targets.iter().position(drop).unwrap_or(n)
 }
 
-/// The targets of `spell`, cast as stack object `o`, that it announces (CR 702.33g):
-/// every one when it was kicked, else those before the first kicked-only one. One test
-/// for a spell with no kicked-only target.
+/// The targets of `spell`, cast as stack object `o`, that it announces (CR 702.33g, 702.174m):
+/// every one when it was kicked or its gift promised, else those before the first that is only for
+/// that. Two tests for a spell with no such target.
 pub(super) fn active_targets<'a, G: EmitStore + ?Sized>(
     g: &mut G,
     spell: &Spell<'a>,
     o: ObjRef,
 ) -> &'a [gx_prog::spell::Target] {
-    if !has_kick_targets(spell) {
+    if !has_kick_targets(spell) && !spell.gift {
         return spell.targets;
     }
     active_kicked(g, spell, o)
@@ -61,7 +74,11 @@ fn active_kicked<'a, G: EmitStore + ?Sized>(
     spell: &Spell<'a>,
     o: ObjRef,
 ) -> &'a [gx_prog::spell::Target] {
-    let n = targets_for(spell, kicks_of(g, o));
+    let mut n = targets_for(spell, kicks_of(g, o));
+    // Engine point (CR 601.2c, 702.174m, wrong): a declined gift's target is still to come.
+    if spell.gift && !gx_state::mutant::on("declined-gift-target-still-to-come") {
+        n = n.min(gift::target_count(spell, gift::promised(g, o)));
+    }
     if gx_state::mutant::on("unkicked-lookahead-reads-kicked-target") {
         return spell.targets;
     }
@@ -81,7 +98,7 @@ pub(super) fn check_order(spell: &Spell<'_>) -> Result<(), StepError> {
     for t in spell.targets.iter().take(8) {
         if (t.kicked_only && t.unkicked_only)
             || (kicked && !t.kicked_only)
-            || (unkicked && !t.unkicked_only && !t.kicked_only)
+            || (unkicked && !t.unkicked_only && !t.kicked_only && !t.gift_only)
         {
             return Err(StepError::OutOfRange);
         }
@@ -89,7 +106,10 @@ pub(super) fn check_order(spell: &Spell<'_>) -> Result<(), StepError> {
         unkicked |= t.unkicked_only;
         gift |= t.gift_only;
     }
-    if gift && (kicked || unkicked) {
+    // The targets of a declined gift end with a promised one, which `gift::target_count` cuts off.
+    if (gift && kicked)
+        || (spell.gift && unkicked && !spell.targets.last().is_some_and(|t| t.gift_only))
+    {
         return Err(StepError::OutOfRange);
     }
     Ok(())
@@ -103,8 +123,8 @@ pub(super) fn kicks_of<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef) -> u16 {
         .map_or(0, crate::act::lki::slot_kicks)
 }
 
-/// Drops the kicked-only targets of `p` when stack object `o` was not kicked
-/// (CR 702.33g). One test for a spell without one.
+/// Drops the kicked-only targets of `p` when stack object `o` was not kicked, and those for a spell
+/// without its optional extra when it was, or its gift was promised (CR 702.33g, 702.174m). One test for a spell without one.
 #[inline]
 pub(crate) fn restrict_kicked<G: EmitStore + ?Sized>(
     g: &mut G,
@@ -128,13 +148,13 @@ fn restrict_unkicked<G: EmitStore + ?Sized>(
     p.without(unkicked_mask(g, spell, o))
 }
 
-/// The target indices gated off by kick state on stack object `o` (CR 702.33g):
+/// The target indices gated off by [`extra`] on stack object `o` (CR 702.33g, 702.174m):
 /// those registers hold no target, so resolution marks them dead (608.2b).
 pub fn unkicked_mask<G: EmitStore + ?Sized>(g: &mut G, spell: &Spell<'_>, o: ObjRef) -> u8 {
     if !has_kick_targets(spell) {
         return 0;
     }
-    let kicked = gx_prog::casting::kick::total(kicks_of(g, o)) != 0;
+    let kicked = extra(g, spell, o);
     if !kicked && gx_state::mutant::on("unkicked-announces-kicked-target") {
         return 0;
     }
@@ -162,7 +182,8 @@ pub(super) fn lookahead<G: EmitStore + ?Sized>(
     u16::from(m) >> (i + 1).min(8) == 0
 }
 
-/// Whether choosing `kicked` would lead to a required target with no candidate (F24).
+/// Whether choosing `kicked` would lead to a required target with no candidate (F24). Not `kicked`:
+/// also a gift declined (CR 702.174m).
 pub(super) fn kick_dead_end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &Spell<'_>,
@@ -170,10 +191,15 @@ pub(super) fn kick_dead_end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     seat: u8,
     kicked: bool,
 ) -> Result<bool, StepError> {
+    // Engine point (wrong, CR 601.2c, 700.2a): the cost is offered whatever targets and modes there are.
+    if kicked && gx_state::mutant::on("kick-dead-end-unchecked") {
+        return Ok(false);
+    }
+    if spell.modes != 0 && super::modes::several::kick_dead_end(cx, spell, (o, seat), kicked)? {
+        return Ok(true);
+    }
     if !has_kick_targets(spell)
-        || kicked
-            && (!spell.targets.last().is_some_and(|t| t.kicked_only)
-                || gx_state::mutant::on("kick-dead-end-unchecked"))
+        || kicked && !spell.targets.last().is_some_and(|t| t.kicked_only)
         || (!kicked && !has_unkicked_only(spell))
     {
         return Ok(false);
@@ -190,7 +216,7 @@ pub(super) fn kick_dead_end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     }
     if spell.targets.len() > 1 && candidates::upto::has_required_distinct(up_to) {
         use candidates::feasible::joint;
-        let sk = joint::inactive_mask(spell.targets, true, kicked, 0);
+        let sk = joint::inactive_mask(spell.targets, kicked, 0);
         let rg = 0..spell.targets.len().min(8);
         return Ok(!joint::distinct_words(
             cx,
@@ -208,9 +234,8 @@ pub(super) fn kick_dead_end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
 /// Whether promising a gift would lead to a target stage with nothing to
 /// choose (CR 702.174m, 601.2c, 734.1; F24): some required (`!up_to`)
 /// gift-only target of `spell` has no legal candidate. A spell with no
-/// gift-only target pays one test. A gift-only target whose filter reads X,
-/// earlier targets, or the promised opponent (`EVENT_PLAYER`, written by the
-/// promise itself) is left offered here; no card in the four decks needs it.
+/// gift-only target pays one test. A gift-only target whose filter reads X
+/// or the promised opponent (`EVENT_PLAYER`, written by the promise itself) is left offered here.
 pub(super) fn gift_dead_end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &Spell<'_>,
@@ -240,7 +265,7 @@ fn gift_dead_end_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         if !t.gift_only || candidates::upto::optional(up_to, i) {
             continue;
         }
-        if t.filter.needs & (needs::X | needs::TARGETS | needs::EVENT_PLAYER) != 0 {
+        if t.filter.needs & (needs::X | needs::EVENT_PLAYER) != 0 {
             skip |= 1 << i;
             continue;
         }
@@ -249,7 +274,7 @@ fn gift_dead_end_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         }
     }
     if spell.targets.len() > 1 && candidates::upto::has_required_distinct(up_to) {
-        let sk = candidates::feasible::joint::inactive_mask(spell.targets, false, false, skip);
+        let sk = candidates::feasible::joint::inactive_mask(spell.targets, true, skip);
         if !candidates::feasible::joint::distinct_words(
             cx,
             spell.targets,
@@ -308,7 +333,7 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let seat = cx.read(at + SEAT, 1) as u8;
     let (lo, hi) = if f.pc == stage::DIVIDE {
         let i = cx.read(at + CURSOR, 1) as usize;
-        let total = divide::total(cx, &spell, (o, seat), at)?;
+        let total = divide::total(cx, (&spell, false), (o, seat), Some(at))?;
         let (lo, hi) = share_bounds(cx.g, prog, o, &spell, (i, total));
         (u32::from(lo), u32::from(hi))
     } else {
@@ -453,7 +478,7 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     let words = divide::words(cx.g, prog, &spell, o);
     let (pool, index, count, b) = if f.pc == stage::DIVIDE {
         let i = cx.read(at + CURSOR, 1) as usize;
-        let total = divide::total(cx, &spell, (o, seat), at)?;
+        let total = divide::total(cx, (&spell, false), (o, seat), Some(at))?;
         let (lo, hi) = share_bounds(cx.g, prog, o, &spell, (i, total));
         if v < u32::from(lo) || v > u32::from(hi) {
             return Err(StepError::OutOfRange);
@@ -554,7 +579,8 @@ pub fn share_of<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef, i: usize) -> u16 {
 /// chosen mode m, 0 when it has no choice run (the run's word 0, 05). A
 /// triggered ability's chosen mode is its [`MODE_TAG`] word, beside its
 /// event-group word and any source-LKI snapshot (CR 603.3c, 700.2a,
-/// D-ARCH1), so a mode chosen for an ability reads the same here.
+/// D-ARCH1), so a mode chosen for an ability reads the same here. A fact of the cast
+/// ([`stack_word::AS_CAST`]) reads as one of two modes, without its mark.
 pub fn mode_of<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef) -> u32 {
     let r = g.regions();
     let si = usize::from(o.slot);
@@ -566,7 +592,7 @@ pub fn mode_of<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef) -> u32 {
         .get(si)
         .and_then(|s| stack_word::run(s.choice_at))
         .and_then(|(first, _)| r.choices.get(first).copied())
-        .unwrap_or(0)
+        .map_or(0, |w| w & !stack_word::AS_CAST)
 }
 
 /// The choice-pool words of `spell`'s run: the mode word, then two shares
@@ -606,7 +632,9 @@ pub(in crate::control) fn share_bounds<G: EmitStore>(
         )
     });
     let left = total.saturating_sub(given);
-    if rem == 0 {
+    let exact = spell.divide & gx_prog::spell::DIVIDE_AT_MOST == 0
+        || gx_state::mutant::on("divide-at-most-forces-all");
+    if rem == 0 && exact {
         (left, left)
     } else {
         (1, left.saturating_sub(rem))
@@ -641,81 +669,150 @@ pub(super) fn x_top<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 ) -> Result<XTop, StepError> {
     let most = x_max(cx, f, seat, (spell, o), just)?;
     let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
-    if spell.x == 0 || fl & (flag::FREE | flag::ALT) != 0 || !super::ban::bounds(cx, o.slot)? {
+    let no_x = super::origin::pays_no_x(cx, f, o.slot, fl);
+    if spell.x == 0 || no_x || !super::ban::bounds(cx, o.slot)? {
         return Ok(most);
     }
     let least = x::first(cx, spell, (o.slot, seat, 0), (false, false))?;
     Ok(most.with(least.map_or(0, u16::from)))
 }
 
-/// Whether the payment judge is asked about a higher X: its question must hold all that this X costs.
-#[cold]
-#[inline(never)]
-fn asks_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    (o, spell): (ObjRef, &Spell<'_>),
-) -> bool {
-    // CR 107.3a, 118.3, 119.4: the question is read before X is announced, so an X of life or cards
-    // in the additional cost is not in it.
-    let leg = super::x_leg::announces(cx.g, cx.env.derive.prog, o.slot)
-        && !gx_state::mutant::on("announced-judge-x-of-its-own-cost-unread");
-    !leg && announced::told(cx, f, (o, spell))
+/// The X that a cast could be announced with, and what is asked about them.
+#[derive(Clone, Copy)]
+struct XAsked {
+    /// The most that there can be at all.
+    cap: u32,
+    /// From this X on the total only rises ([`ByX`]).
+    steady: u16,
+    /// The only X asked about.
+    one: Option<u16>,
+    /// Whether a higher X than the count found could be paid, and whether one that it found could not.
+    more: bool,
+    less: bool,
+    /// Whether X is paid in objects too.
+    objects: bool,
 }
 
-/// `top` and each X up to `cap` that the payment judge says can be paid too: what the walk gives to
-/// one cost only, another way to pay can use better (CR 601.2g). Below `steady` each X has its own
-/// price ([`ByX`]); from there on the total only rises, and the first no ends it. `total` is the
-/// locked total at an X.
+/// `top`, what the count of the mana says, as the payment search has it: with each X up to the cap that can be
+/// paid, and without each that cannot (CR 107.3a, 601.2b, 601.2g, 601.2h). The count gives a source to one cost only
+/// where another way uses it better, and has mana from what the cost takes besides. `symbols`: those of the cost
+/// that can be paid in more than one way. `total`: what the cast costs at an X with so much more in its cost.
+/// Where the search has no answer the older judge's stands, asked at the total where that is all of the cost, and
+/// then the count's. As it is when no X is left. `admit`: what may pay for `spell` at an X (CR 106.6, 202.3e), the
+/// same from `steady` on.
 #[cold]
 #[inline(never)]
-fn more_judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn x_judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (f, seat, admit): (FrameRef, u8, u128),
-    (mut top, cap, one): (XTop, u32, Option<u16>),
-    (steady, total): (u16, impl Fn(u16) -> Option<crate::cost::WidePips>),
+    (who, spell, admit): ((FrameRef, u8), &Spell<'_>, impl Fn(u16) -> u128),
+    (mut top, of): (XTop, XAsked),
+    symbols: &[FlexPip],
+    total: impl Fn(u16, &Pips) -> Option<crate::cost::WidePips>,
 ) -> XTop {
+    let (f, seat) = who;
+    let ask = |cx: &mut Ctx<'_, '_, J, L, G, C>, x| {
+        // CR 107.4e, 107.4f, 601.2b: its symbols are announced after X, and may be paid any way.
+        choice::some_way(symbols, &mut |more, life| {
+            let price = Price {
+                total: crate::cost::PipCost::as_pips(&total(x, more)?)?,
+                life,
+            };
+            let value = u8::try_from(x).unwrap_or(u8::MAX);
+            let said = by_x::with_x(cx, spell, value, |cx| {
+                Ok(cx.supposing(f, x, |cx| choice::pays(cx, seat, Of::Window(f), price)))
+            });
+            said.ok().flatten()
+        })
+    };
+    let price = |x| {
+        let all = symbols.is_empty() && !of.objects;
+        let t = all.then(|| total(x, &[0; 8])).flatten();
+        t.and_then(|t| crate::cost::PipCost::as_pips(&t))
+    };
+    if of.more {
+        top = x_more(cx, (who, &admit), (top, of), ask, price);
+    }
+    // Engine point (wrong): what the cost takes besides mana is counted as mana too.
+    if !of.less || gx_state::mutant::one_of(&["x-paid-by-what-the-cost-takes"]) {
+        return top;
+    }
+    x_less(cx, (who, &admit), (top, of.steady), ask, price)
+}
+
+/// `top` with each X above it that can be paid too. `ask`, `price` as [`x_judged`] has them.
+fn x_more<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (who, admit): ((FrameRef, u8), &impl Fn(u16) -> u128),
+    (mut top, of): (XTop, XAsked),
+    ask: impl Fn(&mut Ctx<'_, '_, J, L, G, C>, u16) -> Option<bool>,
+    price: impl Fn(u16) -> Option<Pips>,
+) -> XTop {
+    use gx_state::mutant;
+    // The search would find what the second of these leaves unread.
+    let blind =
+        mutant::on("announced-x-not-searched") || mutant::one_of(&["target-tax-x-above-unread"]);
     let first = if top.short == 0 { top.most + 1 } else { 0 };
-    // One X alone where `one` says so.
-    let (first, cap) = one.map_or((first, cap), |x| (x, cap.min(x.into())));
-    let mut judge = ask::Announced::new((f, seat), admit, one.is_some());
+    let first = of.one.unwrap_or(first);
+    let mut by = admit(first);
+    let mut judge = ask::Announced::new(who, by, of.one.is_some());
+    let cap = of.one.map_or(of.cap, |x| of.cap.min(x.into()));
     for x in (first..=u16::MAX).take_while(|&x| u32::from(x) <= cap) {
         if top.has(x) {
             continue;
         }
-        let t = total(x).and_then(|t| crate::cost::PipCost::as_pips(&t));
-        if t.is_some_and(|t| judge.pays(cx, t)) {
+        if admit(x) != by {
+            by = admit(x);
+            judge = ask::Announced::new(who, by, of.one.is_some());
+        }
+        let said = if blind { None } else { ask(cx, x) };
+        if said.unwrap_or_else(|| price(x).is_some_and(|t| judge.pays(cx, t))) {
             top = top.and(x);
-        } else if x >= steady && x > top.most {
+        } else if x >= of.steady && x > top.most {
             break;
         }
     }
     top
 }
 
-/// `top` without each X that the payment judge says cannot be paid beside the rest of the cost (CR
-/// 107.3a, 601.2h), or as it is when that is every X. `steady` and `total` as in [`more_judged`].
-#[cold]
-#[inline(never)]
-fn less_judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// `top` without each X that cannot be paid; from `steady` on the total only rises. `ask`, `price` as
+/// [`x_judged`] has them.
+fn x_less<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (f, seat, admit): (FrameRef, u8, u128),
-    top: XTop,
-    (steady, total): (u16, impl Fn(u16) -> Option<crate::cost::WidePips>),
+    (who, admit): ((FrameRef, u8), &impl Fn(u16) -> u128),
+    (top, steady): (XTop, u16),
+    ask: impl Fn(&mut Ctx<'_, '_, J, L, G, C>, u16) -> Option<bool>,
+    price: impl Fn(u16) -> Option<Pips>,
 ) -> XTop {
-    let price = |x| total(x).and_then(|t| crate::cost::PipCost::as_pips(&t));
-    let Some(no) = price(0).and_then(|t| ask::refuses(cx, (f, seat), (t, admit))) else {
-        return top;
+    let last = admit(steady);
+    let judge = price(0).and_then(|t| ask::refuses(cx, who, (t, last)));
+    let no = |cx: &mut Ctx<'_, '_, J, L, G, C>, x: u16| {
+        if let Some(ok) = ask(cx, x) {
+            return !ok;
+        }
+        let Some(t) = price(x) else {
+            return false;
+        };
+        if admit(x) == last {
+            return judge.as_ref().is_some_and(|no| no(t));
+        }
+        ask::refuses(cx, who, (t, admit(x))).is_some_and(|no| no(t))
     };
-    let no = |x: u16| price(x).is_some_and(&no);
     let (mut lo, mut hi) = (steady, top.most.saturating_add(1));
+    // Most often the highest stands.
+    if lo < hi && !no(cx, top.most) {
+        lo = hi;
+    }
     while lo < hi {
         let mid = lo + (hi - lo) / 2;
-        (lo, hi) = if no(mid) { (lo, mid) } else { (mid + 1, hi) };
+        (lo, hi) = if no(cx, mid) {
+            (lo, mid)
+        } else {
+            (mid + 1, hi)
+        };
     }
     let mut out = top;
     out.most = top.most.min(lo.saturating_sub(1));
-    for x in (0..steady.min(64)).filter(|&x| top.has(x) && no(x)) {
+    for x in (0..steady.min(64)).filter(|&x| top.has(x) && no(cx, x)) {
         out.short |= 1 << x;
     }
     if lo != 0 && (0..=out.most).any(|x| out.has(x)) {
@@ -723,29 +820,6 @@ fn less_judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         top
     }
-}
-
-/// `top` as the payment judge sees it: a higher X that can be paid too ([`more_judged`]), and none
-/// that cannot be paid beside the required cost ([`less_judged`]). `worth`: [`ask::worth`]. `one`: the
-/// only X asked about.
-fn x_judged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (f, seat, admit): (FrameRef, u8, u128),
-    (o, spell): (ObjRef, &Spell<'_>),
-    (mut top, cap, worth, one): (XTop, u32, bool, Option<u16>),
-    (steady, total): (u16, impl Fn(u16) -> Option<crate::cost::WidePips>),
-) -> XTop {
-    let who = (f, seat, admit);
-    if worth && asks_x(cx, f, (o, spell)) {
-        top = more_judged(cx, who, (top, cap, one), (steady, &total));
-    }
-    // CR 601.2h, 118.3: the walk counts what the required cost takes as mana too. A target still to
-    // be chosen could make the price lower.
-    let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
-    if spell.targets.is_empty() && required_cost::takes(cx.g, cx.env.derive.prog, o.slot, addl) {
-        top = less_judged(cx, who, top, (steady, &total));
-    }
-    top
 }
 
 /// The largest X to offer where no `{X}` of a mana cost is paid; `None` where one is.
@@ -756,27 +830,95 @@ fn x_unpaid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     spell: &Spell<'_>,
     o: ObjRef,
 ) -> Option<XTop> {
-    // CR 107.3a, 119.4: an X paid in life goes up to the life the caster can lose.
+    let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
+    // CR 107.3a, 119.4: an X paid in life goes up to the life the caster can lose. Beside mana it is
+    // what both leave ([`x_judged`]).
     if spell.x == 0 && super::x_leg::announces(cx.g, cx.env.derive.prog, o.slot) {
-        return Some(super::x_leg::most(cx, o, seat).into());
+        let prog = cx.env.derive.prog;
+        let free = fl & flag::FREE != 0 && super::x_leg::mana(cx.g, prog, o.slot) == 0;
+        let alone = free || !super::x_leg::takes(cx.g, prog, o.slot);
+        return alone.then(|| super::x_leg::most(cx, o, seat).into());
     }
     // Cast without paying its mana cost: X is 0 (CR 107.3b, 118.9; F24).
-    let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
     if fl & flag::FREE != 0 || super::origin::exile_permit::paid_two(cx.g, o.slot) {
         return Some(0.into());
     }
-    // CR 107.3a, 107.3b, 118.9: an alternative cost replaces the mana cost, so
-    // only an X its own leg or a required additional cost reads is announced.
-    if fl & flag::ALT != 0 {
-        let prog = cx.env.derive.prog;
-        let alt_x = x::alt_leg(cx.g, prog, o.slot).is_some();
-        if super::x_leg::announces(cx.g, prog, o.slot) {
-            let m = super::x_leg::most(cx, o, seat);
-            return Some(if alt_x { m.min(u16::from(u8::MAX)) } else { m }.into());
+    // CR 107.3b, 118.9: another cost paid rather than the mana cost: the X of the mana cost is 0, in an
+    // additional cost too, unless the alternative cost taken is one of the card's own that reads it.
+    let prog = cx.env.derive.prog;
+    if super::origin::pays_no_x(cx, f, o.slot, fl) {
+        let own = fl & flag::ALT != 0 && x::alt_leg(cx.g, prog, o.slot).is_some();
+        // Engine point (CR 107.3b): wrong, that X is announced all the same.
+        if !own && !gx_state::mutant::on("given-cost-announces-x") {
+            return Some(0.into());
         }
-        return Some(if alt_x { u16::from(u8::MAX) } else { 0 }.into());
+        let most = if super::x_leg::announces(cx.g, prog, o.slot) {
+            super::x_leg::most(cx, o, seat)
+        } else {
+            u16::MAX
+        };
+        return Some(most.min(u8::MAX.into()).into());
     }
     None
+}
+
+/// The largest X that `seat` can pay in the cast of frame `f` ([`x_walked`]), with the creature it may tap
+/// for a cast with harmonize (CR 702.180a). `just` as in [`x_top`].
+pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    of: (&Spell<'_>, ObjRef),
+    just: Option<u16>,
+) -> Result<XTop, StepError> {
+    let bare = x_walked(cx, f, seat, of, just)?;
+    super::origin::harmonize::x_top(cx, f, bare, |cx| x_walked(cx, f, seat, of, just))
+}
+
+/// The most mana that `mods` can take off a total: reductions let X pass the mana the seat can make, for the
+/// generic one and each coloured one (CR 118.7c) can remove a unit each. The search is the judge.
+fn most_off((_, red, only): &by_x::Mods) -> u32 {
+    let coloured = red.iter().take(5).chain(only.iter().take(5));
+    let all = coloured.chain(red.get(GENERIC));
+    all.fold(0, |a, &r| a.saturating_add(r.into()))
+}
+
+/// The highest X to walk with `units` of mana and the highest there can be at all, `per` generic mana for each beside
+/// `generic` more. Where X is also paid in life or objects, it is no more than those.
+fn x_bounds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (o, seat): (ObjRef, u8),
+    (per, generic): (u32, u16),
+    units: u32,
+) -> (u16, u32) {
+    // `0..=u16::MAX - 2` has `u16::MAX - 1` entries, fitting `Decision.count`.
+    let mut cap = u32::from(u16::MAX - 2);
+    if super::x_leg::announces(cx.g, cx.env.derive.prog, o.slot) {
+        cap = cap.min(super::x_leg::most(cx, o, seat).into());
+    }
+    let Some(fits) = u32::from(u16::MAX - generic).checked_div(per) else {
+        return (cap as u16, cap);
+    };
+    let cap = cap.min(fits);
+    (units.min(cap) as u16, cap)
+}
+
+/// What the cast in frame `f` pays before its X, the tax and any change (CR 601.2f): nothing where it is cast without
+/// paying its mana cost, and what flash asks for; `None` where there is no such cost.
+fn x_base<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    spell: &Spell<'_>,
+) -> Option<Pips> {
+    let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
+    let mut own = if fl & flag::FREE != 0 {
+        [0; 8]
+    } else {
+        super::origin::base(cx, f, o, spell)?
+    };
+    super::flash_for::add(cx.g, cx.env.derive.prog, o.slot, fl, &mut own);
+    Some(own)
 }
 
 /// The largest X `seat` can pay on top of `spell`'s total and the commander
@@ -785,7 +927,7 @@ fn x_unpaid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// abilities could make. The total is the one stage `TOTAL` locks, with the
 /// battlefield's cost increases and reductions at X = 0 (CR 118.7); a
 /// seventeenth modifier is the same counted stall. `just` as in [`x_top`].
-pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn x_walked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     seat: u8,
@@ -810,22 +952,23 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     };
     // As stage `TOTAL` locks it (601.2f): X and the commander tax join the
     // base as generic before increases and reductions apply.
-    let Some(mut own) = super::origin::base(cx, f, o, spell) else {
+    let Some(own) = x_base(cx, f, o, spell) else {
         return Ok(0.into());
     };
-    let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
-    super::flash_for::add(cx.g, cx.env.derive.prog, o.slot, fl, &mut own);
     let generic = u16::from(own.get(GENERIC).copied().unwrap_or(0)) + u16::from(tax);
     let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
     let kick_sum = kick::sum(cx.g, cx.env.derive.prog, o.slot, addl);
     let chosen = required_cost::pips(cx.g, cx.env.derive.prog, o.slot, addl);
     // 702.120a: the modes are announced before X, so their surcharge is known.
     let more = modes::surcharge(cx.g, cx.env.derive.prog, spell, o).unwrap_or([0; 8]);
-    let flex_pay = flex::XPay::of(cx, seat, o)?;
+    let flex_pay = flex::XPay::of(cx, f, seat, o)?;
     let units = cells.units().saturating_add(u32::from(gen_only));
     let more_adds = [kick_sum, more, chosen];
-    // CR 107.3a: each `{X}` in the cost is paid, so X counts once per symbol.
-    let per = u32::from(spell.x.max(1));
+    // CR 107.3a: each `{X}` in the cost is paid, so X counts once per symbol. The same X is also paid in
+    // life or objects, when the cost says so.
+    let more_x = super::x_leg::mana(cx.g, cx.env.derive.prog, o.slot);
+    let per = u32::from(spell.x) + u32::from(more_x);
+    let objects = super::x_leg::takes(cx.g, cx.env.derive.prog, o.slot);
     let with = |x: u16| {
         let g = u16::try_from(u32::from(generic) + u32::from(x) * per).ok()?;
         Some(crate::cost::WidePips::with_generic(own, g))
@@ -834,10 +977,13 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         let addl = [spell.additional, kick_sum, more, chosen];
         crate::cost::total_wide(&b, &addl, inc, (only, red))
     };
+    // CR 106.6, 202.3e: X counts in the mana value that restricted mana reads.
+    let admits = |x: u16| by_x.as_ref().map_or(admit, |b| b.admit(x, admit));
     let pays = |x: u16, m: &by_x::Mods| {
         let Some(b) = with(x) else {
             return false;
         };
+        let admit = admits(x);
         if let Some(fp) = flex_pay.as_ref() {
             return fp.pays(
                 &b,
@@ -846,39 +992,34 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
                 (&m.0, &m.1, &m.2),
             );
         }
-        let Some(mut t) = total(b, m) else {
-            return false;
-        };
-        t.generic = t.generic.saturating_sub(u16::from(gen_only));
-        mana::pays(&cells, &t, admit)
+        let t = total(b, m).map(|t| mana::any::helped(&t, gen_only, admit));
+        t.is_some_and(|t| mana::pays(&cells, &t, admit))
     };
-    // Reductions let X pass the mana the seat can make: the generic one and
-    // each coloured one (118.7c) can remove a unit each. The bound is the
-    // most they can remove on top of `units`; the search is the judge.
-    let (_, red, only) = &mods;
-    let removed = red
-        .iter()
-        .take(5)
-        .chain(only.iter().take(5))
-        .chain(red.get(GENERIC))
-        .fold(0u32, |a, &r| a.saturating_add(u32::from(r)));
-    // `0..=u16::MAX - 2` has `u16::MAX - 1` entries, fitting `Decision.count`.
-    let cap = (u32::from(u16::MAX - generic) / per).min(u32::from(u16::MAX - 2));
-    let hi = units.saturating_add(removed).min(cap) as u16;
+    let units = units.saturating_add(most_off(&mods));
+    let (hi, cap) = x_bounds(cx, (o, seat), (per, generic), units);
     let mut top = by_x::most(by_x.as_ref(), hi, &mods, pays);
-    if flex_pay.is_none() {
-        let by_x = by_x.as_ref();
-        let steady = by_x.map_or(0, ByX::steady);
-        let price = |x| with(x).and_then(|b| total(b, &by_x.map_or(mods, |m| m.at_wide(x))));
-        // Where each X costs more than the last, the judge need not find the others to check one.
-        let one = just.filter(|_| steady == 0 && top.short == 0);
-        let worth = one.is_none_or(|x| x > top.most) && ask::worth(&met);
-        let top_of = (top, cap, worth, one);
-        top = x_judged(cx, (f, seat, admit), (o, spell), top_of, (steady, price));
-    }
-    // CR 107.3a: the same X is also paid in life or permanents, when the cost says so.
-    if super::x_leg::announces(cx.g, cx.env.derive.prog, o.slot) {
-        top.most = top.most.min(super::x_leg::most(cx, o, seat));
+    let steady = by_x.as_ref().map_or(0, ByX::steady);
+    let at = |x| by_x.as_ref().map_or(mods, |m| m.at_wide(x));
+    // Where each X costs more than the last, the search need not find the others to check one.
+    let one = just.filter(|_| steady == 0 && top.short == 0);
+    let worth = ask::worth(&met);
+    let alone = spell.targets.is_empty();
+    let of = XAsked {
+        cap,
+        steady,
+        one,
+        more: objects
+            || worth && one.is_none_or(|x| x > top.most) && announced::told(cx, f, (o, spell)),
+        // CR 601.2h, 118.3: the walk counts what the required cost takes as mana too. A target still to
+        // be chosen could make the price lower.
+        less: objects
+            || alone && (worth || required_cost::takes(cx.g, cx.env.derive.prog, o.slot, addl)),
+        objects,
+    };
+    if of.more || of.less {
+        let symbols = flex_pay.as_ref().map_or(&[][..], |p| p.flex);
+        let at_x = |x, more: &Pips| total(flex::plus(with(x)?, more)?, &at(x));
+        top = x_judged(cx, ((f, seat), spell, admits), (top, of), symbols, at_x);
     }
     // CR 601.2c, 601.2f: nor does the caster choose an X after which no target can be paid for.
     announced::priced(cx, f, (o, spell), by_x.as_ref(), top)
@@ -914,7 +1055,7 @@ fn frame_spell<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     f: FrameRef,
 ) -> Option<(Spell<'p>, ObjRef)> {
     let o = obj(cx, f);
-    super::spell_for(cx, prog, o.slot).map(|s| (s, o))
+    super::spell_for(cx, prog, f, o.slot).map(|s| (s, o))
 }
 
 /// The announced X as the engine reads it. Engine points: wrong, an X of zero

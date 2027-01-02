@@ -1,0 +1,35 @@
+# A real artifact (Oracle id 143714b8) removes none of its charge counters: "any number" can be 0 (CR 601.2b), and it
+# deals no damage.
+scenario a-real-ability-removes-none-of-any-number-of-counters
+cites 602.2b 608.2h
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost counter x oracle multiplayer
+def "Stand-in Device A" oracle 143714b8-30ae-42c2-84d9-e58aed7dff5b
+
+[setup]
+card p1 battlefield "Stand-in Device A" as @s counter charge 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 0 x 0 target p2
+
+[expect]
+counter @s charge 3
+tapped @s
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 40

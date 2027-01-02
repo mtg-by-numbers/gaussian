@@ -1,0 +1,45 @@
+# A real artifact (Oracle id 92382bdb) taps to tap an artifact its controller does not have; their own and a
+# creature that is no artifact are no targets.
+scenario a-real-artifact-taps-an-artifact-of-another
+cites 701.26a
+source cr-rule 701.26a
+seats 4
+format commander
+tag activate target tap multiplayer oracle
+def "Stand-in Source" oracle 92382bdb-84cf-4456-8ca1-8a19badae7ad
+def "Stand-in Ingot" oracle bd9e416a-89b3-4912-be9b-49fce6a93dc9
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+card p1 battlefield "Stand-in Ingot" as @i
+card p3 battlefield "Stand-in Ingot" as @o
+card p2 battlefield "Stand-in Bear" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @x 0
+
+[actions]
+p1 activate @x ability 0
+
+[expect]
+offered target @o
+not-offered target @i
+not-offered target @b
+
+[actions]
+p1 choose target @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @o
+tapped @x

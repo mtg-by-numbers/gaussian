@@ -5,7 +5,7 @@
 gx_alloc::install!();
 
 use gx_front::json;
-use gx_front::lower::{cda, families};
+use gx_front::lower::{cda};
 use gx_ir::cda::{Cda, CdaChange, Mode, Types};
 use gx_ir::change::Change;
 use gx_ir::filter::{CardType, Colour};
@@ -27,26 +27,6 @@ fn k(kind: &str, args: &str) -> String {
 
 fn konst(n: i64) -> String {
     format!(r#"{{"kind":"Constant","args":{n}}}"#)
-}
-
-#[test]
-fn registered_with_its_kinds() {
-    let f = families::ALL
-        .iter()
-        .find(|f| f.name == "cda")
-        .expect("registered");
-    assert_eq!(f.kinds, cda::KINDS);
-    assert!(families::lowered("Change::Colors"));
-    assert!(families::lowered("Change::ReplaceCardTypes"));
-    assert!(families::lowered("Change::AllCreatureTypes"));
-    assert!(families::lowered("SubtypeReplacement::Creature"));
-    assert!(families::lowered("SubtypeReplacement::Land"));
-    assert!(families::lowered("SubtypeEdit::Add[NonCreature]"));
-    assert!(families::lowered("SubtypeEdit::Remove"));
-    assert!(families::lowered("SubtypeReplacement::Artifact"));
-    assert!(!families::lowered("SubtypeReplacement::Enchantment"));
-    assert!(!families::lowered("SubtypeEdit::Clear"));
-    assert!(families::lowered("StaticKind::CharacteristicDefining"));
 }
 
 /// CR 205.1a, 205.1b, 205.4b, 613.4d: what is taken away, the subtypes that are not
@@ -159,9 +139,16 @@ fn creature_types_set_add_listed_and_all() {
         lower(&k("Subtypes", r#"{"Remove":["Stub"]}"#)),
         Ok(CdaChange::RemoveSubtypes(vec!["Stub".into()]))
     );
-    // Every subtype of a set taken away at once refuses.
+    // Clearing land subtypes lowers to an empty land-type set (CR 205.3i, 305.7); other sets refuse.
     assert_eq!(
         lower(&k("Subtypes", r#"{"Clear":"Land"}"#)),
+        Ok(CdaChange::LandTypes {
+            mode: Mode::Set,
+            types: vec![],
+        })
+    );
+    assert_eq!(
+        lower(&k("Subtypes", r#"{"Clear":"Artifact"}"#)),
         Err("shape:creature types".into())
     );
 }
@@ -255,4 +242,15 @@ fn other_kinds_are_left_alone_and_codes_differ() {
     };
     assert_ne!(a.code(), b.code());
     assert_ne!(a.code(), c.code());
+}
+
+/// CR 612.8, 205.1a: a name is set by its text, and an empty one refuses.
+#[test]
+fn a_set_name_lowers_and_an_empty_one_refuses() {
+    assert_eq!(
+        lower(&k("SetName", r#""Old Kin""#)),
+        Ok(CdaChange::SetName("Old Kin".to_owned()))
+    );
+    assert!(lower(&k("SetName", r#""""#)).is_err());
+    assert!(lower(&k("SetName", "null")).is_err());
 }

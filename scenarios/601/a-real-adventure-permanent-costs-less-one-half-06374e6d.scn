@@ -1,0 +1,26 @@
+# CR 601.2f, 715.3a: the Adventure half is an instant spell, not a permanent
+# spell, so it is not reduced; {2}{U} does not pay its {3}{U}.
+scenario a-real-adventure-permanent-costs-less-one-half-06374e6d
+cites 601.2f 715.3a
+source cr-rule 601.2f
+seats 4
+format commander
+tag oracle cost reduce adventure multiplayer
+def "Stand-in 06374e6d" oracle 06374e6d-62fa-4833-81cd-b4d0a35e7365
+def "Stand-in Glamdring" oracle 2802069f-201e-43a7-b5d3-43a95951a2ec
+
+[setup]
+card p1 battlefield "Stand-in 06374e6d" as @beluna
+card p1 hand "Stand-in Glamdring" as @glam
+mana p1 {2}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority main1
+not-castable-face @glam 1 inset
+castable-face @glam 0

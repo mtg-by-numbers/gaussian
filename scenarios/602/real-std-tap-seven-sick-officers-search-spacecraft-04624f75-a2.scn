@@ -1,0 +1,78 @@
+# CR 602.2b, 302.6 (ruling 2026-10-07): a real {2}{W} 2/3 Officer (Oracle id
+# 04624f75-5981-4607-aa8f-706554f826e1) activates by tapping seven untapped
+# Officers to search for a Spacecraft and put it onto the battlefield with seven
+# charge counters. Summoning-sick Officers (including itself) can pay the tap
+# cost on an opponent's turn; with only six untapped Officers it is not offered;
+# with seven, only the Spacecraft is offered and enters with 7 charge counters.
+# Four seats.
+scenario real-std-tap-seven-sick-officers-search-spacecraft-04624f75-a2
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle multiplayer activated tap search counters
+def "Stand-in Leader" oracle 04624f75-5981-4607-aa8f-706554f826e1
+def "Stand-in Aide" oracle 83b31215-ea9b-4ad9-a39e-3fe6cdb9b7de
+def "Stand-in Vessel" oracle 11323af4-b8b8-4ca9-932f-377c7fd77dea
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7 8 9
+card p1 battlefield "Stand-in Leader" as @ldr sick
+card p1 battlefield "Stand-in Aide" as @o1 sick
+card p1 battlefield "Stand-in Aide" as @o2 sick
+card p1 battlefield "Stand-in Aide" as @o3 sick
+card p1 battlefield "Stand-in Aide" as @o4 sick
+card p1 battlefield "Stand-in Aide" as @o5 sick
+card p1 battlefield "Stand-in Aide" as @o6 sick
+card p1 library "Stand-in Vessel" as @ship
+card p1 library "Stand-in Ring" as @ring
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @ldr 0
+
+[actions]
+p1 activate @ldr ability 0
+p1 choose @ldr
+p1 choose @o1
+p1 choose @o2
+p1 choose @o3
+p1 choose @o4
+p1 choose @o5
+p1 choose @o6
+
+[expect]
+tapped @ldr
+tapped @o6
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @ship
+not-offered choose @ring
+offered choose done
+
+[actions]
+p1 choose @ship
+
+[expect]
+zone @ship battlefield
+counter @ship charge 7
+zone @ring library

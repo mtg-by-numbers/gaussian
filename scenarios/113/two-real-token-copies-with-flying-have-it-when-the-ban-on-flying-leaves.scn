@@ -1,0 +1,54 @@
+# A creature that enters makes two tokens, copies of an artifact except that they are 3/3 and have flying (Oracle id
+# a20e2e1a-90d8-4073-96e9-efce86f0178e). Under an opponent's ban on flying (Oracle id a5458de0-0f61-49a3-a013-d90f92559809) neither has it. The copy
+# has the ability among its copiable values (CR 707.9a), so both have flying when the ban leaves.
+scenario two-real-token-copies-with-flying-have-it-when-the-ban-on-flying-leaves
+cites 113.11
+source cr-rule 113.11
+seats 4
+format commander
+tag keyword multiplayer oracle layers copy token
+def "Wing Tyrant" oracle a5458de0-0f61-49a3-a013-d90f92559809
+def "Twin Drake" oracle a20e2e1a-90d8-4073-96e9-efce86f0178e
+def "Green Stone" oracle 376ee366-e082-402f-b4db-6592fcfcacd2
+
+[setup]
+card p1 battlefield "Wing Tyrant" as @ban
+card p2 hand "Twin Drake" as @drake
+card p2 battlefield "Green Stone" as @stone
+await-copy @c1 @stone
+await-copy @c2 @stone
+mana p2 {6}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @drake
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose target @stone
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+tokens p2 2
+stats @c1 3 3
+stats @c2 3 3
+not-keyword @c1 flying
+not-keyword @c2 flying
+not-keyword @drake flying
+
+[actions]
+p1 op DESTROY @ban
+
+[expect]
+has-keyword @c1 flying
+has-keyword @c2 flying
+has-keyword @drake flying

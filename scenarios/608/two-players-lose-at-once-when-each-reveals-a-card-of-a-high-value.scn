@@ -1,0 +1,35 @@
+# CR 704.3: p1 and p2 lose life in one resolving trigger (Oracle id d8d9c7e2). Both are at 0 or less as it is checked, so both lose
+# the game, as the ruling of 2013-01-24 says.
+scenario two-players-lose-at-once-when-each-reveals-a-card-of-a-high-value
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag reveal life lose oracle multiplayer
+def "Stand-in Seer" oracle d8d9c7e2-8ae7-4e1c-9859-bb3b85a48117
+def "Stand-in Kavu" oracle 01565f61-a3c8-42ca-99f3-07cfc64034a2
+
+[setup]
+life p1 5
+life p2 3
+card p1 battlefield "Stand-in Seer"
+card p1 library "Stand-in Kavu" as @t1
+card p2 library "Stand-in Kavu" as @t2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+lost p1
+lost p2
+life p3 40

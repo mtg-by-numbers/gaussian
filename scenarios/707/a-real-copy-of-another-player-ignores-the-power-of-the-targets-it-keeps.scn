@@ -1,0 +1,67 @@
+# p2 copies (Oracle id a1f55890) p1's sorcery on five creature cards with total power 10 (Oracle id ad5ff61f). For the copy
+# only cards in p2's graveyard are legal. Three targets are kept though illegal; they count for nothing, so the other two may
+# become two cards with power 5 each (CR 115.7d, 707.10c).
+scenario a-real-copy-of-another-player-ignores-the-power-of-the-targets-it-keeps
+cites 707.10c 601.2c
+source cr-rule 707.10c
+seats 4
+format commander
+tag copy cast target choose oracle
+def "Stand-in Reunion" oracle ad5ff61f-79d6-4dd9-b4fe-17f7a0055c44
+def "Echo Charm" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Giant" oracle a13b02c2-7ec1-4032-99cc-c76fe512914e
+
+[setup]
+card p1 hand "Stand-in Reunion" as @reunion
+card p2 hand "Echo Charm" as @echo
+mana p1 {5}{W}{W}
+mana p2 {R}{R}
+card p1 graveyard "Moss Bear" as @b1
+card p1 graveyard "Moss Bear" as @b2
+card p1 graveyard "Moss Bear" as @b3
+card p1 graveyard "Moss Bear" as @b4
+card p1 graveyard "Moss Bear" as @b5
+card p2 graveyard "Stand-in Giant" as @q0
+card p2 graveyard "Stand-in Giant" as @q1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @reunion
+p1 choose target @b1
+p1 choose target @b2
+p1 choose target @b3
+p1 choose target @b4
+p1 choose target @b5
+p1 pass
+p2 cast @echo target @reunion
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose done
+p2 choose done
+p2 choose done
+
+[expect]
+decision p2 choose
+offered target @q0
+offered target @q1
+
+[actions]
+p2 choose target @q0
+p2 choose target @q1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @q0 battlefield
+zone @q1 battlefield
+zone @b1 graveyard

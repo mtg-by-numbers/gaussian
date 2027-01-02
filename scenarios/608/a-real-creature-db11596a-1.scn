@@ -1,0 +1,46 @@
+# A real creature (Oracle id db11596a), board 1 of 2, played on its own text and rulings.
+scenario a-real-creature-db11596a-1
+cites 608.1 608.3
+source cr-rule 608.1
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle db11596a-6704-427b-aaef-0211e7822127
+def "Stand-in B" oracle 08c7db90-c0cf-4482-b7ee-bb033e5996d2
+def "Stand-in C" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 hand "Card Under Test" as @e
+card p1 battlefield "Stand-in B" as @d
+card p2 battlefield "Stand-in C" as @w
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered choose @w
+
+[actions]
+p1 choose @d
+
+[expect]
+power @e 6
+toughness @e 6
+subtype @e Shapeshifter
+subtype @e Rogue
+subtype @e Dinosaur
+decision p1 priority

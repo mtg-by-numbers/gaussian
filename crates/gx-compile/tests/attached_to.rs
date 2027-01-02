@@ -417,13 +417,9 @@ fn create_tokens_attached_and_put_attached_compile() {
         let tokens = Box::new(CreateTokens {
             count,
             who: PlayerRef::You,
-            face,
+            face: TokenFace { tapped, ..face },
         });
-        let make = if tapped {
-            Effect::CreateTokensTapped(tokens)
-        } else {
-            Effect::CreateTokens(tokens)
-        };
+        let make = Effect::CreateTokens(tokens);
         let state = EnterState::AttachedTo(host);
         Effect::TokensEnter(Box::new(TokensEnter { make, state }))
     };
@@ -500,7 +496,7 @@ fn create_tokens_attached_and_put_attached_compile() {
     let put = |set, host| Effect::PutAttached {
         set,
         controller: PlayerRef::You,
-        host,
+        host: gx_ir::effect::AttachHost::Object(host),
     };
     let p_op = "PUT_ATTACHED r0, ctx.controller, r1\nRET";
     let cp = chk(
@@ -517,15 +513,6 @@ fn create_tokens_attached_and_put_attached_compile() {
     assert!(
         cpt.reads_group
             && cpt.library
-            && op[..7]
-                == [
-                    BatchOpen,
-                    ForEachObj,
-                    ForEachObj,
-                    PutAttached,
-                    Next,
-                    Next,
-                    BatchClose
-                ]
+            && op[..6] == [BatchOpen, ForEachObj, Follow, PutAttached, Next, BatchClose]
     );
 }

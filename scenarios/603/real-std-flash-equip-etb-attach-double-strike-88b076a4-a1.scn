@@ -1,0 +1,98 @@
+# Four seats. CR 603.3, 702.4b: a real {2}{R} Flash Equipment (Oracle id
+# 88b076a4-46ff-4a41-95a5-2821f4d8944d) triggers on entering to attach to
+# target creature its controller controls and grant it double strike until end
+# of turn. Cast with Flash after p2's 3/3 blocks p1's 2/2, the trigger offers
+# only p1's creature (not p2's blocker), attaches to make it a 3/3 double
+# striker that kills the 3/3 in first-strike damage without taking damage, and
+# loses double strike on p2's turn while keeping +1/+1.
+scenario real-std-flash-equip-etb-attach-double-strike-88b076a4-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger etb flash equipment double-strike
+def "Stand-in Blade" oracle 88b076a4-46ff-4a41-95a5-2821f4d8944d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Centaur" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Stand-in Blade" as @eq
+card p1 battlefield "Stand-in Bear" as @ally
+card p1 battlefield "Stand-in Peak" as @r1
+card p1 battlefield "Stand-in Peak" as @r2
+card p1 battlefield "Stand-in Peak" as @r3
+card p2 battlefield "Stand-in Centaur" as @blocker
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @ally p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @blocker @ally
+p1 activate @r1
+p1 activate @r2
+p1 activate @r3
+p1 cast @eq
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @eq battlefield
+offered target @ally
+not-offered target @blocker
+
+[actions]
+p1 choose target @ally
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @eq @ally
+power @ally 3
+toughness @ally 3
+has-keyword @ally double-strike
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @blocker graveyard
+zone @ally battlefield
+damage @ally 0
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+attached @eq @ally
+power @ally 3
+toughness @ally 3
+not-keyword @ally double-strike

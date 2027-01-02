@@ -1,0 +1,58 @@
+# A token copy of a nonlegendary double-faced enchantment is double-faced,
+# enters with its front face up, and has the enters ability of that face,
+# which triggers when the token is created; it is not a Saga, so no lore
+# counters are chosen for it (CR 707.2, 715.2b).
+scenario a-real-token-copy-of-a-double-faced-enchantment-is-double-faced
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle token copy
+def "Stand-in 54ca5904" oracle 54ca5904-9099-497a-9684-101656025487
+def "Stand-in Double" oracle d74f9a18-8dab-4549-be3f-9697ff68d73c
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in 54ca5904" as @c back-face counter lore 0
+card p1 battlefield "Stand-in Double" as @t
+card p2 battlefield "Stand-in Bear" as @bear
+await-copy @tok @t
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @c lore 1
+
+[expect]
+decision p1 choose
+offered target @t
+
+[actions]
+p1 choose target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 enchantment
+front-face-up @tok
+decision p1 choose
+offered target @bear
+
+[actions]
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear graveyard
+zone @tok battlefield
+front-face-up @tok
+count p1 stack 0

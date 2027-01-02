@@ -1,0 +1,48 @@
+# Four seats. p1's creature enters: each opponent sacrifices a creature, then p1 creates a token for each. p1 leaves while p2 is asked.
+# The creatures are sacrificed (CR 608.2m), and no token is created for a player who left (CR 800.4b).
+scenario no-token-is-made-by-the-rest-of-a-departed-players-ability
+cites 608.2m
+source cr-rule 608.2m
+seats 4
+format commander
+tag oracle multiplayer leave trigger choice
+def "Feast Drake" oracle 2e037c5e-3e07-4ffc-a388-7976459f6ff7
+def "Small One" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Feast Drake" as @m
+mana p1 {B}{B}{4}
+card p2 battlefield "Small One" as @a2
+card p2 battlefield "Small One" as @b2
+card p3 battlefield "Small One" as @a3
+card p3 battlefield "Small One" as @b3
+card p4 battlefield "Small One" as @a4
+card p4 battlefield "Small One" as @b4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 concede
+p2 choose @a2
+p3 choose @a3
+p4 choose @a4
+
+[expect]
+zone @a2 graveyard
+zone @b2 battlefield
+zone @a3 graveyard
+zone @a4 graveyard
+stack 0

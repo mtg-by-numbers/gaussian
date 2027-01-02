@@ -1,0 +1,63 @@
+# A face-down creature died. It comes back face down under its owner's control and is turned face up at once, for no cost
+# (CR 708.3, 708.7); its own "when this is turned face up" triggers. A card that is no permanent card stays in the graveyard, and a creature that died face up does too.
+scenario a-real-druid-turns-the-face-down-creature-that-died-face-up
+cites 708.3
+source cr-rule 708.3
+seats 4
+format commander
+tag face-down oracle multiplayer
+engine-only "the creature dies by an op: what is turned face up after its death is the fact"
+def "Old Druid" oracle 30fd6171-3e57-4c05-a86b-e1c0479ba236
+def "Ash Bird" oracle fb2d7c3d-b68f-410e-9a73-cfcbfe702ade
+def "Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Old Druid" as @k
+card p2 battlefield "Ash Bird" as @a controller p1 face-down
+card p1 battlefield "Bolt" as @b face-down
+card p1 battlefield "Bear" as @c
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+face-up @a
+controller @a p2
+stats @a 4 1
+events TurnFaceUp 1
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+
+[actions]
+p1 op DESTROY @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DESTROY @c
+
+[expect]
+decision p1 priority main1
+stack 0
+zone @b graveyard
+zone @c graveyard

@@ -1,0 +1,73 @@
+# Four seats. CR 605.3b, 702.175a: a real {1}{G} 2/2 Possum Druid with
+# offspring {2} (Oracle id 74868bc0-6081-4f46-a2c6-9521cd5465aa) taps to add
+# one mana of any colour without using the stack. Paying offspring creates a
+# 1/1 token copy that inherits the mana ability (ruling 2024-07-26); neither
+# can tap while summoning-sick, and next turn both tap to add {U} and {B}
+# without using the stack.
+scenario real-std-offspring-druid-token-taps-any-color-74868bc0-a1
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle mana offspring token summoning-sickness multiplayer
+def "Stand-in Druid" oracle 74868bc0-6081-4f46-a2c6-9521cd5465aa
+def "Stand-in Cantrip" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+
+[setup]
+card p1 hand "Stand-in Druid" as @drd
+card p1 hand "Stand-in Cantrip" as @blue
+mana p1 {3}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @drd kick 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @drd battlefield
+tokens p1 1 creature
+token @tok "1/1"
+not-offered activate @drd 1
+not-offered activate @tok 1
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+offered activate @drd 1
+offered activate @tok 2
+
+[actions]
+p1 activate @drd ability 1
+p1 activate @tok ability 2
+
+[expect]
+tapped @drd
+tapped @tok
+stack 0
+pool p1 2
+castable @blue
+
+[actions]
+p1 cast @blue
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @blue graveyard
+pool p1 1

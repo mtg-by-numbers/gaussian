@@ -1,8 +1,8 @@
-//! "Exile it from your graveyard" as a resolving payment, where "it" is the card
-//! the source became (`ObjRef::SourceBecame`, CR 400.7, 118.3, 406.2): one
-//! `spell_legs::EXILE_FROM_GRAVEYARD` leg whose filter names the source's card.
-//! A card that became something in exile has nothing to exile from a graveyard,
-//! so it refuses by name. On main it refused `engine:cost move set`.
+//! "Exile it" as a resolving payment, where "it" is the card the source became
+//! (`ObjRef::SourceBecame`, CR 400.7e, 406.2): that card is moved out of whichever
+//! graveyard it is in, so no `spell_legs::EXILE_FROM_GRAVEYARD` leg offers the
+//! payer's own cards. A card that became something in exile has no graveyard to
+//! leave, so it refuses by name.
 
 gx_alloc::install!();
 
@@ -14,6 +14,7 @@ use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::pay::Pay;
 use gx_ir::value::Value;
+use gx_prog::op::Opcode;
 use gx_prog::spell_legs::EXILE_FROM_GRAVEYARD;
 
 fn payment(to: Destination) -> Body {
@@ -42,11 +43,12 @@ fn payment(to: Destination) -> Body {
 }
 
 #[test]
-fn exiling_the_card_the_source_became_from_a_graveyard_compiles_to_its_leg() {
+fn exiling_the_card_the_source_became_is_no_leg_of_a_cost() {
     let c = routine::compile(&payment(Destination::Exile), &Subtypes::default()).expect("compiles");
-    // The entry: one leg, two zero pip words, then the leg's kind and count.
-    let want = u32::from(EXILE_FROM_GRAVEYARD) | 1 << 16;
-    assert!(c.words.contains(&want), "{:?}", c.words);
+    let leg = u32::from(EXILE_FROM_GRAVEYARD) | 1 << 16;
+    assert!(!c.words.contains(&leg), "{:?}", c.words);
+    let moved = c.ops.iter().any(|o| o.opcode == Opcode::MoveSet as u8);
+    assert!(moved, "the card itself is moved");
 }
 
 #[test]

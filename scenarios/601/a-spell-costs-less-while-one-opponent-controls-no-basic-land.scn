@@ -1,0 +1,85 @@
+# A real modal double-faced card (Oracle id 37783ce6-af58-4ef6-8ab4-587079970307), whose front face is a {2}{B}{B}
+# instant that destroys a creature, costs {1} less to cast if an opponent controls no basic lands, read as its
+# total cost is determined (CR 601.2f). One such opponent is enough, and two of them take off no more; the
+# caster's own lands do not matter. Its back face is a land that enters tapped.
+scenario a-spell-costs-less-while-one-opponent-controls-no-basic-land
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost reduce oracle
+def "Card A" oracle 37783ce6-af58-4ef6-8ab4-587079970307
+def "Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Island A" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Swamp A" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Coast" oracle 0a28dff0-2bd6-4105-b73a-b6c4735833fd
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 hand "Card A" as @spell2
+card p1 hand "Card A" as @land
+card p2 battlefield "Swamp A" as @s2
+card p3 battlefield "Island A" as @i3
+card p4 battlefield "Island A" as @i4
+card p4 battlefield "Coast" as @coast
+card p4 battlefield "Wurm" as @wurm
+card p2 battlefield "Wurm" as @wurm2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Every opponent has a basic land, the caster has none.
+[actions]
+p1 op ADD_MANA p1 139776
+p1 op ADD_MANA p1 75008
+
+[expect]
+not-castable-face @spell 0
+
+# p4 keeps a land that is not basic.
+[actions]
+p1 op MOVE @i4 hand
+
+[expect]
+castable-face @spell 0
+
+[actions]
+p1 cast @spell face 0 target @wurm2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+zone @wurm2 graveyard
+
+# Two opponents without one: still 1 less.
+[actions]
+p1 op MOVE @s2 hand
+p1 op ADD_MANA p1 139776
+
+[expect]
+not-castable-face @spell2 0
+
+[actions]
+p1 op ADD_MANA p1 75008
+p1 cast @spell2 face 0 target @wurm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+zone @wurm graveyard
+
+[actions]
+p1 play @land face 1
+
+[expect]
+zone @land battlefield
+tapped @land

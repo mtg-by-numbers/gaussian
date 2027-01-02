@@ -1,0 +1,48 @@
+# Four seats. p1 controls a real creature (b8510b34-0e5f-4639-9db1-1ba40d84b800) and casts a Horror (1e53032e-fe14-4424-86ee-f69336f049fe) for one less. p2 counters it in response
+# (cc187110-1148-4090-bbb8-e205694a39f5): p3 still loses the difference, read from the spell as it was.
+scenario a-real-creature-still-makes-an-opponent-lose-life-for-a-spell-countered-in-response
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Cellar" oracle b8510b34-0e5f-4639-9db1-1ba40d84b800
+def "Card Horror" oracle 1e53032e-fe14-4424-86ee-f69336f049fe
+def "Card Counter" oracle cc187110-1148-4090-bbb8-e205694a39f5
+
+[setup]
+card p1 battlefield "Card Cellar" as @w
+card p1 hand "Card Horror" as @c
+card p2 hand "Card Counter" as @x
+mana p1 {3}{B}
+mana p2 {U}{U}
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 choose target p3
+p1 pass
+p2 cast @x target @c
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @c graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+life p3 39

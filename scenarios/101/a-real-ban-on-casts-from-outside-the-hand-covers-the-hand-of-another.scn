@@ -1,0 +1,46 @@
+# An effect lets a player cast a card from an opponent's hand, and another says that they can't cast spells
+# from anywhere other than their hands: a card in a hand is its owner's (CR 402.1), and the "can't" wins (CR 101.2).
+scenario a-real-ban-on-casts-from-outside-the-hand-covers-the-hand-of-another
+cites 101.2 402.1
+source cr-rule 101.2
+seats 4
+format commander
+tag oracle
+def "Mind Raider" oracle ce70f16c-ea45-4f1d-aafb-34a5d05d31e7
+def "Twice Told" oracle def45f3a-dba0-4d08-b086-5236d6e0edb1
+def "Hand Warden" oracle aadd10d0-6dd0-4bdc-8d93-ff08e29a5863
+
+[setup]
+card p1 battlefield "Mind Raider" as @k
+card p2 hand "Twice Told" as @a
+card p3 battlefield "Hand Warden" as @w
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose yes
+
+[expect]
+decision p1 priority
+zone @a hand
+stack 0

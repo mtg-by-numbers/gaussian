@@ -1,0 +1,51 @@
+# Two real permanents count the mana spent to cast what enters: one from Treasures (Oracle id
+# 4fca09ac-8134-43d9-a84b-686db5e2bf69) and one from artifacts (Oracle id
+# d78518ee-df79-48d1-b9d5-4f968b441899) . One Treasure is both, so its mana gives two counters.
+scenario two-real-grants-both-count-the-mana-from-one-treasure
+cites 614.12 605.3b
+source cr-rule 614.12
+seats 4
+format commander
+tag mana cast oracle multiplayer
+def "Evidence Stand-in" oracle 4fca09ac-8134-43d9-a84b-686db5e2bf69
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Gem Cache" oracle c34c17c7-3827-49a2-be25-67f44fdfe150
+def "Old Coin" oracle d78518ee-df79-48d1-b9d5-4f968b441899
+
+[setup]
+autopay
+mana p1 {R}
+card p1 hand "Gem Cache" as @g1
+card p1 battlefield "Evidence Stand-in" as @h
+card p1 battlefield "Old Coin" as @c
+card p1 battlefield "Plain Forest" as @f
+card p1 hand "Ash Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @t1 "Treasure"
+
+[actions]
+p1 activate @t1 ability 4
+p1 activate @f
+p1 cast @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @bear +1/+1 2

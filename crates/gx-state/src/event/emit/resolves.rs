@@ -36,6 +36,14 @@ fn free_row(len: usize, words: &[u32], ev: &Event) -> bool {
     k < len && free(words, k)
 }
 
+/// The row of a `ShieldAdd`: a free one, but for the last-known row of its source, which one in use takes.
+fn shield_row(len: usize, words: &[u32], ev: &Event) -> bool {
+    match ev.cause & super::shields::shield_add::SOURCE {
+        0 => free_row(len, words, ev),
+        _ => used_row(len, words, ev),
+    }
+}
+
 impl<B: MarkOps> Regions<'_, B> {
     /// `SetFace`'s operand: the object it turns, a meld's object made right
     /// before it, or none for the game's day and night (CR 732.1).
@@ -98,7 +106,7 @@ impl<B: MarkOps> Regions<'_, B> {
             K::DeclareBlocker => live(ev.a) && live(ev.b),
             K::CopyStack => self.copy_resolves(ev),
             K::CeEnd => used_row(self.ce.len(), self.ce_free, ev),
-            K::ShieldAdd => free_row(self.shields.len(), self.shields_free, ev),
+            K::ShieldAdd => shield_row(self.shields.len(), self.shields_free, ev),
             K::ShieldUse | K::ShieldEnd => used_row(self.shields.len(), self.shields_free, ev),
             K::DelayedEnd => used_row(self.delayed.len(), self.delayed_free, ev),
             K::TriggerPut => {
@@ -191,7 +199,7 @@ impl<B: MarkOps> Regions<'_, B> {
     /// Whether a `GroupLki` row's holder (pending row or live stack ability)
     /// resolves now.
     fn group_lki_resolves(&self, ev: &Event) -> bool {
-        match ev.cause & !(triggers::group_lki_cause::FACTS | triggers::group_lki_cause::SPELL) {
+        match ev.cause & !triggers::group_lki_cause::KEEPS {
             triggers::group_lki_cause::PENDING => {
                 ev.b == 0 && used_row(self.pending.len(), self.pending_free, ev)
             }
@@ -208,20 +216,19 @@ impl<B: MarkOps> Regions<'_, B> {
     /// entering attached or an entering permanent's `AddCounters`:
     /// `operands_resolve` and the replacement pass's `Attach` check both ask it.
     pub fn makes(&self, prev: Option<&Event>, v: u32) -> bool {
-        let Some(mv) = prev.filter(|m| m.event_kind() == Some(K::ZoneMove)) else {
-            return false;
-        };
+        self.made_in(prev, v) == Some(zone::battlefield(self.n))
+    }
+
+    /// The zone in which `prev`, a `ZoneMove`, makes the object `v` ([`Self::makes`]; CR 400.7).
+    pub fn made_in(&self, prev: Option<&Event>, v: u32) -> Option<u8> {
+        let mv = prev.filter(|m| m.event_kind() == Some(K::ZoneMove))?;
         let (from, me) = (ObjRef::from_u32(mv.a), ObjRef::from_u32(v));
         let prev_inc = if mv.cause == Cause::Create as u8 {
-            let Some(s) = self.slots.get(usize::from(from.slot)) else {
-                return false;
-            };
-            s.incarnation
+            self.slots.get(usize::from(from.slot))?.incarnation
         } else {
             from.incarnation
         };
-        from.slot == me.slot
-            && zone::next_incarnation(prev_inc) == me.incarnation
-            && zone::unpack_dest(mv.c()).0 == zone::battlefield(self.n)
+        let makes = from.slot == me.slot && zone::next_incarnation(prev_inc) == me.incarnation;
+        makes.then(|| zone::unpack_dest(mv.c()).0)
     }
 }

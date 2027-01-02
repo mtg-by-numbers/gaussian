@@ -1,0 +1,82 @@
+# p1's creature (Oracle id 5945306d) exiles the top card of each opponent's library, twice, and lets p1
+# play one card of each three for nothing. The land of the first three is played, so the other two of them
+# can't be. The second three are untouched, until one of those is cast with no mana.
+scenario a-real-permission-for-one-of-three-players-cards-is-used-up-by-either
+cites 305.1
+source cr-rule 305.1
+seats 4
+format commander
+tag oracle permission exile cast multiplayer
+def "Ember Regent" oracle 5945306d-e792-4eae-999b-dfb44b10f062
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Quick Aid" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Ember Regent" as @o
+card p2 library "Red Peak" as @land
+card p2 library "Quick Aid" as @x
+card p3 library "Moss Bear" as @b
+card p3 library "Moss Bear" as @c
+card p4 library "Quick Aid" as @y
+card p4 library "Moss Bear" as @d
+mana p1 {6}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+zone @land exile
+zone @c exile
+playable @land
+castable-as @b plotted
+castable-as @y plotted
+castable-as @c plotted
+not-castable-as @land plotted
+
+[actions]
+p1 play @land
+
+[expect]
+zone @land battlefield
+controller @land p1
+not-castable-as @b plotted
+not-castable-as @y plotted
+castable-as @x plotted
+castable-as @c plotted
+castable-as @d plotted
+
+[actions]
+p1 cast @c as plotted
+
+[expect]
+zone @c stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c battlefield
+controller @c p1
+not-castable-as @x plotted
+not-castable-as @d plotted
+not-castable-as @b plotted

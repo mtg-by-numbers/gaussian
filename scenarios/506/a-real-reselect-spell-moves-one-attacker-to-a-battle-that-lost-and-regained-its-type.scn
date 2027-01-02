@@ -1,0 +1,78 @@
+# Two attackers attack a battle protected by p2. The battle loses its battle
+# type (CR 506.4c), removing it from combat so both attackers attack nothing;
+# then it regains the battle type. Reselecting one attacker onto the battle
+# creates a fresh attacked row, while the other stays attacking nothing and
+# deals zero combat damage.
+scenario a-real-reselect-spell-moves-one-attacker-to-a-battle-that-lost-and-regained-its-type
+cites 506.4c 508.7a 508.5
+source cr-rule 506.4c
+seats 4
+format commander
+tag combat multiplayer reselect battle
+def "Field Hound" creature 2/2
+def "Border Hold" battle
+def "Blank Rune" instant cost {0} target permanent set-type artifact target eot
+def "Battle Rune" instant cost {0} target permanent set-type battle target eot
+def "Mirage Signpost" artifact cost {0} keywords flash triggered enters this "RESELECT r0, #0; RET" target creature where attacking
+
+[setup]
+card p1 battlefield "Field Hound" as @a
+card p1 battlefield "Field Hound" as @b
+card p2 battlefield "Border Hold" as @hold counter defense 5
+card p3 hand "Blank Rune" as @blank
+card p3 hand "Battle Rune" as @restore
+card p4 hand "Mirage Signpost" as @sign
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a @hold
+p1 attack @b @hold
+p1 pass
+p2 pass
+p3 cast @blank target @hold
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p3 cast @restore target @hold
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p3 pass
+p4 cast @sign
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 choose target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p4 choose @hold
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @hold defense 3
+life p2 40

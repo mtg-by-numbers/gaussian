@@ -82,7 +82,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[PUT_ATK_CTR, PUT_ATK_TGT],
     ),
     (M::PutCardDropsCounter, &["122.6"], &[PUT_ATK_CTR]),
-    (M::WalkerNotOffered, &["508.4"], &[WALKER]),
+    (M::WalkerNotOffered, &["508.4"], &[WALKER, "a-real-thief-sends-the-creature-at-the-players-walker"]),
     (M::EachOpponentTokenInTurn, &["508.4"], &[ONE_BATCH]),
     (M::TokenSparesAbilityController, &["508.4"], &[THEIRS]),
     (M::TokenDefenderByAbilityController, &["508.4"], &[THEIRS]),

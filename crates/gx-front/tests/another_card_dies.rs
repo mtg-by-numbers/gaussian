@@ -10,7 +10,7 @@ gx_alloc::install!();
 
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability;
-use gx_ir::ability::Ability;
+use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::effect::TargetKind;
 use gx_ir::filter::{CardType, Filter, ObjRef, Relation, Zone};
 
@@ -128,4 +128,33 @@ fn another_card_on_a_leaves_trigger_is_not_the_sources_own() {
     assert_eq!(of(DIES), expected());
     assert_eq!(of(&leaves), expected());
     assert!(parts(of(&enters)).contains(&not(ObjRef::Source)));
+}
+
+/// CR 603.6c, 603.6a: "from anywhere other than the battlefield" is a move from anywhere of an object that
+/// was in none of the named zones; a move to any zone but a graveyard or the battlefield, and one that
+/// names no zone, are refused.
+#[test]
+fn a_move_from_elsewhere_names_the_zones_it_does_not_come_from() {
+    let ev = |to: &str, except: &str| {
+        ability::trigger_event(&json(&format!(
+            r#"{{"ZoneChangeFromElsewhere":{{"except":[{except}],"objects":{{"kind":"CardType","args":"Creature"}},"to":"{to}"}}}}"#
+        )))
+    };
+    let not = |z| Filter::Not(Box::new(Filter::Zone(z)));
+    let Ok(TriggerEvent::ZoneChange { from, to, objects }) =
+        ev("Graveyard", r#""Battlefield","Library""#)
+    else {
+        panic!("the event lowers");
+    };
+    assert_eq!((from, to), (None, Zone::Graveyard));
+    assert_eq!(
+        objects,
+        Filter::AllOf(vec![
+            Filter::Type(CardType::Creature),
+            not(Zone::Battlefield),
+            not(Zone::Library),
+        ])
+    );
+    assert!(ev("Hand", r#""Battlefield""#).is_err());
+    assert!(ev("Graveyard", "").is_err());
 }

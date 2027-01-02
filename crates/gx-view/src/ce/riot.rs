@@ -9,14 +9,8 @@
 //! timestamp is the permanent's (CR 613.7a, 613.7d), as the hone counter's
 //! entry is.
 //!
-//! Suspend's haste (CR 702.62a) rides the same entry: "If you cast a
-//! creature spell this way, it gains haste until you lose control of the
-//! spell or the permanent it becomes." The permanent that spell became
-//! carries the suspend mark (value [`SUSPEND_HASTE`]) from its entering
-//! move; the control change that ends the haste sets the mark's value to 0.
-//!
 //! Dash's and blitz's haste (CR 702.109a, 702.152a: "As long as this
-//! permanent's dash cost was paid, it has haste") rides it too: the
+//! permanent's dash cost was paid, it has haste") rides the same entry: the
 //! permanent a spell cast for that cost became carries the mark
 //! [`ALT_LINK`] from its entering move, for as long as it exists; a control
 //! change does not end it. This one is an ability of the permanent ([`builtin::ABILITY`]): it goes with
@@ -48,13 +42,6 @@ pub const RIOT_LINK: u16 = 0x7F5C;
 /// `gx_core::chosen::RIOT_HASTE`.
 pub const RIOT_HASTE: u16 = 1;
 
-/// `LinkSet` link id of the suspend mark; must equal
-/// `gx_core::marks::link::SUSPEND_HASTE`.
-pub const SUSPEND_LINK: u16 = 0x7F5F;
-
-/// The suspend mark's value while the permanent has haste.
-pub const SUSPEND_HASTE: u16 = 1;
-
 /// `LinkSet` link id of the dash or blitz mark; must equal
 /// `gx_core::marks::link::ALT_HASTE`.
 pub const ALT_LINK: u16 = 0x7F5D;
@@ -63,17 +50,16 @@ pub const ALT_LINK: u16 = 0x7F5D;
 /// bit of the keyword plus 1; must equal `gx_core::marks::link::ENTERED_KEYWORD`.
 pub const ENTERED_LINK: u16 = 0x7FB7;
 
-/// Whether a riot, suspend, dash or blitz mark can be live: the program has
-/// an entry, a card that gives riot to others (CR 702.136a), or a card with suspend or an
-/// alternative-cost rider, and some link row is live (two loads).
+/// Whether a riot, dash or blitz mark can be live: the program has an entry, a card that gives riot to
+/// others (CR 702.136a) or a card with an alternative-cost rider, and some link row is live (two loads).
 #[inline]
 pub fn possible(facts: &Facts<'_>, prog: &dyn Program) -> bool {
-    (prog.has_entries() || prog.has_entry_grants() || prog.has_suspend() || prog.has_alt_riders())
+    (prog.has_entries() || prog.has_entry_grants() || prog.has_alt_riders())
         && has_live_links(facts.links_free, facts.links.len())
 }
 
 /// The part of the built-in routine link row `(link, value)` gives its object: haste for riot's
-/// choice, suspend's cast, or a dash or blitz cost paid (CR 702.136a, 702.62a, 702.109a, 702.152a),
+/// choice or a dash or blitz cost paid (CR 702.136a, 702.109a, 702.152a),
 /// else the keyword it entered with (CR 614.1c).
 ///
 /// Not covered (CR 614.12): another replacement effect that looks at the permanent as it would enter does
@@ -90,12 +76,6 @@ fn gives(link: u16, value: u16) -> Option<u8> {
         ALT_LINK => {
             return (value != 0 && !gx_state::mutant::on("alt-haste-ignored"))
                 .then_some(builtin::ABILITY);
-        }
-        // Limit (CR 702.62a, 613.7b): "it gains haste" as the spell is cast, but the mark holds no time of the
-        // cast, so any loss of abilities takes it, also one that is older.
-        SUSPEND_LINK => {
-            let has = value == SUSPEND_HASTE && !gx_state::mutant::on("suspend-haste-ignored");
-            return has.then_some(builtin::ABILITY);
         }
         _ => false,
     };
@@ -132,8 +112,9 @@ pub fn here(facts: &Facts<'_>, si: usize) -> bool {
 /// 702.109a, 702.152a).
 fn still_has(facts: &Facts<'_>, prog: &dyn Program, slot: &Slot, si: usize) -> bool {
     let of = |(card, face)| prog.alt_rider(card, face);
-    of(super::statics::source_face(facts, prog, slot, si))
-        == of((slot.card, chars::printed_face(prog, slot.card, slot.face)))
+    // Of a merged permanent any component's (CR 702.140e, 731.2c).
+    let paid = of((slot.card, chars::printed_face(prog, slot.card, slot.face)));
+    super::statics::any_face(facts, prog, (si, slot), true, |at| of(at) == paid)
         || gx_state::mutant::on("dash-haste-outlives-the-copy")
 }
 

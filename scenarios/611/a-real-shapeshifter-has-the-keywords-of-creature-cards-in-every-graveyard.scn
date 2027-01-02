@@ -1,0 +1,94 @@
+# A creature has each keyword of a list that a creature card in a graveyard has, whoever owns it (Oracle id
+# a549d54f-2640-455c-8a93-bef4df2f9e8b): flying from two cards, protection from red from one of them, landwalk from a third. A
+# vehicle card there gives no vigilance, and a creature on the battlefield gives nothing until it dies. Protection goes as its card is
+# exiled, and flying only with the second card that has it.
+scenario a-real-shapeshifter-has-the-keywords-of-creature-cards-in-every-graveyard
+cites 611.3a 702.16b
+source cr-rule 611.3a
+seats 4
+format commander
+tag keyword multiplayer oracle graveyard protection
+def "Wanderer" oracle a549d54f-2640-455c-8a93-bef4df2f9e8b
+def "Crow" oracle 000d5588-5a4c-434e-988d-396632ade42c
+def "Stand-in Red Ward" oracle 535007c5-03a8-495f-a132-37960f179f96
+def "Pale Walker" oracle 0acb070b-6e81-4e0e-925d-14da9b931355
+def "Long Ship" oracle a994de7b-0128-4f03-922f-c8cd80cb5852
+def "Gila" oracle 1551cd95-1e68-404f-be1d-cc9c7f447210
+def "Pyre" oracle 02af53c1-83e6-447f-908b-2757c8aa445c
+def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Doom" oracle 6257c2fd-005f-41e3-8a72-af76df1eb134
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Wanderer" as @w
+card p1 battlefield "Moss Bear" as @bear
+card p1 battlefield "Gila" as @gila
+card p1 graveyard "Crow" as @crow
+card p2 graveyard "Stand-in Red Ward" as @ward
+card p1 graveyard "Pale Walker" as @walk
+card p4 graveyard "Long Ship" as @ship
+card p1 hand "Pyre" as @e1
+card p1 hand "Pyre" as @e2
+card p1 hand "Doom" as @doom
+card p1 hand "Spark" as @spark
+mana p1 {W}{W}{B}{R}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+has-keyword @w flying
+has-keyword @w landwalk
+has-keyword @w protection
+not-keyword @w vigilance
+not-keyword @w deathtouch
+not-keyword @bear flying
+
+[actions]
+p1 cast @e1 target @ward
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-keyword @w protection
+has-keyword @w flying
+has-keyword @w landwalk
+
+[actions]
+p1 cast @spark
+
+[expect]
+offered target @w
+
+[actions]
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @e2 target @crow
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-keyword @w flying
+has-keyword @w landwalk
+
+[actions]
+p1 cast @doom target @gila
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @gila graveyard
+has-keyword @w deathtouch
+not-keyword @bear deathtouch

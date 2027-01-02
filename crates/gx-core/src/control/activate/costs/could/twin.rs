@@ -4,7 +4,6 @@
 
 use gx_prog::spell::Leg;
 use gx_prog::spell_legs;
-use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::act_sets;
@@ -13,8 +12,8 @@ use gx_view::derive::Buffer;
 
 use super::super::super::super::combat::{SlotSet, members};
 use super::super::super::super::{Ctx, GameStore};
-use super::super::super::{identity, plain, potential, walk};
-use super::{mark, marked};
+use super::super::super::{identity, plain, walk};
+use super::{adds, mark, marked};
 
 /// Whether some permanent passing `l.filter` for `seat` (the source in `slot`
 /// being the ability's) that is not in `seen` could make type `l.n`.
@@ -57,22 +56,21 @@ fn could_make<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if want == u64::from(act_sets::OVERFLOW) {
         want = walk::decode_overflow_slot(cx, si, true, false);
     }
-    let chosen = potential::chosen_ty(cx, si);
+    let mut chosen = None;
     while want != 0 {
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
-        let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, si, i) else {
+        let Some((ab, _)) = plain::ability_in(cx, at, si, i) else {
             break;
         };
-        if !ab.mana || !identity::identity_ok(cx.g, ctrl, ab.identity) {
+        if !ab.mana
+            || !identity::identity_ok(cx.g, ctrl, ab.identity)
+            || !super::colour_there(cx, ctrl, si, &ab)
+        {
             continue;
         }
-        let adds = ab.effect.ops.iter().any(|&op| {
-            potential::yield_chosen(op, ab.effect.consts, (chosen, false)).is_some_and(|w| {
-                let key = unit::key_of(w);
-                u16::from(unit::ty(key)) == ty && (w >> 16) & 0xff != 0
-            })
-        });
+        let adds = (0..ab.effect.ops.len())
+            .any(|pc| adds(cx, (si, ctrl), &ab, pc, &mut chosen).map(u16::from) == Some(ty));
         if !adds {
             continue;
         }

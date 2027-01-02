@@ -1,0 +1,43 @@
+# Card A (Oracle id 97326cad) says that creatures entering cause no ability to trigger. A land that
+# is also a creature is played: what hears a land entering stays silent, but what hears a land being
+# played triggers, for playing it is another event (CR 305.1).
+scenario a-real-land-creature-is-played-though-entering-causes-no-trigger
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag trigger multiplayer oracle
+def "Stand-in Orb" oracle 97326cad-b13c-4e52-82ce-850a39e5ff08
+def "Stand-in Druid" oracle 92226fd2-ad93-4722-89a0-ca88ea03e1b4
+def "Stand-in Dinosaur" oracle 0b350f23-9150-40c7-8ac7-86adfdb8ba52
+def "Stand-in Arbor" oracle e996cd67-739c-40f4-b276-0042acf26c71
+
+[setup]
+card p2 battlefield "Stand-in Orb" as @orb
+card p1 battlefield "Stand-in Druid" as @insect
+card p3 battlefield "Stand-in Dinosaur" as @dino
+card p1 hand "Stand-in Arbor" as @arbor
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @arbor
+
+[expect]
+zone @arbor battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @dino hand
+life p1 40
+stack 0

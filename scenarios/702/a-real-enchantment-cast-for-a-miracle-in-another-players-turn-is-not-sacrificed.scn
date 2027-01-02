@@ -1,0 +1,57 @@
+# p1 draws the card in p2's turn, and a permanent gives it miracle for {0}. It is cast while the trigger resolves, for that
+# ability and with no test of the time (CR 608.2g, 702.94a), so its own permission isn't what let it be cast (CR 307.5a): it
+# stays.
+scenario a-real-enchantment-cast-for-a-miracle-in-another-players-turn-is-not-sacrificed
+cites 702.94a 307.5a
+source cr-rule 702.94a
+seats 4
+format commander
+tag flash delayed oracle multiplayer
+def "Low Wall" oracle 4e73634a-9df8-4c36-b1d2-f366eae902fc
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Loud Bell" oracle fc8032e9-c83a-4cf9-92e1-b1d2d9642695
+def "Plain Fellow" oracle ba944437-0b55-47cb-92dc-2477ce6726c3
+
+[setup]
+autopay
+card p1 battlefield "Loud Bell" as @bell
+card p1 battlefield "Plain Fellow" as @giver
+card p1 battlefield "Moss Bear" as @bear
+card p1 library "Low Wall" as @w
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 upkeep
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @bell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose 1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @w battlefield
+stack 0
+
+[actions]
+p2 pass-to p3 upkeep
+
+[expect]
+zone @w battlefield
+toughness @bear 3

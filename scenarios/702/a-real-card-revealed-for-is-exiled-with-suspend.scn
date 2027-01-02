@@ -1,0 +1,63 @@
+# Four seats. A real creature (Oracle id 70718e4a-c3c2-4fcd-96f8-98cd7fee257c) reveals cards as it
+# enters until one is not a land and has mana value 3 or more: that one is exiled with three time
+# counters and gains suspend, the others go to the bottom. In p1's next upkeep a
+# time counter is removed (CR 702.62a).
+scenario a-real-card-revealed-for-is-exiled-with-suspend
+cites 702.62a
+source cr-rule 702.62a
+seats 4
+format commander
+tag multiplayer oracle trigger exile
+def "Stand-in Seer" oracle 70718e4a-c3c2-4fcd-96f8-98cd7fee257c
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+tape pick 2 0
+card p1 hand "Stand-in Seer" as @x
+card p1 library "Moss Bear" as @cheap
+card p1 library "Stand-in Plains" as @land
+card p1 library "Stand-in Seer" as @dear
+card p1 library "Moss Bear" as @under
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+mana p1 {2}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @dear exile
+now-counter @dear time 3
+zone @cheap library
+zone @land library
+
+[actions]
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+now-counter @dear time 2
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+zone @under hand
+zone @cheap library
+zone @land library

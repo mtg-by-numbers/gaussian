@@ -28,12 +28,9 @@
 use super::m1_thisway::{EFFECT, Swap, body_map_with, index, lowered_copy, with};
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::{Refusal, args, kind, results, shape};
+use crate::lower::{Refusal, any_node, args, kind, results, shape};
 use gx_ir::ability::Ability;
 use gx_ir::filter::{Filter, ObjSet};
-
-/// The parser kinds this lane lowers: none, it only marks nodes for `m1_thisway`.
-pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks: rewrites one-object entering-change pairs over `Result`.
 pub const HOOKS: Hooks = Hooks {
@@ -96,11 +93,51 @@ pub(super) fn marked_in_zone(v: &Value) -> bool {
         && a.get("objects").is_some_and(|t| t.get(ENTERED).is_some() && t.get(EFFECT).is_some())
 }
 
+fn is_manifest_op(op: &Value) -> bool {
+    kind(op) == Some("Manifest")
+        || (kind(op) == Some("Keyword")
+            && args(op)
+                .get("action")
+                .is_some_and(|a| a.get("ManifestDread").is_some()))
+}
+
+fn has_created_of_manifest(v: &Value) -> bool {
+    match v {
+        Value::Obj(m) => {
+            if let Some(ins) = m.iter().find(|(k, _)| k == "instructions").and_then(|(_, x)| x.arr()) {
+                for (i, inst) in ins.iter().enumerate() {
+                    if kind(inst) == Some("Effect")
+                        && args(inst).get("operation").is_some_and(is_manifest_op)
+                        && let Some(r) = args(inst).get("result").and_then(Value::int)
+                        && ins
+                            .get(i + 1..)
+                            .is_some_and(|rest| rest.iter().any(|later| mentions_created(later, r)))
+                    {
+                        return true;
+                    }
+                }
+            }
+            m.iter().any(|(_, x)| has_created_of_manifest(x))
+        }
+        Value::Arr(xs) => xs.iter().any(has_created_of_manifest),
+        _ => false,
+    }
+}
+
+fn mentions_created(v: &Value, r: i64) -> bool {
+    any_node(v, &|v| {
+        kind(v) == Some("Created") && args(v).int() == Some(r)
+    })
+}
+
 fn transition(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     let op_j = args(&ins[j]).get("operation").unwrap_or(&Value::Null);
     if kind(n) != Some("Transition")
         || n.get(EFFECT).is_some()
-        || kind(op_j) != Some("CreateContinuousEffect")
+        || !matches!(
+            kind(op_j),
+            Some("CreateContinuousEffect" | "NoteObjects" | "PutCounters")
+        )
         || args(n).get("phase").and_then(Value::str) != Some("After")
     {
         return Ok(None);
@@ -108,13 +145,20 @@ fn transition(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     let Some(r) = args(n).get("result").and_then(Value::int) else {
         return Ok(None);
     };
-    let Some(i) = ins[..j].iter().position(|x| {
-        kind(x) == Some("Effect") && args(x).get("result").and_then(Value::int) == Some(r)
-    }) else {
+    let Some(m) = crate::lower::results::alone(&ins[..j], r) else {
         return Ok(None);
     };
-    let op = args(&ins[i]).get("operation").unwrap_or(&Value::Null);
+    let (i, op) = (m.at, m.op);
     let o = args(op);
+    // Manifest / manifest dread puts one or more cards onto the battlefield face down
+    // (CR 701.40a, 701.62a, 608.2c): a later instruction reads those creatures as `Created(i)`.
+    if is_manifest_op(op) {
+        let idx = i64::try_from(results::start(&ins[..i])?).map_err(|_| shape("this way source"))?;
+        return Ok(Some(with(&with(n, EFFECT, Value::Int(idx)), ENTERED, Value::Bool(true))));
+    }
+    if kind(op_j) == Some("PutCounters") {
+        return Ok(None);
+    }
     // A look chain whose take enters with counters is one effect that
     // answers for its `Move`'s result (CR 122.6, 701.20a).
     if kind(op) == Some("GxLookArrange") && o.get("counter").is_some() {
@@ -129,7 +173,7 @@ fn transition(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     {
         return Ok(None);
     }
-    let enters = says_is(args(op_j), named)?;
+    let enters = kind(op_j) == Some("CreateContinuousEffect") && says_is(args(op_j), named)?;
     if named && !enters {
         return Ok(None);
     }
@@ -164,10 +208,10 @@ fn prefix_upto(
     // A return of an earlier exile's cards reads that exile: the prefix is
     // counted with the read marked, as the body lowers it (CR 400.7, 406.1).
     let mut upto = ins[..=i].to_vec();
-    if let Some(marked) = super::m1_earlier::prefix(ins, i)? {
+    if let Some(marked) = crate::lower::results::prefix(ins, i)? {
         upto = marked;
     } else if kind(objects) == Some("InZone") {
-        let Some(read) = crate::lower::exile_read::exiled_in_zone(&ins[..i], i, objects, None)?
+        let Some(read) = crate::lower::exile_read::exiled_in_zone(&ins[..i], i, objects)?
         else {
             return Ok(None);
         };
@@ -182,17 +226,18 @@ fn prefix_upto(
 /// has an end (`shape:group enters with other types`); when `single` is true, those stay after the
 /// entry (`Ok(false)`).
 fn says_is(a: &Value, single: bool) -> Result<bool, Refusal> {
-    const KINDS: [&str; 6] =
-        ["SetCardTypes", "ReplaceCardTypes", "AddCardType", "RemoveCardType", "Subtypes", "Colors"];
-    let has = |ks: &[&str]| {
-        a.get("changes")
-            .and_then(Value::arr)
-            .is_some_and(|cs| cs.iter().any(|c| kind(c).is_some_and(|k| ks.contains(&k))))
+    let changes = || a.get("changes").and_then(Value::arr).unwrap_or(&[]).iter().map(kind);
+    let is = |k| {
+        let types = matches!(
+            k,
+            Some("SetCardTypes" | "ReplaceCardTypes" | "AddCardType" | "RemoveCardType")
+        );
+        types || matches!(k, Some("Subtypes" | "Colors"))
     };
-    if !has(&KINDS) {
+    if !changes().any(is) {
         return Ok(false);
     }
-    if has(&["SetBasePowerToughness"]) || a.get("duration").and_then(Value::str) != Some("Indefinite") {
+    if changes().any(|k| k == Some("SetBasePowerToughness")) || a.get("duration").and_then(Value::str) != Some("Indefinite") {
         return if single { Ok(false) } else { Err(shape("group enters with other types")) };
     }
     Ok(true)
@@ -202,6 +247,9 @@ fn says_is(a: &Value, single: bool) -> Result<bool, Refusal> {
 /// battlefield followed by an indefinite type- or colour-changing effect over
 /// `One(Result { phase: After, index: 0 })` (CR 611.2e, 614.12).
 fn ability(a: &Value) -> Answer<Ability> {
+    if has_created_of_manifest(a) {
+        return Some(Err(shape("created of manifest")));
+    }
     if !has_one_pair(a) {
         return None;
     }
@@ -214,15 +262,12 @@ fn ability(a: &Value) -> Answer<Ability> {
 
 /// Fast check: whether `v` contains any `CreateContinuousEffect` over `One(Result { After, 0 })`.
 fn has_one_pair(v: &Value) -> bool {
-    match v {
-        Value::Obj(m) => {
-            (kind(v) == Some("CreateContinuousEffect")
-                && args(v).get("affected").is_some_and(|x| reads_after(x, None)))
-                || m.iter().any(|(_, x)| has_one_pair(x))
-        }
-        Value::Arr(xs) => xs.iter().any(has_one_pair),
-        _ => false,
-    }
+    any_node(v, &|v| {
+        kind(v) == Some("CreateContinuousEffect")
+            && args(v)
+                .get("affected")
+                .is_some_and(|x| reads_after(x, None))
+    })
 }
 
 /// Rewrites any `(Move(One -> Battlefield), entering CCE)` pair in `ins` and in nested `If` arms.
@@ -405,7 +450,7 @@ fn zone_set(objects: &Value) -> bool {
     let a = args(objects);
     kind(objects) == Some("Zone")
         // The cards of an earlier mill that pass a test ("each creature card milled this way").
-        || super::m1_earlier::matching(objects)
+        || crate::lower::results::matching(objects)
         || (kind(objects) == Some("InZone")
             && a.get("zone").and_then(Value::str) == Some("Exile")
             && a.get("objects").is_some_and(|t| {

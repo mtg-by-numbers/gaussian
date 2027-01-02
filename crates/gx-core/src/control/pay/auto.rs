@@ -86,7 +86,7 @@ pub(super) fn owed_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 }
 
 /// Whether the payer has less life than the rest of the cost of frame `f` takes.
-fn short<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn short<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     seat: u8,
@@ -233,7 +233,11 @@ pub(super) fn carry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         };
         // Mana that takes the last of the payer's life is theirs to choose (CR 119.4, 704.5a).
         let lives = !before || alive(cx) || spends_last();
-        let done = lives && !short(cx, f, seat) && pays(cx, seat, (&left, of.1));
+        let mut mana = pays(cx, seat, (&left, of.1));
+        if !mana && f.kind == FrameKind::Cast {
+            mana = crate::control::cast::delve::after::owed(cx, f, seat)?.is_some();
+        }
+        let done = lives && !short(cx, f, seat) && mana;
         Ok(done && (!part || rest::stands(cx, f, seat)?))
     })?;
     Ok(if paid { Step::Pay } else { Step::Ask })

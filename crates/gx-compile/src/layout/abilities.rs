@@ -2,22 +2,26 @@
 //! its keyword, activated, triggered and static abilities into the [`Row`].
 
 use super::*;
-use gx_ir::ability::ActCond;
 
 /// What keeps `effects` from being a mana ability's, if anything: a choice
-/// made on resolution, or a pick for each of a count, which is a loop and a
-/// mana ability keeps no register across a pick (CR 605.3b). Mana of different
-/// colours is one pick, so it is one (`routine::mana::different`).
+/// made on resolution (CR 605.3b).
 fn mana_blocker(effects: &[gx_ir::effect::Effect]) -> Option<&'static str> {
     if has_mana_choice(effects) {
         return Some("engine:may in a mana ability");
     }
     use gx_ir::effect::Effect;
-    crate::walk::all(effects).iter().find_map(|e| match e {
-        Effect::AddManaCountedEach { .. } => Some("engine:counted pick in a mana ability"),
+    // "Each player adds" is the controller's own mana first, which a payment reads (`routine::mana::each_player`).
+    let shared = |e: &&Effect| matches!(e, Effect::ForEachPlayer(x) if crate::routine::mana::for_each(x).is_some());
+    let why = |e: &Effect| match e {
+        // The mana potential reads no other mana a loop over the players adds, so the controller's own share of
+        // it would not be offered for all it pays for (CR 106.4, 605.3a).
+        Effect::AddManaFor(..) => Some("compile:mana for another player in a mana ability"),
         Effect::AddManaPersists(..) => Some("compile:mana persists in a mana ability"),
         _ => None,
-    })
+    };
+    let read = effects.iter().filter(|e| !shared(e));
+    read.flat_map(|e| crate::walk::all(std::slice::from_ref(e)))
+        .find_map(why)
 }
 
 fn has_mana_choice(effects: &[gx_ir::effect::Effect]) -> bool {
@@ -34,7 +38,9 @@ fn has_mana_choice(effects: &[gx_ir::effect::Effect]) -> bool {
                 | gx_ir::effect::Effect::ChooseAmong(_)
                 | gx_ir::effect::Effect::ChooseSubset(_)
                 | gx_ir::effect::Effect::ChooseAmongBy(..)
-                | gx_ir::effect::Effect::ChooseCreatureType
+                | gx_ir::effect::Effect::ChooseCreatureType(_)
+                | gx_ir::effect::Effect::ChooseCardName(..)
+                | gx_ir::effect::Effect::Secret(_)
         )
     })
 }
@@ -45,15 +51,10 @@ fn has_mana_choice(effects: &[gx_ir::effect::Effect]) -> bool {
 /// that is a count (`spell_legs::MAX_PER_COUNT`) included, as the scenario
 /// language's `OncePerTurnDropped` drops its limit words
 /// (`gx-scenario::run::engine::program::words::cost_legs`).
-fn use_limits(
-    limits: &gx_ir::ability::Limits,
-    body: &Body,
-    legs: &mut Vec<spell::Leg>,
-) -> Result<(), Refusal> {
-    repeated_phases(limits, body)?;
+fn use_limits(limits: &gx_ir::ability::Limits, legs: &mut Vec<spell::Leg>) {
     if crate::toggle::on("once-per-turn-dropped") {
         legs.retain(|l| l.kind != gx_prog::spell_legs::MAX_PER_TURN);
-        return Ok(());
+        return;
     }
     let once = |kind| spell::Leg {
         kind,
@@ -66,18 +67,26 @@ fn use_limits(
     if limits.once {
         legs.push(once(gx_prog::spell_legs::ONCE_EVER));
     }
-    Ok(())
 }
 
-/// The turn's plan holds eight added phases and steps, and a used one keeps its place: an ability
-/// with no use limit that adds a combat phase and a main phase would stop the game at its fifth
-/// activation in a turn. Refused until used entries are freed (CR 500.8).
-fn repeated_phases(limits: &gx_ir::ability::Limits, body: &Body) -> Result<(), Refusal> {
-    use gx_ir::effect::Effect::AddCombat;
-    let adds = |e: &&gx_ir::effect::Effect| matches!(e, AddCombat { then_main: true });
-    if !limits.once && !limits.once_each_turn && crate::walk::all(&body.effects).iter().any(adds) {
-        return Err("engine:a combat and a main phase added by a repeatable activation".into());
+/// An ability whose text asks how often it was activated this turn (CR 602.2) counts its uses as
+/// they are paid. One that is limited to a number each turn keeps another record: refused.
+fn count_uses(
+    ops: &[gx_prog::op::d02_ir_program_filters::Op],
+    legs: &mut Vec<spell::Leg>,
+) -> Result<(), Refusal> {
+    use gx_prog::spell_legs::{COUNT_ONLY, MAX_PER_COUNT, MAX_PER_TURN};
+    if !gx_prog::spell::names_activations(ops) {
+        return Ok(());
     }
+    if legs.iter().any(|l| l.kind == MAX_PER_TURN) {
+        return Err("engine:activations of a limited ability".into());
+    }
+    legs.push(spell::Leg {
+        kind: MAX_PER_TURN,
+        n: MAX_PER_COUNT | COUNT_ONLY,
+        filter: gx_prog::filter::Filter::ANY,
+    });
     Ok(())
 }
 
@@ -93,25 +102,24 @@ pub(crate) fn ability_row(
     let mut legs = Vec::new();
     for part in &cost.parts {
         match part {
-            CostPart::Mana(m) => {
+            CostPart::Mana(m) | CostPart::Helped { mana: m, .. } => {
                 for (d, s) in p.iter_mut().zip(pips(m)) {
                     *d = d.saturating_add(s);
                 }
                 parts::announced(m, &mut legs);
+                legs.extend(parts::ability_helpers(part)?);
             }
             CostPart::Tap => tap = true,
-            CostPart::Untap => legs.push(parts::untap_leg()),
-            CostPart::Exert => legs.push(parts::exert_leg()),
-            CostPart::TapHost => legs.push(parts::tap_host_leg()),
-            other => legs.push(parts::leg_x(other, st)?),
+            CostPart::ManaChange { .. } | CostPart::LeastX(_) | CostPart::XOf(_) => {}
+            other => legs.push(parts::leg_among(other, &cost.parts, st)?),
         }
     }
-    match &limits.cond {
-        Some(ActCond::CouldProduce(f)) => legs.push(parts::could_produce(f, body, st)?),
-        Some(cond) => parts::act_mode::push(cond, &mut legs, st)?,
-        None => {}
+    parts::x_of(cost, &mut legs)?;
+    if let Some(cond) = &limits.cond {
+        parts::condition(cond, body, &mut legs, st)?;
     }
-    use_limits(limits, body, &mut legs)?;
+    use_limits(limits, &mut legs);
+    parts::least_x(&cost.parts, &mut legs)?;
     // CR 400.7j: "the sacrificed creature's power" is the leg's own X.
     let paid = paid::mark(cost, body, &mut legs, st)?;
     // CR 601.2h: pay what needs the source before the leg that removes it.
@@ -130,17 +138,17 @@ pub(crate) fn ability_row(
     if usize::from(c.targets) > targets.len() {
         return Err("compile:target register".into());
     }
-    if c.x && !paid && !legs.iter().any(parts::announces_x) {
+    if c.x && !paid && !legs.iter().any(parts::has_x) {
         return Err("engine:activated X".into());
     }
     if c.reads_group {
         return Err("engine:event group outside batch trigger".into());
     }
-    let library = c.library || crate::toggle::on("mana-ability-on-stack");
-    // CR 605.1a: a loyalty ability is never a mana ability, whatever it adds.
-    let loyalty = parts::loyalty(cost);
-    let mana = spell::mana_bit(!targets.is_empty(), !c.adds.is_empty(), loyalty, library);
-    let c = paid::object_read(c, !mana && paid, (&mut legs, body, st))?;
+    // CR 605.1a: the routine compiler asked once whether this body is a mana ability.
+    let mana = c.in_mana_ability() && !crate::toggle::on("mana-ability-on-stack");
+    let c = paid::object_read(c, !mana && paid, (&mut legs, cost, body, st))?;
+    count_uses(&c.ops, &mut legs)?;
+    legs.extend(parts::mana_changes(cost, &c.numbers)?);
     parts::check_mana_limits(&legs, mana, limits)?;
     // A mana ability resolves in its activation, where no choice is posed
     // (`exec::choice::flow_activate`); anything else is not one (CR 605.1a).
@@ -149,21 +157,15 @@ pub(crate) fn ability_row(
     }
     parts::check_announced(&legs, mana, paid)?;
     parts::check_untap(&legs, tap, mana)?;
+    parts::check_counter_pick(&legs, mana)?;
+    parts::check_group(&legs, mana)?;
     // A mana ability runs in `Activate` with no set tail (CR 605.3a, 605.3b; D6).
     if mana && c.regs >> 4 != 0 {
         return Err("engine:set in a mana ability".into());
     }
     parts::check_mana_counts(mana, &c)?;
-    // CR 602.5b, 500.4: an activation condition that compares a this-turn
-    // tally with a constant reads it like a row does (CR 104.4b, 733.4).
     let mut tally = c.tally;
-    for l in &legs {
-        if l.n & gx_prog::spell::tally::ACT_HISTORY != 0
-            && let Some((id, _)) = gx_prog::spell::tally::history_of(&l.filter)
-        {
-            tally.compares(id, i32::from(l.n & 0xFF));
-        }
-    }
+    compared(&legs, &mut tally);
     Ok(AbilityRow {
         cost: p,
         tap,
@@ -176,6 +178,7 @@ pub(crate) fn ability_row(
         sorcery: limits.sorcery,
         any_player: limits.any_player,
         zero_mana: cost.parts.contains(&zero),
+        sort: limits.sort.map_or(0, super::targeting::ability_sort),
         counts: upto::ability_counts(body, &legs)?,
         run_word: crate::routine::ability_run_index(body)?,
         picks,
@@ -187,6 +190,7 @@ pub(crate) fn ability_row(
         up_to: upto::mask(&body.targets) | extra_up_to,
         modes,
         mode_targets,
+        mode_history: routine::m1p::fight::mode_history(body)?,
         tally: Box::new(tally),
         created: crate::replace::finish_ability(c.created, mana)?,
         created_filters: c.created_filters,
@@ -197,6 +201,16 @@ pub(crate) fn ability_row(
         watches: c.watches,
         ..AbilityRow::default()
     })
+}
+
+/// CR 602.5b, 500.4: an activation condition that compares a this-turn tally with a constant reads it like
+/// a row does (CR 104.4b, 733.4).
+fn compared(legs: &[spell::Leg], tally: &mut gx_prog::spell::tally::Clamp) {
+    for l in legs {
+        for (id, _, n) in gx_prog::spell::tally::asked(l) {
+            tally.compares(id, i32::from(n));
+        }
+    }
 }
 
 /// Row-aligned token and effect tables for `row.triggers`.
@@ -239,6 +253,11 @@ impl TrigTables {
         (row, idx): (&mut Row, usize),
     ) -> Result<(), Refusal> {
         paid::none(body)?;
+        // CR 603.2h: the row keeps the limit, and is the inner event's in all else.
+        let (event, ever) = match event {
+            gx_ir::ability::TriggerEvent::OnceEver(inner) => (inner.as_ref(), true),
+            other => (other, false),
+        };
         if row.triggers.len() == usize::from(spell::MAX_TRIGGERS) {
             return Err("engine:triggers per face".into());
         }
@@ -261,6 +280,11 @@ impl TrigTables {
         let same = matches!(&self.last_limit, Some((at, b)) if *at + 1 == idx && b == body);
         if let Some(t) = row.triggers.last_mut() {
             t.once_with_prev = limit && same;
+            // CR 603.8, 605.4a: a state trigger and one that runs at once are not matched as other events are.
+            if ever && (t.on == spell::On::State || t.this & spell::this::FOR_MANA != 0) {
+                return Err("engine:triggers only once, no event of its own".into());
+            }
+            t.once_ever = ever;
         }
         self.last_limit = limit.then(|| (idx, body.clone()));
         self.take_next();
@@ -293,7 +317,7 @@ fn rows_after(c: &Card, idx: usize, st: &Subtypes) -> usize {
         .iter()
         .skip(idx + 1)
         .map(|a| match a {
-            Ability::Activated { cost, limits, body } => mana_split(cost, limits, body, st)
+            Ability::Activated { cost, limits, body } => several(cost, limits, body, st)
                 .ok()
                 .flatten()
                 .map_or(1, |v| v.len()),
@@ -301,6 +325,61 @@ fn rows_after(c: &Card, idx: usize, st: &Subtypes) -> usize {
             _ => 0,
         })
         .sum()
+}
+
+/// An entry modifier (CR 614.1c): what the face enters with, and what it makes of others as they enter.
+fn entry(
+    x: &gx_ir::enter::Entry,
+    st: &Subtypes,
+    row: &mut Row,
+    granted: &mut Vec<granted::Granted>,
+) -> Result<(), Refusal> {
+    crate::enter::row_with_filters(x, st, &mut row.enter, &mut row.repl_filters)?;
+    paid::mark_entry(row, x)?;
+    let to = (&mut row.effects.spell, &mut row.repl_filters);
+    row.enter.others_become(x, st, to)?;
+    let to = (&mut row.effects.spell, &mut *granted);
+    row.enter.enters_with(x, st, to)?;
+    if let Some(c) = &x.copy {
+        let given = &c.except.add_abilities;
+        row.enter.copy_given = crate::effects::copy_ops(given, st, granted)?;
+        // CR 603.12: a row of its own that only the entry puts.
+        if let Some(body) = &c.then {
+            let k = crate::routine::reflexive::row(body, None, st, granted)?;
+            row.enter.copy_then = Some(crate::statics::Op::GrantTrigger(k));
+        }
+    }
+    Ok(())
+}
+
+/// The static `s` of a face as its layer part and what else it says: "gets +0/+2 and can't be the target of
+/// spells" is a layer part and a rule (CR 115.1, 613.1); the events that can't happen are rows of the face
+/// (CR 614.17).
+fn layer_static(
+    s: &gx_ir::statics::StaticAbility,
+    st: &Subtypes,
+    row: &mut Row,
+    granted: &mut Vec<granted::Granted>,
+) -> Result<(), Refusal> {
+    if s.changes.iter().any(crate::player_rule::is_guard) {
+        let half = |of: bool| {
+            let mut s = s.clone();
+            s.changes.retain(|c| crate::player_rule::is_guard(c) == of);
+            s
+        };
+        static_row(&half(false), st, row, granted)?;
+        return crate::player_rule::seat_static(&half(true), st, row);
+    }
+    let mut pf = crate::replace::ProgFilters::with_conds(
+        st,
+        &mut row.repl_filters,
+        &mut row.repl_conds,
+        &mut row.repl_bodies,
+    );
+    if let Some(s) = crate::replace::cant::object_events(s, &mut pf, &mut row.repl)? {
+        static_row(&s, st, row, granted)?;
+    }
+    Ok(())
 }
 
 /// Compiles a face's keyword, activated, triggered and static abilities
@@ -322,7 +401,7 @@ pub(super) fn abilities<'a>(
     for (idx, a) in c.abilities.iter().enumerate() {
         let (s0, t0, a0) = (row.statics.len(), row.triggers.len(), row.abilities.len());
         // CR 603.11: the links this ability reads or writes are its paragraph's.
-        let _para = crate::routine::linked::paragraph(c, idx);
+        let _para = crate::routine::linked::paragraph(c, idx, st);
         row.keywords |= super::ability_bit(a);
         match a {
             Ability::Keyword(k) => {
@@ -337,8 +416,9 @@ pub(super) fn abilities<'a>(
             Ability::Activated { cost, limits, body } => {
                 // A choice of mana types is one ability per type (106.1),
                 // but only a mana ability may be split: anywhere else the
-                // choice is made at resolution (CR 605.1a, 608.2d).
-                let split = mana_split(cost, limits, body, st)?;
+                // choice is made at resolution (CR 605.1a, 608.2d). A cost paid one
+                // way of several is one ability per way (601.2b, 602.2b).
+                let split = several(cost, limits, body, st)?;
                 let (t, e) = (
                     tok.next().unwrap_or_default(),
                     eff.next().unwrap_or_default(),
@@ -361,12 +441,9 @@ pub(super) fn abilities<'a>(
                     }
                     let mut r = ability_row(cost, limits, b, st, id)?;
                     parts::act_mode::power_up_of(&r, c.cost.as_ref())?;
-                    if split.is_some() && !r.mana {
-                        return Err("engine:mana choice outside an ability".into());
-                    }
-                    r.mana_with_prev = split.is_some() && row.abilities.len() > a0;
+                    r.mana_with_prev = r.mana && row.abilities.len() > a0;
                     if let Some(key) = shared_once {
-                        share_once(&mut r, key);
+                        super::split::share(&mut r, key)?;
                     }
                     row.abilities.push(r);
                     ta.push(t.clone());
@@ -377,6 +454,10 @@ pub(super) fn abilities<'a>(
                 trig.push_triggered(event, body, st, (row, idx))?;
                 link_exert(event, row)?;
             }
+            Ability::Static(s) if let Some([theirs, any]) = crate::player_rule::whole(s) => {
+                layer_static(&theirs, st, row, granted)?;
+                crate::player_rule::seat_static(&any, st, row)?;
+            }
             Ability::Static(s)
                 if matches!(s.scope, gx_ir::statics::Scope::Players(_))
                     || crate::player_rule::of_the_seat(s) =>
@@ -385,24 +466,24 @@ pub(super) fn abilities<'a>(
             }
             // CR 604.3: the face's own colours (`compile_rows`), no layer part.
             Ability::Static(s) if super::colours::card_colours(s).is_some() => {}
+            // CR 604.3, 205.3m: the face's own creature-type CDA.
+            Ability::Static(s) if crate::cda::own_creature_types(s).is_some() => {
+                own_creature_types_static(s, st, row)?;
+            }
             // CR 113.10, 614.1c: a granted riot, unleash or read ahead is an
             // entry grant of this face, not a layer part.
-            Ability::Static(s) => static_row(s, st, row, granted)?,
-            Ability::Enter(x) => {
-                crate::enter::row_with_filters(x, st, &mut row.enter, &mut row.repl_filters)?;
-                if let Some(c) = &x.copy {
-                    let given = &c.except.add_abilities;
-                    row.enter.copy_given = crate::effects::copy_ops(given, st, granted)?;
-                }
-            }
+            Ability::Static(s) => layer_static(s, st, row, granted)?,
+            Ability::Enter(x) => entry(x, st, row, granted)?,
             Ability::Anchored { word, ability } => anchored(*word, ability, st, row, &mut trig)?,
-            Ability::CostMod(x) => crate::costred::row(x, st, &mut row.cost_mods)?,
-            Ability::Casting(x) => {
-                crate::casting::row_with_watches(x, st, &mut row.casting, Some(&mut row.watches))?
-            }
+            Ability::CostMod(x) => crate::costred::of_face(x, st, row)?,
+            Ability::Casting(x) => crate::casting::of_face(x, c.cost.as_ref(), st, row)?,
             // CR 113.6b, 604.2, 903.6: a static of a graveyard, or a cost change of the command zone.
             Ability::Scoped(x) if matches!(x.ability, Ability::Static(_) | Ability::CostMod(_)) => {
                 crate::cycling::scoped_static(x, st, row, granted)?;
+            }
+            // CR 113.6b, 614.1c: an entry grant that works from its owner's graveyard.
+            Ability::Scoped(x) if matches!(x.ability, Ability::Enter(_)) => {
+                crate::cycling::scoped_enter(x, st, row)?;
             }
             Ability::Scoped(x) => {
                 let (t, e) = crate::cycling::row(x, st, row, granted)?;
@@ -413,8 +494,8 @@ pub(super) fn abilities<'a>(
             Ability::Prototype { .. } | Ability::ColourIndicator(_) => {}
             // CR 903.3a: read by the deck check (`identity::deck_facts`) only.
             Ability::CanBeCommander | Ability::DeckCopies(_) => {}
-            Ability::Replacement(r) => repl_row(r, st, row)?,
-            Ability::CantBeCountered => row.cant_be_countered = true, // CR 101.2
+            Ability::Replacement(r) => repl_row(r, st, row, granted)?,
+            Ability::CantBeCountered(k) => super::reads::uncounterable(row, k.as_deref(), st)?,
             Ability::TriggersAgain(x) => super::again::row(x, st, &mut row.again)?,
             // CR 723.3a: the entry row carries it (`gx_prog::enter::Entry::prepared`).
             Ability::EntersPrepared => row.enter.prepared = true,
@@ -448,15 +529,6 @@ fn one_this_ability(row: &Row) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// Gives the once-only limits of `r` the `key` that the parts of one split ability share.
-fn share_once(r: &mut AbilityRow, key: u16) {
-    for l in &mut r.legs {
-        if l.kind == spell::leg::ONCE_PER_TURN || l.kind == gx_prog::spell_legs::ONCE_EVER {
-            l.n = key;
-        }
-    }
-}
-
 /// Compiles an ability anchored to a word onto `row`: its trigger with the word's own
 /// trigger-time condition (CR 607.2m, `crate::anchor`).
 fn anchored(
@@ -467,13 +539,21 @@ fn anchored(
     trig: &mut TrigTables,
 ) -> Result<(), Refusal> {
     crate::anchor::row(word, ability, st, row)?;
-    trig.take_next();
-    trig.pad(row.triggers.len());
+    // The word's row that makes other abilities trigger again (CR 603.2d) has no body.
+    if matches!(ability, Ability::Triggered { .. }) {
+        trig.take_next();
+        trig.pad(row.triggers.len());
+    }
     Ok(())
 }
 
 /// Compiles a replacement or prevention ability onto `row` (CR 614.1, 615.1).
-fn repl_row(r: &gx_ir::ability::Repl, st: &Subtypes, row: &mut Row) -> Result<(), Refusal> {
+fn repl_row(
+    r: &gx_ir::ability::Repl,
+    st: &Subtypes,
+    row: &mut Row,
+    granted: &mut Vec<granted::Granted>,
+) -> Result<(), Refusal> {
     use gx_ir::ability::Repl;
     if let Repl::CantCast { who, spells } = r {
         return crate::player_rule::ban((*who, spells), None, st, row);
@@ -491,13 +571,21 @@ fn repl_row(r: &gx_ir::ability::Repl, st: &Subtypes, row: &mut Row) -> Result<()
     {
         return crate::player_rule::skip_step((*who, *step), Some(cond), st, row);
     }
+    // CR 614.11: what is done in place of a draw is a row of the face that no event triggers.
+    let run = crate::replace::drawn::routine_row(r, st, granted).transpose()?;
     let mut pf = crate::replace::ProgFilters::with_conds(
         st,
         &mut row.repl_filters,
         &mut row.repl_conds,
         &mut row.repl_bodies,
     );
-    crate::replace::row(r, &mut row.repl, &mut pf)
+    pf.run = run;
+    let from = row.repl.len();
+    crate::replace::row(r, &mut row.repl, &mut pf)?;
+    if crate::replace::body::links_itself(r) {
+        return Ok(());
+    }
+    crate::replace::body::link(row.repl.get_mut(from..).unwrap_or_default(), &mut pf)
 }
 
 /// Links a face's `ExertedAsAttacks` trigger index onto its preceding
@@ -527,7 +615,8 @@ fn static_row(
     row: &mut Row,
     granted: &mut Vec<super::granted::Granted>,
 ) -> Result<(), Refusal> {
-    if let Some(r) = crate::enter::choice_grant(s, st, (&mut row.enter, &mut row.combat)) {
+    let to = (&mut row.enter, &mut row.combat);
+    if let Some(r) = crate::enter::choice_grant(s, st, to, &mut row.repl_filters) {
         return r;
     }
     if let Some(g) = crate::costred::granted(s) {
@@ -536,6 +625,11 @@ fn static_row(
     if let Some(r) = crate::mech::dredge::grant(s, row) {
         return r;
     }
+    let rest = crate::combat::gated::checks(s, st, row)?;
+    let s = match &rest {
+        Some(rest) if rest.changes.is_empty() => return Ok(()),
+        rest => rest.as_ref().unwrap_or(s),
+    };
     if row.statics.len() == crate::statics::MAX_STATICS {
         return Err("engine:static count".into());
     }
@@ -547,5 +641,33 @@ fn static_row(
     crate::routine::linked::remap_static(&mut r);
     row.ascend |= r.ascend;
     row.statics.push(r);
+    Ok(())
+}
+
+/// Compiles a creature-type characteristic-defining ability of the face itself
+/// (CR 604.3, 205.3m, 613.1d): every creature type sets the face's changeling
+/// bit; an added list adds its layer-4 CDA row (for merged permanents, CR
+/// 702.140e; `face_subtypes` carries it in every zone).
+fn own_creature_types_static(
+    s: &gx_ir::statics::StaticAbility,
+    st: &Subtypes,
+    row: &mut Row,
+) -> Result<(), Refusal> {
+    if crate::toggle::on("card-own-creature-types-dropped") {
+        return Ok(());
+    }
+    match crate::cda::own_creature_types(s) {
+        Some(crate::cda::OwnCreatureTypes::All) => {
+            row.keywords |= gx_prog::op::d02_ir_program_filters::signature_keywords::CHANGELING;
+        }
+        Some(crate::cda::OwnCreatureTypes::Added(names)) => {
+            if row.statics.len() == crate::statics::MAX_STATICS {
+                return Err("engine:static count".into());
+            }
+            row.statics
+                .push(crate::cda::own_creature_types_row(names, st)?);
+        }
+        None => {}
+    }
     Ok(())
 }

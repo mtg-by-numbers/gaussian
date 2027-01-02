@@ -1,0 +1,57 @@
+# With an X of 1 paid and {R}{R} left and a land that makes {R}, X of
+# 104095ed-55e3-408e-bf70-4fe06bb16d2f is 0: nothing but {B} is spent on it (CR 107.3a, 106.6).
+scenario a-real-pestilence-with-no-black-mana-is-activated-for-zero
+cites 107.3a
+source cr-rule 107.3a
+seats 4
+format duel
+tag activate mana oracle
+def "Stand-in Beast" oracle 104095ed-55e3-408e-bf70-4fe06bb16d2f
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Beast" as @b
+card p1 battlefield "Stand-in Mountain" as @m
+card p2 battlefield "Stand-in Swamp" as @s
+mana p1 {B}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @b ability 0 x 1
+
+[expect]
+pool p1 2
+
+[actions]
+p1 activate @b ability 0
+
+[expect]
+offered amount 0
+not-offered amount 1
+
+[actions]
+p1 choose 0
+
+[expect]
+pool p1 2
+count p1 stack 2
+untapped @m
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 19

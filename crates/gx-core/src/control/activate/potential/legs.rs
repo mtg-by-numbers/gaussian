@@ -191,6 +191,12 @@ impl<'a> Budget<'a> {
     pub(super) fn seen(&self) -> Option<[u32; SLOT_WORDS]> {
         self.pools.as_ref().map(|p| p.seen)
     }
+    /// Notes that a mana ability gives up its own source in `slot` as it resolves: another cost may want it.
+    #[cold]
+    pub(super) fn note_buried(&mut self, slot: u16) {
+        set_bit(&mut self.pools.get_or_insert(Pools::EMPTY).seen, slot);
+        self.legs_touched = true;
+    }
     /// [`Met::helpers`] of the walk.
     #[inline]
     pub(super) fn helpers(&self) -> u8 {
@@ -341,12 +347,12 @@ impl<'a> Budget<'a> {
         (self_sac, mut mask): (bool, u64),
         lost: Option<&Lost>,
     ) -> Result<(), StepError> {
-        let (prog, mut any_tap) = (cx.env.derive.prog, false);
+        let mut any_tap = false;
         while mask != 0 {
             let i0 = mask.trailing_zeros() as u8;
             mask &= mask - 1;
-            if let Some((ab0, _)) = plain::ability_in(&*cx.d, prog, at, slot, i0) {
-                let _ = take_same(&*cx.d, prog, (slot, at), ab0.costs, &mut mask);
+            if let Some((ab0, _)) = plain::ability_in(cx, at, slot, i0) {
+                let _ = take_same(cx, (slot, at), ab0.costs, &mut mask);
                 any_tap |= ab0.tap;
                 let _ = self.claim(cx, (seat, slot), (&ab0, lost), (1, true))?;
             }
@@ -630,22 +636,22 @@ pub(super) fn emit_pools<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     budget: &mut Budget<'_>,
     s: &mut Supply,
 ) -> Result<bool, StepError> {
-    let (prog, mut chosen, mut any, mut spent) = (cx.env.derive.prog, None, false, 0u32);
+    let (mut chosen, mut any, mut spent) = (None, false, 0u32);
     while mask != 0 {
         let i0 = mask.trailing_zeros() as u8;
         mask &= mask - 1;
-        let Some((ab0, _)) = plain::ability_in(&*cx.d, prog, at, slot, i0) else {
+        let Some((ab0, _)) = plain::ability_in(cx, at, slot, i0) else {
             continue;
         };
         if !try_ready(cx, seat, slot, &ab0, true)? {
             continue;
         }
-        let mut peers = take_same(&*cx.d, prog, (slot, at), ab0.costs, &mut mask);
+        let mut peers = take_same(cx, (slot, at), ab0.costs, &mut mask);
         let (mut n, mut alt) = (1u8, Alts::new());
         while peers != 0 {
             let j = peers.trailing_zeros() as u8;
             peers &= peers - 1;
-            if let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, slot, j)
+            if let Some((ab, _)) = plain::ability_in(cx, at, slot, j)
                 && try_ready(cx, seat, slot, &ab, true)?
             {
                 n += 1;
@@ -695,7 +701,7 @@ fn has_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         while want != 0 {
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
-            let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, slot, i) else {
+            let Some((ab, _)) = plain::ability_in(cx, at, slot, i) else {
                 break;
             };
             let hit = ab.mana

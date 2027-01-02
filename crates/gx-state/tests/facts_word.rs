@@ -236,12 +236,16 @@ fn a_seat_fact_writes_the_record_and_rolls_back() {
     em(&mut g, &mut d, ev).unwrap();
     assert_eq!(g.seat_facts[2].turns_taken, 7);
     assert_eq!(g.seat_facts[1].turns_taken, 0);
-    let ev = Event::new(K::Designate, 1)
+    // Tickets are counters (CR 107.17), and so is experience (CR 122.1): `AddCounters` alone writes them.
+    let bad = Event::new(K::Designate, 1)
         .with_seat(2)
-        .with_c(u32::from(des::TICKETS) | 300 << 8);
+        .with_c(u32::from(des::TICKETS) | 3 << 8);
+    assert!(is_bad(em(&mut g, &mut d, bad)));
+    let ev = Event::new(K::AddCounters, 1)
+        .with_seat(2)
+        .with_c(u32::from(counter::TICKETS) | 300 << 8);
     em(&mut g, &mut d, ev).unwrap();
     assert_eq!(g.seat_facts[2].tickets, 300);
-    // Experience is a counter (CR 122.1): `AddCounters` alone writes it.
     let xp = Event::new(K::Designate, 1)
         .with_seat(2)
         .with_c(u32::from(des::EXPERIENCE) | 3 << 8);
@@ -364,8 +368,8 @@ fn zone_move_create_is_atomic_when_facts_save_hits_capacity() {
     );
 }
 
-/// (h) Graveyard arrival (`ARRIVED`, bits 61-62, id 53, `At::Graveyard`):
-/// designates codes 1..=3 in any seat's graveyard, refuses 0/4 and non-graveyard
+/// (h) Graveyard arrival (`ARRIVED`, bits 61-63, id 53, `At::Graveyard`):
+/// designates codes 1..=7 in any seat's graveyard, refuses 0/8 and non-graveyard
 /// zones, clears on `Undesignate` and on any zone move (CR 400.7), and rolls back.
 #[test]
 fn arrived_designates_in_graveyard_only_and_clears_on_move_and_rollback() {
@@ -382,15 +386,17 @@ fn arrived_designates_in_graveyard_only_and_clears_on_move_and_rollback() {
         facts::arrived::BATTLEFIELD,
         facts::arrived::LIBRARY,
         facts::arrived::OTHER,
+        facts::arrived::MILLED,
+        facts::arrived::DISCARDED,
     ] {
         em(&mut g, &mut d, designate(true, gy0, des::ARRIVED, u32::from(v))).unwrap();
         assert_eq!(facts::get(g.facts[2], facts::ARRIVED), u64::from(v));
     }
-    // Any seat's graveyard is accepted; 0 and 4 are refused.
+    // Any seat's graveyard is accepted; 0 and 8 are refused.
     em(&mut g, &mut d, designate(true, gy2, des::ARRIVED, 2)).unwrap();
     assert_eq!(facts::get(g.facts[4], facts::ARRIVED), 2);
     assert!(is_bad(em(&mut g, &mut d, designate(true, gy0, des::ARRIVED, 0))));
-    assert!(is_bad(em(&mut g, &mut d, designate(true, gy0, des::ARRIVED, 4))));
+    assert!(is_bad(em(&mut g, &mut d, designate(true, gy0, des::ARRIVED, 8))));
     // Battlefield, hand, library, and stack refuse it.
     let (hand, bf, lib) = (obj(&g, 0), obj(&g, 1), obj(&g, 3));
     for wrong in [hand, bf, lib] {

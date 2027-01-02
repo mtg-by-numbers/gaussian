@@ -35,6 +35,9 @@ group! {
     /// unread: no creature is modified, so "an attacking modified creature"
     /// never holds and a per-modified-creature reduction is none (CR 700.9).
     ActWornUnfilled,
+    /// What a cost takes is read without its counters: a land with a counter can't be given up
+    /// (CR 118.3, 122.1).
+    CostCountersUnread,
     /// `requires::different` counts every passing permanent as a value of its
     /// own: "seven differently named lands" holds with seven of one name
     /// (CR 602.5b, 201.2, 105.2).
@@ -75,6 +78,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OpponentReadsActivator, "act-opponent-reads-activator"),
     (M::ActControlFilterUnread, "act-control-filter-unread"),
     (M::ActWornUnfilled, "act-worn-unfilled"),
+    (M::CostCountersUnread, "cost-counters-unread"),
     (M::ActDifferentCountsObjects, "act-different-counts-objects"),
     (M::ActYardAndBoardSkipsBoard, "act-yard-and-board-skips-board"),
     (M::ActFewerReadsAtLeast, "act-fewer-reads-at-least"),
@@ -149,8 +153,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::ActWornUnfilled,
-        &["602.5", "601.2f"],
-        &["a-real-ability-reads-modified-creatures", "a-real-ability-costs-one-less-for-each-modified-creature"],
+        &["602.5"],
+        &["a-real-ability-reads-modified-creatures"],
+    ),
+    (
+        M::ActWornUnfilled,
+        &["700.9"],
+        &["a-real-card-comes-back-for-a-modified-creature"],
+    ),
+    (
+        M::CostCountersUnread,
+        &["118.3"],
+        &["a-real-soldier-gives-up-only-a-land-with-its-counter"],
     ),
     (
         M::ActDifferentCountsObjects,
@@ -233,6 +247,7 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::ActControlFilterUnread, "gx-core::control::activate::costs::requires"),
     (M::ActWornUnfilled, "gx-core::control::activate::costs::pick"),
+    (M::CostCountersUnread, "gx-core::control::activate::costs::pick"),
     (M::ActDifferentCountsObjects, "gx-core::control::activate::costs::requires"),
     (M::ActYardAndBoardSkipsBoard, "gx-core::control::activate::costs::requires"),
     (M::ActFewerReadsAtLeast, "gx-core::control::activate::costs::requires"),

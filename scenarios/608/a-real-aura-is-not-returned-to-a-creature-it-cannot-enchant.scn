@@ -1,0 +1,43 @@
+# The Aura db616096 may return attached to a creature that shares a creature type with the one that died. The only
+# such creature has protection from green, so the Aura would stay in the graveyard: its controller is not asked
+# (CR 608.2d, 303.4i, 702.16c).
+scenario a-real-aura-is-not-returned-to-a-creature-it-cannot-enchant
+cites 608.2d 702.16c
+source cr-rule 608.2d
+seats 4
+format commander
+tag attach choice trigger oracle
+def "Stand-in Reins" oracle db616096-ce15-4c32-b8ff-0fda4dd3b0de
+def "Stand-in Blow" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Stand-in Ghoul" oracle 00358a89-2058-448b-a2fd-389f639ba2da
+def "Stand-in Scout" oracle 857524d5-9b5c-42ac-a6cf-2d9bfebd7015
+
+[setup]
+card p1 battlefield "Stand-in Ghoul" as @b
+card p1 battlefield "Stand-in Reins" as @a attached @b
+card p1 battlefield "Stand-in Scout"
+card p2 hand "Stand-in Blow" as @k
+mana p2 {B}{B}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @k target @b
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+stack 0
+zone @a graveyard

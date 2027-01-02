@@ -1,5 +1,6 @@
 //! Two "any number of target" words in one triggered ability (CR 115.1d,
-//! 601.2c, 603.3d): the words share the eight places an ability may target.
+//! 601.2c, 603.3d): the words would share the eight places an ability may target, four each, so
+//! the ability is refused until it has two runs (#4344).
 //! Real card, cited by Oracle id. Skips, saying so, when the release is absent.
 
 gx_alloc::install!();
@@ -13,7 +14,7 @@ use gx_front::ogram;
 const TWO_WORDS: &str = "44b90948-e85a-4f69-a9e2-aba63775ba40";
 
 #[test]
-fn two_any_number_words_in_one_trigger_lower() {
+fn two_any_number_words_in_one_trigger_are_refused_by_name() {
     let Some(dir) = ogram::default_dir() else {
         println!("two_any_words: SKIP: {}", ogram::ABSENT);
         return;
@@ -25,7 +26,8 @@ fn two_any_number_words_in_one_trigger_lower() {
         if f.pool && f.status == "unique" && f.oracle_id == TWO_WORDS {
             seen += 1;
             let low = lower::judge(&schema, f);
-            assert!(low.is_ok(), "{TWO_WORDS}: {:?}", low.err());
+            let why = format!("{:?}", low.err());
+            assert!(why.contains("word of any number past eight places"), "{TWO_WORDS}: {why}");
         }
     })
     .expect("faces decode");

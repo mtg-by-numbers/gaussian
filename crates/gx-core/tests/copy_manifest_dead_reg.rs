@@ -484,7 +484,8 @@ fn manifest_dread_chosen_empty_library_kills_dest_reg() {
 
 /// Case 5a (CR 101.3, 111.12, 609.3, 701.40f, 701.58a, 701.62a): `MANIFEST`
 /// `#0`, `#1`, and `#2` (1-card library) dropped synchronously by `CANT_ENTER`
-/// leave the card in the library and kill `r0` so `GAIN_LIFE` skips.
+/// kill `r0` so `GAIN_LIFE` skips. The card stays in the library, but one that
+/// `#2` looked at and did not manifest goes to the graveyard (CR 701.62a).
 #[test]
 fn manifest_dropped_by_cant_enter_kills_dest_reg() {
     for (kind, text) in [
@@ -509,8 +510,12 @@ fn manifest_dropped_by_cant_enter_kills_dest_reg() {
         assert!(res.is_ok(), "kind {kind}: unexpected error {res:?}");
         assert_eq!(
             g.g.slots[usize::from(card.slot)].zone,
-            zone::library(0),
-            "kind {kind}: card stayed in library"
+            if kind == 2 {
+                zone::graveyard(0)
+            } else {
+                zone::library(0)
+            },
+            "kind {kind}: where a card that can't be manifested is"
         );
         assert_ne!(
             regs.dead & (1 << 0),

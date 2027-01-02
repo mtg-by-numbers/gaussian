@@ -6,7 +6,7 @@
 gx_alloc::install!();
 
 use gx_state::event::emit::{
-    NO_LKI, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, cast_as, pend, pending_to_bytes,
+    NO_LKI, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, cast_as, enter_face, pend, pending_to_bytes,
     trig_put,
 };
 use gx_state::event::stack_word;
@@ -153,7 +153,8 @@ fn casting_the_creature_from_exile_ends_the_adventure() {
         card.to_u32(),
         pack_dest(zone::exile(4), Pos::Top),
         Cause::Resolve,
-    );
+    )
+    .with_b(enter_face::ON_ADVENTURE);
     let card = em(&mut g, &mut d, away, &[]).unwrap();
     assert_eq!(g.slots[card.slot as usize].cast_as, cast_as::ON_ADVENTURE);
     assert_eq!(g.seats[0].adventures, 1, "on an adventure (716.3d)");

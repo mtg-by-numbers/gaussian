@@ -128,6 +128,8 @@ fn instant_costing(pips: [u8; 6]) -> Lowered {
         name: "stub".into(),
         kinds: Default::default(),
         card: Card {
+            lights: 0,
+            stickers: None,
             types: vec![CardType::Instant],
             supertypes: vec![],
             subtypes: vec![],
@@ -518,6 +520,8 @@ fn choice_land_requires_land_and_two_colours() {
         name: "stub".into(),
         kinds: Default::default(),
         card: Card {
+            lights: 0,
+            stickers: None,
             types,
             supertypes: vec![],
             subtypes: vec![],

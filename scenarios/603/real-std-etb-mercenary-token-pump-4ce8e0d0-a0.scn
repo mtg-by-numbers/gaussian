@@ -1,0 +1,80 @@
+# Four seats. CR 603.3, 602.5d: a real {2}{R} 2/2 Plant Mercenary (Oracle id
+# 4ce8e0d0-6a3e-4c47-a7b7-c1b1ea1b9426) triggers on entry to create a 1/1 red
+# Mercenary token with a sorcery-only tap ability giving target creature its
+# controller controls +1/+0 until end of turn. The newly created token is
+# summoning sick on entry; on p1's next main phase it cannot target an
+# opponent's creature, boosts p1's creature to 3/2, and is not offered on p2's
+# turn.
+scenario real-std-etb-mercenary-token-pump-4ce8e0d0-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger etb token mercenary sorcery-only multiplayer
+def "Stand-in Plant" oracle 4ce8e0d0-6a3e-4c47-a7b7-c1b1ea1b9426
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Plant" as @plant
+card p2 battlefield "Stand-in Bear" as @foe
+mana p1 {2}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @plant
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @merc "1/1 Mercenary"
+not-offered activate @merc 0
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 main1
+
+[expect]
+offered activate @merc 0
+
+[actions]
+p1 activate @merc ability 0 target @plant
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @merc
+power @plant 3
+toughness @plant 2
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @merc 0

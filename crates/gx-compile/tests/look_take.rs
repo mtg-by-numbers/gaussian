@@ -83,7 +83,7 @@ fn a_look_take_to_the_hand_compiles_to_the_scenario_ops() {
         LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; LOAD r1, #32769; \
         SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; BATCH_OPEN; \
         FOR_EACH_IN r0, s0, #13; REVEAL r0, #255; NEXT #10; BATCH_CLOSE; \
-        MOVE_SET s0, #1, #0; MOVE_SET s1, #1024, #0; RET";
+        MOVE_SET s0, #1, #1024; MOVE_SET s1, #1024, #1024; RET";
     assert_eq!(ops_of(&b), want(text));
     let c = compile(&b, &Subtypes::default()).expect("compiles");
     assert_eq!(c.regs >> 4, 2, "two set registers: the picks and the look");
@@ -99,18 +99,18 @@ fn a_look_take_onto_the_battlefield_puts_each_pick_tapped() {
         (*reveal, *tapped) = (false, true);
     }
     let text = "TAKE_TOP s1, ctx.controller, #6; BATCH_OPEN; FOR_EACH_IN r0, s1, #5; \
-        LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; LOAD r1, #32769; \
+        LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; LOAD r1, k10; \
         SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; BATCH_OPEN; \
         FOR_EACH_IN r0, s0, #13; PUT_ONTO_BATTLEFIELD r0, ctx.controller, #1; NEXT #10; \
-        BATCH_CLOSE; FOR_EACH_IN r0, s0, #19; TEST r2, #10, r0; JUMP_IF_NOT r2, #18; \
-        SET_ADD s1, r0, #0; NEXT #14; MOVE_SET s1, #1024, #0; RET";
+        BATCH_CLOSE; FOR_EACH_IN r0, s0, #19; TEST r2, #11, r0; JUMP_IF_NOT r2, #18; \
+        SET_ADD s1, r0, #0; NEXT #14; MOVE_SET s1, #1024, #1024; RET";
     assert_eq!(ops_of(&body(vec![l])), want(text));
 }
 
 #[test]
 fn a_look_that_takes_nothing_still_bottoms_the_cards() {
     let text = "TAKE_TOP s1, ctx.controller, #3; BATCH_OPEN; FOR_EACH_IN r0, s1, #5; \
-        LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; MOVE_SET s1, #1024, #0; RET";
+        LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; MOVE_SET s1, #1024, #1024; RET";
     let b = body(vec![look(3, 0, Dest::Zone(Destination::Hand))]);
     assert_eq!(ops_of(&b), want(text));
 }
@@ -129,7 +129,7 @@ fn a_reveal_until_compiles_to_the_scenario_ops() {
     let text = "SET_OP s1, s1, #0; LOAD r0, #256; MUL r0, r0, #256; ADD r0, r0, #1; \
         TAKE_TOP s0, ctx.controller, r0; FOR_EACH_IN r1, s0, #12; REVEAL r1, #255; \
         SET_ADD s1, r1, #0; TEST r2, #0, r1; JUMP_IF_NOT r2, #3; SET_ADD s1, r1, #1; \
-        PUT_ONTO_BATTLEFIELD r1, ctx.controller, #1; MOVE_SET s1, #1024, #0; RET";
+        PUT_ONTO_BATTLEFIELD r1, ctx.controller, #1; MOVE_SET s1, #1024, #1024; RET";
     assert_eq!(ops_of(&body(vec![until()])), want(text));
 }
 
@@ -154,17 +154,23 @@ fn a_reveal_found_needs_a_search_before_it() {
 #[test]
 fn one_library_set_per_body() {
     let hand = Dest::Zone(Destination::Hand);
-    let scry = Library::Scry(PlayerRef::You, Value::Fixed(1));
     for b in [
         body(vec![look(6, 1, hand), search()]),
         body(vec![search(), look(6, 1, hand)]),
         body(vec![until(), look(6, 1, hand)]),
         body(vec![look(6, 1, hand), until()]),
-        body(vec![scry.clone(), until()]),
-        body(vec![until(), scry]),
     ] {
         assert_eq!(refusal(&b), "engine:two library sets");
     }
+}
+
+/// CR 701.22a, 608.2c: a scry is over before the next instruction, which reads nothing of it. One
+/// after a set would write over what is still read.
+#[test]
+fn a_scry_leaves_no_library_set() {
+    let scry = Library::Scry(PlayerRef::You, Value::Fixed(1));
+    assert!(ops_of(&body(vec![scry.clone(), until()])).contains("opcode"));
+    assert_eq!(refusal(&body(vec![until(), scry])), "engine:two library sets");
 }
 
 #[test]

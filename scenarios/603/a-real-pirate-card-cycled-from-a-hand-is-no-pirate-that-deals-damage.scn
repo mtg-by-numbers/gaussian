@@ -1,0 +1,46 @@
+# "Pirates you control" are permanents (CR 109.2): a Pirate card that deals damage from the graveyard, having been cycled, makes no Treasure.
+# The same card on the battlefield deals damage as the next one is cycled: one Treasure for each opponent.
+# Real Oracle cards:
+# - Card A (a66f8b44-0163-4456-b152-4acefab896a4): a creature: a Treasure for each opponent that Pirates you control deal damage to.
+# - Card P (900b9409-9c16-414d-8674-2ea42c2415a1): a Pirate: 1 damage to each opponent when it is cycled, and damage for each card you discard.
+scenario a-real-pirate-card-cycled-from-a-hand-is-no-pirate-that-deals-damage
+cites 603.2
+source cr-rule 603.2
+seats 3
+format commander
+tag trigger damage cycling token oracle multiplayer
+def "Card A" oracle a66f8b44-0163-4456-b152-4acefab896a4
+def "Card P" oracle 900b9409-9c16-414d-8674-2ea42c2415a1
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 hand "Card P" as @p1
+card p1 hand "Card P" as @p2
+card p1 hand "Card P" as @p3
+mana p1 {R}{R}{R}{5}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @p1 discard @p1
+p1 pass-to p1 empty
+
+[expect]
+life p2 39
+life p3 39
+tokens p1 0 artifact
+
+[actions]
+p1 cast @p2
+p1 pass-to p1 empty
+p1 activate @p3 discard @p3
+p1 order 0
+p1 pass-to p1 empty
+
+[expect]
+life p2 37
+life p3 37
+tokens p1 2 artifact

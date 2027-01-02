@@ -1,0 +1,76 @@
+# CR 118.12 (ruling 2020-01-24): a real {2}{U} instant (Oracle id
+# 70e58068-90d2-4720-a11c-5d243046b4a3) draws three cards and then requires
+# discarding two cards unless the player discards an enchantment card. Copy 1
+# draws an enchantment and two creatures, poses a pick list offering only the
+# enchantment plus done, and discarding the enchantment skips the two-card
+# discard; copy 2 draws three creatures (no enchantment) and discards two cards.
+# Four seats.
+scenario real-precon-draw-three-discard-enchantment-or-two-70e58068-a0
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag oracle multiplayer draw discard
+def "Stand-in Insight" oracle 70e58068-90d2-4720-a11c-5d243046b4a3
+def "Stand-in Charm" oracle 01fd889f-1839-44b9-b936-0e62c8f8a730
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 hand "Stand-in Insight" as @s1
+card p1 hand "Stand-in Insight" as @s2
+card p1 library "Stand-in Charm" as @ench
+card p1 library "Stand-in Bear" as @c1
+card p1 library "Stand-in Bear" as @c2
+card p1 library "Stand-in Bear" as @c3
+card p1 library "Stand-in Bear" as @c4
+card p1 library "Stand-in Bear" as @c5
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{U}{2}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+zone @ench hand
+zone @c1 hand
+zone @c2 hand
+offered choose @ench
+offered choose done
+not-offered choose @c1
+not-offered choose @c2
+
+[actions]
+p1 choose @ench
+
+[expect]
+zone @s1 graveyard
+zone @ench graveyard
+zone @c1 hand
+zone @c2 hand
+count p1 hand 3
+
+[actions]
+p1 cast @s2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c4
+p1 choose @c5
+
+[expect]
+zone @s2 graveyard
+zone @c4 graveyard
+zone @c5 graveyard
+zone @c3 hand
+count p1 hand 3

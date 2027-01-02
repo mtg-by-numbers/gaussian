@@ -60,6 +60,26 @@ group! {
     ListingJudgeReadsInHand,
     /// It reads only what the cost of the spell itself takes so (CR 601.2a, 601.2g, 601.2h broken).
     ListingJudgeOwnCostInHand,
+    ManaAbilityXNotAnnounced,
+    ManaAbilityXIsAll,
+    ManaAbilityXIsNone,
+    AnnouncedXNotSearched,
+    ListedXNotSearched,
+    ManaAbilityXBetweenUnjudged,
+    /// Mana abilities that cost the same share what may pay for them where there is no room to keep them apart, with
+    /// restricted mana there too (wrong, CR 106.6).
+    CostsShareALineBesideRestrictedMana,
+    ManaPotentialDistinctUnread,
+    /// CR 106.7, 700.5: mana that counts devotion is of no type.
+    ManaPotentialDevotionUnread,
+    /// CR 106.7, 119.1: mana that counts a life total is of no type.
+    ManaPotentialLifeUnread,
+    PayWindowListsWhatItPaysFor,
+    ManaAbilityXTooSmall,
+    /// The X of a mana ability is asked for with its mana already there (CR 602.2b, 605.3a).
+    ManaAbilityXAsksForItsMana,
+    ManaPickLoopEndsEarly,
+    ManaPicksCountOne,
     /// The mana window hides a source every way to pay needs, because one walk counts it as
     /// needed elsewhere (wrong, CR 601.2g, 601.2h, 602.2b).
     PayWindowJudgeUnasked,
@@ -153,7 +173,7 @@ pub const POINTS: &[(M, &str)] = &[
         "listing-unready-source-is-never-ready",
     ),
     (M::AnnouncedJudgeUnasked, "announced-judge-unasked"),
-    (M::AnnouncedXOfOwnCostUnread, "announced-judge-x-of-its-own-cost-unread"),
+    (M::AnnouncedXOfOwnCostUnread, "supposed-x-of-its-own-cost-unread"),
     (M::AnnouncedTaxedTargetsUnread, "announced-judge-taxed-targets-unread"),
     (M::AnnouncedXOfTargetsTold, "announced-judge-x-of-targets-taken-as-told"),
     (M::ShortCountUnsaid, "tap-then-sac-short-count-unsaid"),
@@ -163,6 +183,20 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ListingJudgeHelpLeftApart, "listing-judge-help-left-apart"),
     (M::ListingJudgeReadsInHand, "listing-judge-reads-in-hand"),
     (M::ListingJudgeOwnCostInHand, "listing-judge-own-cost-in-hand"),
+    (M::ManaAbilityXNotAnnounced, "mana-ability-x-not-announced"),
+    (M::ManaAbilityXIsAll, "mana-ability-x-is-all"),
+    (M::ManaAbilityXIsNone, "mana-ability-x-is-none"),
+    (M::AnnouncedXNotSearched, "announced-x-not-searched"),
+    (M::ListedXNotSearched, "listed-x-not-searched"),
+    (M::ManaAbilityXBetweenUnjudged, "mana-ability-x-between-unjudged"),
+    (M::ManaPotentialDistinctUnread, "mana-potential-distinct-unread"),
+    (M::ManaPotentialDevotionUnread, "mana-potential-devotion-unread"),
+    (M::ManaPotentialLifeUnread, "mana-potential-life-unread"),
+    (M::PayWindowListsWhatItPaysFor, "pay-window-lists-what-it-pays-for"),
+    (M::ManaAbilityXTooSmall, "mana-ability-x-too-small-is-offered"),
+    (M::ManaAbilityXAsksForItsMana, "mana-ability-x-asks-for-its-mana"),
+    (M::ManaPickLoopEndsEarly, "mana-pick-loop-ends-early"),
+    (M::ManaPicksCountOne, "mana-picks-count-one"),
     (M::PayWindowJudgeUnasked, "pay-window-judge-unasked"),
     (M::PayWindowGivesUpUnasked, "pay-window-gives-up-unasked"),
     (
@@ -201,6 +235,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EscapeCountsATappedSource, "escape-counts-a-tapped-source"),
     (M::JudgeMixedCostUnread, "judge-mixed-cost-unread"),
     (M::JudgeMoreThanHasteInDoubt, "judge-more-than-haste-in-doubt"),
+    (M::CostsShareALineBesideRestrictedMana, "fees-share-beside-restricted-mana"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -324,7 +359,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AnnouncedXOfOwnCostUnread,
         &["118.3"],
-        &["an-x-that-its-own-life-cost-leaves-no-mana-for-is-not-offered"],
+        &["an-x-is-not-offered-where-its-life-is-what-the-mana-costs"],
     ),
     (
         M::AnnouncedTaxedTargetsUnread,
@@ -453,7 +488,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2g", "702.172"],
         &["a-spree-spell-is-offered-that-a-forage-of-cards-given-up-for-mana-pays"],
     ),
+    (M::ManaAbilityXNotAnnounced, &["605.3b"], &["a-real-land-adds-one-mana-for-each-of-the-counters-that-are-removed"]),
+    (M::ManaAbilityXIsAll, &["601.2g"], &["a-real-creature-makes-two-colours-of-its-counters-one-after-the-other"]),
+    (M::ManaAbilityXIsNone, &["601.2g"], &["a-real-land-with-more-counters-than-its-mana-is-asked-for-pays-a-dear-spell"]),
+    (M::AnnouncedXNotSearched, &["601.2g"], &["a-real-spell-is-offered-each-x-that-a-lands-counters-pay", "a-real-spell-with-x-and-a-symbol-of-two-colours-is-offered-each-x-that-counters-pay", "a-real-spell-with-x-is-offered-the-one-more-that-life-for-its-symbol-leaves"]),
+    (M::ListedXNotSearched, &["601.2g"], &["a-real-spell-with-x-and-a-colour-is-cast-with-a-lands-counters"]),
+    (M::ManaAbilityXBetweenUnjudged, &["602.2b"], &["a-real-land-is-not-asked-for-more-counters-than-too-few"]),
+    (M::ManaPotentialDistinctUnread, &["601.2g"], &["a-real-artifact-pays-five-colours-with-five-basic-land-types"]),
+    (M::ManaPotentialDevotionUnread, &["106.7"], &["a-real-land-that-counts-devotion-could-produce-the-colour-of-a-symbol"]),
+    (M::ManaPotentialLifeUnread, &["106.7"], &["a-real-land-that-counts-life-could-produce-any-colour"]),
+    (M::PayWindowListsWhatItPaysFor, &["605.3c"], &["a-real-mana-ability-does-not-pay-for-itself"]),
+    (M::ManaAbilityXAsksForItsMana, &["602.2b"], &["a-real-ability-asks-for-its-counters-before-its-mana-is-made"]),
+    (M::ManaAbilityXTooSmall, &["601.2g"], &["a-real-spell-is-paid-for-in-the-window-with-the-counters-that-its-player-names"]),
+    (M::ManaPickLoopEndsEarly, &["605.3b"], &["a-real-land-makes-each-mana-of-its-counters-of-either-of-two-colours"]),
+    (M::ManaPicksCountOne, &["601.2g"], &["a-real-creature-that-counts-defenders-makes-as-many-mana-of-any-colours"]),
     (M::PaymentJudgeDoesNotCount, &["601.2g", "702.51a"], &["a-colour-of-no-use-is-not-listed-where-too-few-sources-are-left-for-the-rest", "a-source-that-taps-two-creatures-is-not-listed-where-each-is-needed-for-convoke"]),
+    (M::CostsShareALineBesideRestrictedMana, &["106.6"], &["a-real-land-takes-no-mana-for-artifact-abilities-among-five-costs-of-mana-abilities"]),
 ];
 
 /// The module each engine point breaks.
@@ -475,8 +525,22 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ListingJudgeHelpLeftApart, "gx-core::control::question"),
     (M::ListingJudgeReadsInHand, "gx-core::control::question::listed"),
     (M::ListingJudgeOwnCostInHand, "gx-core::control::cast::question::listed"),
+    (M::ManaPickLoopEndsEarly, "gx-core::control::activate::stages"),
+    (M::ManaPicksCountOne, "gx-core::control::activate::potential::branch"),
+    (M::ManaAbilityXTooSmall, "gx-core::control::activate::xcost"),
+    (M::ManaAbilityXAsksForItsMana, "gx-core::control::activate::xcost"),
+    (M::ManaAbilityXNotAnnounced, "gx-core::control::activate"),
+    (M::ManaAbilityXIsAll, "gx-core::control::activate::rows::parts"),
+    (M::ManaAbilityXIsNone, "gx-core::control::activate::rows::parts"),
+    (M::AnnouncedXNotSearched, "gx-core::control::cast::announce"),
+    (M::ListedXNotSearched, "gx-core::control::cast::list_help"),
+    (M::ManaAbilityXBetweenUnjudged, "gx-core::control::question::packed::window"),
+    (M::ManaPotentialDistinctUnread, "gx-core::control::activate::potential::branch::cond"),
+    (M::ManaPotentialDevotionUnread, "gx-core::control::activate::potential::branch::cond"),
+    (M::ManaPotentialLifeUnread, "gx-core::control::activate::potential::branch::cond"),
+    (M::PayWindowListsWhatItPaysFor, "gx-core::control::question::packed::window"),
     (M::AnnouncedJudgeUnasked, "gx-core::control::question::ask"),
-    (M::AnnouncedXOfOwnCostUnread, "gx-core::control::cast::announce"),
+    (M::AnnouncedXOfOwnCostUnread, "gx-core::control"),
     (M::AnnouncedTaxedTargetsUnread, "gx-core::control::cast::costmods"),
     (M::AnnouncedXOfTargetsTold, "gx-core::control::cast::costmods"),
     (
@@ -542,4 +606,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EscapeCountsATappedSource, "gx-core::control::question::ask"),
     (M::JudgeMixedCostUnread, "gx-core::control::question::mixed"),
     (M::JudgeMoreThanHasteInDoubt, "gx-core::control::question::given"),
+    (M::CostsShareALineBesideRestrictedMana, "gx-core::control::question::packed"),
 ];

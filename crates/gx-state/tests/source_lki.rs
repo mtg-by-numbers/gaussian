@@ -494,3 +494,36 @@ fn the_host_of_the_source_is_held_and_released() {
         assert_eq!(rows(&g).1, 0, "the last pop frees the row");
     }
 }
+
+/// (h) CR 608.2h, 123.4: the stickers of a source are kept with its row when the event asks, ascending, whatever order
+/// they were put in; without the question none are, and the pool that lacks the room stops with nothing written.
+#[test]
+fn the_stickers_of_the_source_are_held_and_released() {
+    use gx_state::event::emit::{lki_row_stickers, sticker::operand};
+    let (sheet, other) = (40, 41);
+    let kept = |g: &St| lki_row_stickers(&g.lki[0], &g.lki_spill).collect::<Vec<_>>();
+    for asks in [true, false] {
+        let (mut g, mut d) = game();
+        let src = permanent(&mut g, 101);
+        let put = [(other, 0), (sheet, 8), (sheet, 1), (other, 9)];
+        for (card, number) in put {
+            let batch = next_batch(&mut *g).unwrap();
+            let ev = Event::new(K::StickerPut, batch).with_seat(0).with_a(src.to_u32());
+            em(&mut g, &mut d, ev.with_c(operand(card, number)), &[]).expect("a sticker");
+        }
+        let ab = ability_bare(&mut g, &mut d, src);
+        let free = g.lki_spill_pool.used;
+        let cause = if asks { source_lki_cause::STICKERS } else { 0 };
+        lki_as(&mut g, &mut d, ab, src, cause).expect("the source's row");
+        let mut want: Vec<u32> = put.iter().map(|x| operand(x.0, x.1)).collect();
+        want.sort_unstable();
+        assert_eq!(kept(&g), if asks { want } else { Vec::new() });
+        let batch = next_batch(&mut *g).unwrap();
+        let pop = Event::new(K::PopStack, batch)
+            .with_a(ab.to_u32())
+            .with_cause(Cause::Resolve as u8);
+        em(&mut g, &mut d, pop, &[]).expect("pop");
+        assert_eq!(rows(&g).1, 0, "the last pop frees the row");
+        assert_eq!(g.lki_spill_pool.used, free, "and its stickers");
+    }
+}

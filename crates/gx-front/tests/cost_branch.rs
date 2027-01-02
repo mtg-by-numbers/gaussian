@@ -9,7 +9,7 @@ use gx_front::lower;
 use gx_front::lower::index::Index;
 use gx_front::ogram::{self, FaceRec, Release};
 use gx_ir::ability::Ability;
-use gx_ir::casting::Casting;
+use gx_ir::casting::{AltCost, Casting};
 use gx_ir::effect::{Body as SpellBody, Effect, Mana, TargetBase, TargetKind};
 use gx_ir::filter::{ObjRef, ObjSet, Zone};
 use gx_ir::flow::Cond;
@@ -116,7 +116,7 @@ fn overload_unpaid_target_lowers_as_unpaid_alt_only() {
     let [Effect::If { cond, then, otherwise }] = b.effects.as_slice() else {
         panic!("expected one If");
     };
-    assert_eq!(*cond, Cond::AltCostPaid);
+    assert_eq!(*cond, Cond::AltCostPaid(AltCost::Overload));
     assert_eq!((then.len(), otherwise.len()), (1, 1));
     assert_eq!(otherwise[0], Effect::Destroy(ObjSet::One(ObjRef::Target(0))));
 }
@@ -143,7 +143,7 @@ fn cleave_divergent_targets_gate_and_shift_paid_slot() {
     let [Effect::If { cond, then, otherwise }] = b.effects.as_slice() else {
         panic!("expected one If");
     };
-    assert_eq!(*cond, Cond::AltCostPaid);
+    assert_eq!(*cond, Cond::AltCostPaid(AltCost::Cleave));
     assert_eq!(then[0], Effect::Destroy(ObjSet::One(ObjRef::Target(1))));
     assert_eq!(otherwise[0], Effect::Destroy(ObjSet::One(ObjRef::Target(0))));
 }
@@ -294,8 +294,7 @@ fn entwine_refusals() {
     assert_eq!(lowered("Instant", &not_all).unwrap_err(), "shape:entwine modes");
     let non_modal = branch("Entwine", TWO_RED, &spell(&[], &[]), &spell(&[], &[]));
     assert_eq!(lowered("Instant", &non_modal).unwrap_err(), "shape:entwine modes");
-    let bad_cost = r#"{"parts":[{"Discard":{"count":{"args":1,"kind":"Constant"},"filter":{"kind":"Any"},"random":false}}]}"#;
-    let bad = branch("Entwine", bad_cost, &modal(2, 2, &o1), &modal(1, 1, &o1));
+    let bad = branch("Entwine", r#"{"parts":[]}"#, &modal(2, 2, &o1), &modal(1, 1, &o1));
     assert_eq!(lowered("Instant", &bad).unwrap_err(), "shape:entwine cost");
 }
 
@@ -321,7 +320,7 @@ fn real_madness_branch_faces_lower() {
         assert!(matches!(
             b.effects.as_slice(),
             [Effect::If {
-                cond: Cond::AltCostPaid,
+                cond: Cond::AltCostPaid(AltCost::Madness),
                 ..
             }]
         ));
@@ -348,7 +347,7 @@ fn madness_branch_lowers_and_refuses() {
     assert!(matches!(
         b.effects.as_slice(),
         [Effect::If {
-            cond: Cond::AltCostPaid,
+            cond: Cond::AltCostPaid(AltCost::Madness),
             ..
         }]
     ));

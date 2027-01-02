@@ -14,9 +14,9 @@
 //! (`SameObject(Source)`), `EventSubject` in its body is the source (CR 603.2).
 
 use crate::json::Value;
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::{Refusal, args, holds, kind, shape};
 use core::cell::Cell;
-use gx_ir::ability::TriggerEvent;
+use gx_ir::ability::{ObjectDeed, TriggerEvent};
 use gx_ir::dmgtrig::{DamageEvent, Per, Recipients, Subject};
 use gx_ir::filter::{Filter, ObjRef, Zone};
 
@@ -27,6 +27,8 @@ std::thread_local! {
     /// Whether the body belongs to another single-object trigger whose object
     /// is read from its event group for live-or-LKI controller (CR 608.2h).
     static IN_OBJ_BODY: Cell<bool> = const { Cell::new(false) };
+    /// Whether the event of the body being lowered names one object, of whatever sort ([`named`]).
+    static NAMED: Cell<bool> = const { Cell::new(false) };
     /// Whether the body being lowered belongs to a becomes-a-target trigger.
     static IN_TARGET_BODY: Cell<bool> = const { Cell::new(false) };
     /// Whether the body belongs to a "whenever a player casts a spell" trigger, whose event is
@@ -34,6 +36,10 @@ std::thread_local! {
     static IN_CAST_BODY: Cell<bool> = const { Cell::new(false) };
     /// Whether it is that of "whenever a player discards a card" ([`in_discard_body`]).
     static IN_DISCARD_BODY: Cell<bool> = const { Cell::new(false) };
+    /// Whether it is that of a trigger on a card being put into a graveyard ([`in_graveyard_body`]).
+    static IN_GRAVEYARD_BODY: Cell<bool> = const { Cell::new(false) };
+    /// Whether it is that of a trigger on an object that leaves the battlefield ([`subject_left`]).
+    static LEFT: Cell<bool> = const { Cell::new(false) };
     /// Whether that spell is the source ("when you cast this spell"; [`own_cast`]).
     static OWN_CAST: Cell<bool> = const { Cell::new(false) };
     /// Whether the triggering event's subject is necessarily `ObjRef::Source`.
@@ -51,12 +57,21 @@ std::thread_local! {
     /// The block pair the body belongs to, as `(it is a "blocks" row, its
     /// creature is the source alone)` (CR 509.3a, 509.3d); [`pair`].
     static PAIR: Cell<Option<(bool, bool)>> = const { Cell::new(None) };
+    /// What the attachment the event is about is put on or comes off ([`host`]).
+    static HOST: Cell<Option<ObjRef>> = const { Cell::new(None) };
     /// Whether the body belongs to a "whenever enchanted player is attacked"
     /// trigger, whose event player is the enchanted player (CR 508.3b, 303.4).
     static ENCHANTED_ATTACKED: Cell<bool> = const { Cell::new(false) };
     /// Whether the event of the trigger being lowered is a player's attack on a
     /// player, whose event player is the attacker (CR 508.3e; [`naming_attacker`]).
     static ATTACKER_NAMED: Cell<bool> = const { Cell::new(false) };
+    /// Whether the event of the trigger being lowered is an attack on players, all of it one event ([`naming_attacker`]).
+    static BATCH_ATTACK_PLAYERS: Cell<bool> = const { Cell::new(false) };
+    /// Whose step the trigger being lowered waits for the beginning of: `Some(true)` its controller's,
+    /// `Some(false)` each player's (CR 603.2b; [`naming_attacker`]).
+    static STEP_OF: Cell<Option<bool>> = const { Cell::new(None) };
+    /// Whether the filter being lowered is asked only of what the active player controls ([`active_players`]).
+    static ACTIVE: Cell<bool> = const { Cell::new(false) };
     /// Whether the trigger being lowered is a delayed one that holds one object
     /// its body names ([`holding`]).
     static HOLDS_ONE: Cell<bool> = const { Cell::new(false) };
@@ -103,7 +118,8 @@ fn about_source(ev: &TriggerEvent) -> bool {
         | TriggerEvent::BecomesTapped(f)
         | TriggerEvent::BecomesUntapped(f)
         | TriggerEvent::Attacks(f)
-        | TriggerEvent::AttacksAlone(f)
+        | TriggerEvent::AttacksAlone(f, _)
+        | TriggerEvent::NthCounterPut { objects: f, .. }
         | TriggerEvent::Blocks(f) => is_self_source(f),
         _ => false,
     }
@@ -143,8 +159,10 @@ fn single_event(mut ev: &TriggerEvent) -> &TriggerEvent {
     loop {
         match ev {
             TriggerEvent::OnceEachTurn(inner)
+            | TriggerEvent::OnceEver(inner)
             | TriggerEvent::NthEachTurn(inner, _)
             | TriggerEvent::FromNthEachTurn(inner, _)
+            | TriggerEvent::NthOfTurn(inner, _)
             | TriggerEvent::PairOther(inner, _) => ev = inner,
             _ => return ev,
         }
@@ -154,7 +172,7 @@ fn single_event(mut ev: &TriggerEvent) -> &TriggerEvent {
 /// Whether `event` names exactly one object, so a condition on "it" or "that
 /// creature" in its body reads one object of the event group (CR 603.2,
 /// 608.2h): a zone change, a leave, a tap, an attack or block declaration, a
-/// spell cast (the spell is the subject) and damage with one object
+/// spell cast or copied (the spell or the copy is the subject) and damage with one object
 /// named by it (the one source, or the one recipient). Not a turn event (no object), a [`TriggerEvent::Batch`] ("one or
 /// more", CR 603.2c) nor damage from or to several objects at once.
 pub fn names_one_object(event: &TriggerEvent) -> bool {
@@ -162,13 +180,14 @@ pub fn names_one_object(event: &TriggerEvent) -> bool {
         TriggerEvent::ZoneChange { .. }
         | TriggerEvent::Leaves(_)
         | TriggerEvent::LeavesAlive(_)
+        | TriggerEvent::Sacrifices { .. }
         | TriggerEvent::BecomesTapped(_)
         | TriggerEvent::Taps { .. }
         | TriggerEvent::TurnsFaceUp { .. }
         | TriggerEvent::BecomesPlotted(_)
         | TriggerEvent::BecomesUntapped(_)
         | TriggerEvent::Attacks(_)
-        | TriggerEvent::AttacksAlone(_)
+        | TriggerEvent::AttacksAlone(..)
         | TriggerEvent::AttacksDefender { .. }
         | TriggerEvent::AttacksEnchanted { .. }
         | TriggerEvent::Blocks(_)
@@ -177,6 +196,8 @@ pub fn names_one_object(event: &TriggerEvent) -> bool {
         | TriggerEvent::BecomesBlocked(_)
         | TriggerEvent::AttacksUnblocked(_)
         | TriggerEvent::BecomesMonstrous(_)
+        | TriggerEvent::Visited(_)
+        | TriggerEvent::Stickered { .. }
         | TriggerEvent::Connives(_)
         | TriggerEvent::Explores(_)
         | TriggerEvent::Fights(_)
@@ -184,6 +205,7 @@ pub fn names_one_object(event: &TriggerEvent) -> bool {
         | TriggerEvent::CountersPut { .. }
         | TriggerEvent::EachCounterPut { .. }
         | TriggerEvent::Cast { .. }
+        | TriggerEvent::Copies { .. }
         | TriggerEvent::CastGiven { .. } => true,
         // The group names the dealing source for a source's trigger (one
         // source unless several deal at once, `Per::Recipient`) and the
@@ -221,7 +243,26 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
     let own_cast = OWN_CAST.with(|c| c.replace(own_cast));
     let thrown = matches!(ev, TriggerEvent::Discarded { .. });
     let thrown = IN_DISCARD_BODY.with(|c| c.replace(thrown));
+    let gy = matches!(
+        ev,
+        TriggerEvent::ZoneChange {
+            to: Zone::Graveyard,
+            ..
+        }
+    );
+    let gy = IN_GRAVEYARD_BODY.with(|c| c.replace(gy));
+    let gone = matches!(
+        ev,
+        TriggerEvent::ZoneChange {
+            from: Some(Zone::Battlefield),
+            ..
+        } | TriggerEvent::Leaves(_)
+            | TriggerEvent::LeavesAlive(_)
+    );
+    let gone = LEFT.with(|c| c.replace(gone));
     let out = object_scope(ev, held, f);
+    LEFT.with(|c| c.set(gone));
+    IN_GRAVEYARD_BODY.with(|c| c.set(gy));
     IN_DISCARD_BODY.with(|c| c.set(thrown));
     OWN_CAST.with(|c| c.set(own_cast));
     IN_CAST_BODY.with(|c| c.set(cast));
@@ -235,34 +276,23 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
 /// object, which is then the one it names.
 fn object_scope<T>(ev: &TriggerEvent, held: bool, f: impl FnOnce() -> T) -> T {
     let zc = matches!(ev, TriggerEvent::ZoneChange { .. });
-    let obj = matches!(
+    let one = names_one_object(ev);
+    let obj = held
+        || one
+            && match ev {
+                TriggerEvent::ZoneChange { .. }
+                | TriggerEvent::Cast { .. }
+                | TriggerEvent::Copies { .. }
+                | TriggerEvent::CastGiven { .. } => false,
+                TriggerEvent::Damage(d) => names_side(d),
+                _ => true,
+            };
+    let target = matches!(
         ev,
-        TriggerEvent::Leaves(_)
-            | TriggerEvent::LeavesAlive(_)
-            | TriggerEvent::BecomesTapped(_)
-            | TriggerEvent::Taps { .. }
-            | TriggerEvent::TurnsFaceUp { .. }
-            | TriggerEvent::BecomesPlotted(_)
-            | TriggerEvent::BecomesUntapped(_)
-            | TriggerEvent::Attacks(_)
-            | TriggerEvent::AttacksAlone(_)
-            | TriggerEvent::AttacksDefender { .. }
-            | TriggerEvent::AttacksEnchanted { .. }
-            | TriggerEvent::Blocks(_)
-            | TriggerEvent::BlocksAttacker(_)
-            | TriggerEvent::BecomesBlockedBy(_)
-            | TriggerEvent::BecomesBlocked(_)
-            | TriggerEvent::AttacksUnblocked(_)
-            | TriggerEvent::BecomesMonstrous(_)
-            | TriggerEvent::Connives(_)
-            | TriggerEvent::Explores(_)
-            | TriggerEvent::Fights(_)
-            | TriggerEvent::TurnedFaceUp(_)
-            | TriggerEvent::CountersPut { .. }
-            | TriggerEvent::EachCounterPut { .. }
-    ) || matches!(ev, TriggerEvent::Damage(d) if names_one_object(ev) && names_side(d))
-        || held;
-    let target = matches!(ev, TriggerEvent::BecomesTarget { .. });
+        TriggerEvent::BecomesTarget { .. }
+            | TriggerEvent::PlayerBecomesTarget { .. }
+            | TriggerEvent::Activated { .. }
+    );
     let self_subj = matches!(
         ev,
         TriggerEvent::BecomesTarget { objects, .. } if is_self_source(objects)
@@ -270,7 +300,7 @@ fn object_scope<T>(ev: &TriggerEvent, held: bool, f: impl FnOnce() -> T) -> T {
     let source_attacks = matches!(
         ev,
         TriggerEvent::Attacks(f)
-            | TriggerEvent::AttacksAlone(f)
+            | TriggerEvent::AttacksAlone(f, _)
             | TriggerEvent::BecomesBlocked(f)
             | TriggerEvent::AttacksUnblocked(f)
             if is_self_source(f)
@@ -278,7 +308,7 @@ fn object_scope<T>(ev: &TriggerEvent, held: bool, f: impl FnOnce() -> T) -> T {
     let any_attacks = matches!(
         ev,
         TriggerEvent::Attacks(_)
-            | TriggerEvent::AttacksAlone(_)
+            | TriggerEvent::AttacksAlone(..)
             | TriggerEvent::BecomesBlocked(_)
             | TriggerEvent::AttacksUnblocked(_)
     );
@@ -303,9 +333,31 @@ fn object_scope<T>(ev: &TriggerEvent, held: bool, f: impl FnOnce() -> T) -> T {
         _ => None,
     };
     let before = PAIR.with(|c| c.replace(pair));
+    let named = NAMED.with(|c| c.replace(one || held || target));
+    let host = HOST.with(|c| c.replace(host_of(ev)));
     let out = enchanted_scope(ev, f);
+    HOST.with(|c| c.set(host));
+    NAMED.with(|c| c.set(named));
     PAIR.with(|c| c.set(before));
     out
+}
+
+/// What an attachment is put on or comes off, or a creature does something to, as the body of `ev` names it (CR
+/// 603.2). Of one that comes off that is what the source was attached to as it did (CR 603.10c), whatever it is on
+/// by now.
+fn host_of(ev: &TriggerEvent) -> Option<ObjRef> {
+    match ev {
+        TriggerEvent::BecomesAttached { .. }
+        | TriggerEvent::ActsOn { .. }
+        | TriggerEvent::Exploits(_) => Some(ObjRef::EventOther),
+        TriggerEvent::BecomesUnattached(f) if is_self_source(f) => Some(ObjRef::AttachedToSource),
+        _ => None,
+    }
+}
+
+/// "That creature" in the body of "whenever this becomes attached to a creature" ([`host_of`]).
+pub(crate) fn host() -> Option<ObjRef> {
+    HOST.with(Cell::get)
 }
 
 /// Runs `f` with [`enchanted_attacked`] set when `ev` is the enchanted player's attack.
@@ -326,6 +378,11 @@ pub fn enchanted_attacked() -> bool {
     ENCHANTED_ATTACKED.with(Cell::get)
 }
 
+/// Whether we are lowering the body of a `Batch` `Attack` (`per: Whole`) trigger over players.
+pub(super) fn batch_attack_players() -> bool {
+    BATCH_ATTACK_PLAYERS.with(Cell::get)
+}
+
 /// Runs `f`, the lowering of the body of a trigger on the `EventSpec` `ev`, with
 /// the attacking player as its event's player when `ev` is "whenever a player
 /// attacks [a player]" (CR 508.3e): a batch of one attacked player whose attack
@@ -338,10 +395,88 @@ pub fn naming_attacker<T>(ev: &Value, f: impl FnOnce() -> T) -> T {
                 .and_then(|e| e.get("Attack")?.get("by"))
                 .is_some_and(|x| !x.is_null())
     };
-    let before = ATTACKER_NAMED.with(|c| c.replace(ev.get("Batch").is_some_and(by)));
+    // CR 508.3d: "whenever a player attacks" names that player only.
+    let declares = |p: &Value| p.get("event").and_then(Value::str) == Some("Attacks");
+    let named = ev.get("Batch").is_some_and(by) || ev.get("Player").is_some_and(declares);
+    let turn = ev.get("Turn").and_then(|t| t.get("players"));
+    let batch_attack = ev
+        .get("Batch")
+        .and_then(|b| b.get("event")?.get("Attack"))
+        .is_some();
+    let step = turn
+        .and_then(|p| match kind(p) {
+            Some("All") => Some(false),
+            Some("One") if kind(args(p)) == Some("AbilityController") => Some(true),
+            _ => None,
+        })
+        .or_else(|| batch_attack.then_some(false));
+    let step = STEP_OF.with(|c| c.replace(step));
+    let whole_players = ev.get("Batch").is_some_and(|b| {
+        b.get("per").and_then(Value::str) == Some("Whole")
+            && b.get("event")
+                .and_then(|e| e.get("Attack")?.get("defenders")?.get("Players"))
+                .is_some_and(|p| kind(p) == Some("All"))
+    });
+    let before = ATTACKER_NAMED.with(|c| c.replace(named));
+    let before_batch = BATCH_ATTACK_PLAYERS.with(|c| c.replace(whole_players));
+    let own = OWN_EVENT.with(|c| c.replace(c.get() || entry_of_source(ev)));
+    let (source, any) = attack_of(ev);
+    let source = SOURCE_ATTACKS.with(|c| c.replace(source));
+    let any = ANY_ATTACKS.with(|c| c.replace(any));
     let out = f();
+    SOURCE_ATTACKS.with(|c| c.set(source));
+    ANY_ATTACKS.with(|c| c.set(any));
+    OWN_EVENT.with(|c| c.set(own));
+    BATCH_ATTACK_PLAYERS.with(|c| c.set(before_batch));
     ATTACKER_NAMED.with(|c| c.set(before));
+    STEP_OF.with(|c| c.set(step));
     out
+}
+
+/// Whether the `EventSpec` `ev` is an attack of the source, and of one creature: a condition on it may name that
+/// attacker's defending player, as the body may (CR 508.5, 603.4).
+fn attack_of(ev: &Value) -> (bool, bool) {
+    let o = ev.get("Object").unwrap_or(&Value::Null);
+    let any = matches!(
+        o.get("event").and_then(Value::str),
+        Some("Attacks" | "BecomesBlocked" | "AttacksAndIsNotBlocked")
+    );
+    let who = o.get("objects").unwrap_or(&Value::Null);
+    let own = kind(who) == Some("SameObject") && kind(args(who)) == Some("Source");
+    (any && own, any)
+}
+
+/// Runs `f`, the lowering of a filter asked of the source when `own`, else of what "that player" controls: of the
+/// active player alone, in a trigger on a step of its controller's or of each player's turn (CR 603.2b, 102.1),
+/// or on an attack trigger naming the attacking player (CR 508.1a).
+pub(super) fn active_players<T>(own: bool, f: impl FnOnce() -> T) -> T {
+    let active = STEP_OF.with(Cell::get) == Some(own) || (!own && ATTACKER_NAMED.with(Cell::get));
+    let before = ACTIVE.with(|c| c.replace(active));
+    let out = f();
+    ACTIVE.with(|c| c.set(before));
+    out
+}
+
+/// [`active_players`] for a filter asked of the object `o`: the source.
+pub(super) fn of_object<T>(o: ObjRef, f: impl FnOnce() -> T) -> T {
+    if o == ObjRef::Source {
+        active_players(true, f)
+    } else {
+        f()
+    }
+}
+
+/// Whether the filter being lowered is asked only of what the active player controls ([`active_players`]).
+pub(super) fn of_active_player() -> bool {
+    ACTIVE.with(Cell::get)
+}
+
+/// Whether the `EventSpec` `ev` is the source's own entry from some zones, so that "it" in its condition is the
+/// source (CR 603.2).
+fn entry_of_source(ev: &Value) -> bool {
+    ev.get("ZoneChangeFromElsewhere")
+        .and_then(|z| z.get("objects"))
+        .is_some_and(|o| kind(o) == Some("SameObject") && kind(args(o)) == Some("Source"))
 }
 
 /// Whether "that player" of the body being lowered is the attacking player
@@ -361,6 +496,12 @@ pub fn in_body() -> bool {
     IN_BODY.with(Cell::get) || IN_OBJ_BODY.with(Cell::get)
 }
 
+/// Whether "it" of the body being lowered is one object of the trigger's event: a permanent, a spell or a
+/// source of damage (CR 603.2). What is read of one that has left is what it last was (CR 608.2h).
+pub(super) fn named() -> bool {
+    NAMED.with(Cell::get)
+}
+
 /// Whether the body being lowered is a cast trigger's, whose event subject is the spell.
 /// The spell is no permanent, so each form that names it says so (CR 603.2, 608.2h).
 pub fn in_cast_body() -> bool {
@@ -373,6 +514,11 @@ pub fn in_discard_body() -> bool {
     IN_DISCARD_BODY.with(Cell::get)
 }
 
+/// Whether the body being lowered belongs to a trigger on a card being put into a graveyard.
+pub fn in_graveyard_body() -> bool {
+    IN_GRAVEYARD_BODY.with(Cell::get)
+}
+
 /// Whether the body being lowered is that of a trigger of the source's own cast (CR 601.2i).
 pub fn own_cast() -> bool {
     OWN_CAST.with(Cell::get)
@@ -383,10 +529,28 @@ pub fn in_zone_change_body() -> bool {
     IN_BODY.with(Cell::get)
 }
 
+/// Whether the event's object has left the battlefield: what it was there no longer changes (CR 603.10a,
+/// 608.2h).
+pub(crate) fn subject_left() -> bool {
+    LEFT.with(Cell::get)
+}
+
 /// Whether the body belongs to a non-zone-change single-object trigger
 /// (reads live-or-LKI controller from the event group, CR 608.2h).
 pub fn in_obj_body() -> bool {
     IN_OBJ_BODY.with(Cell::get)
+}
+
+/// Runs `f`, the lowering of a text that names an object beside its event's ([`in_target_body`]).
+pub(super) fn beside<T>(f: impl FnOnce() -> T) -> T {
+    struct Back(bool);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            IN_TARGET_BODY.with(|c| c.set(self.0));
+        }
+    }
+    let _back = Back(IN_TARGET_BODY.with(|c| c.replace(true)));
+    f()
 }
 
 /// Whether the body being lowered is a becomes-a-target trigger's, whose
@@ -422,45 +586,18 @@ pub fn attacker_event() -> bool {
     ANY_ATTACKS.with(Cell::get)
 }
 
-/// Refuses the defending player named in what depends on a payment made as the ability resolves
-/// (CR 118.12, 508.5), in a trigger of an attacker that became blocked, or was not blocked: held
-/// back until payments are open to new cards again (#7292). An attack trigger is not touched.
-pub fn paid_defender(x: &Value, ev: &Value) -> Result<(), Refusal> {
-    let event = ev.get("Object").and_then(|o| o.get("event")?.str());
-    let new = matches!(event, Some("BecomesBlocked" | "AttacksAndIsNotBlocked"));
-    if new && x.get("body").is_some_and(paid_then_defender) {
-        return Err(shape("defending player after a payment"));
-    }
-    Ok(())
-}
-
-/// Whether `v` holds an `If` on a payment with a `DefendingPlayerOf` in a branch.
-fn paid_then_defender(v: &Value) -> bool {
-    if kind(v) == Some("If") {
-        let a = args(v);
-        let holds = |m: &str, k| a.get(m).is_some_and(|b| holds(b, k));
-        let paid = holds("condition", "PaymentChosen");
-        if paid
-            && ["then", "otherwise"]
-                .iter()
-                .any(|m| holds(m, "DefendingPlayerOf"))
-        {
-            return true;
+/// Refuses the trigger `x` on `event`, a player who becomes a target, when it names that player: the
+/// event's player is who targets, not "that player". So too one on a card revealed as it is drawn that names it.
+pub(super) fn names_no_targeted_player(event: &TriggerEvent, x: &Value) -> Result<(), Refusal> {
+    match event {
+        TriggerEvent::PlayerBecomesTarget { .. } if holds(x, "EventSubject") => {
+            Err(shape("the player that becomes the target"))
         }
+        // The subject of the event as the parser has it is the card; here it is the permanent whose rule it is.
+        TriggerEvent::ActsOn {
+            deed: ObjectDeed::RevealsDrawn,
+            ..
+        } if holds(x, "EventSubject") => Err(shape("the card revealed as it was drawn")),
+        _ => Ok(()),
     }
-    match v {
-        Value::Arr(xs) => xs.iter().any(paid_then_defender),
-        Value::Obj(m) => m.iter().any(|(_, x)| paid_then_defender(x)),
-        _ => false,
-    }
-}
-
-/// Whether a node of kind `k` is anywhere in `v`.
-fn holds(v: &Value, k: &str) -> bool {
-    kind(v) == Some(k)
-        || match v {
-            Value::Arr(xs) => xs.iter().any(|x| holds(x, k)),
-            Value::Obj(m) => m.iter().any(|(_, x)| holds(x, k)),
-            _ => false,
-        }
 }

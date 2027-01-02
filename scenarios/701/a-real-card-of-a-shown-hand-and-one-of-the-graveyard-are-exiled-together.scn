@@ -1,0 +1,75 @@
+# A sorcery (Oracle id 8c308ebf-df5e-4f47-9b97-5c31944fe91c): the target opponent shows their hand, its
+# controller picks an artifact or creature card there and one in the graveyard, and both are exiled
+# (CR 701.20a, 701.13a). A land card can be picked in neither. With no such card in the hand only the
+# graveyard gives one.
+scenario a-real-card-of-a-shown-hand-and-one-of-the-graveyard-are-exiled-together
+cites 701.20a
+source cr-rule 701.20a
+seats 3
+format commander
+tag exile choice reveal oracle multiplayer
+def "Card A" oracle 8c308ebf-df5e-4f47-9b97-5c31944fe91c
+def "Card Two" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+def "Mud Flat" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Four Bear" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+
+[setup]
+card p1 hand "Card A" as @s
+card p1 hand "Card A" as @t
+card p2 hand "Card Two" as @a
+card p2 hand "Four Bear" as @b
+card p2 hand "Mud Flat" as @l
+card p2 graveyard "Card Two" as @g
+card p2 graveyard "Four Bear" as @h
+card p2 graveyard "Mud Flat" as @m
+card p3 hand "Mud Flat" as @n
+card p3 graveyard "Card Two" as @k
+card p3 graveyard "Four Bear" as @j
+mana p1 {B}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target p2
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+offered choose @a
+offered choose @b
+not-offered choose @l
+known @l p3
+
+[actions]
+p1 choose @a
+
+[expect]
+offered choose @g
+offered choose @h
+not-offered choose @m
+zone @a hand
+
+[actions]
+p1 choose @h
+
+[expect]
+zone @a exile
+zone @h exile
+zone @b hand
+zone @g graveyard
+
+[actions]
+p1 cast @t target p3
+p1 pass
+p2 pass
+p3 pass
+p1 choose @j
+
+[expect]
+zone @j exile
+zone @k graveyard
+zone @n hand

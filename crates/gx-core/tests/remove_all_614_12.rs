@@ -193,9 +193,9 @@ impl Program for Book {
 
     fn subtypes(&self, card: u16, _face: u8) -> Subtypes {
         if card == BEAST_ENTRY {
-            [MERFOLK, 0, 0, 0]
+            [MERFOLK, 0, 0, 0, 0, 0]
         } else {
-            [0; 4]
+            [0; gx_prog::filter::SUBTYPE_CELLS]
         }
     }
 

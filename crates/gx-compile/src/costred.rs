@@ -8,19 +8,24 @@
 //! with the program's). A face has at most [`MAX_PER_FACE`] rows, else
 //! `engine:cost modifiers`; a filter on the spell itself ("this spell") is
 //! refused `engine:cost modifier of the spell itself`: a row is read from
-//! the battlefield.
+//! the battlefield. A change of what activated abilities cost is [`abilities`]'.
+
+mod abilities;
 
 use crate::filter::{Refusal, Site, Subtypes};
 use crate::routine::counter;
 use gx_ir::ability::Ability;
+use gx_ir::arith::Expr;
 use gx_ir::change::Change;
-use gx_ir::costred::{CostMod, Scale, Who};
+use gx_ir::costred::{CostMod, Priced, Scale, Who};
 use gx_ir::effect::Mana;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
-use gx_ir::statics::{Scope, StaticAbility};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, Prop, Zone};
+use gx_ir::statics::{Scope, StaticAbility, StaticCond};
+use gx_ir::value::Value;
 use gx_prog::costmod::{self, flag};
 use gx_prog::filter::atom;
 use gx_prog::spell::{GENERIC, Pips};
+use gx_prog::subtype_kinds::ty;
 
 pub use costmod::MAX_PER_FACE;
 
@@ -46,6 +51,41 @@ const fn lane(m: Mana) -> usize {
         Mana::Chosen | Mana::Any => 8,
     }
 }
+
+/// Compiles the cost modifier `m` of a face into `row`: one that holds under a condition ("during
+/// your turn ...", CR 611.3a) names its place in `repl_conds` ([`gx_prog::player_rule::gate`]).
+/// Every other place an ability can stand has [`row`], which refuses the condition by name.
+pub(crate) fn of_face(
+    m: &CostMod,
+    st: &Subtypes,
+    face: &mut crate::layout::Row,
+) -> Result<(), Refusal> {
+    let Some(c) = &m.cond else {
+        return row(m, st, &mut face.cost_mods);
+    };
+    let free = CostMod {
+        cond: None,
+        ..m.clone()
+    };
+    row(&free, st, &mut face.cost_mods)?;
+    // Whom its source attacks is no fact of a cost; what is granted, or known by the targets of
+    // the spell, is read elsewhere too.
+    let plain = |r: &costmod::CostMod| r.grant == 0 && r.flags & flag::TARGETING == 0;
+    let made = face.cost_mods.mods.last_mut().filter(|r| plain(r));
+    // The card that is cast leaves the hand first (CR 601.2a), which the listing does not see.
+    let apart = crate::combat::gated::of_defender(c) || matches!(c, StaticCond::OpponentHasMore(_));
+    let (Some(made), false) = (made, apart) else {
+        return Err(CONDITION.to_owned());
+    };
+    made.when = gx_prog::player_rule::gate::with(0, face.repl_conds.len())
+        .ok_or("engine:conditional replacement rows")?;
+    let cond = crate::combat::gated::condition(c, st)?;
+    face.repl_conds.push((cond, crate::replace::filter::YOU));
+    Ok(())
+}
+
+/// The refusal of a cost modifier under a condition where none is read.
+const CONDITION: &str = "engine:cost modifier condition";
 
 /// Compiles the cost modifier `m` into `rows`.
 pub fn row(m: &CostMod, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
@@ -103,6 +143,24 @@ pub fn row_in_command(m: &CostMod, st: &Subtypes, rows: &mut Rows) -> Result<(),
     row_with(m, st, rows, true)
 }
 
+/// [`row`] for a modifier that a spell works while it is on the stack, and nowhere else (CR 113.6b, 601.2f). Nothing in
+/// the row says so: an instant or sorcery is a source nowhere else (CR 113.6), and another card with such a static is
+/// refused. Only an increase for spells that target it: the walk looks no further.
+pub fn row_on_stack(
+    m: &CostMod,
+    st: &Subtypes,
+    types: u16,
+    rows: &mut Rows,
+) -> Result<(), Refusal> {
+    let this = Filter::SameObject(ObjRef::Source);
+    let own = matches!(&m.spells, Filter::HasTargetMatching(t) if **t == this);
+    let spell = types & (ty::INSTANT | ty::SORCERY) != 0;
+    if !spell || !own || !m.increase || m.scale != Scale::Fixed || m.cond.is_some() {
+        return Err("engine:scoped cost".into());
+    }
+    row_with(m, st, rows, false)
+}
+
 /// `f` without its conjuncts that exclude the source ("other"), and whether it had one.
 fn without_self(f: &Filter) -> (Filter, bool) {
     let Filter::AllOf(parts) = f else {
@@ -119,6 +177,15 @@ fn without_self(f: &Filter) -> (Filter, bool) {
         Err(rest) => Filter::AllOf(rest),
     };
     (kept, true)
+}
+
+/// The bits of whose spells or abilities a row changes.
+const fn who_of(who: Who) -> u16 {
+    match who {
+        Who::You => flag::YOU,
+        Who::Opponents => flag::OPPONENTS,
+        Who::All => flag::YOU | flag::OPPONENTS,
+    }
 }
 
 fn pips_of(m: &CostMod) -> Result<Pips, Refusal> {
@@ -168,6 +235,85 @@ fn counted_of(m: &CostMod, st: &Subtypes) -> Result<gx_prog::filter::Filter, Ref
     }
 }
 
+/// `m` without the floor of its scale, refused for a spell (CR 601.2f): a floor is only of an
+/// ability's cost.
+fn bare_spell(m: &CostMod) -> Result<CostMod, Refusal> {
+    let (bare, floor) = m.scale.bare();
+    if floor != 0 {
+        return Err("engine:cost modifier floor".into());
+    }
+    Ok(CostMod {
+        scale: bare.clone(),
+        ..m.clone()
+    })
+}
+
+/// The flag and the tally of a [`Scale::Number`]: the power of the source or a tally of this turn (CR
+/// 601.2f, 208.1, 500.4). None for any other scale.
+pub(super) fn number_of(m: &CostMod) -> Result<(u16, u16), Refusal> {
+    let Scale::Number(v) = m.scale.bare().0 else {
+        return Ok((0, 0));
+    };
+    let read = match v {
+        Value::Expr(e) => match &**e {
+            Expr::Of(Prop::Power, ObjRef::Source) => Some((flag::PER_NUMBER, 0)),
+            // CR 208.1, 702.179f: the power of the host, or the seat's speed; the fixed
+            // ids are the property codes (`gx_prog::filter::prop`).
+            Expr::Of(Prop::Power, ObjRef::AttachedToSource) => {
+                Some((flag::PER_NUMBER, u16::from(gx_prog::filter::prop::POWER)))
+            }
+            Expr::Speed(gx_ir::filter::PlayerRef::You) => {
+                Some((flag::PER_NUMBER, u16::from(gx_prog::filter::prop::SPEED)))
+            }
+            Expr::TurnHistory(p, h) => {
+                crate::enter::spell_fact::tally(p, *h).map(|id| (flag::PER_TALLY, id))
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    read.ok_or_else(|| "engine:cost modifier number".into())
+}
+
+/// The row of a modifier that an effect gives a player: a [`Scale::Number`] is what the record of the
+/// effect keeps ([`flag::PER_NUMBER`]; CR 608.2h).
+/// `next`: it is used up by the next spell it covers ([`flag::NEXT_SPELL`]; CR 601.2i, 611.2a).
+pub(crate) fn seat_row(
+    m: &CostMod,
+    next: bool,
+    st: &Subtypes,
+    rows: &mut Rows,
+) -> Result<(), Refusal> {
+    let (kept, once_scale) = match m.scale {
+        _ if m.of != Priced::Spells => return Err("engine:seat ability".into()),
+        Scale::Fixed => (false, Scale::Fixed),
+        Scale::PerControlled(t) if !m.increase && m.who == Who::You => {
+            (false, Scale::PerControlled(t))
+        }
+        Scale::Number(_) if !m.increase && m.who == Who::You => (true, Scale::Fixed),
+        _ => return Err("engine:seat ability".into()),
+    };
+    let once = CostMod {
+        scale: once_scale,
+        ..m.clone()
+    };
+    row(&once, st, rows)?;
+    if let Some(r) = rows.mods.last_mut().filter(|_| kept) {
+        if r.flags & flag::TARGETING != 0 || r.nth != 0 {
+            return Err("engine:cost modifier number".into());
+        }
+        r.flags |= flag::PER_NUMBER;
+    }
+    if let Some(r) = rows.mods.last_mut().filter(|_| next) {
+        // What was a target, or the zone it was cast from, is not asked of a spell that was cast.
+        if r.flags & flag::TARGETING != 0 || r.filter.reads_cast_from() || r.grant != 0 {
+            return Err("engine:next spell cost".into());
+        }
+        r.flags |= flag::NEXT_SPELL;
+    }
+    Ok(())
+}
+
 /// `f` as the targets' filter when it is "spells that target ..." (`!refuse`), and whether it was.
 fn targets_filter(f: Filter, refuse: bool) -> (Filter, bool) {
     match f {
@@ -183,8 +329,12 @@ fn mod_filter(
     targeting: bool,
     st: &Subtypes,
 ) -> Result<gx_prog::filter::Filter, Refusal> {
-    let filter =
-        crate::filter::compile_with(spells, Site::SpellCost, st, crate::filter::fills::CHOICE)?;
+    let filter = crate::filter::compile_with(
+        spells,
+        Site::SpellCost,
+        st,
+        crate::filter::fills::CHOICE | gx_prog::filter::needs::PRINTED,
+    )?;
     // A row is read from the battlefield, where "this spell" is no spell; a target may be "this".
     if filter
         .atoms
@@ -193,9 +343,6 @@ fn mod_filter(
         .any(|a| a.kind == atom::ATTACHED || a.kind == atom::SOURCE && !targeting)
     {
         return Err("engine:cost modifier of the spell itself".into());
-    }
-    if !targeting {
-        return crate::filter::refuse_face_down_spell(filter);
     }
     Ok(filter)
 }
@@ -213,7 +360,10 @@ fn nth_spell(
     let Filter::NthCast(kind, n) = spells else {
         return Ok((spells, 0, 0));
     };
-    let grants = matches!(m.scale, Scale::GrantConvoke | Scale::GrantImprovise);
+    let grants = matches!(
+        m.scale,
+        Scale::GrantConvoke | Scale::GrantImprovise | Scale::GrantDelve
+    );
     if m.who != Who::You || n == 0 || grants {
         return Err("engine:nth spell cast".into());
     }
@@ -221,22 +371,53 @@ fn nth_spell(
     Ok((*kind, n, tally))
 }
 
+/// The counter whose number a modifier takes, on the source or on the player (CR 122.1), 0 for none.
+fn per_counter_of(scale: &Scale, st: &Subtypes) -> Result<u8, Refusal> {
+    match *scale {
+        Scale::PerSourceCounter(k) => counter::of(k, st)
+            .ok()
+            .filter(|&id| id != 0)
+            .ok_or_else(|| "engine:cost modifier counter".to_owned()),
+        Scale::PerPlayerCounter(k) => counter::seat_of(k),
+        _ => Ok(0),
+    }
+}
+
+/// The way to pay that a modifier grants (CR 702.51a, 702.66a, 702.126a), 0 for none.
+fn grant_of(scale: &Scale) -> u8 {
+    match scale {
+        Scale::GrantConvoke => costmod::grant::CONVOKE,
+        Scale::GrantImprovise => costmod::grant::IMPROVISE,
+        Scale::GrantDelve => costmod::grant::DELVE,
+        _ => 0,
+    }
+}
+
 fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Result<(), Refusal> {
     if rows.mods.len() >= MAX_PER_FACE {
         return Err("engine:cost modifiers".into());
     }
+    if m.cond.is_some() {
+        return Err(CONDITION.into());
+    }
+    if m.of != Priced::Spells {
+        return abilities::row(m, command, st, rows);
+    }
+    let m = &bare_spell(m)?;
     let pips = pips_of(m)?;
-    let who = match m.who {
-        Who::You => flag::YOU,
-        Who::Opponents => flag::OPPONENTS,
-        Who::All => flag::YOU | flag::OPPONENTS,
-    };
     let (spells, other) = if command {
         without_self(&m.spells)
     } else {
         (m.spells.clone(), false)
     };
-    let (spells, nth, tally) = nth_spell(spells, m, &mut rows.watches, st)?;
+    let (spells, nth, nth_tally) = nth_spell(spells, m, &mut rows.watches, st)?;
+    if matches!(m.scale, Scale::Number(_)) && (m.increase || m.who != Who::You) {
+        return Err("engine:cost modifier number".into());
+    }
+    let (by_number, tally) = number_of(m)?;
+    if nth != 0 && by_number != 0 {
+        return Err("engine:nth spell cast".into());
+    }
     // CR 115.1, 601.2c, 601.2f: "spells that target <objects>" is the objects' filter, read on
     // each target of the spell once its targets are chosen (`flag::TARGETING`). The effect is
     // about the spell: it applies once however many of them pass (`flag::ONCE_PER_SPELL`).
@@ -247,19 +428,7 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
         0
     };
     let filter = mod_filter(&spells, targeting, st)?;
-    let per_counter = match m.scale {
-        Scale::Fixed => 0,
-        Scale::PerSourceCounter(k) => counter::of(k)
-            .ok()
-            .filter(|&id| id != 0)
-            .ok_or_else(|| "engine:cost modifier counter".to_owned())?,
-        Scale::PerPlayerCounter(k) => counter::seat_of(k)?,
-        Scale::PerControlled(_)
-        | Scale::PerCommanderCast
-        | Scale::GrantConvoke
-        | Scale::GrantImprovise
-        | Scale::PerCounted(_) => 0,
-    };
+    let per_counter = per_counter_of(&m.scale, st)?;
     let counted = counted_of(m, st)?;
     let per_type = match m.scale {
         Scale::PerControlled(t) if !m.increase => 1u16 << crate::filter::type_bit(t),
@@ -269,11 +438,7 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
         }
         _ => 0,
     };
-    let grant = match m.scale {
-        Scale::GrantConvoke => costmod::grant::CONVOKE,
-        Scale::GrantImprovise => costmod::grant::IMPROVISE,
-        _ => 0,
-    };
+    let grant = grant_of(&m.scale);
     if grant != 0 && (m.increase || m.coloured_only || pips != [0; 8]) {
         return Err("engine:cost modifier grant pips".into());
     }
@@ -282,7 +447,7 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
         return Err("engine:cost modifier coloured only".into());
     }
     rows.mods.push(costmod::CostMod {
-        flags: who | flags_of(m, command, other) | by_target,
+        flags: who_of(m.who) | flags_of(m, command, other) | by_target | by_number,
         per_counter,
         per_type,
         grant,
@@ -290,7 +455,10 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
         filter,
         counted,
         nth,
-        tally,
+        tally: tally | nth_tally,
+        when: 0,
+        which: 0,
+        floor: 0,
     });
     Ok(())
 }

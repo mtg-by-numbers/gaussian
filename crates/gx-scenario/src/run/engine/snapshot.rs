@@ -8,7 +8,7 @@ mod read;
 pub(super) use read::{resolve_dest, resolve_obj, source_slot};
 
 use super::*;
-use gx_state::event::tally;
+use gx_state::event::{mana, tally};
 use gx_state::zone::status;
 use gx_view::derive::Buffer;
 
@@ -77,6 +77,8 @@ impl ObjectRead {
 pub struct SeatRead {
     pub life: i32,
     pub left: bool,
+    /// Whether the seat won the match that is over (CR 104.2).
+    pub won: bool,
     pub drew_empty: bool,
     /// This turn's tallies (CR 305.2, 121, 601.2i).
     pub lands: u8,
@@ -86,6 +88,9 @@ pub struct SeatRead {
     pub energy: u16,
     pub rad: u16,
     pub experience: u16,
+    pub tickets: u16,
+    /// The venture marker: its dungeon's card plus one, and the room from 0 (CR 309.4a).
+    pub marker: (u16, u8),
     /// Mana units in the pool and raw mana pool cells (`gx_state::event::mana`).
     pub pool: u32,
     pub pool_cells: [u32; gx_state::event::mana::CELLS],
@@ -141,6 +146,21 @@ impl CoreEngine {
             Some(Either::N2(g)) => g.printed_ability(handle, n, producing),
             Some(Either::N4(g)) => g.printed_ability(handle, n, producing),
             Some(Either::N8(g)) => g.printed_ability(handle, n, producing),
+            None => super::Printed::Missing,
+        }
+    }
+
+    /// What the `n`-th ability (from 0) is that the first of `pair` has from the second (CR 113.10a).
+    pub fn given_ability(
+        &mut self,
+        pair: (&str, &str),
+        n: usize,
+        producing: Option<u8>,
+    ) -> super::Printed {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.given_ability(pair, n, producing),
+            Some(Either::N4(g)) => g.given_ability(pair, n, producing),
+            Some(Either::N8(g)) => g.given_ability(pair, n, producing),
             None => super::Printed::Missing,
         }
     }
@@ -286,6 +306,7 @@ impl<G: Layout> Game<G> {
         (face, modes): (u8, usize),
         x: Option<u32>,
     ) -> Result<(), Refusal> {
+        use gx_prog::spell::FlexKind;
         use gx_view::ce::part::Program;
         let floating = self.pool_units(usize::from(seat)) > 0;
         let Ok(slot) = self.slot_of(handle) else {
@@ -304,7 +325,9 @@ impl<G: Layout> Game<G> {
         let Some(spell) = self.prog.spell(card, face) else {
             return Ok(());
         };
-        if !self.prog.flex_pips(card, face).is_empty() {
+        // The other symbols than two-colour hybrids have no one normal cost.
+        let flex: Vec<_> = self.prog.flex_pips(card, face).to_vec();
+        if flex.iter().any(|p| p.kind != FlexKind::Hybrid) {
             return Ok(());
         }
         let extra_modes = modes.saturating_sub(1);
@@ -316,23 +339,60 @@ impl<G: Layout> Game<G> {
         let Some((units, pips)) = unique_normal_pips(&spell, extra_modes, surcharge, x) else {
             return Ok(());
         };
-        if units.iter().all(|&n| n == 0) || self.potential_pays(seat, &pips)? {
+        if flex.is_empty() && units.iter().all(|&n| n == 0) {
             return Ok(());
         }
-        let units = if floating {
-            let Some(missing) = self.missing_units(seat, units) else {
-                return Ok(());
-            };
-            missing
-        } else {
-            units
+        let Some(units) = self.least_missing(seat, (units, pips), &flex, floating)? else {
+            return Ok(());
         };
+        if !flex.is_empty() && self.prog.has_mana_spent() {
+            return Err(not_impl(
+                "which colour pays a hybrid symbol, where a card asks what was spent",
+            ));
+        }
         self.add_mana_units(seat, units)?;
         self.control(|g, d, log, env| {
             let mut cx =
                 gx_core::control::Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
             gx_core::control::priority::after_injected(&mut cx)
         })
+    }
+
+    /// What `seat` lacks of the cost `units` (`pips` without its generic part) with the two-colour hybrid
+    /// symbols `flex`. Either colour pays one (CR 107.4e): `None` where one choice of halves can be paid.
+    /// Else the choice that lacks least, of equals the one with the most first colours at the front.
+    fn least_missing(
+        &mut self,
+        seat: u8,
+        (units, pips): ([u8; mana::TYPES], gx_prog::spell::Pips),
+        flex: &[gx_prog::spell::FlexPip],
+        floating: bool,
+    ) -> Result<Option<[u8; mana::TYPES]>, Refusal> {
+        let mut least: Option<[u8; mana::TYPES]> = None;
+        for halves in 0..1u32 << flex.len().min(8) {
+            let (mut units, mut pips) = (units, pips);
+            for (i, p) in flex.iter().enumerate() {
+                let half = usize::from(if halves >> i & 1 == 0 { p.a } else { p.b });
+                units[half] += 1;
+                pips[half] += 1;
+            }
+            if self.potential_pays(seat, &pips)? {
+                return Ok(None);
+            }
+            let missing = if floating {
+                let Some(missing) = self.missing_units(seat, units) else {
+                    return Ok(None);
+                };
+                missing
+            } else {
+                units
+            };
+            let sum = |u: &[u8; mana::TYPES]| u.iter().map(|&n| u32::from(n)).sum::<u32>();
+            if least.is_none_or(|l| sum(&missing) < sum(&l)) {
+                least = Some(missing);
+            }
+        }
+        Ok(least)
     }
 
     fn blob(&mut self) -> Result<Vec<u8>, Refusal> {
@@ -436,7 +496,13 @@ impl<G: Layout> Game<G> {
         let by_slot = self.handles_by_slot();
         let mut zones = Vec::new();
         for s in 0..self.seats {
-            for z in [Zone::Library, Zone::Hand, Zone::Graveyard] {
+            for z in [
+                Zone::Library,
+                Zone::Hand,
+                Zone::Graveyard,
+                Zone::AttractionDeck,
+                Zone::Junkyard,
+            ] {
                 zones.push((z, Some(s), self.zone_read(z, usize::from(s), &by_slot)?));
             }
         }
@@ -444,7 +510,7 @@ impl<G: Layout> Game<G> {
             zones.push((z, None, self.zone_read(z, 0, &by_slot)?));
         }
         let r = self.g.regions();
-        let left = r.header.seat_fields[4];
+        let [left, won] = [4, 5].map(|i| r.header.seat_fields[i]);
         let seats = (0..usize::from(self.seats))
             .map(|i| {
                 let s = &r.seats[i];
@@ -458,6 +524,7 @@ impl<G: Layout> Game<G> {
                 SeatRead {
                     life: s.life,
                     left: left & (1 << i) != 0,
+                    won: won & (1 << i) != 0,
                     drew_empty: s.flags & zone::DREW_EMPTY != 0 || self.log.drew_empty_lost(i),
                     lands: s.lands_played,
                     draws: h[tally::DRAWS],
@@ -466,6 +533,8 @@ impl<G: Layout> Game<G> {
                     energy: s.energy,
                     rad: s.rad,
                     experience: r.seat_facts.get(i).map_or(0, |f| f.experience),
+                    tickets: r.seat_facts.get(i).map_or(0, |f| f.tickets),
+                    marker: (r.seat_facts.get(i)).map_or((0, 0), |f| (f.dungeon, f.room)),
                     pool,
                     pool_cells,
                     library_shuffles: self.log.epoch_of(i),
@@ -512,7 +581,11 @@ impl<G: Layout> Game<G> {
         let zn = self.zone_number(z, seat);
         let slots: Vec<u16> = {
             let r = self.g.regions();
-            zone::segment(r.order, r.zones, r.index, zn).to_vec()
+            let left = zone::left_seats(&r.header.seat_fields);
+            // CR 800.4a: an ability that only finishes its text (608.2m) is no object on the stack.
+            let there = |i: &u16| !zone::ceased(&r.slots[usize::from(*i)], r.n, left);
+            let all = zone::segment(r.order, r.zones, r.index, zn).iter();
+            all.copied().filter(there).collect()
         };
         gx_view::chars::pull(&*self.g, &mut *self.d, &self.prog, &mut *self.walk)
             .map_err(|e| refused(format!("chars pull failed: {e:?}")))?;

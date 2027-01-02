@@ -1,0 +1,58 @@
+# A real permission (Oracle id 0177b410) asks for three other cards of the graveyard beside a real spell's own cost (Oracle
+# id 83734824), three creature cards there. With five creature cards, the artifact that its player gives up for
+# the mana is the sixth card: it pays for the permission, which takes any card, and
+# no third creature card pays that part (CR 118.3, 601.2g).
+scenario a-noncreature-given-up-for-mana-is-one-of-any-three-cards-beside-three-creatures
+cites 118.3 601.2g
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle
+def "Stand-in Warrior" oracle 0177b410-b559-491f-b393-ac3ed774653c
+def "Stand-in Horror" oracle 83734824-1cad-4649-87ae-a5c338771c4c
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forge" oracle 68e1f7e0-a9b3-437f-8086-0c0cb85f2880
+
+[setup]
+mana p1 {U}{U}
+card p1 battlefield "Stand-in Warrior" as @k
+card p1 battlefield "Stand-in Forge" as @f
+card p1 graveyard "Stand-in Horror" as @s
+card p1 graveyard "Stand-in Bear" as @b0
+card p1 graveyard "Stand-in Bear" as @b1
+card p1 graveyard "Stand-in Bear" as @b2
+card p1 graveyard "Stand-in Bear" as @b3
+card p1 graveyard "Stand-in Bear" as @b4
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @s grave-limited
+
+[actions]
+p1 cast @s as grave-limited
+p1 activate @f ability 0
+p1 choose @f
+p1 choose @b0
+p1 choose @b1
+
+[expect]
+zone @f graveyard
+not-offered choose @b2
+offered choose @f
+
+[actions]
+p1 choose @f
+p1 choose @b2
+p1 choose @b3
+p1 choose @b4
+
+[expect]
+zone @s stack
+zone @f exile
+zone @b4 exile
+pool p1 1

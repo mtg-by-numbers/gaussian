@@ -1,0 +1,72 @@
+# With evidence 8 collected, exactly 8 out of 5, 2 and 1, a real sorcery (Oracle id
+# ec7d550b-9e13-4249-89c7-6ad43f71ea11) searches for a creature or land card instead of a basic
+# land card.
+scenario a-real-search-with-evidence-finds-a-creature-or-any-land
+cites 701.59c 701.59a
+source cr-rule 701.59c
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Evidence Stand-in" oracle ec7d550b-9e13-4249-89c7-6ad43f71ea11
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Grave Censer" oracle 4ef583ab-e0a0-4e4b-bd65-af766038b1fd
+
+[setup]
+card p1 hand "Evidence Stand-in" as @spell
+card p1 library "Ash Bear" as @beast
+card p1 library "Plain Forest" as @basic
+card p1 library "Grave Censer" as @art
+card p1 graveyard "Grey Howler" as @five
+card p1 graveyard "Ash Bear" as @two
+card p1 graveyard "Small Elf" as @one
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered choose yes
+
+[actions]
+p1 choose yes
+p1 choose @five
+p1 choose @two
+
+[expect]
+not-offered choose done
+
+[actions]
+p1 choose @one
+
+[expect]
+count p1 exile 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @beast
+offered choose @basic
+not-offered choose @art
+
+[actions]
+tape shuffle p1 1 2 3 4 5 6 7
+p1 choose @beast
+
+[expect]
+zone @beast hand
+zone @spell graveyard

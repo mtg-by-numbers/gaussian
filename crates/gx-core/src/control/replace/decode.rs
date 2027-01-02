@@ -17,7 +17,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_view::ce::part::Program;
-use gx_view::derive::View;
+use gx_view::derive::{Source, View};
 use gx_view::repl_index::{self, Bits};
 
 use super::super::{Ctx, FrameRef, GameStore, StepError, replace_run, replace_size};
@@ -227,7 +227,7 @@ fn expand_entering_ce(
     for ev in rows.ev.iter_mut().take(rows.n) {
         if ev.kind == K::ZoneMove as u8 {
             last_mv = Some(*ev);
-        } else if ev.kind == K::CeAdd as u8 && changed::is(ev) {
+        } else if ev.kind == K::CeAdd as u8 && changed::is(ev) && !changed::is_made(ev) {
             let a = ev.a as usize;
             let a_end = a.checked_add(RECORD_WORDS).filter(|&e| e <= p).ok_or(bad)?;
             if a >= hi {
@@ -294,22 +294,39 @@ fn load_runs(
 }
 
 /// The row frame `f` with `rows` and `cursor` has its applied set for: `cursor` itself, but for a
-/// read-ahead-stage frame that saved a place ([`super::asked`]).
+/// read-ahead-stage frame that saved a place ([`super::asked`]). The number of rows when it asks about none:
+/// the last row was a token that isn't made ([`super::entry::turns::unmade`]).
 #[inline(always)]
 pub(super) fn asked_row(f: FrameRef, rows: &Rows<'_>, cursor: usize) -> Result<usize, StepError> {
     if f.pc == super::AHEAD && cursor > 0 {
         return asked_ahead(f, rows, cursor);
     }
-    if cursor >= rows.n {
+    if cursor >= rows.n && (rows.n != 0 || !matches!(f.pc, super::ENTRY | super::AHEAD)) {
         return Err(StepError::BadFrame(f.at));
     }
     Ok(cursor)
 }
 
+/// Gives the row the frame asks about its applied set, when it asks about one.
+#[inline(always)]
+pub(super) fn set_asked(
+    f: FrameRef,
+    rows: &mut Rows<'_>,
+    row: usize,
+    applied: Bits,
+) -> Result<(), StepError> {
+    if row == rows.n {
+        return Ok(());
+    }
+    rows.set_applied(row, applied)
+        .map_err(|_| StepError::BadFrame(f.at))
+}
+
 #[cold]
 #[inline(never)]
 fn asked_ahead(f: FrameRef, rows: &Rows<'_>, cursor: usize) -> Result<usize, StepError> {
-    super::asked(f.pc, rows.rows(), cursor).ok_or(StepError::BadFrame(f.at))
+    let past = super::entry::turns::past(cursor, rows.n).then_some(rows.n);
+    (super::asked(f.pc, rows.rows(), cursor).or(past)).ok_or(StepError::BadFrame(f.at))
 }
 
 fn decode_into<G: EmitStore + ?Sized>(
@@ -327,8 +344,7 @@ fn decode_into<G: EmitStore + ?Sized>(
     load_rows(&frame, &o, k, rows)?;
     let row = asked_row(f, rows, cursor)?;
     let applied = frame.set(o.applied(), o.sets)?;
-    rows.set_applied(row, applied)
-        .map_err(|_| StepError::BadFrame(f.at))?;
+    set_asked(f, rows, row, applied)?;
     load_runs(&frame, &o, slots, rows, row, staging)?;
     rows.result = frame.u8_at(o.result())?;
     Ok((batch, cursor))
@@ -342,7 +358,9 @@ pub fn load<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     rows: &mut Rows<'_>,
 ) -> Result<(u16, usize), StepError> {
     let r = cx.g.regions();
-    decode_into::<G>(r.frames, r.slots, f, rows, cx.env.staging)
+    let at = decode_into::<G>(r.frames, r.slots, f, rows, cx.env.staging)?;
+    rows.read_effects(cx.env.derive.prog, cx.env.staging);
+    Ok(at)
 }
 
 /// The cursor row of the suspended `Replace` frame `f`: the event whose
@@ -368,7 +386,7 @@ pub fn cursor_event<G: EmitStore + ?Sized>(g: &mut G, f: FrameRef) -> Option<Eve
 /// Whether protection prevents the damage at the cursor of the suspended
 /// `Replace` frame `f`: declining a candidate is then protection first (CR
 /// 616.1, 702.16e), which a client names as an effect of its own.
-pub fn protection_ordered<G: EmitStore + ?Sized>(
+pub fn protection_ordered<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     ch: &View<'_>,
@@ -404,4 +422,25 @@ pub fn batch_rows<G: EmitStore + ?Sized>(
         *slot = Event::from_bytes(b);
     }
     (cursor < k).then_some((cursor, k))
+}
+
+/// The applied set of the cursor row of the `Replace` frame `f` and the union of those of all its rows (CR
+/// 614.5), read without a context as [`cursor_event`] is.
+pub(super) fn applied_sets<G: EmitStore + ?Sized>(g: &mut G, f: FrameRef) -> Option<(Bits, Bits)> {
+    let r = g.regions();
+    let o = Off::at(G::SLOTS);
+    let frame = Frame::new(r.frames, f).ok()?;
+    let k = usize::from(frame.u16_at(o.count()).ok()?);
+    let own = frame.set(o.applied(), o.sets).ok()?;
+    let (runs, m, _) = tail(&frame, &o, k).ok()?;
+    let mut all = own;
+    for j in 0..m {
+        let set = frame
+            .run_set(runs + j * replace_run(o.s) + RUN_SET, o.sets)
+            .ok()?;
+        for (u, w) in all.iter_mut().zip(set) {
+            *u |= w;
+        }
+    }
+    Some((own, all))
 }

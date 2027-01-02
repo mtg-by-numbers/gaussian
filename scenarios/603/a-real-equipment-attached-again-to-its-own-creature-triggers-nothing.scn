@@ -1,0 +1,45 @@
+# Four seats. Two Equipments (c48cf069-eb20-4a61-b58c-b031ec22a5f0, 7818e900-2f4e-4710-87a4-5a9ac170a677) equip the creature that they are on
+# already: neither becomes attached nor unattached.
+scenario a-real-equipment-attached-again-to-its-own-creature-triggers-nothing
+cites 603.2e
+source cr-rule 603.2e
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Gear" oracle c48cf069-eb20-4a61-b58c-b031ec22a5f0
+def "Card Tap" oracle 7818e900-2f4e-4710-87a4-5a9ac170a677
+
+[setup]
+card p1 battlefield "Card Bear" as @w
+card p1 battlefield "Card Gear" attached @w as @e
+card p1 battlefield "Card Tap" attached @w as @f
+mana p1 {2}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @e target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @w battlefield
+
+[actions]
+p1 activate @f target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+untapped @w

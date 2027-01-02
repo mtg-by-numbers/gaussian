@@ -1,0 +1,41 @@
+# The sorcery costs {3}{B}, and {3} less at a white creature. The one white creature adds {2} to a spell of an opponent,
+# so {2}{B} is the least: at the green creature nothing is taken off. Two lands do not pay for it, and with a third it is
+# cast at the white one.
+scenario a-real-spell-is-not-castable-when-each-target-is-taxed-or-takes-nothing-off
+cites 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag cast cost target oracle
+def "Stand-in Spell" oracle 19becb14-3774-4732-b792-d2d0e5a94b35
+def "Stand-in Ward" oracle 99c8647f-e08d-4217-b637-3f8f2bffdaa3
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 hand "Stand-in Spell" as @sp
+card p1 hand "Stand-in Swamp" as @l3
+card p1 battlefield "Stand-in Swamp" x 2
+card p2 battlefield "Stand-in Ward" as @ward
+card p2 battlefield "Moss Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @sp
+
+[actions]
+p1 op MOVE @l3 battlefield
+
+[expect]
+castable @sp
+
+[actions]
+p1 cast @sp
+
+[expect]
+decision p1 choose
+offered target @ward
+not-offered target @bear

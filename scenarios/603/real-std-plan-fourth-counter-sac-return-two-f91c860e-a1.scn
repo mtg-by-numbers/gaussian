@@ -1,0 +1,78 @@
+# Four seats. CR 603.3, 603.12: a real blue Plan enchantment (Oracle id
+# f91c860e-3feb-4a5a-b7ef-4e7d38d61c75) sacrifices itself when the fourth plan
+# counter is put on it, with a reflexive trigger returning up to two target
+# instant or sorcery cards from its controller's graveyard to hand. Starting at
+# 3 plan counters, tapping a Bear adds the fourth, sacrifices the enchantment,
+# and returns two instants while not offering a graveyard creature card.
+scenario real-std-plan-fourth-counter-sac-return-two-f91c860e-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger counter-threshold sacrifice reflexive graveyard multiplayer
+def "Stand-in Plan" oracle f91c860e-3feb-4a5a-b7ef-4e7d38d61c75
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Plan" as @plan counter plan 3
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 hand "Stand-in Bear" as @old
+card p1 graveyard "Stand-in Bolt" as @i1
+card p1 graveyard "Stand-in Bolt" as @i2
+card p1 graveyard "Stand-in Bear" as @gcrit
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Filler Card" x 7
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b1 p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @old
+
+[expect]
+counter @plan plan 4
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @plan graveyard
+decision p1 choose
+offered target @i1
+offered target @i2
+not-offered target @gcrit
+
+[actions]
+p1 choose target @i1
+p1 choose target @i2
+
+[expect]
+count p1 stack 1
+zone @i1 graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @i1 hand
+zone @i2 hand
+zone @gcrit graveyard

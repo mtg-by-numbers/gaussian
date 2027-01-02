@@ -1,0 +1,39 @@
+# {2}, {T}: another creature its controller controls is exiled; they may return it at once; if they don't, it returns
+# at the next end step with a vigilance and a lifelink counter (Oracle id 27e83bae; CR 118.12, 603.7c). A no.
+scenario a-real-acrobat-comes-back-later-with-two-counters
+cites 118.12
+source cr-rule 118.12
+seats 2
+format duel
+tag choice trigger oracle
+def "Stand-in Acrobat" oracle 27e83bae-0ffe-4cc7-a6c0-cbca25f2ba4e
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Acrobat" as @one
+card p1 battlefield "Field Hound" as @a
+mana p1 {C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @one
+p1 choose target @a
+p1 pass
+p2 pass
+p1 choose no
+
+[expect]
+zone @a exile
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+
+[expect]
+zone @a battlefield
+counter @a lifelink 1
+counter @a vigilance 1

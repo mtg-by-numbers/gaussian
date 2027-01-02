@@ -113,7 +113,7 @@ impl Program for Book {
             WOOD => FOREST_ID,
             _ => 0,
         };
-        [id as u16, 0, 0, 0]
+        [id as u16, 0, 0, 0, 0, 0]
     }
     fn statics(&self, _: u16, _: u8) -> &[Static] {
         &[]
@@ -147,19 +147,18 @@ static PORT_ENTRY: LazyLock<Entry> = LazyLock::new(port_entry);
 
 fn port_entry() -> Entry {
     use gx_compile::enter::{Rows, row};
-    use gx_ir::filter::{Filter as F, ObjSet, PlayerRef, PlayerSet, Zone};
-    use gx_ir::flow::Cond as C;
-    use gx_ir::value::{Cmp, Value};
     let st = gx_compile::filter::Subtypes::default();
     assert_eq!(st.id("Island"), Ok(ISLAND_ID as u16));
-    let set = ObjSet::Zone {
-        zone: Zone::Hand,
-        players: Some(PlayerSet::One(PlayerRef::You)),
-        filter: F::Subtype("Island".into()),
-    };
-    let any = C::Compare(Value::Count(Box::new(set)), Cmp::Ge, Value::Fixed(1));
     let e = gx_ir::enter::Entry {
-        reveal: Some(any),
+        price: Some(gx_ir::enter::Price {
+            part: gx_ir::cost::CostPart::RevealCards {
+                count: Some(1),
+                filter: gx_ir::filter::Filter::Subtype("Island".into()),
+            },
+            then: gx_ir::enter::Priced::Tapped,
+            or_control: false,
+            must: false,
+        }),
         ..Default::default()
     };
     let mut r = Rows::default();

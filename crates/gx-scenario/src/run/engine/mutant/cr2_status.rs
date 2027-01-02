@@ -151,7 +151,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::InitiativeRepeatSilent, &["727.5"]),
     (M::SuspectCopied, &["701.60b"]),
     (M::RingBearerCopied, &["701.54b"]),
-    (M::MonarchStaticIgnored, &["726.5"]),
     (M::AscendBlessingDropsAtNine, &["702.131c"]),
 ];
 
@@ -160,6 +159,8 @@ pub const ALL: &[(M, &[&str])] = &[
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     // The hook is on the scenario word's program, which a real card does not use.
     (M::SuspectNoMenace, &["701.60c"], &["suspect-grants-menace-and-prevents-blocking"]),
+    // The hook is on the scenario word's program, which a real card does not use.
+    (M::MonarchStaticIgnored, &["726.5"], &["a-monarch-static-does-nothing-with-no-monarch"]),
     // The hook is on the stand-in's program row.
     (M::AscendCheckMissing, &["702.131b"], &["an-ascend-permanent-gives-the-blessing-at-ten-permanents"]),
     // The hook is on the stand-in spell's designation.

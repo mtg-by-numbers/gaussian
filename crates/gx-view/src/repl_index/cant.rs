@@ -16,4 +16,11 @@ impl ReplDef {
         );
         self.class == class::CANT && (moves || counters)
     }
+
+    /// Whether it says that an object can't enter the battlefield (CR 614.17d).
+    pub const fn cant_enter(&self) -> bool {
+        self.class == class::CANT
+            && self.kind as u8 == EventKind::ZoneMove as u8
+            && self.zq & 1 << ZoneClass::Enter as u16 != 0
+    }
 }

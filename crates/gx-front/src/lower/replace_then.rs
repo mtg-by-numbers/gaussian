@@ -14,14 +14,10 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::dmgtrig::by_hit;
-use super::{Refusal, args, filter, kind, replace, shape};
+use super::{Refusal, args, field, filter, kind, replace, shape};
 use crate::json::Value;
 use gx_ir::ability::{DamageClass, DamageThen, Repl};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
-
-pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// Which damage an instruction after a prevention counts (CR 615.5, 615.12).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -84,18 +80,9 @@ fn then(op: &Value, result: Option<i64>) -> Option<DamageThen> {
         }
         "Move" => {
             let take = field(a, "objects");
-            let from = field(args(take), "objects");
-            let ok = kind(take) == Some("Take")
-                && field(args(take), "from").str() == Some("Top")
+            let ok = super::library::is_exile_top(a)
                 && kind(field(args(take), "count")) == Some("EventAmount")
-                && kind(from) == Some("Zone")
-                && field(args(from), "scope").get("Players").is_some_and(|p| {
-                    you(field(p, "players")) && field(p, "zone").str() == Some("Library")
-                })
-                && field(a, "destination").get("Exile").is_some()
-                && field(a, "qualifiers")
-                    .arr()
-                    .is_some_and(<[Value]>::is_empty);
+                && super::library::top_of(take).is_some_and(|(who, _)| you(who));
             ok.then_some(DamageThen::ExileTop)
         }
         _ => None,

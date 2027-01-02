@@ -21,8 +21,9 @@ use crate::ce::part::{
 };
 use crate::derive::{self, View};
 use gx_prog::count::{
-    COUNT_DISTINCT_SHIFT, COUNT_FACE_DOWN, COUNT_HOST_CREATURE, EXT_ATTACHED_SOURCE, EXT_COLOURS,
-    EXT_COLOURS_SHIFT, EXT_DISTINCT_TYPES, EXT_FLAGS, EXT_SUPERTYPES, EXT_TOKEN,
+    COUNT_DISTINCT_SHIFT, COUNT_FACE_DOWN, COUNT_HOST_CREATURE, DISTINCT_COLOURS,
+    DISTINCT_LAND_TYPES, EXT_ATTACHED_SOURCE, EXT_COLOURS, EXT_COLOURS_SHIFT, EXT_DISTINCT_TYPES,
+    EXT_FLAGS, EXT_SUPERTYPES, EXT_TOKEN,
 };
 
 use gx_prog::filter::{atom, status};
@@ -80,9 +81,45 @@ pub fn count(
     if arg & COUNT_HAND != 0 {
         return hand(f, v, arg, who);
     }
+    if ext & EXT_DISTINCT_TYPES != 0 && arg & (COUNT_YARDS | COUNT_CMDR_MV) == 0 {
+        let what = arg >> COUNT_DISTINCT_SHIFT & 0x3F;
+        if matches!(what, DISTINCT_LAND_TYPES | DISTINCT_COLOURS) {
+            let set = arg & !(0x3F << COUNT_DISTINCT_SHIFT);
+            return distinct(prog, f, v, (what, set, ext), who);
+        }
+    }
     let mut n = 0;
     each(prog, f, v, (arg, ext), who, |_, _| n += 1);
     n
+}
+
+/// How many basic land types (CR 305.6: one land has several) or colours (CR 105.2) the permanents of the set
+/// `(arg, ext)` have among them, as `what` asks.
+#[cold]
+fn distinct(
+    prog: &dyn Program,
+    f: &Facts<'_>,
+    v: &View<'_>,
+    (what, arg, ext): (u64, u64, u16),
+    who: Whose,
+) -> i32 {
+    let mut all = 0u32;
+    each(prog, f, v, (arg, ext), who, |_, w| {
+        all |= values(prog, what, w)
+    });
+    all.count_ones() as i32
+}
+
+/// The basic land types of `w` (`what` [`DISTINCT_LAND_TYPES`]; CR 205.3i, 305.6) or its colours
+/// ([`DISTINCT_COLOURS`]; CR 105.2: colourless is none), a bit each.
+pub(super) fn values(prog: &dyn Program, what: u64, w: &ChEntry) -> u32 {
+    if what != DISTINCT_LAND_TYPES {
+        return field(sig_of(w), sig::COLOURS, 8) as u32 & 0x1F;
+    }
+    let basics = prog.basic_land_subtypes();
+    let has = basics.iter().enumerate();
+    has.filter(|&(_, &id)| has_subtype(prog, w, id))
+        .fold(0, |m, (k, _)| m | 1 << k)
 }
 
 /// The greatest `prop` over the phased-in battlefield permanents the packed
@@ -115,9 +152,8 @@ fn hand(f: &Facts<'_>, v: &View<'_>, arg: u64, who: Whose) -> i32 {
             if f.left & derive::seat_bit(seat) != 0 {
                 continue;
             }
-            total += zone::header_of(f.index, zone::hand(seat))
-                .and_then(|h| f.zones.get(h))
-                .map_or(0, |z| i32::from(z.len));
+            total +=
+                zone::cards_in(f.order, f.zones, f.index, f.slots, zone::hand(seat), f.n) as i32;
         }
         return total;
     }
@@ -131,13 +167,18 @@ fn hand(f: &Facts<'_>, v: &View<'_>, arg: u64, who: Whose) -> i32 {
     let Some(seat) = seat else {
         return 0;
     };
-    zone::header_of(f.index, zone::hand(usize::from(seat)))
-        .and_then(|h| f.zones.get(h))
-        .map_or(0, |z| i32::from(z.len))
+    zone::cards_in(
+        f.order,
+        f.zones,
+        f.index,
+        f.slots,
+        zone::hand(usize::from(seat)),
+        f.n,
+    ) as i32
 }
 
 /// Calls `visit` with each slot and committed entry the set `(arg, ext)` names.
-fn each(
+pub(super) fn each(
     prog: &dyn Program,
     f: &Facts<'_>,
     v: &View<'_>,
@@ -228,7 +269,7 @@ fn each(
     for seat in 0..f.n {
         for &si in zone::segment(f.order, f.zones, f.index, zone::graveyard(seat)) {
             let si = usize::from(si);
-            let Some(slot) = f.slots.get(si) else {
+            let Some(slot) = f.slots.get(si).filter(|s| !zone::no_card(s, f.n)) else {
                 continue;
             };
             let owner = slot.owner();

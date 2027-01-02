@@ -75,7 +75,7 @@ pub(super) fn setup_stmt(c: &mut Cur<'_>) -> Result<Setup, Problem> {
                 number,
             }
         }
-        "priority" | "rad" | "poison" | "energy" | "experience" | "spells-cast"
+        "priority" | "rad" | "poison" | "energy" | "experience" | "tickets" | "spells-cast"
         | "lands-played" => setup_seat_fact(c, kw, line)?,
         "mana" => {
             let s = c.seat()?;
@@ -111,6 +111,7 @@ fn setup_seat_fact(c: &mut Cur<'_>, kw: &str, line: u32) -> Result<Setup, Proble
         "poison" => Setup::Poison(s, c.uint("poison counters")?),
         "energy" => Setup::Energy(s, c.uint("energy counters")?),
         "experience" => Setup::Experience(s, c.uint("experience counters")?),
+        "tickets" => Setup::Tickets(s, c.uint("ticket counters")?),
         "spells-cast" => {
             let n = u16::try_from(c.uint("spells cast")?).map_err(|_| Problem {
                 line,
@@ -277,12 +278,14 @@ pub(super) fn is_mana(w: &str) -> bool {
 fn play_shape_ok(args: &[Arg]) -> bool {
     match args {
         [Arg::Handle(_)] => true,
-        [Arg::Handle(_), Arg::Word(w), Arg::Int(_)] => w == "face",
+        [Arg::Handle(_), Arg::Word(w), Arg::Int(_)] => w == "face" || w == "use",
         [Arg::Handle(_), Arg::Word(w)] => {
             w == "up"
                 || w == "suspend"
                 || w == "foretell"
                 || w == "plot"
+                || w == "given-plot"
+                || w == "end-effect"
                 || w == "unlock-left"
                 || w == "unlock-right"
         }
@@ -512,13 +515,14 @@ fn offered(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
     Ok(Expect::Offered(want, verb, vec![Arg::Handle(h), rest]))
 }
 
-/// `poison|rad|energy|experience SEAT N`: a seat's counters of that kind.
+/// `poison|rad|energy|experience|tickets SEAT N`: a seat's counters of that kind.
 fn seat_counters(c: &mut Cur<'_>, kw: &str) -> Result<Expect, Problem> {
     let (s, n) = (c.seat()?, c.uint("counters")?);
     Ok(match kw {
         "poison" => Expect::Poison(s, n),
         "rad" => Expect::Rad(s, n),
         "energy" => Expect::Energy(s, n),
+        "tickets" => Expect::Tickets(s, n),
         _ => Expect::Experience(s, n),
     })
 }
@@ -564,7 +568,7 @@ pub(super) fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
             Expect::Combat(c.handle()?, CombatFact::of(kw))
         }
         "offered" | "not-offered" => offered(c, kw == "offered")?,
-        "poison" | "rad" | "energy" | "experience" => seat_counters(c, kw)?,
+        "poison" | "rad" | "energy" | "experience" | "tickets" => seat_counters(c, kw)?,
         "cmd-damage" => Expect::CmdDamage(c.seat()?, c.handle()?, c.uint("damage")?),
         "winner" if c.peek_word() == Some("none") => {
             c.i += 1;
@@ -586,6 +590,7 @@ pub(super) fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
         "tape-empty" => Expect::TapeEmpty,
         "attached" => Expect::AttachedTo(c.handle()?, c.handle()?),
         "unattached" => Expect::Unattached(c.handle()?),
+        "token" => Expect::Token(c.handle()?, c.string("a token's size or subtype")?),
         w @ ("subtype" | "not-subtype") => {
             Expect::Subtype(c.handle()?, c.word("a subtype")?.into(), w == "subtype")
         }
@@ -633,15 +638,28 @@ pub(super) fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
 }
 
 /// The arguments of a `picked` expectation: a handle for each pick the seat
-/// knows, `hidden` for a card 101.4a leaves face down (CR 101.4b).
+/// knows, with the number of its votes in a vote (CR 701.38a), `hidden` for
+/// a card 101.4a leaves face down (CR 101.4b); or the votes for each word.
 fn picked_list(c: &mut Cur<'_>) -> Result<Vec<Pick>, Problem> {
+    let votes = |c: &Cur<'_>| {
+        c.peek_word()
+            .is_some_and(|w| w.bytes().all(|b| b.is_ascii_digit()))
+    };
     let mut ps = Vec::new();
     while let Some(w) = c.peek_word() {
         if w == "hidden" {
             c.i += 1;
             ps.push(Pick::Hidden);
         } else if w.starts_with('@') {
-            ps.push(Pick::Card(c.handle()?));
+            let h = c.handle()?;
+            let votes = if votes(c) {
+                c.uint("a number of votes")?
+            } else {
+                0
+            };
+            ps.push(Pick::Card(h, votes));
+        } else if votes(c) {
+            ps.push(Pick::Word(c.uint("a number of votes")?));
         } else {
             break;
         }

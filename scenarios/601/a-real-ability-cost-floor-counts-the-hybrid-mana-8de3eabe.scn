@@ -1,0 +1,25 @@
+# CR 601.2f, 602.2b, 107.4e: the floor counts the whole mana cost, the hybrid
+# {B/G} symbol too. {1}{B/G} less {2} with floor 1 leaves {B/G}, payable with {B}.
+scenario a-real-ability-cost-floor-counts-the-hybrid-mana-8de3eabe
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag oracle activate cost reduce floor hybrid
+def "Stand-in Reducer" oracle 8de3eabe-9a8f-4865-beef-a4888c081d39
+def "Stand-in Trow" oracle 0e9864e2-1bb4-4527-b2af-62433a90b669
+
+[setup]
+card p1 battlefield "Stand-in Reducer" as @tg
+card p1 battlefield "Stand-in Trow" as @trow
+mana p1 {B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority main1
+offered activate @trow 0

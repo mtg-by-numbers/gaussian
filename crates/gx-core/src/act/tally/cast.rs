@@ -4,6 +4,7 @@
 //! behaviour-identical move.
 
 use gx_prog::filter::atom;
+use gx_prog::spell::tally::WATCH_FROM;
 use gx_prog::subtype_kinds::ty::{CREATURE, INSTANT, SORCERY};
 use gx_state::event::EmitStore;
 use gx_state::store::ObjRef;
@@ -65,14 +66,17 @@ pub(super) fn watch<G: EmitStore + Source>(
     let watches = prog.history_watches();
     // CR 702.185a: which cost it was cast for, asked only by a watch that reads it.
     let warp = gx_prog::casting::rider::WARP;
-    let warped = watches
-        .iter()
-        .any(|w| w.edge == edge::CAST && w.filter.reads_stack_fact(atom::stack_fact::WARPED))
-        && slot.is_some_and(|s| rider::paid(g, prog, &s, obj) == warp)
+    let warped = watches.iter().any(|w| {
+        edge::crossed(w.edge) == edge::CAST && w.filter.reads_stack_fact(atom::stack_fact::WARPED)
+    }) && slot.is_some_and(|s| rider::paid(g, prog, &s, obj) == warp)
         && !gx_state::mutant::on("cast-watch-misses-warp");
     let facts = if warped { atom::stack_fact::WARPED } else { 0 };
+    let value = u16::try_from(crate::exec::each::spell_value(g, prog, si, &e)).unwrap_or(u16::MAX);
+    let row = g.regions().history.get(usize::from(by)).copied();
     let mut count = |k: usize| {
-        pre.watched(by, k);
+        let held = row.and_then(|r| r.get(usize::from(WATCH_FROM) + k).copied());
+        let w = watches.get(k).map_or(edge::CAST, |w| w.edge);
+        pre.watched_points(by, k, adds(w, (&e, value), held.unwrap_or(0)));
     };
     // Engine points: the filter is not asked, or no cast counts.
     if gx_state::mutant::on("cast-watch-counts-any-spell") {
@@ -92,6 +96,26 @@ pub(super) fn watch<G: EmitStore + Source>(
     };
     let of = (&e, obj, slot.as_ref(), facts, Some(from));
     watch_hits_of(prog, watches, edge::CAST, of, by, count);
+}
+
+/// What the spell `e`, being cast, adds to a row of edge `w` that holds `held` (CR 601.2i): one
+/// spell, its mana value (CR 202.3e), what that is over the greatest, or the card types not yet
+/// there, whose bits the row has none of. One spell is cast at a time.
+fn adds(w: u8, (e, value): (&gx_state::store::d06_layers::ChEntry, u16), held: u16) -> u16 {
+    match w {
+        // Engine point (CR 202.3): the greatest is read as the total.
+        edge::CAST_GREATEST if !gx_state::mutant::on("greatest-cast-is-the-total") => {
+            value.saturating_sub(held)
+        }
+        edge::CAST_VALUES | edge::CAST_GREATEST => value,
+        // Engine point (CR 205.2a): a spell counts by its first type alone.
+        edge::CAST_TYPES if gx_state::mutant::on("cast-types-first-alone") => {
+            let ty = chars::types(e);
+            ty.isolate_lowest_one() & !held
+        }
+        edge::CAST_TYPES => chars::types(e) & !held,
+        _ => 1,
+    }
 }
 
 /// CR 702.173a, 510.2: counts combat damage dealt to a player by `src` for

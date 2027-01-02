@@ -1,0 +1,64 @@
+# Four seats. CR 602.2b: a real {1} artifact (Oracle id
+# 62320290-ac8e-4f92-bb06-3368f66ae0a9) pays {1}, taps, and sacrifices itself
+# to search its controller's library for a basic land card, reveal it, put it
+# into hand, and shuffle. Activated at instant speed on p2's turn (unlike its
+# second sorcery-only ability), it sacrifices upfront, offers only a basic land
+# (not a nonbasic Swamp Mountain dual), and puts it revealed into hand.
+scenario real-std-sac-artifact-search-basic-land-62320290-a0
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle activated sacrifice search basic-land opponent-turn multiplayer
+def "Stand-in Keys" oracle 62320290-ac8e-4f92-bb06-3368f66ae0a9
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Crypt" oracle 43985bbc-a0f6-4812-984e-392bc8562633
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7
+card p1 battlefield "Stand-in Keys" as @keys
+card p1 battlefield "Stand-in Peak" as @r1
+card p1 library "Stand-in Crypt" as @dual
+card p1 library "Stand-in Peak" as @basic
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @r1 ability 0
+
+[expect]
+offered activate @keys 0
+not-offered activate @keys 1
+
+[actions]
+p1 activate @keys ability 0
+
+[expect]
+zone @keys graveyard
+zone @basic library
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @basic
+not-offered choose @dual
+offered choose done
+
+[actions]
+p1 choose @basic
+
+[expect]
+zone @basic hand
+known-to @basic p2

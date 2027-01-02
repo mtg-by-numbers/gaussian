@@ -1,0 +1,74 @@
+# Four seats. CR 603.3: a real 1/2 flying Bird (Oracle id
+# c8259b0e-131f-44f0-86d4-7c4d711b328d) triggers on entry to gain 2 life and
+# optionally search its controller's library for a basic land card, shuffle,
+# and put it on top. The first copy searches, offers only the basic land (not a
+# nonbasic land), shuffles, and puts the basic on top; the second copy declines
+# the search yet still gains 2 life.
+scenario real-std-bird-etb-gain-life-basic-top-c8259b0e-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger enters life search basic-land multiplayer
+def "Stand-in Bird" oracle c8259b0e-131f-44f0-86d4-7c4d711b328d
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Nonbasic" oracle c5fc8e7c-a87e-4586-a13c-d30e0a3aafbf
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7 8
+card p1 hand "Stand-in Bird" as @b1
+card p1 hand "Stand-in Bird" as @b2
+mana p1 {4}
+card p1 library "Stand-in Nonbasic" as @nb
+card p1 library "Stand-in Wood" as @wood
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @wood
+not-offered choose @nb
+
+[actions]
+p1 choose @wood
+
+[expect]
+life p1 42
+library p1 @wood
+
+[actions]
+p1 cast @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+
+[expect]
+life p1 44
+library p1 @wood

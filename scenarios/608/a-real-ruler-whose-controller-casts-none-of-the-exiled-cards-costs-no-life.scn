@@ -1,0 +1,38 @@
+# Oracle id fe5690d3-547b-4ce9-8e94-77fdc0e9c5c6: p1 casts none of the two exiled cards, so nobody loses life and both stay in
+# exile (CR 608.2g, 406.1).
+scenario a-real-ruler-whose-controller-casts-none-of-the-exiled-cards-costs-no-life
+cites 608.2g 406.1
+source cr-rule 608.2g
+seats 4
+format commander
+tag exile graveyard random cast free life oracle multiplayer
+def "Laughing Ruler" oracle fe5690d3-547b-4ce9-8e94-77fdc0e9c5c6
+def "Tame Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Laughing Ruler" as @ruler
+card p2 graveyard "Tame Bear" as @bear
+card p3 graveyard "Grey Howler" as @wolf
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+decision p1 priority
+zone @bear exile
+zone @wolf exile
+life p2 40
+life p3 40

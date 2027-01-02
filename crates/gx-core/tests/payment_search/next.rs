@@ -116,7 +116,7 @@ fn asked(t: &Table, c: &Case) -> (Option<String>, Option<Slow>, Told) {
         (Some(Slow::Paid), Answer::Yes) | (Some(Slow::Not), Answer::No) | (None, _) => true,
         (Some(Slow::Open), Answer::Limit(Why::Open)) => true,
         // What a row that stands for several abilities says of one begun early.
-        (_, Answer::Limit(Why::Open)) => t.crowded() || vague(t) || c.open,
+        (_, Answer::Limit(Why::Open)) => t.crowded() || vague(t) || more(t) || c.open,
         (_, Answer::Limit(_)) => true,
         _ => false,
     };

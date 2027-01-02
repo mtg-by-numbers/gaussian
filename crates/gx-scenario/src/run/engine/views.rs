@@ -162,6 +162,9 @@ impl<G: Layout> Game<G> {
                 if let Some(n) = self.prog.name_of(e.name) {
                     e.name = u32::from(name_key(Some(n)));
                 }
+                // `chars::copied`: how many faces an object under a copy effect has itself (CR 707.8a).
+                // Only a copy has it, so it always tells one from its card, and no seat is shown it.
+                e.set_n_sub(0);
                 ChEntry {
                     copy: Default::default(),
                     ..e

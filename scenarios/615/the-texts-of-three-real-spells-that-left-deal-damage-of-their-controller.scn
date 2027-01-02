@@ -1,0 +1,100 @@
+# p1 has a Triple, which makes the damage of p1's sources three times as much. Each spell chooses p2's Student, a source of 3 damage, and has
+# left the stack when it deals p2 as much: the Palm (dc5dffc8) and the Turn (429368e6) after preventing it, the Eye (22647b1a) beside it.
+# Each time p2 is dealt 9 by a source that p1 controlled (CR 615.5, 608.2h).
+scenario the-texts-of-three-real-spells-that-left-deal-damage-of-their-controller
+cites 615.5 608.2h 609.7a
+source cr-rule 615.5
+seats 4
+format commander
+tag prevention replacement damage leave oracle multiplayer
+def "Straight Palm" oracle dc5dffc8-fac5-4956-bac4-1ad2cc16f6be
+def "Even Eye" oracle 22647b1a-5a7c-41b5-b820-b2e9f49c7aad
+def "New Turn" oracle 429368e6-3de1-4a44-a062-86cbbb73e243
+def "Fire Student" oracle 17ed18cf-33e5-4861-8a36-8f7bb91971f9
+def "Blue Land" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Triple Fire" oracle 52159875-354c-47f9-bb1c-cd65395fcc68
+def "White Land" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+autopay
+card p1 battlefield "Triple Fire" as @f
+card p1 hand "Straight Palm" as @t1
+card p1 hand "Even Eye" as @t2
+card p1 hand "New Turn" as @t3
+card p1 battlefield "White Land" x 6
+card p1 battlefield "Red Land" x 2
+card p1 battlefield "Blue Land" x 2
+card p2 battlefield "Fire Student" as @student
+card p2 battlefield "Red Land" x 24
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1 number 3
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @t1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @student
+p2 activate @student target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 40
+life p2 31
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @t2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @student
+p2 activate @student target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 37
+life p2 22
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @t3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @student
+p2 activate @student target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 37
+life p2 13
+count p1 hand 3

@@ -1,0 +1,56 @@
+# A real creature b9f3cf9f-24c7-43ed-9ba1-f4570df3d09e taps with 1 life for two mana of one
+# colour, spent only on spells its player does not own. Its {R}{R} pays an instant of another
+# player's graveyard that a real legendary creature f589e5ee-399c-4613-b7a2-9ab2866cc830 lets its
+# player cast, not the same instant in their own hand (CR 106.6, 108.3).
+scenario a-real-thiefs-mana-pays-spells-its-player-does-not-own
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Thief" oracle b9f3cf9f-24c7-43ed-9ba1-f4570df3d09e
+def "Stand-in Conciliator" oracle f589e5ee-399c-4613-b7a2-9ab2866cc830
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Thief" as @thief
+card p1 battlefield "Stand-in Conciliator" as @conciliator
+card p1 battlefield "Stand-in Bear" as @fodder
+card p2 graveyard "Stand-in Bolt" as @theirs
+card p1 hand "Stand-in Bolt" as @own
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {2}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @conciliator target @theirs sacrifice @fodder
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable-as @theirs held-any
+not-castable @own
+
+[actions]
+p1 activate @thief ability 3
+
+[expect]
+life p1 19
+pool p1 2
+castable-as @theirs held-any
+not-castable @own
+
+[actions]
+p1 cast @theirs as held-any target p3
+
+[expect]
+zone @theirs stack
+pool p1 1
+not-castable @own

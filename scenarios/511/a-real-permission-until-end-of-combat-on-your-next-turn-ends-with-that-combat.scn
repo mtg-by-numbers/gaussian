@@ -1,0 +1,73 @@
+# A real enchantment (Oracle id b9212658) exiles the top card of its controller's library in their second main phase when
+# they attacked: they may play it until end of combat on their next turn. They can in the turns between and in that
+# turn's end of combat step (CR 511.3), without an attack in it, and no more in the main phase after it.
+scenario a-real-permission-until-end-of-combat-on-your-next-turn-ends-with-that-combat
+cites 511.3 611.1
+source cr-rule 511.3
+seats 4
+format commander
+tag trigger raid combat exile cast duration oracle multiplayer
+def "Stand-in Arena" oracle b9212658-8406-489f-80d6-7af42df8956c
+def "Quick Aid" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "White Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Dread Beast" oracle 028fa430-722d-45aa-b415-3f84076091a9
+
+[setup]
+card p1 battlefield "Stand-in Arena" as @arena
+card p1 battlefield "Dread Beast" as @beast
+card p1 battlefield "White Plain" as @a
+card p1 battlefield "White Plain" as @b
+card p1 library "Quick Aid" as @aid
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @beast p2
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @aid exile
+castable-impulse @aid
+
+[actions]
+p1 pass-to p3 upkeep
+p3 pass
+p4 pass
+
+[expect]
+castable-impulse @aid
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority end-combat
+castable-impulse @aid
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+zone @aid exile
+not-castable-impulse @aid

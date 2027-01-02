@@ -1,0 +1,38 @@
+# The card with retrace in the graveyard is cast for {W}{U}{B}{R}{G}, which the artifact gives and which doesn't pay
+# its mana cost. The other artifact makes that cost {1} more. The land card is discarded beside that (CR 118.9d, 702.81a), and is the only one that is counted.
+scenario a-real-card-with-retrace-is-cast-for-a-cost-that-a-real-permanent-gives
+cites 118.9d
+source cr-rule 118.9d
+seats 4
+format commander
+tag cost retrace graveyard oracle multiplayer
+def "Test Sunstaff" oracle 6fd5e591-fae8-4128-a4d3-a848c8a8ffda
+def "Test Sphere" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+def "Test Harvest" oracle b2223f1c-e607-43e0-86dd-5e3225330066
+def "Test Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+mana p1 {W}{U}{B}{R}{G}{C}
+card p1 battlefield "Test Sunstaff"
+card p2 battlefield "Test Sphere"
+card p1 graveyard "Test Harvest" as @harvest
+card p1 hand "Test Land" as @land
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @harvest retrace
+
+[actions]
+p1 cast @harvest as retrace
+p1 choose @land
+
+[expect]
+pool p1 0
+zone @land graveyard
+zone @harvest stack
+

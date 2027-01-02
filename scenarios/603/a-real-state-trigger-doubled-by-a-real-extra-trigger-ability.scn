@@ -1,0 +1,30 @@
+# Two real cards: an ability that makes a triggered ability of a small creature
+# trigger an additional time, on that creature's state trigger. Reaching 30
+# life pends the state trigger twice (CR 603.2d).
+scenario a-real-state-trigger-doubled-by-a-real-extra-trigger-ability
+cites 603.2d
+source cr-rule 603.2d
+seats 4
+format commander
+tag trigger state oracle
+engine-only "the life gain is an op (GAIN_LIFE): the state the trigger waits for is the fact"
+def "Stand-in 245d0ccf" oracle 245d0ccf-87b6-460a-8b99-9e2079f2d375
+def "Old Fox" oracle 710f1f8a-e5f7-4889-9f12-2611f42d5c73
+
+[setup]
+life p1 29
+card p1 battlefield "Stand-in 245d0ccf" as @small
+card p1 battlefield "Old Fox" as @fox
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op GAIN_LIFE p1 1
+
+[expect]
+events TriggerPend 2
+decision p1 trigger-order

@@ -1,0 +1,33 @@
+scenario a-cast-is-not-offered-where-two-mana-abilities-begun-early-would-each-be-inside-the-other
+cites 605.3c
+source cr-rule 605.3c
+seats 4
+format commander
+def "Card A" oracle a9e33138-e1c0-4b69-b868-1ce8493c073d
+def "Card B" oracle 20347559-95a9-4689-bb79-c5bb3809b719
+def "Card C" oracle 695ce90b-a5a2-4d8c-ac05-07f04010603e
+def "Card D" oracle 9ea58a77-9b2e-4ae2-8a31-a51804900a3b
+def "Card E" oracle c886fa01-bcee-4c73-9c46-2328711fc4f0
+def "Card F" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card G" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 hand "Card A" as @sp
+card p1 battlefield "Card B"
+card p1 battlefield "Card C"
+card p1 battlefield "Card D"
+card p1 battlefield "Card E"
+card p2 battlefield "Card F"
+card p2 battlefield "Card G"
+life p1 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+# Two abilities with a mana cost can be begun before their sources are given up, one inside the other. The one paid
+# for last was begun first, so it was not used between: what would pay for the spell needs that.
+[expect]
+not-offered cast @sp

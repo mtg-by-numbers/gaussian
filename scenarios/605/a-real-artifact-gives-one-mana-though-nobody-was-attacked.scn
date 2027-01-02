@@ -1,0 +1,24 @@
+# Four seats. With no attack this turn an artifact (66fc3c1e) still gives one mana of any colour with its first
+# ability, and none with its second.
+scenario a-real-artifact-gives-one-mana-though-nobody-was-attacked
+cites 605.1
+source cr-rule 605.1
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Beacon" oracle 66fc3c1e-acea-46eb-8af8-b0740f006add
+
+[setup]
+card p1 battlefield "Card Beacon" as @x
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x ability 2
+
+[expect]
+pool p1 1

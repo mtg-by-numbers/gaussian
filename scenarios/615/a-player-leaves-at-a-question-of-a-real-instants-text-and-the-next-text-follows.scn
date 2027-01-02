@@ -1,0 +1,77 @@
+# p3 leaves while they order the replacements of their tokens. The text of p1 still follows (CR 615.5, 800.4).
+scenario a-player-leaves-at-a-question-of-a-real-instants-text-and-the-next-text-follows
+cites 615.5
+source cr-rule 615.5
+seats 4
+format commander
+tag prevent damage replacement token oracle multiplayer
+def "Stand-in Instant" oracle da93264e-4e04-401a-9809-e4e1056cf604
+def "Stand-in Doubler" oracle 12a6cad9-eb42-43bd-9e68-aaf862cd83db
+def "Stand-in Frogs" oracle 2acb15bd-6c89-4ff3-ab32-beac67e9c88a
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Instant" as @i
+card p3 hand "Stand-in Instant" as @j
+card p3 battlefield "Stand-in Doubler" as @d
+card p3 battlefield "Stand-in Frogs" as @f
+card p2 battlefield "Stand-in Bear" as @g
+card p2 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Bear" as @c
+card p2 battlefield "Stand-in Bear" as @h
+mana p1 {W}{W}{W}{W}{B}
+mana p3 {W}{W}{W}{W}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 cast @j
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @i
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @g p4
+p2 attack @a p3
+p2 attack @b p3
+p2 attack @c p1
+p2 attack @h p4
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p3 block done
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 concede
+p2 pass-to p2 main2
+
+[expect]
+lost p3
+life p1 40
+life p4 36
+count p1 battlefield 2

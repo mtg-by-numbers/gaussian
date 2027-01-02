@@ -91,7 +91,7 @@ fn run_snapshot(masked: bool, with_rules: bool) -> (Vec<u32>, bool, u8) {
     let (mut buf, f) = ([0u32; 128], cx.frame(dec.frame).unwrap());
     let mut sink = legal::Sink::all(&mut buf);
     legal::enumerate(&mut cx, f, dec.kind, &mut sink);
-    let (n, no_max) = (sink.count() as usize, player_rules::hand_size(&mut cx, 0).unwrap().is_none());
+    let (n, no_max) = (sink.count() as usize, player_rules::hand_size(&mut cx, 0, 7).unwrap().is_none());
     (buf[..n].to_vec(), no_max, cx.g.slots[usize::from(cx.g.zone_slots(zone::library(0))[0])].known)
 }
 

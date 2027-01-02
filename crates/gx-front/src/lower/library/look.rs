@@ -18,6 +18,7 @@ use super::super::token_entry::defender_or_walker;
 use super::super::{Refusal, args, empty, kind, null, shape};
 use super::{bf_tapped, field, plain};
 use crate::json::Value;
+use crate::lower::{any_node, effect_op, is_you, selected_id};
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef};
 use gx_ir::library::{Chosen, Dest, Library};
@@ -56,20 +57,6 @@ enum Match<'a> {
     },
 }
 
-pub(super) fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {
-    if kind(inst) != Some("Effect") {
-        return None;
-    }
-    let a = args(inst);
-    let res = a.get("result").and_then(Value::int);
-    let op = field(a, "operation");
-    Some((res, kind(op)?, args(op)))
-}
-
-pub(super) fn is_you(v: &Value) -> bool {
-    kind(v) == Some("AbilityController")
-}
-
 pub(super) fn const_i64(v: &Value) -> Option<i64> {
     (kind(v) == Some("Constant"))
         .then(|| args(v).int())
@@ -87,12 +74,6 @@ fn unwrap_in_library(v: &Value) -> &Value {
 fn is_observed(v: &Value, id: i64) -> bool {
     let inner = unwrap_in_library(v);
     kind(inner) == Some("Observed") && args(inner).int() == Some(id)
-}
-
-pub(super) fn selected_id(v: &Value) -> Option<i64> {
-    (kind(v) == Some("Selected"))
-        .then(|| args(v).int())
-        .flatten()
 }
 
 fn is_your_library(v: &Value) -> bool {
@@ -237,31 +218,37 @@ fn match_choose(inst: &Value, look_res: i64) -> Option<(i64, u8, Option<&Value>,
 /// CR 608.2c) is `look_read`'s: its effect answers for the take.
 pub(super) fn is_look_take(ins: &[Value], at: usize) -> bool {
     match match_look_take(ins, at) {
-        Some(Match::LookTake { consumed, .. }) => {
+        Some(Match::LookTake { consumed, to, .. }) => {
             let r = at.checked_add(consumed).and_then(|end| {
-                let (Some(r), "Move", _) = effect_op(ins.get(end.checked_sub(2)?)?)? else {
+                let take = ins.get(end.checked_sub(2)?)?;
+                // Of a take you may make, the move that ends it.
+                let steps = field(field(args(take), "body"), "instructions").arr();
+                let steps = steps.filter(|_| kind(take) == Some("Optional"));
+                let take = steps.and_then(<[Value]>::last).unwrap_or(take);
+                let (Some(r), "Move", _) = effect_op(take)? else {
                     return None;
                 };
                 Some((r, end))
             });
-            !r.is_some_and(|(r, end)| ins[end..].iter().any(|i| reads_take(i, r)))
+            let put = matches!(to, Dest::Battlefield);
+            !r.is_some_and(|(r, end)| ins[end..].iter().any(|i| reads_take(i, r, put)))
         }
         other => other.is_some(),
     }
 }
 
-/// Whether `v` holds `Transition { Before, result: r }` anywhere.
-fn reads_take(v: &Value, r: i64) -> bool {
-    match v {
-        Value::Obj(m) => {
-            (kind(v) == Some("Transition")
-                && field(args(v), "phase").str() == Some("Before")
-                && field(args(v), "result").int() == Some(r))
-                || m.iter().any(|(_, x)| reads_take(x, r))
-        }
-        Value::Arr(xs) => xs.iter().any(|x| reads_take(x, r)),
-        _ => false,
-    }
+/// Whether `v` holds `Transition { Before, result: r }` anywhere, or, of a card `put` onto the
+/// battlefield, a read of the permanent it became.
+fn reads_take(v: &Value, r: i64, put: bool) -> bool {
+    any_node(v, &|v| {
+        let phase = field(args(v), "phase").str();
+        let read = match kind(v) {
+            Some("Transition") => phase == Some("Before") || put,
+            Some("Result") => put,
+            _ => false,
+        };
+        read && field(args(v), "result").int() == Some(r)
+    })
 }
 
 fn match_look_take<'a>(ins: &'a [Value], at: usize) -> Option<Match<'a>> {

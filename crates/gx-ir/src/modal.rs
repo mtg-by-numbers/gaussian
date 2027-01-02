@@ -12,8 +12,9 @@ use crate::cost::ManaCost;
 use crate::effect::Effect;
 
 /// Most modes a modal spell lowers with (a mode word names mode `m` as bit
-/// `m`, and a routine tests it with an immediate).
-pub const MAX_MODES: usize = 8;
+/// `m`, and a routine tests it with an immediate). The engine reads 30 at most.
+pub const MAX_MODES: usize = 16;
+const _: () = assert!(MAX_MODES <= 30);
 
 /// Most targets a spell's modes hold in all (`gx-prog` `spell::MAX_TARGETS`).
 pub const MAX_TARGETS: usize = 8;
@@ -37,11 +38,29 @@ pub struct ModalPick {
     pub min: u8,
     /// The most modes chosen.
     pub max: u8,
+    /// Who decides which modes, and whether any.
+    pub by: PickBy,
     /// Mana cost added for each chosen mode past the first (zero when none).
     pub surcharge: ManaCost,
     /// The counts by a condition asked as the modes are chosen (CR 601.2b, 603.3c, 700.2);
-    /// `min` and `max` are then the least and the most of both.
+    /// `min` and `max` are then the least and the most of both. With [`PickBy::AsCast`] it is
+    /// the condition that names the mode.
     pub when: Option<Box<PickWhen>>,
+}
+
+/// How the modes of a [`ModalPick`] are decided.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PickBy {
+    /// The chooser names them (CR 700.2a, 700.2b).
+    #[default]
+    Choice,
+    /// "You may choose two": the chooser names that many, or none.
+    MayDecline,
+    /// "Choose one at random": chance names one of the modes that can be chosen.
+    Random,
+    /// Nobody: a spell does its first mode if the condition of `when` held as it was cast, else
+    /// its second (CR 601.2i, 608.2c). Its text has no modes: both have the spell's own targets.
+    AsCast,
 }
 
 /// "Choose one. If ..., choose both instead": the condition with the counts it brings.
@@ -53,6 +72,8 @@ pub struct PickWhen {
     pub then: (u8, u8),
     /// The fewest and most modes chosen while it does not.
     pub otherwise: (u8, u8),
+    /// Who decides them while it holds, and while it does not.
+    pub by: (PickBy, PickBy),
 }
 
 /// A modal spell whose modes carry a cost (CR 700.2h, 702.172a), a weight

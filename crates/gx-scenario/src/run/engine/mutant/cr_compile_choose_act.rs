@@ -54,12 +54,67 @@ group! {
     /// A later pick offers a card an earlier pick of the same instruction took
     /// (wrong, CR 608.2c, 608.2d).
     PickedTogetherOfferedAgain,
+    /// Of what each player picked in turn, only the last one's picks are acted on (wrong, CR 101.4,
+    /// 608.2c).
+    EachPickKeepsTheLast,
+    /// Of what each player left unpicked in turn, only the last one's is acted on (wrong, CR 101.4,
+    /// 608.2c).
+    EachPickRestOfTheLast,
+    /// A permanent chosen for one kind is not offered for the next one it is of (wrong, CR 608.2d).
+    KindsChosenApart,
+    /// A card chosen for one kind is offered again for the next one it is of (wrong, CR 608.2d).
+    KindsOfCardsShared,
+    /// Who gives up a permanent of each of two kinds may pick the only one of the second for the first
+    /// (wrong, CR 609.3).
+    KindsGivenUpMayBeOne,
+    /// What is attached to the card just put onto the battlefield is attached to nothing (wrong, CR 701.3a).
+    EquipmentLooseByThePut,
+    /// The token copy of the exiled card is without the exceptions (wrong, CR 707.9b).
+    ExiledCardCopiedPlainly,
+    /// "The rest" is only of the objects of the kinds chosen among (wrong, CR 608.2c).
+    RestOfTheKindsAlone,
+    /// "The rest" is what each player had when asked, not what they have after every choice (wrong,
+    /// CR 608.2h, 610.3c).
+    EachPickRestBeforeTheChoices,
+    /// The counter of a player who left goes on what they picked, which its owner has again and keeps (wrong,
+    /// CR 608.2h, 800.4a).
+    LeaversPickIsKept,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped: CR ids and the scenario stems each must fail.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::KindsChosenApart,
+        &["609.1"],
+        &["a-real-creature-that-enters-destroys-a-land-of-each-basic-land-type"],
+    ),
+    (
+        M::KindsGivenUpMayBeOne,
+        &["609.1"],
+        &["a-real-player-gives-up-an-artifact-and-a-land-not-one-artifact-land-for-both"],
+    ),
+    (
+        M::EquipmentLooseByThePut,
+        &["609.1"],
+        &["a-real-creature-put-from-the-hand-takes-the-equipment-of-the-dead-one"],
+    ),
+    (
+        M::ExiledCardCopiedPlainly,
+        &["707.9b"],
+        &["a-real-copy-of-the-exiled-card-attacks-with-the-horse-and-is-gone-after-combat"],
+    ),
+    (
+        M::KindsOfCardsShared,
+        &["609.1"],
+        &["a-real-card-revealed-is-chosen-for-one-keyword-only"],
+    ),
+    (
+        M::RestOfTheKindsAlone,
+        &["101.4"],
+        &["a-real-player-chooses-one-land-for-two-basic-land-types-and-gives-up-the-rest"],
+    ),
     (
         M::ChooserIsController,
         &["609.1"],
@@ -123,6 +178,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::EachSearchInTurn,
         &["101.4"],
         &[
+            "a-real-creature-lets-each-other-player-draw-as-one-casts-a-noncreature-spell",
             "a-real-each-player-search-chooses-in-turn-order-then-all-put-together",
             "an-instant-asks-every-player-before-the-first-hand-is-discarded",
             "a-permanent-lost-for-not-paying-mana-waits-for-the-next-opponents-choice",
@@ -173,6 +229,37 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2d"],
         &["a-real-card-of-two-types-picked-first-is-not-offered-for-the-second-pick"],
     ),
+    (
+        M::EachPickKeepsTheLast,
+        &["101.4"],
+        &[
+            "everything-each-player-chose-is-destroyed-at-one-time",
+            "every-creature-a-player-chose-in-the-last-chapter-is-destroyed",
+            "the-caster-gains-the-creature-each-opponent-chose",
+            "one-of-the-permanents-chosen-for-each-opponent-is-destroyed",
+        ],
+    ),
+    (
+        M::EachPickRestOfTheLast,
+        &["101.4", "701.21a"],
+        &[
+            "each-player-keeps-creatures-within-a-total-power-and-sacrifices-the-rest",
+            "each-opponent-keeps-two-graveyard-cards-and-exiles-the-rest",
+        ],
+    ),
+    (
+        M::LeaversPickIsKept,
+        &["608.2h"],
+        &["a-creature-kept-by-a-player-who-left-goes-with-its-owners-rest"],
+    ),
+    (
+        M::EachPickRestBeforeTheChoices,
+        &["608.2h"],
+        &[
+            "a-creature-back-with-a-player-who-had-chosen-is-sacrificed-with-the-rest",
+            "a-creature-back-with-the-chooser-and-not-chosen-is-sacrificed-with-the-rest",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -194,6 +281,16 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ChooseActOffersAnyState, "gx-compile::routine::choose_act"),
     (M::PickedTogetherMoveApart, "gx-compile::routine::pick_together"),
     (M::PickedTogetherOfferedAgain, "gx-compile::routine::pick_together"),
+    (M::EachPickKeepsTheLast, "gx-compile::routine::pick"),
+    (M::EachPickRestOfTheLast, "gx-compile::routine::pick"),
+    (M::KindsChosenApart, "gx-front::lower::lanes::pick_set"),
+    (M::KindsOfCardsShared, "gx-front::lower::lanes::pick_set"),
+    (M::KindsGivenUpMayBeOne, "gx-compile::routine::pick"),
+    (M::EquipmentLooseByThePut, "gx-front::lower::attach"),
+    (M::ExiledCardCopiedPlainly, "gx-front::lower::lanes::m1p_copytok"),
+    (M::RestOfTheKindsAlone, "gx-compile::routine::pick"),
+    (M::EachPickRestBeforeTheChoices, "gx-compile::routine::pick"),
+    (M::LeaversPickIsKept, "gx-compile::routine::pick"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -216,5 +313,15 @@ pub const fn toggle(m: M) -> &'static str {
         M::ChooseActOffersAnyState => "choose-act-offers-any-state",
         M::PickedTogetherMoveApart => "cards-picked-together-move-apart",
         M::PickedTogetherOfferedAgain => "cards-picked-together-again",
+        M::EachPickKeepsTheLast => "each-pick-keeps-the-last",
+        M::EachPickRestOfTheLast => "each-pick-rest-of-the-last",
+        M::KindsChosenApart => "kinds-chosen-apart",
+        M::KindsOfCardsShared => "kinds-of-cards-shared",
+        M::KindsGivenUpMayBeOne => "kinds-given-up-may-be-one",
+        M::EquipmentLooseByThePut => "equipment-loose-by-the-put",
+        M::ExiledCardCopiedPlainly => "exiled-card-copied-plainly",
+        M::RestOfTheKindsAlone => "rest-of-the-kinds-alone",
+        M::EachPickRestBeforeTheChoices => "each-pick-rest-before-the-choices",
+        M::LeaversPickIsKept => "leavers-pick-is-kept",
     }
 }

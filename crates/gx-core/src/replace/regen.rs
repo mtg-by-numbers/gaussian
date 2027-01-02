@@ -19,6 +19,7 @@ use gx_view::derive::{Source, View};
 /// regenerated" (`ZoneMove` cause `Destroy` with [`NO_REGEN`]), or one of a
 /// permanent that can't be regenerated this turn ([`done::CANT_REGENERATE`]).
 /// No shield replaces either; it stays, unused (CR 701.19c).
+#[inline(always)]
 pub(super) fn shield_may_apply<G: EmitStore + ?Sized>(
     g: &mut G,
     e: &ReplEntry,

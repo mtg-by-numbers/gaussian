@@ -1,0 +1,29 @@
+scenario a-real-copy-has-the-copied-counters-beside-those-of-the-copied-text
+cites 614.1c
+source cr-rule 614.1c
+seats 2
+format duel
+tag copy entry counters oracle
+def "Reign Breaker" oracle af03149b-9307-443c-aefa-69bda52607ba
+def "Golem" oracle b8020a8b-557b-465d-865d-b59fecd7abc1
+
+[setup]
+card p1 hand "Reign Breaker" as @e
+card p2 battlefield "Golem" as @g counter +1/+1 1 counter charge 2
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p1 choose @g
+
+[expect]
+counter @e +1/+1 4
+counter @e charge 2
+stats @e 4 4
+counter @g +1/+1 1

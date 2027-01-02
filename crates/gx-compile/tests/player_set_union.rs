@@ -93,7 +93,7 @@ fn draw_and_mill_union_dynamic_count_evaluates_once_before_loop() {
         filter: Filter::Any,
         players: Players::Opponents,
     }];
-    for (kind, zone, op_name) in [("Draw", "Hand", "DRAW"), ("Mill", "Graveyard", "MILL")] {
+    for (kind, zone) in [("Draw", "Hand"), ("Mill", "Graveyard")] {
         let raw = format!(
             r#"{{"instructions":[
                 {{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"{kind}","args":{{
@@ -113,18 +113,29 @@ fn draw_and_mill_union_dynamic_count_evaluates_once_before_loop() {
         let b = ability::body(Some(&body), targets.clone()).expect("dynamic union lowers");
         let c = compile(&b, &Subtypes::default()).expect("dynamic union compiles");
         assert!(c.library, "{kind} union touches libraries");
-        let expected = format!(
-            "COUNT r1, #0\n\
-             FOR_EACH_SEAT r2, #0, #9\n\
-             EQ r3, r2, ctx.controller\n\
-             JUMP_IF r3, #7\n\
-             EQ r3, r2, r0\n\
-             JUMP_IF r3, #7\n\
-             JUMP #8\n\
-             {op_name} r2, r1\n\
-             NEXT #1\n\
-             RET"
-        );
+        // The loop from op `at`, its seat in `r` and its test in the register after, around the lines `act`.
+        let walk = |at: usize, act: &str| {
+            let (to, next) = (at + 6, at + 6 + act.lines().count());
+            format!(
+                "FOR_EACH_SEAT r2, #0, #{}\n\
+                 EQ r3, r2, ctx.controller\n\
+                 JUMP_IF r3, #{to}\n\
+                 EQ r3, r2, r0\n\
+                 JUMP_IF r3, #{to}\n\
+                 JUMP #{next}\n\
+                 {act}\n\
+                 NEXT #{at}\n",
+                next + 1
+            )
+        };
+        let expected = match kind {
+            // CR 101.4: they mill at once, so one set takes the cards of both and moves once.
+            "Mill" => format!(
+                "COUNT r1, #0\nSET_OP s0, s0, #0\n{}MOVE_SET s0, #4099, #5\nRET",
+                walk(2, "TAKE_TOP s2, r2, r1\nSET_OP s0, s2, #2")
+            ),
+            _ => format!("COUNT r1, #0\n{}RET", walk(1, "DRAW r2, r1")),
+        };
         let want = assemble_text(&expected).expect("expected ops assemble");
         assert_eq!(
             format!("{:?}", c.ops),

@@ -1,0 +1,44 @@
+# "Cards in graveyards can't be the targets of spells or abilities" (CR 115.1, 109.2): the rule of p3's
+# artifact holds for p1's graveyard, so the spell has no target and can't be cast. Destroyed, the artifact is
+# itself a card in a graveyard and says nothing: the spell can be cast.
+scenario a-real-card-in-any-graveyard-cant-be-a-target-while-the-rule-lasts
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag target static graveyard multiplayer oracle
+def "Stand-in Slab" oracle 803815c5-12be-48b3-a101-f416c1ef9b7b
+def "Stand-in Regrow" oracle e6e4a8bd-5c40-4654-8de1-0da9afed90fd
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p3 battlefield "Stand-in Slab" as @slab
+card p1 graveyard "Stand-in Bear" as @bear
+card p1 hand "Stand-in Regrow" as @spell
+mana p1 {G}{1}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @spell
+
+[actions]
+p1 op DESTROY @slab
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear hand

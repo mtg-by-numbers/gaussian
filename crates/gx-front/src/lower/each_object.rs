@@ -4,6 +4,7 @@
 //! |---|---|
 //! | `ForEachObject { binding, objects, body }` over the targets of one word | the body once per target, `ObjectRef::Bound(binding)` read as that target, all passes one simultaneous batch (`ability::acts`) |
 //! | the same over any other set (a zone's, what an earlier step moved, the picks of an "X target" word) | [`Effect::ForEachObject`] with [`ObjRef::Bound`] |
+//! | a continuous effect on a set, by a number of what each one's defending player has (`DefendingPlayerOf(Affected)`, CR 508.5a) | the same expansion with the effect on one object ([`by_its_defender`]) |
 //! | `Operation::DealDamageFromEach { sources, recipients, amount }` | the same per-object expansion (`for_each_set`) with each object dealing `amount` to `recipients` (`Effect::DamageFrom`), reading `ObjectRef::Affected` as that object |
 //!
 //! A target keeps its own reads (CR 608.2h: its controller as it last existed once an earlier
@@ -12,26 +13,18 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Refusal, args, kind, shape};
+use super::{Refusal, any_node, args, kind, replace_nodes, shape};
 use crate::json::Value;
 use gx_ir::each::ForEachObj;
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjRef, ObjSet};
 use std::cell::RefCell;
 
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "each_object/4";
-
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "Instruction::ForEachObject",
-    "ObjectRef::Bound",
-    "Operation::DealDamageFromEach",
-];
-
 thread_local! {
     /// The object each binding in scope names, innermost last.
     static BOUND: RefCell<Vec<(u8, ObjRef)>> = const { RefCell::new(Vec::new()) };
+    /// The targets of the modes chosen, while the instruction said before the modes is read (CR 700.2c).
+    pub(super) static OF_MODES: RefCell<Option<ObjSet>> = const { RefCell::new(None) };
 }
 
 /// Runs `f` with binding `k` naming `o`.
@@ -180,18 +173,18 @@ fn has_affected(v: &Value) -> bool {
     }
 }
 
-/// Rewrites `{"kind": "Affected"}` outside nested filter/condition scopes to `{"kind": "Bound", "args": k}`.
-fn replace_affected(v: &mut Value, k: u8) {
+/// Rewrites `{"kind": "Affected"}` outside nested filter/condition scopes to `to`.
+fn replace_affected(v: &mut Value, to: &Value) {
     if is_affected_ref(v) {
-        *v = bound_ref(k);
+        *v = to.clone();
         return;
     }
     match v {
-        Value::Arr(xs) => xs.iter_mut().for_each(|x| replace_affected(x, k)),
+        Value::Arr(xs) => xs.iter_mut().for_each(|x| replace_affected(x, to)),
         Value::Obj(pairs) => {
             for (name, x) in pairs {
                 if !matches!(name.as_str(), "filter" | "condition") {
-                    replace_affected(x, k);
+                    replace_affected(x, to);
                 }
             }
         }
@@ -206,15 +199,61 @@ fn with_affected<R>(
     k: u8,
     f: impl FnOnce(&Value) -> Result<R, Refusal>,
 ) -> Result<R, Refusal> {
+    with_affected_as(v, &bound_ref(k), f)
+}
+
+/// Runs `f` on `v` with `to` for every `ObjectRef::Affected`, credited as [`with_affected`] does.
+pub(super) fn with_affected_as<R>(
+    v: &Value,
+    to: &Value,
+    f: impl FnOnce(&Value) -> Result<R, Refusal>,
+) -> Result<R, Refusal> {
     if !has_affected(v) {
         return f(v);
     }
     let mut copy = v.clone();
-    replace_affected(&mut copy, k);
+    replace_affected(&mut copy, to);
     let since = crate::fields::mark();
     let res = f(&copy)?;
     crate::fields::read_rewritten(since, v, &copy);
     Ok(res)
+}
+
+/// Whether `v` names the defending player of each object that an effect affects (CR 508.5a).
+fn names_its_defender(v: &Value) -> bool {
+    any_node(v, &|v| {
+        kind(v) == Some("DefendingPlayerOf") && is_affected_ref(args(v))
+    })
+}
+
+/// `v` with the object `to` in place of the affected object whose defending player is named.
+fn with_defender_of(v: &Value, to: &Value) -> Value {
+    replace_nodes(v, &mut |v| {
+        (kind(v) == Some("DefendingPlayerOf") && is_affected_ref(args(v)))
+            .then(|| super::anyof::with(v, "args", to))
+    })
+}
+
+/// The continuous effect `a` on a set, whose number is of what the defending player of each of them has (CR
+/// 508.5a, 608.2h): the effect on one object, done for each. `None` for any other effect.
+pub(super) fn by_its_defender(a: &Value) -> Option<Result<Effect, Refusal>> {
+    names_its_defender(a).then(|| {
+        let set = a.get("affected").and_then(|x| x.get("Objects"));
+        let set = set.ok_or_else(|| shape("defending player of what an effect affects"))?;
+        let k = fresh_binding()?;
+        let one = Value::Obj(vec![
+            ("kind".into(), Value::Str("One".into())),
+            ("args".into(), bound_ref(k)),
+        ]);
+        let on = Value::Obj(vec![("Objects".into(), one)]);
+        let copy = super::anyof::with(&with_defender_of(a, &bound_ref(k)), "affected", &on);
+        for_each_set(k, set, false, |_| {
+            let since = crate::fields::mark();
+            let e = super::effects::effect(&copy)?;
+            crate::fields::read_rewritten(since, a, &copy);
+            Ok(vec![e])
+        })
+    })
 }
 
 /// Lowers `Operation::DealDamageFromEach { sources, recipients, amount }` (CR 120.2, 120.3, 608.2f).

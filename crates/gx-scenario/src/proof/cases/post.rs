@@ -8,6 +8,7 @@ use crate::proof::text::{self, Target, Text};
 use crate::proof::world::{World, Zone};
 use crate::template::Case;
 use crate::template::face::Face;
+use gx_front::json::Value;
 
 fn turn_quiet(f: &Face) -> bool {
     f.abilities.iter().all(|a| match a.kind.as_str() {
@@ -18,6 +19,42 @@ fn turn_quiet(f: &Face) -> bool {
         "Static" => !text::has_word(&a.value, true, "UntapStep RequireCombat"),
         _ => true,
     })
+}
+
+/// Whether an ability of the card would trigger on the combat damage that an attacker nobody blocks deals to
+/// player `c` as the turn goes on (CR 510.3a): the model of the board does not follow that.
+fn hears_hit(f: &Face, w: &World, c: usize) -> bool {
+    fn event(e: &Value, w: &World, c: usize, hits: &[usize]) -> bool {
+        if let Some(any) = e.get("AnyOf").and_then(Value::arr) {
+            return any.iter().any(|e| event(e, w, c, hits));
+        }
+        let Some(d) = e.get("Damage") else {
+            return false;
+        };
+        let to = d.get("recipients").and_then(|r| r.get("Players"));
+        let from = d.get("sources").and_then(text::filt);
+        to.is_some_and(|p| {
+            text::who(p)
+                .and_then(|p| w.seats(&p))
+                .is_none_or(|s| s.contains(&c))
+        }) && from.is_none_or(|x| hits.iter().any(|&i| w.is(i, &x) != Some(false)))
+    }
+    // The first attacker is the one that is blocked.
+    let live = |&&(i, g): &&(usize, u32)| w.things[i].zone == Zone::Field && w.things[i].turns == g;
+    let hits: Vec<usize> = w
+        .more
+        .attacking
+        .iter()
+        .skip(1)
+        .filter(live)
+        .map(|x| x.0)
+        .collect();
+    w.more.brawl.is_some_and(|a| a != c)
+        && !hits.is_empty()
+        && f.abilities
+            .iter()
+            .filter(|a| a.kind == "Triggered")
+            .any(|a| a.value.get("event").is_some_and(|e| event(e, w, c, &hits)))
 }
 
 fn push_step(tail: &mut String, exp: &str, acts: &[String]) {
@@ -157,7 +194,7 @@ pub(super) fn post_steps(
     }
     let mut extra_fact = check_once_same_turn(b, p, &mut tail);
     let had_once = extra_fact.is_some();
-    if turn_quiet(f) {
+    if turn_quiet(f) && !hears_hit(f, &b.world, b.c) {
         let mut next = b.world.clone();
         if let Some(lines) = next.cleanup_eot() {
             let mut mid = facts(&b.world, b.c);

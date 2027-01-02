@@ -1,0 +1,43 @@
+# 087d2e42 of p2: p1 has reached speed 2 and p2 has speed 1, so p2 gains 1 life.
+scenario a-real-enchantment-reads-its-controllers-speed-and-not-an-opponents
+cites 702.179f
+source cr-rule 702.179f
+seats 4
+format commander
+tag player-choice oracle multiplayer
+def "Card A" oracle 0ffe9c8b-e0cb-4a29-bc14-649dbec5d1f3
+def "Card B" oracle 087d2e42-c69f-4cd2-b2e3-e0b64ac2893b
+def "Card C" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Card A" as @r
+card p2 battlefield "Card B" as @e
+card p2 battlefield "Card C" as @l1
+card p2 battlefield "Card C" as @l2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass-to p1 main1
+p1 op LOSE_LIFE p3 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 activate @l1
+p2 activate @l2
+p2 activate @e
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 40
+life p2 41
+life p3 39

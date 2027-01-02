@@ -13,11 +13,15 @@ use gx_prog::spell::Leg;
 use gx_prog::spell_legs::BLIGHT;
 
 /// How many objects leg `l` is paid by: one creature for a blight of any
-/// count, else `l.n` (CR 701.68a).
+/// count, else `l.n` (CR 701.68a), or its amount where that has a kind of counter beside it.
 pub(super) fn owed(l: &Leg) -> u16 {
     // Mutant: a blight takes one creature per counter.
     if l.kind == BLIGHT && gx_state::mutant::on("cast-blight-pick-per-counter") {
         return l.n;
+    }
+    // CR 118.3: of a total, so many counters, each a pick.
+    if l.part().among() {
+        return l.part().total(l.n);
     }
     l.picks()
 }

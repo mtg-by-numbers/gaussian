@@ -1,0 +1,64 @@
+# CR 603.3: a real {2}{G}{U} 3/2 Elf (Oracle id
+# 11932191-4b19-49b1-bfe4-abb7b83b2e59) triggers on entry to draw a card, then
+# discard a card, putting a discarded land card from the graveyard onto the
+# battlefield tapped. Discarding a land on the first copy's trigger puts that
+# land onto the battlefield tapped; discarding a nonland on a second copy's
+# trigger leaves it in the graveyard. Four seats.
+scenario real-std-etb-loot-discard-land-enters-tapped-nonland-stays-11932191-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger enters loot land tapped
+def "Stand-in Elf" oracle 11932191-4b19-49b1-bfe4-abb7b83b2e59
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Elf" as @e1
+card p1 hand "Stand-in Elf" as @e2
+card p1 library "Stand-in Wood" as @land
+card p1 library "Stand-in Bear" as @nonland
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{G}{G}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @land
+
+[expect]
+zone @land battlefield
+tapped @land
+
+[actions]
+p1 cast @e2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @nonland
+
+[expect]
+zone @nonland graveyard

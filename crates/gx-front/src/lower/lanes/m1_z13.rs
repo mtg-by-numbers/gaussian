@@ -13,7 +13,7 @@
 //! outside a trigger`, as does a body that also tests the source by filter
 //! (the two would be confused).
 
-use super::super::{args, evsubj, flow, kind, shape};
+use super::super::{any_node, args, evsubj, flow, kind, shape};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::triggered as shared_triggered;
@@ -21,9 +21,6 @@ use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
 use gx_ir::filter::ObjRef;
 use gx_ir::flow::Cond;
-
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks: a triggered ability whose body tests its event's
 /// object.
@@ -96,11 +93,7 @@ pub(super) fn map_members(v: &Value, f: impl Fn(&str, &Value) -> Value) -> Value
 
 /// Whether `v` contains a `Counters` filter node (read by `counter`).
 fn has_counters(v: &Value) -> bool {
-    match v {
-        Value::Arr(xs) => xs.iter().any(has_counters),
-        Value::Obj(m) => kind(v) == Some("Counters") || m.iter().any(|(_, x)| has_counters(x)),
-        _ => false,
-    }
+    any_node(v, &|v| kind(v) == Some("Counters"))
 }
 
 /// The `sources` filter of a combat damage event whose subject is its source
@@ -169,7 +162,6 @@ fn convert(es: &mut [Effect]) -> usize {
             Effect::ChooseAmong(b) | Effect::ChooseSubset(b) | Effect::ChooseAmongBy(_, b) => b.iter_mut().map(|v| convert(v)).sum(),
             Effect::CreateTokens(t)
             | Effect::CreateTokenAndAttach(t)
-            | Effect::CreateTokensTapped(t)
             | Effect::CreateTokensSized(t, ..) => convert_token(t),
             Effect::TokensEnter(x) => convert(std::slice::from_mut(&mut x.make)),
             _ => 0,
@@ -205,6 +197,15 @@ fn damage_subject_if(x: &Value, ev: &Value) -> Option<Result<Ability, crate::low
     None
 }
 
+/// Whether `ev` is a step of the controller of the permanent the source is attached to: "that creature" is the
+/// one member of its event group, as it was when the ability triggered (CR 303.4, 603.2).
+fn of_hosts_player(ev: &Value) -> bool {
+    let player = args(ev.get("Turn").and_then(|t| t.get("players")).unwrap_or(&Value::Null));
+    kind(player) == Some("ControllerOf")
+        && kind(args(player)) == Some("AttachedTo")
+        && kind(args(args(player))) == Some("Source")
+}
+
 /// A triggered ability whose body tests its event's object (CR 603.2,
 /// 608.2h): the shared lowering of the ability with that test read as a
 /// source test, then the test turned into the event subject's. Also handles
@@ -236,7 +237,7 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
     let since = crate::fields::mark();
     let lowered = shared_triggered(&x2, ev);
     let lowered = lowered.and_then(|a| match a {
-        Ability::Triggered { event, mut body } if evsubj::names_one_object(&event) || evsubj::holds_one() => {
+        Ability::Triggered { event, mut body } if evsubj::names_one_object(&event) || evsubj::holds_one() || of_hosts_player(ev) => {
             if convert(&mut body.effects) != subject {
                 return Err(shape("event subject condition"));
             }

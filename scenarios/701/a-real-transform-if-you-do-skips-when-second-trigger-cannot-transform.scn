@@ -1,0 +1,82 @@
+# CR 701.27g, 608.2c, 608.2d: a creature with a combat-damage trigger that says to transform it and, if you do,
+# attach it to target creature that player controls deals combat damage to p2; p1 copies the trigger targeting @b2
+# while the original targets @b1.
+# - Positive control: the copy resolves first, transforms @real into an Aura, and attaches it to @b2.
+# - CR 701.27g: the original resolves second; @real already transformed since that trigger went on the stack, so
+#   it cannot transform again, the impossible choice is skipped, and @real stays attached to @b2.
+scenario a-real-transform-if-you-do-skips-when-second-trigger-cannot-transform
+cites 701.27g
+source cr-rule 701.27g
+seats 4
+format commander
+tag faces copy trigger oracle multiplayer
+def "Card T" oracle 98950aaf-d0b8-420b-9e6a-c7d07d0f8588
+def "Copy Engine" oracle 0bf299da-1854-4153-baea-3cee2eb01ee8
+def "Mana Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+card p1 battlefield "Card T" as @real
+await-ability @w @real
+card p1 battlefield "Copy Engine" as @eng
+card p1 battlefield "Mana Ring" as @ring
+card p2 battlefield "Bear" as @b1
+card p2 battlefield "Bear" as @b2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @real p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Original trigger targets @b1; copy it targeting @b2.
+p1 choose @b1
+p1 activate @eng ability 0
+p1 choose target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b2
+# Copy resolves first (positive control): p1 chooses yes -> transforms @real and attaches to @b2.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+back-face-up @real
+attached @real @b2
+controller @b2 p1
+controller @b1 p2
+
+[actions]
+# Original resolves second: CR 701.27g stops @real from transforming again -> choice is skipped and
+# "If you do" does not run; @real stays attached to @b2.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+back-face-up @real
+attached @real @b2
+controller @b2 p1
+controller @b1 p2
+decision p1 priority

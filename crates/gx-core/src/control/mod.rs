@@ -24,6 +24,7 @@
 pub mod admit;
 mod again;
 mod answer;
+pub(crate) mod cause;
 pub mod game;
 pub mod leave;
 pub mod loops;
@@ -57,6 +58,9 @@ pub mod sba;
 pub mod ascend;
 
 pub mod follow;
+mod last_attacks;
+mod links;
+mod pairs;
 
 pub mod replace;
 
@@ -175,6 +179,10 @@ pub enum StepError {
     /// The question above the frame at this offset is asked again and again, nobody answers it and
     /// nothing changes: the routine would never end ([`again`]).
     SameQuestion(u16),
+    /// The store is a seat's redacted copy taken in the middle of a resolution
+    /// (`REDACTED_RESOLVE`): its `Resolve` frame registers were blanked, so the
+    /// game cannot play on from it (12 "Redact").
+    RedactedResolve,
 }
 
 impl From<EmitError> for StepError {
@@ -358,16 +366,22 @@ pub struct Ctx<'a, 'e, J, L: ?Sized, G: EmitStore, C> {
     /// (CR 107.3a, 601.2b, 602.2b): [`gx_prog::filter::X_UNANNOUNCED`] elsewhere,
     /// where the legs ask only whether some X can pay (`activate::xcost::at_costs`).
     pub(crate) cost_x: i16,
+    /// The X supposed for the play whose frame is at an address, while the payment search is asked about
+    /// it before its player has said one (CR 107.3a, 601.2b; [`Self::supposing`]); `None` elsewhere.
+    supposed: Option<(u16, u16)>,
+    /// The object that gave the ability whose cost is asked for, where a part of the cost takes it (CR 113.10,
+    /// 201.5a; `activate::costs::grant::with_giver`); 0 elsewhere.
+    cost_giver: u32,
     /// The mana value a supposed X adds to the spell whose targets are judged, while the
     /// legal values of X are looked for (CR 202.3e, 601.2b; `cast::candidates::feasible::x`);
     /// 0 elsewhere.
     pub(crate) x_value: u8,
+    /// While a listing asks about a cast with a flashback the card was given (`cast::origin::given`): the spell
+    /// has it (CR 702.34a).
+    pub(crate) given_flashback: bool,
     /// The cast a listing or a test asks about, whose X a "can't cast" rule bounds
     /// (CR 601.3a; `cast::ban`); `None` elsewhere, where a spell on the stack says it.
     ban_for: Option<cast::ban::Asked>,
-    /// The face a listing under a permission on the card asks about, whose own terms say how mana
-    /// may be spent on it (CR 601.3e, 609.4b; `cast::origin::exile_permit::held_any`); 0 elsewhere.
-    face_for: u8,
     j: PhantomData<J>,
 }
 
@@ -391,11 +405,37 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             could: None,
             asked: None,
             cost_x: gx_prog::filter::X_UNANNOUNCED,
+            supposed: None,
+            cost_giver: 0,
             x_value: 0,
+            given_flashback: false,
             ban_for: None,
-            face_for: 0,
             j: PhantomData,
         }
+    }
+
+    /// The X of the play in frame `f`: the one announced, 0 before that, or the one supposed for it
+    /// (CR 107.3a).
+    pub(crate) fn x_of(&mut self, f: FrameRef) -> u16 {
+        match self.supposed {
+            Some((at, x)) if at == f.at => x,
+            _ => self.read(f.at as usize + cast::X_AT, 2) as u16,
+        }
+    }
+
+    /// `body` with `x` supposed as the X of the play in frame `f`: what its own cost takes is that many.
+    pub(crate) fn supposing<R>(
+        &mut self,
+        f: FrameRef,
+        x: u16,
+        body: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        // Engine point (wrong): the search is asked with nothing of what X takes.
+        let x = x * u16::from(!gx_state::mutant::on("supposed-x-of-its-own-cost-unread"));
+        let was = self.supposed.replace((f.at, x));
+        let out = body(self);
+        self.supposed = was;
+        out
     }
 
     /// Emits `ev` with the staged payload.
@@ -431,7 +471,8 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         if (1..=r.n).contains(&n) { n } else { r.n }
     }
 
-    /// The layout's seat count N (zone numbering).
+    /// The layout's seat count N: what every zone number goes by, never [`Self::seats`], which a game of three
+    /// players has fewer of.
     pub fn layout_seats(&mut self) -> usize {
         self.g.regions().n
     }
@@ -661,6 +702,26 @@ fn dispatch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
+#[cold]
+#[inline(never)]
+fn redacted_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<Outcome, StepError> {
+    if cx.g.regions().control.depth == 0 {
+        return Err(StepError::NoGame);
+    }
+    if let Some(dec) = cx.decision()? {
+        return Ok(Outcome::Decision(dec));
+    }
+    Err(StepError::RedactedResolve)
+}
+
+#[cold]
+#[inline(never)]
+fn redacted_apply() -> Result<Outcome, StepError> {
+    Err(StepError::RedactedResolve)
+}
+
 /// Runs the top frame until a decision, the game's end, or a frame with no
 /// handler (04 "Algorithms"). The game's end is checked first, before a
 /// pending decision is returned (Neon-218 F4); with a decision pending it
@@ -674,7 +735,11 @@ pub fn step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     env: &mut Env<'_, C>,
 ) -> Result<Outcome, StepError> {
     let approx = env.mana_approx;
-    let r = run_step(&mut Ctx::<J, L, G, C>::new(g, d, log, env));
+    let r = if g.regions().control.flags & gx_state::event::emit::REDACTED_RESOLVE != 0 {
+        redacted_step(&mut Ctx::<J, L, G, C>::new(g, d, log, env))
+    } else {
+        run_step(&mut Ctx::<J, L, G, C>::new(g, d, log, env))
+    };
     let r = count(env, r);
     watch(g, d, env, &r, (false, approx));
     r
@@ -793,7 +858,9 @@ pub fn apply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     index: u16,
 ) -> Result<Outcome, StepError> {
     let approx = env.mana_approx;
-    let r = {
+    let r = if g.regions().control.flags & gx_state::event::emit::REDACTED_RESOLVE != 0 {
+        redacted_apply()
+    } else {
         let mut cx = Ctx::<J, L, G, C>::new(g, d, log, env);
         answer::answer_decision(&mut cx, tag, index).and_then(|()| run_step(&mut cx))
     };

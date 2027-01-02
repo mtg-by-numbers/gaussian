@@ -1,0 +1,43 @@
+# Two players each control a creature that gives theirs flying and bars it for the others (Oracle id
+# a5458de0-0f61-49a3-a013-d90f92559809): no creature has flying (ruling of 2014-02-01), whichever came first. With one of them gone the
+# creatures of the other's controller fly.
+scenario two-real-bans-of-two-players-leave-no-creature-flying
+cites 113.11
+source cr-rule 113.11
+seats 4
+format commander
+tag keyword multiplayer oracle layers
+engine-only "what flies is read from the state alone: the op only takes one of the two bans away"
+def "Wing Tyrant" oracle a5458de0-0f61-49a3-a013-d90f92559809
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Iron Bird" oracle aeb6cb00-e8bd-4610-aa39-29663d9c9160
+
+[setup]
+card p1 battlefield "Wing Tyrant" as @one
+card p1 battlefield "Moss Bear" as @a
+card p2 battlefield "Wing Tyrant" as @two
+card p2 battlefield "Red Giant" as @b
+card p3 battlefield "Iron Bird" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-keyword @one flying
+not-keyword @two flying
+not-keyword @a flying
+not-keyword @b flying
+not-keyword @c flying
+
+[actions]
+p1 op DESTROY @two
+
+[expect]
+has-keyword @one flying
+has-keyword @a flying
+not-keyword @b flying
+not-keyword @c flying

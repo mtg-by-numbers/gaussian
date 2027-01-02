@@ -1,0 +1,62 @@
+# Four seats. CR 603.3, 709.5e (ruling 2024-09-20): a real white Room
+# enchantment (Oracle id 68bb76af-f933-430a-a66a-fe4a7d6be4e0) triggers when
+# its {1}{W} left door is unlocked to return target creature card with mana
+# value 3 or less from its controller's graveyard to the battlefield. Casting
+# the {3}{W} right door leaves the left door locked; unlocking the left door
+# offers a mana-value-2 creature and an {X}{U} creature (X=0, MV 1) while
+# refusing a mana-value-6 creature, returning the chosen card to the
+# battlefield.
+scenario real-std-room-unlock-reanimate-mv3-creature-68bb76af-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger room unlock reanimate mana-value multiplayer
+def "Stand-in Room" oracle 68bb76af-f933-430a-a66a-fe4a7d6be4e0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wurm" oracle 03ad624e-71f6-4f72-8ce0-7700e83458d9
+def "Stand-in Skulker" oracle 6f498ff7-38c9-44ea-9cb5-994a003825ee
+
+[setup]
+card p1 hand "Stand-in Room" as @room
+card p1 graveyard "Stand-in Bear" as @mv2
+card p1 graveyard "Stand-in Skulker" as @mv1x
+card p1 graveyard "Stand-in Wurm" as @mv6
+mana p1 {4}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @room face 2 as half
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @room battlefield
+playable @room unlock-left
+
+[actions]
+p1 play @room unlock-left
+
+[expect]
+decision p1 choose
+offered target @mv2
+offered target @mv1x
+not-offered target @mv6
+
+[actions]
+p1 choose target @mv2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mv2 battlefield
+zone @mv6 graveyard

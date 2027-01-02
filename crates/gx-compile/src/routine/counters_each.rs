@@ -3,7 +3,8 @@
 //!
 //! | IR | Ops | CR |
 //! |---|---|---|
-//! | `AddCountersEach { on: a set, counter: k, count: p }` | `BATCH_OPEN`; per member `GET d, o, #p`, `ADD_COUNTERS o, #k, d`; `BATCH_CLOSE` | 122.1, 608.2f |
+//! | `AddCountersEach { on: a set, counter: k, count: n }` | `BATCH_OPEN`; per member `GET d, o, #p`, `ADD_COUNTERS o, #k, d`; `BATCH_CLOSE` | 122.1, 608.2f |
+//! | the same with `count: PowerOverBase` | per member `GET d, o, #power`, `BASE_PT b, o, #0`, `SUB d, d, b`, then the counters | 208.4b |
 //! | `AddCountersEach { on: the targets of one word, .. }` | the same, one arm per target register | 608.2b |
 //!
 //! The counters are staged in the one batch, so every number is read before the
@@ -15,29 +16,37 @@
 
 use super::{Compiled, Text, counter, members, resolve_obj};
 use crate::filter::Refusal;
-use gx_ir::effect::Counter;
+use gx_ir::effect::{Counter, OwnNumber};
 use gx_ir::filter::{ObjSet, Prop};
 
 /// Compiles `AddCountersEach { on, counter: k, count: p }`.
 pub(super) fn line(
     on: &ObjSet,
     k: Counter,
-    p: Prop,
+    n: OwnNumber,
     alone: bool,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let id = counter::of(k)?;
-    // Mutant: every object gets the power, not its own property.
-    let p = if crate::toggle::on("counters-each-as-power") {
-        Prop::Power
+    let id = counter::of(k, t.st)?;
+    // Mutant: every object gets the power, not its own number.
+    let n = if crate::toggle::on("counters-each-as-power") {
+        OwnNumber::Prop(Prop::Power)
     } else {
-        p
+        n
+    };
+    let (p, over) = match n {
+        OwnNumber::Prop(p) => (p, None),
+        OwnNumber::PowerOverBase => (Prop::Power, Some(t.reg()?)),
     };
     let code = super::arith::prop_code(p);
     let d = t.reg()?;
     let ops = |o: &str, lines: &mut Vec<String>| {
         lines.push(format!("GET r{d}, {o}, #{code}"));
+        if let Some(b) = over {
+            lines.push(format!("BASE_PT r{b}, {o}, #0"));
+            lines.push(format!("SUB r{d}, r{d}, r{b}"));
+        }
         lines.push(format!("ADD_COUNTERS {o}, #{id}, r{d}"));
     };
     if let Some(refs) = members::named(on) {

@@ -1,0 +1,62 @@
+# A real {4}{U} instant (Oracle id ad64b05a-4702-47ef-a81e-1b481e57ab55) costs {2} less to cast if its caster
+# controls at least two creatures that share a creature type (CR 205.3m), read as its total cost is determined (CR
+# 601.2f): two with no type in common do not do, whatever another player has. It puts a nonland permanent second
+# from the top of its owner's library.
+scenario an-instant-costs-less-while-two-creatures-of-its-caster-share-a-type
+cites 601.2f 118.7a 205.3m
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost reduce oracle
+def "Card A" oracle ad64b05a-4702-47ef-a81e-1b481e57ab55
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Forest A" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 hand "Bear" as @second
+card p1 battlefield "Bear"
+card p1 battlefield "Wurm"
+card p2 battlefield "Bear" x 2
+card p2 battlefield "Wurm" as @t
+card p2 battlefield "Forest A" as @land
+card p2 library "Filler Card" as @l1
+card p2 library "Filler Card" as @l2
+card p1 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_MANA p1 73984
+p1 op ADD_MANA p1 140544
+
+[expect]
+not-castable @spell
+
+[actions]
+p1 op MOVE @second battlefield
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+
+[expect]
+offered target @t
+offered target @second
+not-offered target @land
+
+[actions]
+p1 choose target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+library p2 @l1 @t @l2

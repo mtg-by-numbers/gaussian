@@ -28,6 +28,9 @@ group! {
     /// A commander's draw meets no 903.9b entry: it is drawn with no offer
     /// (CR 903.9b, 121.1).
     CommanderDrawUnheard,
+    /// A commander put into a library is offered the command zone again as its owner arranges the cards
+    /// (CR 401.4, 903.9b).
+    ArrangedCommanderAskedAgain,
     /// An owner's commanders tally their damage in one cell (CR 903.10a).
     CommanderDamageSummed,
     /// A multiplayer or Brawl game's first mulligan counts toward the
@@ -49,6 +52,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CommanderLifeTwenty, "commander-life-twenty"),
     (M::CommanderEntryLibraryOnly, "commander-entry-library-only"),
     (M::CommanderDrawUnheard, "commander-draw-unheard"),
+    (M::ArrangedCommanderAskedAgain, "arranged-commander-asked-again"),
     (M::CommanderDamageSummed, "commander-damage-summed"),
     (M::FirstMulliganCounted, "first-mulligan-counted"),
     (M::BrawlDamageLoses, "brawl-damage-loses"),
@@ -106,6 +110,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-commander-drawn-in-the-draw-step-is-offered-the-command-zone",
             "a-commander-among-several-drawn-cards-is-offered-the-command-zone",
+        ],
+    ),
+    (
+        M::ArrangedCommanderAskedAgain,
+        &["903.9b"],
+        &[
+            "a-real-commander-put-on-a-library-with-another-land-is-asked-about-once",
+            "a-real-commander-arranged-after-another-land-is-asked-about-once",
         ],
     ),
 ];

@@ -1,0 +1,44 @@
+scenario a-real-creature-from-the-graveyard-is-cast-for-another-cost-and-three-cards
+cites 118.9
+source cr-rule 118.9
+seats 4
+format commander
+tag cast
+def "Exiling Warlord" oracle 0177b410-b559-491f-b393-ac3ed774653c
+def "Drifting Wisp Stand-In" oracle 24d0f5e7-0d9e-4b76-900e-a7274e80312d
+def "Plain Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Exiling Warlord"
+card p1 graveyard "Drifting Wisp Stand-In" as @s
+card p1 graveyard "Plain Giant" as @a
+card p1 graveyard "Plain Giant" as @b
+card p1 graveyard "Plain Giant" as @c
+mana p1 {2}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @s grave-limited
+
+[actions]
+p1 cast @s as grave-limited
+
+[expect]
+decision p1 choose
+pool p1 0
+
+[actions]
+p1 choose @a
+p1 choose @b
+p1 choose @c
+
+[expect]
+zone @s stack
+zone @a exile
+zone @b exile
+zone @c exile

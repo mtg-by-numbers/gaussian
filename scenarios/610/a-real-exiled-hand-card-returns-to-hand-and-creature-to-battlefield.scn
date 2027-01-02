@@ -1,0 +1,72 @@
+scenario a-real-exiled-hand-card-returns-to-hand-and-creature-to-battlefield
+cites 610.3
+source cr-rule 610.3
+seats 4
+format commander
+tag trigger exile hand until oracle multiplayer
+def "Stand-in 64132f93" oracle 64132f93-66ac-4794-8c07-a88f9ed0e22b
+def "Stand-in Bruin" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Spark" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 hand "Stand-in 64132f93" as @source
+card p2 battlefield "Stand-in Bruin" as @bruin
+card p2 hand "Stand-in Spark" as @spark
+mana p1 {1}{W}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @source
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @source battlefield
+
+[actions]
+p1 choose target p2
+p1 choose target @bruin
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose yes
+offered choose no
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @spark
+offered choose @bruin
+not-offered choose done
+
+[actions]
+p1 choose @spark
+
+[expect]
+zone @spark exile
+zone @bruin battlefield
+
+[actions]
+p3 op DESTROY @source
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @source graveyard
+zone @spark hand
+zone @bruin battlefield

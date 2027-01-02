@@ -257,10 +257,10 @@ fn x_plus_a_constant_is_the_announced_x_and_the_constant() {
     assert!(f.reads_x());
 }
 
-/// CR 700.2a: a modal spell is judged mode by mode, which does not mask X, so
-/// a target that reads X refuses.
+/// CR 700.2a, 601.2b: a target of a mode of a spell may read X, for the modes and X are judged
+/// together (`gx-core` `feasible::x::of_modes`).
 #[test]
-fn a_modal_spell_target_reading_x_refuses() {
+fn a_modal_spell_target_reads_x() {
     let card = Card {
         types: vec![CardType::Instant],
         cost: Some(x_cost()),
@@ -282,8 +282,6 @@ fn a_modal_spell_target_reading_x_refuses() {
         })],
         ..Card::default()
     };
-    assert_eq!(
-        layout::compile(&card, &Subtypes::default()).unwrap_err(),
-        NUMBER
-    );
+    let row = layout::compile(&card, &Subtypes::default()).expect("compiles");
+    assert!(row.targets[0].filter.reads_x());
 }

@@ -1,0 +1,35 @@
+# A real creature (Oracle id a5e9142e) removes three of three +1/+1 counters and deals 3 damage to a player.
+# The number of counters is announced with the ability and can be no more than its source has (CR 601.2b,
+# 602.2b), and the effect reads that number (CR 608.2h).
+scenario a-real-creature-removes-x-counters-to-damage-a-player
+cites 602.2b 608.2h
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost counter x oracle multiplayer
+def "Stand-in Device A" oracle a5e9142e-76bf-40d4-aeaa-ffe197d38f25
+
+[setup]
+card p1 battlefield "Stand-in Device A" as @s counter +1/+1 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s x 3 target p3
+
+[expect]
+stats @s 2 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37

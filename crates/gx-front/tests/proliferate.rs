@@ -90,18 +90,25 @@ fn proliferate_once_lowers() {
     );
 }
 
-/// CR 701.34a: fixed counts 0..=8 unroll; dynamic or >8 counts refuse.
+/// CR 701.34a, 107.3, 608.2h: fixed counts 0..=8 unroll, a counted number repeats the one
+/// action, and more than eight printed times refuse.
 #[test]
-fn proliferate_fixed_times_unrolls_and_dynamic_refuses() {
+fn proliferate_fixed_times_unrolls_and_a_number_repeats() {
     let you = one("AbilityController");
     assert_eq!(
         body_effects(&spell(&proliferate(r#"{"kind":"Constant","args":2}"#, &you))),
         vec![Effect::Proliferate(PlayerRef::You); 2]
     );
     assert_eq!(body_effects(&spell(&proliferate(r#"{"kind":"Constant","args":0}"#, &you))), vec![]);
-    for bad in [r#"{"kind":"Constant","args":9}"#, r#"{"kind":"AnnouncedX"}"#] {
-        assert_eq!(lower::lower(&face_rec(&spell(&proliferate(bad, &you)))).unwrap_err(), "shape:proliferate times");
-    }
+    let nine = r#"{"kind":"Constant","args":9}"#;
+    let got = lower::lower(&face_rec(&spell(&proliferate(nine, &you))));
+    assert_eq!(got.unwrap_err(), "shape:proliferate times");
+    let x = body_effects(&spell(&proliferate(r#"{"kind":"AnnouncedX"}"#, &you)));
+    let [Effect::Repeat(n, body)] = x.as_slice() else {
+        panic!("one repeat: {x:?}");
+    };
+    assert!(!matches!(n, gx_ir::value::Value::Fixed(_)), "{n:?}");
+    assert_eq!(body, &vec![Effect::Proliferate(PlayerRef::You)]);
 }
 
 /// CR 701.34a: an actor that is not one player is a shape this does not

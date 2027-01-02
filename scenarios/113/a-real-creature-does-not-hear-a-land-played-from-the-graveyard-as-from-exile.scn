@@ -1,0 +1,29 @@
+# Four seats. A land played from the graveyard is none from exile: the creature (65d4ebdb) makes no Thopter.
+scenario a-real-creature-does-not-hear-a-land-played-from-the-graveyard-as-from-exile
+cites 113.3c
+source cr-rule 113.3c
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Digger" oracle 4f819ba4-52ef-4fdd-8e4c-5ae3b2f44db5
+def "Card Thop" oracle 65d4ebdb-8757-4e5e-9411-d78597e20d57
+def "Card Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card Thop" as @c
+card p1 battlefield "Card Digger" as @d
+card p1 graveyard "Card Wood" as @g
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @g
+
+[expect]
+zone @g battlefield
+stack 0
+tokens p1 0 creature

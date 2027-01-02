@@ -1,0 +1,52 @@
+# The Aura token that a real creature (Oracle id 64c986f0-e786-419c-9b51-8c316c8fae0e) makes is on p2's creature, which attacks p1, the Aura's controller, and is destroyed while the trigger waits. It was attacking no opponent of p1 as it left, so its controller loses 2 life (CR 608.2h).
+scenario a-real-aura-drains-for-a-destroyed-creature-that-attacked-its-controller
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag combat trigger token attach lki oracle multiplayer
+def "Stand-in Obligator" oracle 64c986f0-e786-419c-9b51-8c316c8fae0e
+def "Ash Bear" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+
+[setup]
+card p1 battlefield "Stand-in Obligator" as @scriv
+card p2 battlefield "Ash Bear" as @host
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @scriv p4
+p1 choose target @host
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @host p1
+p1 op DESTROY @host
+
+[expect]
+stack 1
+zone @host graveyard
+life p2 40
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+life p2 38

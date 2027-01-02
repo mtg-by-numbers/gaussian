@@ -38,7 +38,7 @@ fn any_text<P: Program + ?Sized>(
     asks: fn(&[gx_prog::op::d02_ir_program_filters::Op]) -> bool,
 ) -> bool {
     p.card_masks().is_some()
-        && (0..=u16::MAX).any(|r| {
+        && p.some_routine(&mut |r| {
             p.spell_by_routine(r).is_some_and(|s| asks(s.ops))
                 || p.ability_by_routine(r).is_some_and(|a| asks(a.effect.ops))
                 || p.trigger_by_routine(r).is_some_and(|t| asks(t.effect.ops))
@@ -94,7 +94,7 @@ pub trait Program {
     }
     /// Whether some card has an aftermath half (CR 702.127a); false by default.
     #[rustfmt::skip]    fn has_aftermath(&self) -> bool { false }
-    /// Whether some card has a coin or die replacement or trigger (CR 705.3, 706.2); false by default.
+    /// Whether some card has a coin or die replacement, or is a stub that hears one (CR 705.3, 706.2); false by default.
     #[rustfmt::skip]    fn has_chance_rows(&self) -> bool { false }
     /// The loop fingerprint's tally caps (04 "Loop detection"); masked by default.
     fn tally_clamp(&self) -> &gx_prog::spell::tally::Clamp {
@@ -206,6 +206,12 @@ pub trait Program {
         }
         out
     }
+    /// The one subtype id a permanent face down with profile `profile` has ([`face_down`], CR 708.2), or `0`.
+    /// None by default.
+    fn face_down_subtype(&self, profile: u8) -> u16 {
+        let _ = profile;
+        0
+    }
     /// Triggered ability `i` of face `face` of card `card`, in printed
     /// order (08; `trig_index` and the observe step). None by default.
     fn trigger(&self, card: u16, face: u8, i: u8) -> Option<gx_prog::spell::Trigger<'_>> {
@@ -264,6 +270,11 @@ pub trait Program {
     /// CR 614.1c, 614.12). False by default, so entering pays one flag test
     /// per batch when no card grants them.
     fn has_entry_grants(&self) -> bool {
+        false
+    }
+    /// Whether some face carries an entry grant that works from its owner's
+    /// graveyard (CR 113.6b, 614.1c): a program without one walks no graveyard.
+    fn has_yard_entry_grants(&self) -> bool {
         false
     }
     /// The entering-counter grants face `face` of card `card` applies to
@@ -391,7 +402,7 @@ pub trait Program {
     fn hand_abilities(&self, _: u16, _: u8) -> u8 {
         0
     }
-    /// Printed ability kinds of a face in any zone (`atom::printed` bits, CR 702.29b, 702.77b). 0 by default.
+    /// Printed ability kinds of a face in any zone (`atom::printed::{CYCLING, REINFORCE}`, CR 702.29b, 702.77b), and `ANY` for a face with an ability (113.1a). 0 by default.
     fn printed_abilities(&self, _: u16, _: u8) -> u8 {
         0
     }
@@ -399,8 +410,13 @@ pub trait Program {
     fn has_graveyard_abilities(&self) -> bool {
         false
     }
-    /// Whether some trigger works from its owner's graveyard (CR 113.6b;
-    /// [`trigger_zone`](Self::trigger_zone) 2). False by default.
+    /// Whether some static gives a card in a hand an ability that works there (CR 113.10, 702.29a):
+    /// [`has_hand_abilities`](Self::has_hand_abilities) says so too. False by default.
+    fn gives_hand_abilities(&self) -> bool {
+        false
+    }
+    /// Whether some trigger works from its owner's graveyard or from exile (CR 113.6b;
+    /// [`trigger_zone`](Self::trigger_zone) 2 and 6). False by default.
     fn has_graveyard_triggers(&self) -> bool {
         false
     }
@@ -462,6 +478,11 @@ pub trait Program {
     }
     /// Whether some card has plot (CR 702.170a). False by default.
     fn has_plot(&self) -> bool {
+        false
+    }
+    /// Whether some card has a rule about plot and the top card of a library
+    /// ([`gx_prog::player_rule::kind::PLOTS_TOP`]). False by default.
+    fn plots_from_top(&self) -> bool {
         false
     }
     /// Card `card`'s plot cost (CR 702.170a). None by default.
@@ -562,20 +583,40 @@ pub trait Program {
         let _ = (card, face);
         &[]
     }
+    /// The place of the `n`-th cost that a permission of the program asks for beside a spell's own
+    /// (`gx_prog::casting::added_at`; CR 118.8). `None` by default.
+    fn added_cost(&self, n: u8) -> Option<(u16, u8, u8)> {
+        let _ = n;
+        None
+    }
     /// Whether any mana a program produces carries a restriction on how it
     /// may be spent (CR 106.12). False by default.
     fn has_restricted_mana(&self) -> bool {
         false
     }
-    /// The restricted-mana spell subtypes (CR 106.6, 205.3), at most 64: a unit
-    /// of class `64 + k` pays only a spell with subtype `mana_subtypes()[k]`
-    /// (`gx-core::control::admit`). Empty by default.
-    fn mana_subtypes(&self) -> &[u16] {
+    /// What restricted mana may be spent on (CR 106.6), at most 64 rows: a unit of class `64 + k` pays only
+    /// what row `k` says (`gx-core::control::admit`). Empty by default.
+    fn mana_only(&self) -> &[gx_prog::mana_only::Row] {
         &[]
+    }
+    /// Whether some row of [`mana_only`](Self::mana_only) may pay for one copy of a card and not for another
+    /// (`gx_prog::mana_only::Row::tells_copies_apart`), read once with the environment.
+    fn mana_tells_copies_apart(&self) -> bool {
+        (self.mana_only().iter()).any(gx_prog::mana_only::Row::tells_copies_apart)
     }
     /// The mana riders (CR 106.6, 603.7a), at most 128: a unit of class `0x80 | row`
     /// pays anything and does what the row says (`gx_prog::mana_rider`).
     fn mana_riders(&self) -> &[gx_prog::mana_rider::Row] {
+        &[]
+    }
+    /// The rare counter names the program's cards use (`gx_ir::effect::RARE_COUNTERS` indexes): name `k` of them has
+    /// the counter-pool id `RARE_PLACES[k]` (CR 122.1). Empty by default.
+    fn rare_counters(&self) -> &[u8] {
+        &[]
+    }
+    /// The questions the program's cards ask about where mana came from ("mana from a Treasure was spent"), at
+    /// most [`gx_prog::mana_rider::SOURCES`]: question `k` is what the source must be. Empty by default.
+    fn mana_sources(&self) -> &[gx_prog::filter::Filter] {
         &[]
     }
     /// Whether any static or effect changes a rule of the game ([`layer::RULES`]
@@ -612,6 +653,12 @@ pub trait Program {
     fn has_player_rules(&self) -> bool {
         false
     }
+    /// Whether some card has a rule that limits a search to the top cards of a
+    /// library ([`gx_prog::player_rule::kind::SEARCH_TOP`], CR 701.23, 614.1a): asked once
+    /// per program; a search asks nothing of the rules when false. False by default.
+    fn has_search_top(&self) -> bool {
+        false
+    }
     /// Whether some routine gives a seat a rule for the turn (`GRANT_RULE`,
     /// CR 611.2a): the readers of `marks::link::TURN_RULE` read nothing when false.
     fn has_turn_rules(&self) -> bool {
@@ -622,6 +669,10 @@ pub trait Program {
     fn has_play_permits(&self) -> bool {
         false
     }
+    /// Whether any face has a rule of [`gx_prog::player_rule::kind::LOYALTY_GRANT`] (CR 606.3): asked only when a
+    /// loyalty ability is out of time or used. False by default.
+    #[rustfmt::skip]
+    fn has_loyalty_grants(&self) -> bool { false }
     /// Whether any face has a retained-mana rule (CR 500.5). False by default.
     #[rustfmt::skip]
     fn has_retain_mana(&self) -> bool { false }
@@ -636,6 +687,11 @@ pub trait Program {
     fn has_spell_copy(&self) -> bool {
         false
     }
+    /// Whether `is` holds for some routine id that this program has a spell, an activated or a triggered
+    /// ability for. By default every id there is gets asked; a program that knows its own asks only those.
+    fn some_routine(&self, is: &mut dyn FnMut(u16) -> bool) -> bool {
+        (0..=u16::MAX).any(is)
+    }
     /// Whether some text has a player choose a source of damage (CR 609.7a): a card's own, or that of
     /// an ability it gives another object (CR 113.10). By default read off every routine, since an ability
     /// that is given is served by its routine only: asked once, for [`Self::rare`]. False for a program
@@ -643,10 +699,53 @@ pub trait Program {
     fn has_source_pick(&self) -> bool {
         any_text(self, gx_prog::op::picks_source)
     }
+    /// Whether some text exiles cards that it or another of its object's refers to (CR 607.2a), or some craft
+    /// ability those that its back face may refer to (CR 702.167c); asked once, for [`Self::rare`].
+    fn links_cards(&self) -> bool {
+        let craft = |l: &gx_prog::spell::Leg| gx_prog::spell_legs::crafts(l.kind);
+        any_text(self, gx_prog::op::links_cards)
+            || self.card_masks().is_some()
+                && self.some_routine(&mut |r| {
+                    self.ability_by_routine(r)
+                        .is_some_and(|a| a.costs.iter().any(craft))
+                })
+    }
     /// Whether some ability makes an effect for as long as its source remains tapped, controlled or phased
     /// in (CR 611.2b), a given ability included; asked once, for [`Self::rare`].
     fn has_source_while(&self) -> bool {
+        let held =
+            |p: &gx_prog::side::Permit| p.until == gx_prog::side::until::ITS_EXILER_IS_CONTROLLED;
         any_text(self, |ops| gx_prog::op::while_source(ops) != 0)
+            || (0..).map_while(|i| self.permit(i)).any(held)
+    }
+    /// Whether some delayed triggered ability, or some text that follows damage or a draw an effect changed
+    /// (CR 615.5), reads its source (CR 603.7d, 608.2h), a given ability included; asked once, for [`Self::rare`].
+    fn has_delayed_source(&self) -> bool {
+        let reads = |r: u16, ops: &[gx_prog::op::d02_ir_program_filters::Op]| {
+            gx_prog::delayed::made_by(ops)
+                .filter_map(|k| self.part(r, k))
+                .filter_map(|p| self.trigger_by_routine(u16::try_from(p.arg).ok()?))
+                .any(|t| gx_prog::delayed::reads_source(&t.effect))
+        };
+        let text = |s: &gx_prog::repl::body::Step| {
+            s.act == gx_prog::repl::body::act::RUN
+                && self
+                    .trigger_by_routine(s.what)
+                    .is_some_and(|t| gx_prog::delayed::reads_source(&t.effect))
+        };
+        self.card_masks().is_some()
+            && ((0..=u8::MAX)
+                .map_while(|k| self.repl_body(k))
+                .any(|b| b.steps.iter().any(text))
+                || self.some_routine(&mut |r| {
+                    self.spell_by_routine(r).is_some_and(|s| reads(r, s.ops))
+                        || self
+                            .ability_by_routine(r)
+                            .is_some_and(|a| reads(r, a.effect.ops))
+                        || self
+                            .trigger_by_routine(r)
+                            .is_some_and(|t| reads(r, t.effect.ops))
+                }))
     }
     /// The player rules of face `face` of card `card` (CR 402.2, 305.2,
     /// 601.3e, 702.11c). Empty by default.
@@ -654,11 +753,12 @@ pub trait Program {
         let _ = (card, face);
         &[]
     }
-    /// Whether face `face` of card `card` can't be countered (CR 101.2): a
-    /// property of the card, not of a player, read by the `COUNTER` op. False by default.
-    fn cant_be_countered(&self, card: u16, face: u8) -> bool {
+    /// The condition while which face `face` of card `card` can't be countered (CR 101.2, 611.3a),
+    /// `Cond::NONE` for always: a property of the card, not of a player, read by the `COUNTER` op. None by
+    /// default.
+    fn cant_be_countered(&self, card: u16, face: u8) -> Option<&gx_prog::spell::Cond> {
         let _ = (card, face);
-        false
+        None
     }
     /// Whether the triggered ability of routine `routine` can't be countered (CR 603.1a).
     fn trigger_cant_be_countered(&self, routine: u16) -> bool {
@@ -670,9 +770,19 @@ pub trait Program {
     fn creature_rank(&self, _id: u16) -> u8 {
         0
     }
+    /// The bits of the class byte of `mana::OF_TYPE` mana, beside the rank, that say which questions of
+    /// [`Self::mana_sources`] its source passed (CR 106.3), 0 for none.
+    fn typed_mana_asks(&self) -> u8 {
+        0
+    }
     /// Whether any mana is limited to the type its source chose (`mana::OF_TYPE`).
     fn chosen_type_mana(&self) -> bool {
         false
+    }
+    /// What the mana limited to the type its source chose is for, at most three rows
+    /// (`mana::typed_row`, CR 106.6).
+    fn typed_mana(&self) -> &[gx_prog::mana_only::Typed] {
+        &[]
     }
     /// Whether subtype `id` is a creature type for changeling and
     /// `ALL_CREATURE_TYPES` (CR 205.3m, 702.73a). Consults [`Self::subtype_types`]
@@ -735,6 +845,11 @@ pub trait Program {
     fn has_trigger_again(&self) -> bool {
         false
     }
+    /// Whether any effect a card makes is a made trigger rule (CR 603.2d, 611.2b): the trigger path
+    /// asks this once per program and scans records only when true. False by default.
+    fn has_made_trigger_rule(&self) -> bool {
+        false
+    }
     /// Extra-trigger ability `k` of face `face` of card `card` (CR 603.2d),
     /// in printed order; None past the last. None by default.
     fn trigger_again(&self, card: u16, face: u8, k: u8) -> Option<gx_prog::again::Again> {
@@ -749,15 +864,17 @@ pub trait Program {
     fn name_count(&self) -> u32 {
         0
     }
-    /// Whether some card has mutate (CR 702.140a). False by default.
-    fn has_mutate(&self) -> bool {
-        false
+    /// The printed face of the card with name `id`, one of [`Program::choosable_names`] or
+    /// `1..=name_count`: what "a nonland card name" is read against (CR 201.4a). `None` for an id
+    /// that is no card's name; by default the face of card `id`.
+    fn named_face(&self, id: u32) -> Option<Face> {
+        u16::try_from(id).ok().map(|card| self.face(card, 0))
     }
-    /// The mutate target filter of `card` (CR 702.140a: a non-Human
-    /// creature with the same owner); None by default.
-    fn mutate_target(&self, card: u16) -> Option<&gx_prog::filter::Filter> {
-        let _ = card;
-        None
+    /// The name entry `number` of `1..=name_count` stands for (CR 201.2a, 201.4): the number itself, but
+    /// for a card whose name an earlier card of the program has too it is that one's id, the only id an
+    /// object of the name has.
+    fn numbered_name(&self, number: u32) -> u32 {
+        number
     }
     /// Copy-exception template `id` (11 "Patch"; CR 707.9b).
     /// [`gx_prog::copy::CopyExcept::NONE`] by default.
@@ -774,6 +891,12 @@ pub trait Program {
     /// tally id `gx_prog::spell::tally::WATCH_FROM + k`, written by gx-core's
     /// `act` beside a batch's moves. Empty by default.
     fn history_watches(&self) -> &[gx_prog::spell::tally::Watch] {
+        &[]
+    }
+    /// What the seats' rows keep of earlier turns (CR 500.1): row `k` is tally id
+    /// `gx_prog::spell::tally::KEPT_FROM + k`, written by gx-core's `control::turn` as a turn
+    /// begins. Empty by default.
+    fn history_kept(&self) -> &[gx_prog::spell::tally::Kept] {
         &[]
     }
     program::dungeon::items!();

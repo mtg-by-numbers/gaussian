@@ -1,0 +1,78 @@
+# CR 608.2h, 602.2b, 707.10. The artifact with Oracle id bbf9494c copies an ability that was countered and whose cost
+# exiled an artifact card. That card left exile before the ability did: the copy still makes two tokens that are
+# copies of it as it last existed there. A creature with a trigger of its own dies as the copy is made: what is known
+# of it stands beside what is known of the card.
+scenario a-real-countered-ability-is-copied-with-the-card-its-cost-exiled
+cites 707.10 608.2h 602.2b
+source cr-rule 707.10
+seats 4
+format commander
+tag trigger activate copy stack oracle multiplayer
+def "Card A" oracle bbf9494c-c4bb-4d36-98fe-8387846b342e
+def "Card K" oracle add020f8-a6ae-4ce1-8d4e-f48f3fd14767
+def "Card E" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Card C" oracle b8fe20ee-d52d-4494-acf4-202808a2a22d
+def "Card D" oracle 0e0d40a6-e0a4-4fb2-be72-314f7d66b7eb
+
+[setup]
+card p1 battlefield "Card D" as @d
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card K" as @k
+card p1 graveyard "Card E" as @e
+card p2 hand "Card C" as @c
+mana p2 {1}{U}
+await-ability @one @k
+mana p1 {4}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @k ability 1
+p1 choose 2
+p1 choose @e
+[expect]
+zone @e exile
+stack 2
+
+[actions]
+p1 op MOVE @e graveyard
+p1 pass
+p2 cast @c target @one
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+zone @e graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DESTROY @d
+p1 choose yes
+[expect]
+tokens p1 0 artifact
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+life p1 42
+tokens p1 2 creature
+tokens p1 2 artifact
+zone @e graveyard
+stack 0

@@ -1,5 +1,5 @@
-//! CR 702.33a, 118.3: a kicker whose cost sacrifices permanents compiles to one
-//! `KICK` record that carries the sacrifice as its `alt` leg, and every release
+//! CR 702.33a, 118.3: a kicker whose cost has a part that is no mana compiles to one
+//! `KICK` record that carries the part as its `alt` leg, and every release
 //! face the front lowers to `Casting::KickerCost` compiles. Skips, saying so,
 //! when the release is absent.
 
@@ -73,12 +73,19 @@ fn other_shapes_are_refused_by_name() {
     );
     assert_eq!(
         compiled(vec![CostPart::Tap]).err().as_deref(),
-        Some("engine:kicker non-mana cost")
+        Some("engine:cost part tap")
     );
 }
 
+/// Whether a cast can pay the cost: beside mana that nobody helps to pay, one part.
+fn paid(c: &Cost) -> bool {
+    let helped = |p: &CostPart| matches!(p, CostPart::Helped { .. });
+    let others = c.parts.iter().filter(|p| !matches!(p, CostPart::Mana(_)));
+    others.count() == 1 && !c.parts.iter().any(helped)
+}
+
 #[test]
-fn every_release_sacrifice_kicker_compiles() {
+fn every_release_kicker_with_one_such_part_compiles() {
     let Some(dir) = ogram::default_dir() else {
         println!("kicker-cost: SKIP: {}", ogram::ABSENT);
         return;
@@ -88,11 +95,12 @@ fn every_release_sacrifice_kicker_compiles() {
     let st = Subtypes::default();
     let (mut found, mut compiled) = (0usize, 0usize);
     for l in cards.iter() {
+        st.next_judged();
         let has = l
             .card
             .abilities
             .iter()
-            .any(|a| matches!(a, Ability::Casting(c) if matches!(**c, Casting::KickerCost(_))));
+            .any(|a| matches!(a, Ability::Casting(c) if matches!(&**c, Casting::KickerCost(k) if paid(k))));
         if !has {
             continue;
         }
@@ -113,15 +121,16 @@ fn every_release_sacrifice_kicker_compiles() {
             row.casting
                 .records
                 .iter()
-                .any(|r| r.kicker() && matches!(r.alt.kind, leg::SACRIFICE | leg::TAP_UNTAPPED)),
-            "{}: no sacrifice or tap kick record",
+                // With a reduction for it, it is one way of a cost choice (CR 601.2f).
+                .any(|r| (r.kicker() || r.cheaper()) && r.alt.kind != 0),
+            "{}: no kick record with the part",
             l.oracle_id
         );
         compiled += 1;
     }
     println!("kicker-cost: faces {found}, compiled {compiled}");
-    assert!(found > 0, "no release face lowers a sacrifice kicker");
-    assert!(compiled > 0, "no sacrifice kicker face compiles");
+    assert!(found > 0, "no release face lowers such a kicker");
+    assert!(compiled > 0, "no face with such a kicker compiles");
 }
 
 fn entwine_card(parts: Vec<CostPart>, modal: bool) -> Card {
@@ -154,8 +163,11 @@ fn entwine_mana_and_sacrifice_compile_and_refuse_invalid_shapes() {
         pips: [0, 0, 0, 0, 1, 0],
         ..ManaCost::default()
     };
-    let row = layout::compile(&entwine_card(vec![CostPart::Mana(mana)], true), &Subtypes::default())
-        .expect("mana entwine compiles");
+    let row = layout::compile(
+        &entwine_card(vec![CostPart::Mana(mana)], true),
+        &Subtypes::default(),
+    )
+    .expect("mana entwine compiles");
     let [rec] = row.casting.records.as_slice() else {
         panic!("expected 1 casting record");
     };
@@ -165,8 +177,11 @@ fn entwine_mana_and_sacrifice_compile_and_refuse_invalid_shapes() {
     assert_eq!(rec.alt.kind, 0);
     assert_eq!(row.identity & (1 << 4), 1 << 4, "green pip in identity");
 
-    let row = layout::compile(&entwine_card(vec![sacrifice(3)], true), &Subtypes::default())
-        .expect("sacrifice entwine compiles");
+    let row = layout::compile(
+        &entwine_card(vec![sacrifice(3)], true),
+        &Subtypes::default(),
+    )
+    .expect("sacrifice entwine compiles");
     let [rec] = row.casting.records.as_slice() else {
         panic!("expected 1 casting record");
     };
@@ -175,9 +190,12 @@ fn entwine_mana_and_sacrifice_compile_and_refuse_invalid_shapes() {
     assert_eq!(rec.pips, [0; 8]);
 
     assert_eq!(
-        layout::compile(&entwine_card(vec![sacrifice(2)], false), &Subtypes::default())
-            .err()
-            .as_deref(),
+        layout::compile(
+            &entwine_card(vec![sacrifice(2)], false),
+            &Subtypes::default()
+        )
+        .err()
+        .as_deref(),
         Some("engine:entwine")
     );
     assert_eq!(
@@ -187,8 +205,10 @@ fn entwine_mana_and_sacrifice_compile_and_refuse_invalid_shapes() {
         Some("engine:entwine cost")
     );
     let mut dup = entwine_card(vec![sacrifice(1)], true);
-    dup.abilities
-        .insert(0, Ability::Casting(Box::new(Casting::Kicker(vec![(None, 1)]))));
+    dup.abilities.insert(
+        0,
+        Ability::Casting(Box::new(Casting::Kicker(vec![(None, 1)]))),
+    );
     assert_eq!(
         layout::compile(&dup, &Subtypes::default()).err().as_deref(),
         Some("engine:entwine")

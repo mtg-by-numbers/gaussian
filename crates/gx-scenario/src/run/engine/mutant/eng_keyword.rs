@@ -22,6 +22,9 @@ group! {
     /// target after it would be chosen, so it offers nothing when that one has no
     /// candidate (CR 702.33g, 601.2c).
     UnkickedLookaheadReadsKickedTarget,
+    /// A kicked divided spell still checks its unkicked-only target when listed (CR 601.2b, 601.2c,
+    /// 702.33d).
+    DividedKickedChecksUnkickedTarget,
     /// A gift promise whose required gift-only target has no legal candidate is
     /// still offered (CR 702.174m, 601.2c, 734.1).
     GiftDeadEndUnchecked,
@@ -52,6 +55,8 @@ group! {
     /// "If its evoke cost was paid" holds for a permanent cast for its mana
     /// cost, so it is sacrificed (CR 702.74a, 603.4).
     AltPaidCondIgnored,
+    /// A spell cast from a graveyard by its own permission is not known as that (wrong, CR 601.3).
+    OwnYardCastNotMarked,
     /// A card in its owner's graveyard lists no trigger, so a trigger that
     /// says it works there never triggers (CR 113.6b).
     GraveyardTriggerUnlisted,
@@ -94,6 +99,16 @@ group! {
     NinjutsuSourceUnrevealed,
     /// A ninjutsu card stays shown after its ability leaves the stack (CR 702.49b).
     NinjutsuRevealPersists,
+    /// A card shown for two abilities from the hand is hidden as the first of them leaves the stack
+    /// (CR 602.2a, 701.20a).
+    FirstAbilityHidesTheCard,
+    /// A copy of the ability a card in hand was shown for shows it on (CR 602.2a, 707.10).
+    CopiedAbilityShowsTheCard,
+    /// A card in hand shown for an ability stays shown when the turn ends with that ability on the stack
+    /// (CR 701.20a, 725.1b).
+    EndedTurnLeavesTheCardShown,
+    /// The mana value of a spell stops at 255, whatever its X (CR 202.3e).
+    ManaValueStopsAt255,
     /// Umbra armor's replacement-destroyed Aura is collected into a `MOVE_SET`
     /// destroy batch as if it were an original member (CR 702.89a, 608.2c).
     UmbraAuraCountedInBatch,
@@ -103,6 +118,9 @@ group! {
     /// `MOVE_SET` with `Cause::Discard` drops discarded members that a
     /// replacement exiled (CR 701.50a, 702.35a).
     DiscardBatchDropsRedirected,
+    /// The card an effect put into a graveyard is not found where a replacement put it instead (CR
+    /// 400.7j, 614.6).
+    FoundInPublicIsDropped,
     /// An ability a permanent gives to the spells cast keeps the permanent as
     /// its source instead of the spell (CR 113.7, 702.85a).
     GivenAbilitySourceIsTheGiver,
@@ -117,6 +135,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::KickDeadEndUnchecked, "kick-dead-end-unchecked"),
     (M::KickDeadEndReadsNoTargets, "kick-dead-end-reads-no-targets"),
     (M::UnkickedLookaheadReadsKickedTarget, "unkicked-lookahead-reads-kicked-target"),
+    (M::DividedKickedChecksUnkickedTarget, "divided-kicked-checks-unkicked-target"),
     (M::GiftDeadEndUnchecked, "gift-dead-end-unchecked"),
     (M::NoRegenShieldApplies, "no-regen-shield-applies"),
     (M::RegenerationBanUnread, "regeneration-ban-unread"),
@@ -127,6 +146,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OwnCastStackRowUnlisted, "own-cast-stack-row-unlisted"),
     (M::CastSpellNotANewSource, "cast-spell-not-a-new-source"),
     (M::AltPaidCondIgnored, "alt-paid-cond-ignored"),
+    (M::OwnYardCastNotMarked, "own-yard-cast-not-marked"),
     (M::GraveyardTriggerUnlisted, "graveyard-trigger-unlisted"),
     (M::AltRiderIgnoresPayment, "alt-rider-ignores-payment"),
     (M::AltHasteIgnored, "alt-haste-ignored"),
@@ -143,9 +163,14 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CommandAbilityHandOnly, "command-ability-hand-only"),
     (M::NinjutsuSourceUnrevealed, "ninjutsu-source-unrevealed"),
     (M::NinjutsuRevealPersists, "ninjutsu-reveal-persists"),
+    (M::FirstAbilityHidesTheCard, "first-ability-hides-the-card"),
+    (M::CopiedAbilityShowsTheCard, "copied-ability-shows-the-card"),
+    (M::EndedTurnLeavesTheCardShown, "ended-turn-leaves-the-card-shown"),
+    (M::ManaValueStopsAt255, "mana-value-stops-at-255"),
     (M::UmbraAuraCountedInBatch, "umbra-aura-counted-in-batch"),
     (M::DestroyBatchDropsRedirected, "destroy-batch-drops-redirected"),
     (M::DiscardBatchDropsRedirected, "discard-batch-drops-redirected"),
+    (M::FoundInPublicIsDropped, "found-in-public-is-dropped"),
     (M::SacrificeBatchDropsRedirected, "sacrifice-batch-drops-redirected"),
     (M::GivenAbilitySourceIsTheGiver, "given-ability-source-is-the-giver"),
 ];
@@ -159,7 +184,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::UnkickedAnnouncesKickedTarget,
         &["702.33g", "601.4"],
-        &["an-unkicked-spell-announces-no-kicked-only-target"],
+        &[
+            "an-unkicked-spell-announces-no-kicked-only-target",
+            "a-real-exile-spell-takes-a-creature-only-if-it-was-kicked",
+        ],
     ),
     (
         M::UnkickedAnnouncesKickedTarget,
@@ -251,6 +279,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-evoke-creature-cast-for-its-mana-cost-stays"],
     ),
     (M::AltPaidCondIgnored, &["702.152a"], &["a-real-blitz-creature-cast-for-its-mana-cost-dies-without-a-draw"]),
+    (M::OwnYardCastNotMarked, &["614.1c"], &["a-real-creature-cast-from-a-graveyard-by-its-own-permission-enters-with-a-counter", "a-real-creature-cast-from-a-graveyard-by-its-own-permission-is-exiled-when-it-dies"]),
+    (M::AltPaidCondIgnored, &["614.1c"], &["a-real-creature-cast-from-a-graveyard-by-its-own-permission-enters-with-a-counter", "a-real-creature-cast-from-a-graveyard-by-another-permission-has-no-counter-of-its-own"]),
     (M::AltPaidCondIgnored, &["702.137a"], &["a-real-spectacle-creature-triggers-only-when-cast-for-its-spectacle-cost"]),
     (M::AltRiderIgnoresPayment, &["702.109a"], &["a-real-dash-creature-cast-for-its-mana-cost-stays"]),
     (M::AltRiderIgnoresPayment, &["702.185a"], &["a-real-warp-creature-cast-for-its-mana-cost-stays"]),
@@ -291,13 +321,43 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::NinjutsuSourceUnrevealed,
-        &["702.49b"],
-        &["a-real-ninjutsu-card-is-shown-while-its-ability-is-on-the-stack"],
+        &["702.49b", "113.6b"],
+        &[
+            "a-real-ninjutsu-card-is-shown-while-its-ability-is-on-the-stack",
+            "a-real-land-is-put-from-the-hand-for-a-returned-creature",
+        ],
     ),
     (
         M::NinjutsuRevealPersists,
         &["702.49b"],
         &["a-real-ninjutsu-card-is-shown-while-its-ability-is-on-the-stack"],
+    ),
+    (
+        M::FirstAbilityHidesTheCard,
+        &["402.3", "702.49b"],
+        &[
+            "a-real-card-shown-for-two-abilities-stays-shown-until-the-last-leaves",
+            "a-real-ninjutsu-card-stays-shown-when-one-of-its-two-abilities-is-countered",
+        ],
+    ),
+    (
+        M::CopiedAbilityShowsTheCard,
+        &["402.3"],
+        &["a-real-card-shown-for-an-ability-is-hidden-while-only-its-copy-waits"],
+    ),
+    (
+        M::EndedTurnLeavesTheCardShown,
+        &["402.3"],
+        &["a-real-card-shown-for-an-ability-is-hidden-as-the-turn-ends"],
+    ),
+    (
+        M::ManaValueStopsAt255,
+        &["202.3e", "107.3"],
+        &[
+            "a-real-trigger-deals-damage-of-a-mana-value-over-255",
+            "a-real-token-has-the-size-of-a-mana-value-over-255",
+            "a-real-total-of-mana-values-has-one-over-255",
+        ],
     ),
     (
         M::AltHasteIgnored,
@@ -346,6 +406,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["redirected-destruction-still-counts-as-destroyed-this-way"],
     ),
     (
+        M::FoundInPublicIsDropped,
+        &["607.2a", "400.7j"],
+        &["a-real-artifact-reads-the-card-it-put-into-the-graveyard-that-was-exiled-instead"],
+    ),
+    (
         M::DiscardBatchDropsRedirected,
         &["702.35a", "400.7j", "701.9c"],
         &[
@@ -370,6 +435,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-attack-sacrifice-exiled-by-a-replacement-still-gives-the-bonus",
         ],
     ),
+    (
+        M::DividedKickedChecksUnkickedTarget,
+        &["702.33d"],
+        &["a-real-kicked-divided-damage-lists-kicked-only-with-no-creatures"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -378,6 +448,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::KickDeadEndUnchecked, "gx-core::control::cast::announce"),
     (M::KickDeadEndReadsNoTargets, "gx-core::control::cast::announce"),
     (M::UnkickedLookaheadReadsKickedTarget, "gx-core::control::cast"),
+    (M::DividedKickedChecksUnkickedTarget, "gx-core::control::cast::modes"),
     (M::GiftDeadEndUnchecked, "gx-core::control::cast::announce"),
     (M::NoRegenShieldApplies, "gx-core::replace::regen"),
     (M::RegenerationBanUnread, "gx-core::replace::regen"),
@@ -388,6 +459,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OwnCastStackRowUnlisted, "gx-view::trig_index::stack_rows"),
     (M::CastSpellNotANewSource, "gx-view::trig_index::hear"),
     (M::AltPaidCondIgnored, "gx-core::trigger::cond"),
+    (M::OwnYardCastNotMarked, "gx-core::control::cast::origin"),
     (M::GraveyardTriggerUnlisted, "gx-view::trig_index::rebuild"),
     (M::AltRiderIgnoresPayment, "gx-core::control::cast::origin::rider"),
     (M::AltHasteIgnored, "gx-view::ce::riot"),
@@ -404,9 +476,14 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CommandAbilityHandOnly, "gx-core::control::activate::hand"),
     (M::NinjutsuSourceUnrevealed, "gx-core::control::activate::hand"),
     (M::NinjutsuRevealPersists, "gx-core::control::activate::hand"),
+    (M::FirstAbilityHidesTheCard, "gx-core::control::activate::hand"),
+    (M::CopiedAbilityShowsTheCard, "gx-core::control::activate::hand"),
+    (M::EndedTurnLeavesTheCardShown, "gx-core::exec::turns"),
+    (M::ManaValueStopsAt255, "gx-view::chars::base"),
     (M::UmbraAuraCountedInBatch, "gx-core::replace::regen"),
     (M::DestroyBatchDropsRedirected, "gx-core::exec::sets"),
     (M::DiscardBatchDropsRedirected, "gx-core::exec::sets"),
+    (M::FoundInPublicIsDropped, "gx-core::exec::sets"),
     (M::SacrificeBatchDropsRedirected, "gx-core::exec::sets"),
     (M::GivenAbilitySourceIsTheGiver, "gx-core::trigger::observe"),
 ];

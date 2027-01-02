@@ -1,0 +1,59 @@
+# The sorcery exiles itself with two scream counters. The first upkeep takes one off and nothing more happens; the second
+# takes the last one: the card goes to its owner's graveyard and each player's creature cards come back under their owners
+# (CR 603.4, 122.1, 400.7; rulings 2004-10-04, 2009-10-01).
+scenario a-real-eve-gives-back-every-creature-card-as-its-last-counter-goes
+cites 400.7
+source cr-rule 400.7
+seats 2
+format duel
+tag trigger exile counter oracle
+def "Late Eve" oracle ebed900f-6de3-4ae7-9795-fae34882298d
+def "Green Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "White Angel" oracle 4b7ac066-e5c7-43e6-9e7e-2739b24a905d
+def "Strike Down" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 hand "Late Eve" as @e
+card p1 graveyard "Green Bear" as @a
+card p2 graveyard "White Angel" as @b
+card p2 graveyard "Strike Down" as @no
+mana p1 {B}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+
+[expect]
+zone @e exile
+now-counter @e scream 2
+
+[actions]
+p1 pass-to p2 upkeep
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+
+[expect]
+zone @e exile
+now-counter @e scream 1
+zone @a graveyard
+zone @b graveyard
+
+[actions]
+p1 pass-to p2 upkeep
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+
+[expect]
+zone @e graveyard
+zone @a battlefield
+controller @a p1
+zone @b battlefield
+controller @b p2
+zone @no graveyard

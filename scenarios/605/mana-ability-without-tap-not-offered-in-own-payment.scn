@@ -1,0 +1,27 @@
+# A mana ability with no tap in its cost is not offered while its own cost is paid.
+scenario mana-ability-without-tap-not-offered-in-own-payment
+cites 605.3c
+source cr-rule 605.3c
+seats 4
+format commander
+tag payment oracle multiplayer
+def "Mana Creature" oracle 23f93411-f83c-4ed2-abed-99cf905f7d7f
+def "Land A" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Mana Creature" as @a
+card p1 battlefield "Land A" as @w0
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 0
+
+[expect]
+offered activate @w0 0
+not-offered activate @a 0
+decision p1 choose

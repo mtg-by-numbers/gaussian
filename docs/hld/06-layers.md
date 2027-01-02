@@ -73,7 +73,7 @@ events in one frame step share one walk because nothing refreshes until a read.
 | Dependency loops | strongly connected components; edges inside a component are dropped, its members keep timestamp order and still wait on outside providers | remove every simple cycle's edges (Forge) | 613.8b; Tarjan is linear in edges and needs no allocation with fixed arrays |
 | Layer 1 inputs | face state in the store (face index, face-down profile, merge pile) plus copy effects; see [11-copy-faces](11-copy-faces.md) | card-state objects swapped in place (Forge, gorge) | one walk owns every characteristic, so copy and face changes are ordinary inputs with timestamps |
 | Text changes | compile tags every replaceable word in routines and filters as a **text slot**; layer 3 yields a small text map per object | rewrite the text and recompile | 612.2 changes words used in a rules role; a text slot is exactly such a word, and swapping operands needs no compiler at run time |
-| Durations | `CeRecord.dur_kind`; turn and step frames emit `CeEnd`; the observe step of `act` ends "for as long as" effects | prune inside the layer pass (phase.rs); a watch inside `emit` | the view stays a pure function of the store; ending an effect is a mutation (611.2b); `emit` never probes (D4), so the watch belongs to `act` |
+| Durations | `CeRecord.dur_kind`; turn and step frames emit `CeEnd`; each batch of `act` ends "for as long as" effects | prune inside the layer pass (phase.rs); a watch inside `emit` | the view stays a pure function of the store; ending an effect is a mutation (611.2b); `emit` never probes (D4), so the watch belongs to `act` |
 | `chars` coverage | one 56-byte entry per slot and a signature for every slot, with a spill pool for long lists | entries only for objects an effect reaches (a "trivial object" cap) | D9: the signature carries zone, controller and status bits no face table holds, and a cap turns a large token board into a stall |
 | Scratch | the walk's working copies in the per-thread `Scratch` | in `derived` | D2: dead between refreshes, so forking it is waste |
 | Simultaneous timestamps | APNAP, then each player's chosen order as a decision recorded in the blob | a fixed default | D15: 613.7m leaves the order to players |
@@ -112,21 +112,26 @@ unchanged slot.
 
 #### Can't have or gain (CR 113.11, "can't have or gain flying")
 
-Each object in R gets a 16-byte can't-have mask in `Scratch` for the layer-6
-part of the walk: a u64 over the signature's keyword bits and four u16 template
-ids for any other named ability (a fifth is a capacity stall).
+A static that says "lose [keyword] and can't have or gain [keyword]" is one
+layer-6 `RemoveKeywords` part with the bit `gx_prog::cant_have::CANT_HAVE` in
+its argument. Its entry sorts by the greatest timestamp (`ce::static_ts`), so it
+applies after every grant and every keyword counter of the layer, older or
+newer, and no other reader of the layer needs to know of it. In a dependency
+order (613.8) it also waits for each effect that gives a keyword it bars; an
+effect that reads the keyword waits for it, by the usual trial.
 
-Layer 6 fills the mask first, from every live layer-6 entry that prohibits an
-ability, whatever its timestamp; each grant or keyword counter applied in layer
-6 then tests the mask and fails for a listed ability, so a later grant respects
-an earlier prohibition and an earlier grant a later one; layer 6 ends by
-removing any listed ability the object still has.
+A resolving spell or ability does not create the part of its effect that would
+give the keyword to such an object, even if the ban ends before the effect does.
+`ADD_EFFECT` asks the entries that bar a keyword as it makes the record: the
+record of those objects has bit 7 of its `layer` byte, and its third register
+names what it leaves out (`gx_prog::cant_have::code`: one bit for each of the
+keywords a card bars, only ever appended to). Objects that can have different
+keywords get a record each. `event::emit::record_layer` is the one reader of the
+`layer` byte, `ce::entry_part` the one that takes the keywords out. An effect
+with nothing left out writes the bytes it always wrote.
 
-The mask is not committed: `ChSpill` has no can't-have kind. Every grant is
-applied inside layer 6, so once the walk ends the committed abilities already
-show the result; the next walk rebuilds the mask from the live entries, and an
-LKI copy needs only the result. A committed list would cost a spill entry per
-prohibited object that `verify` must match, for no reader.
+The ban itself is not saved or committed: the next walk reads it from the live
+entries, and an LKI copy needs only the result.
 
 Store records for last known information (D17): an LKI record copies the
 56-byte `chars` entry, and the departing object's spill chain is copied into
@@ -198,7 +203,12 @@ is 3, one entry for each run of up to six of one kind, in walk order); a static
 grant whose quality reads its granter's entry choice (CR 607.2d) either resolves
 "from the chosen colour" inline to a WUBRG bit in layer 6 (`PROTECTION_CHOSEN`
 without `PROTECTION_FILTERED`) or records `(id, marks)` pairs under
-`chars_spill_kind::GRANTED_PROTECTION_CHOSEN` (kind 8). A granted once-each-turn
+`chars_spill_kind::GRANTED_PROTECTION_CHOSEN` (kind 8). The colour and the player of those
+marks share six bits (`choice_code`): the player is the one its granter chose or, for the
+quality "each of your opponents", the player whose static or effect it is, whoever controls the permanent
+later (CR 702.16k). Every colour that the commanders of a player don't have in their identity (CR 903.4) is resolved the same way to colour bits, those of
+the player who controls the granting permanent then, and to nothing for a player with no commander. In "[objects] your opponents control" the "your" is the permanent's controller (CR
+109.5) and nothing is recorded. A granted once-each-turn
 triggered ability records `(routine, ts13)` pairs under
 `chars_spill_kind::GRANTED_ONCE_TRIGGER` (kind 9), so `trig_index` keys each
 granted instance by its granting effect's timestamp (CR 113.2c, 602.5c, 613.7). A `RemoveKeywords` part
@@ -225,6 +235,19 @@ the grants applied before the removal. A ninth index is a counted
 after its printed ones (`Row::granted_abilities`); `Program::ability` serves
 only the printed ones, `ability_by_routine` all of them.
 
+A granted replacement effect (CR 113.10, 614.1a) is a granted static with replacement rows (`GrantedStatic::repl`) and no
+layer part; `repl_index` lists the rows with the grantee as their source ([07](07-replacement.md)).
+
+A filter that asks which kinds of ability an object has now ("creatures with no
+abilities") joins all of these in `chars::abilities`; the walk reads the grants it
+has recorded for the slot, any other site the entry's chain.
+"Hexproof from [quality]" given in layer 6 (CR 702.11d) keeps its colour byte or its one card type there too
+(`chars_spill_kind::GRANTED_HEXPROOF`); several card types are a part each. A grant to an object that had no "hexproof from" at that
+point is marked: what the face prints was lost before, and the grant does not give it back.
+The same chain keeps an object's base power and toughness (`chars_spill_kind::BASE_SIZE`)
+as layer 7b leaves them, only where they differ from the copied face's and only in a
+program with `rare::BASE_SIZE` (CR 208.4b).
+
 "Has all activated abilities of" a set of cards (CR 113.10, 613.1f) is one part,
 `GrantActivatedOf`: the cards linked to its source in exile, or cards in
 graveyards. It saves nothing. The walk reads the set as it applies the part
@@ -232,8 +255,63 @@ graveyards. It saves nothing. The walk reads the set as it applies the part
 changes the list at once, and each routine goes into the same chain, the oldest
 card's first. Its use mark has the timestamp of the card, so "only once each
 turn" stays with the card while others come and go (CR 602.5b). A face-down card
-gives nothing, nor does an ability that works from another zone. An ability
-linked to another of its card (CR 607.5) is a counted capacity stall.
+gives nothing, nor does an ability that works from another zone.
+
+The set may be one of permanents on the battlefield (`SET_BATTLEFIELD`): of a card type, a subtype and supertypes,
+under a controller, other than the source, with no name of the source's (CR 201.2a) or with a +1/+1 counter. Such a
+permanent gives what it has, printed, copied, given and by its basic land types alone (CR 305.6). The part therefore
+depends on every effect that gives or takes what a member has (CR 613.8a): its static sorts behind them in layer 6,
+and among themselves such a static waits for another whose holder is in its set, two that wait for each other going by
+their timestamps (613.8a, 613.8b; `chars::dep::abilities`). The other must have an ability to give as the
+walk stands, asked through the function that gives. Nothing looks further: what a third static may
+hand it later is asked again after each effect applied (613.8c). A walk asks this only in a game with two such parts.
+
+An ability of the set that is linked to another of its card stays linked to that one alone (CR 607.5),
+apart from the same text of another card and from the receiver's own. The walk tells the card it is of.
+As such an ability goes on the stack, a `LINK_ORIGIN` row keeps the tag of that card beside it, and one
+beside each card it exiles; `ce::linked::card_of` is the one test "did this ability, or one linked to it,
+exile this card" of every reader, and an ability of the source's own has no such row. A count of its
+resolutions (CR 603.7h) keeps the tag in `RESOLVED_ORIGIN` for the turn. What the receiver chose is no
+choice for it (CR 607.5a, `MADE_UNLINKED`). A linked mana ability of a set is a counted capacity stall.
+
+#### Keywords of a set
+
+"Has flying as long as a creature card in a graveyard has flying, and the same is true for ..." and the
+effect that finds the same among a player's creatures (CR 113.10, 613.1f) ask one question,
+`chars::granted::keywords_of::Found`: which keywords of a list do the objects of a set have? A keyword
+with a quality (landwalk, "hexproof from", protection) comes with each quality that one of them has
+(CR 702.14a, 702.11d, 702.16b).
+
+- A static's part is `GrantKeywordsOf`: one word (`gx_prog::keyword_set`) holds the list and the set, which
+  is the creature cards in every graveyard, or those in exile, with a counter of one kind or not, or the
+  cards of any type exiled with the source (`LINKED`, read by `ce::linked::members`, CR 607.2a). It is
+  read each time the layer applies the part (CR 611.3a), so its entry asks for a full walk. A card there has
+  what its face says; one that has lost its abilities has none. For each thing found the walk applies the
+  `AddKeywords` part that any other grant is, so a loss of all abilities, a ban and the trace need no case
+  of their own.
+- An effect finds the keywords once, as it is made (CR 611.2c): `KEYWORDS_OF` fills two registers from what
+  the permanents have now, or creature cards in a graveyard, and the `ADD_EFFECT` after it keeps them in its record. Its parts carry the list and
+  each reads its own bits (`entry_part`); a reader of the part alone sees the whole list, which is never less.
+  All plain keywords, the basic landwalks with one other, the "hexproof from" qualities and the colours of
+  protection fit in one record. A second landwalk of no basic type, each card type of "hexproof from" and each
+  other protection are effects of their own, made straight after it.
+- Those later effects have the next timestamps, not the same one. No other effect can tell: nothing is made
+  between them, they end together, and all of them only add.
+- An effect that doesn't have room for all its records and locked sets is a counted stall before the first is
+  made.
+- No part gives a quality that a permanent's own choice names, and a shared protection would keep the Auras
+  that the first one keeps (CR 702.16n). So an effect whose list has protection is refused by name; so are the
+  cards exiled for an object's own delve, as a cost writes no link.
+
+The abilities a copy effect gives are linked in the same way to themselves alone (CR 607.5), also as a copy of
+the same card: `chars::chosen::Choices::copied` tells the effect by its number, `MADE_UNLINKED` keeps that beside a linked
+ability made meanwhile and each card that one exiled, and `card_of` compares it. The object's own pair finds its
+cards again once the copy effect has ended. The copy effect a permanent was under as it left is kept for the triggers of
+its leaving (`gx-core::act::left_copy`, CR 603.10a). What a pair exiled stays in exile once its effect
+has ended, unless its other ability is on the stack: a later copy of the same card is another effect.
+The number is kept in the third register of the effect's record: the smallest that no live copy effect and no row of
+`MADE_UNLINKED` has as the effect is made (`gx-core::exec::effect::copied`), so it cannot come back while a card is
+still named by it. Only a program with such linked abilities (`rare::LINKED`) looks for one.
 
 A granted static ability (CR 113.10, 604) is a row of the card's statics past
 its own (`Row::granted_statics`), read by its routine alone
@@ -270,12 +348,12 @@ with a granted cost-free mana ability has flexible sources
 | `ChEntry` | derived (`chars`) | exactly S | 48 B |
 | `ChSpill` | derived (`chars`) | ledger in 01; S/2 to start, entry 0 the header | 16 B; the granted-trigger kind holds six routines |
 | LKI spill pool | store | S/8 entries after an 8-byte header ([01](01-store-identity-zones.md#byte-ledger) gives the bytes) | 16 B |
-| walk work copies, started bits per effect id, walk-made entries, walk member sets, grant records, can't-have masks | `Scratch` (D2) | up to S objects; one bit per effect id; up to 64 walk-made entries; up to 64 effects started per walk; 6 (S/2 - 1) grant records, the pool's items (word 0 the count) | 48 B and 16 B per object in R; 32 B per walk-made entry; S bits per started effect; 4 B per grant |
+| walk work copies, started bits per effect id, walk-made entries, walk member sets, grant records | `Scratch` (D2) | up to S objects; one bit per effect id; up to 64 walk-made entries; up to 64 effects started per walk; 6 (S/2 - 1) grant records, the pool's items (word 0 the count) | 48 B and 16 B per object in R; 32 B per walk-made entry; S bits per started effect; 4 B per grant |
 
 </details>
 
 Running out of `CeEntry`, member sets, locked sets, spill or LKI spill entries,
-walk-made entries, walk member sets or can't-have template ids, is a declared
+walk-made entries, or walk member sets, is a declared
 capacity stall: the game stops with a named error and the gate counts it.
 `ChEntry` cannot run out: every slot has one.
 
@@ -297,9 +375,29 @@ the battlefield (`WHILE_ON_BATTLEFIELD`, 611.2a) or that and its phasing out
 already gone makes no record. "Until this card is cast from exile" (`UNTIL_CAST`, 611.2a) names
 the card its ability's cost exiled; `gx-core::control::cast::until_cast` ends it as that spell
 becomes cast (601.2i), and no check does: a card that leaves exile another way was not cast.
+"You may pay to end this effect" (`UNTIL_PAID`, 116.2c, 611.2a) ends by the special action of
+`gx-core::control::special::end_effect` alone, taken by the record's controller for the cost `Program::end_cost`
+gives, or as its one object leaves; for as long as it lasts that object has lost the ability that made it.
+"For as long as this card is encoded on that creature" (`WHILE_IN_EXILE`, 702.99c) names the card the
+resolving spell became in exile. The `Check` watch ends it as the card is there no more or its one creature has
+left the battlefield, whoever controls either; a card that did not get to exile makes no record.
 A clock kind `NEXT_TURN_OF` (7) holds a player-control
 effect (CR 724.1) until the turn of the seat in its `regs[0]` begins; it is a
-clock kind, so a record of it costs the turn-start sweep and nothing else. The priority loop runs the `Check` watch
+clock kind, so a record of it costs the turn-start sweep and nothing else.
+"During that player's next turn" (`DURING_NEXT_TURN_OF`, 20; CR 611.2a, 500.7) names a seat in `until` and
+sleeps: `dur::asleep` says so, and every reader of the records that apply asks it. As a turn of that seat begins,
+`gx-core::control::step::ends` writes the record again in its place with the same locked set and timestamp, until
+end of turn; for "its controller's next turn" `until` is `OF_ITS_CONTROLLER` and the turn is that of whoever
+controls its one object as a turn begins, once what ended then has (CR 109.4); a skipped turn does not begin, and for a player who left it ends (CR 800.4m).
+"During that combat phase", of one that the same resolution added (`DURING_ADDED_COMBAT`, 21; CR 500.8, 611.2a), sleeps too:
+`until` is how many added combat phases of the turn waited as it was made. The newest always comes first, so that number
+names one of them until it begins; then the record is written again in its place, until end of combat. It ends with a phase
+that is skipped (500.11), and in the cleanup step of a turn whose phase never came (725.1).
+"For as long as it remains tapped" (`WHILE_AFFECTED_TAPPED`, 22; CR 611.2b, 400.7) tracks the one object in `scope` (`until = 0`, watched via `ce_watch`): it begins only if that permanent is tapped (or tapped in the same batch), ends permanently when it untaps or leaves, and does not resume if tapped again.
+"During that extra turn" (`DURING_EXTRA_TURN`, 23; CR 500.7, 611.2a) sleeps too: `until` is the extra turn's tag (`1..=15`, `turn_plan.extra_turns`). When that turn begins, the record is written again in its place as `END_OF_TURN` with its own timestamp; when that turn is skipped or dropped (CR 500.11, 800.4j), the record ends.
+"Its controller's next combat phase" (`END_OF_COMBAT_OF`, 15) is that of whoever controls its one object as the phase goes
+on, too; `until` only names the combat phase it was made in, which is not the next. Only rules take a sleeping one: a
+value found as it is made is refused (`engine:next turn effect changes`). The priority loop runs the `Check` watch
 before each state-based check, so the second ends at once. Cost: only routines
 that hold the op pay; one record is one `CeAdd` and the set is copied once.
 
@@ -489,10 +587,12 @@ separate records ends each run at a non-layer part.
 **Phasing** (CR 702.26b, 702.26d): only a filter scope leaves phased-out
 objects out of its members. An ObjRef or locked scope still applies to a
 phased-out object, which is the same object when it phases in. A "for as long as"
-duration (`WHILE_PHASED_IN`, `WHILE_CONTROLLED`, `WHILE_TAPPED`, `WHILE_COUNTER`) ends as the
+duration (`WHILE_PHASED_IN`, `WHILE_CONTROLLED`, `WHILE_TAPPED`, `WHILE_CONTROLLED_AND_TAPPED`, `WHILE_COUNTER`) ends as the
 permanent it tracks phases out (CR 702.26f): that is the source, or for `WHILE_COUNTER` the
-affected permanent, and never just what the effect took. In the untap step the watch runs
-again after a phasing batch, until nothing more ends, before the permanents untap (CR 502.3).
+affected permanent, and never just what the effect took. A "for as long as"
+duration ends at once: `gx-core::act::lapse` runs the watch after every batch `act` writes, until
+nothing more ends, so the next instruction of the same resolution, or the untapping after a phasing
+batch (CR 502.3), no longer sees the effect.
 `WHILE_ON_BATTLEFIELD` goes on (CR 702.26d): "until it leaves the battlefield", what a permanent
 entered as (a copy, its haste) and a suspected record. So does a Ring-bearer record, though
 stored as `WHILE_CONTROLLED` (`gx-core::control::step::ends::outlasts_phasing`). A save from
@@ -626,6 +726,11 @@ the per-slot path is the five tests alone. With it true, an entry costs one tabl
 lookup per walk and each slot in R one filter test (at most four clause compares;
 a subtype atom adds one program lookup). `ce/delta.rs` needs nothing: a static
 that is not self-scoped already reaches the whole battlefield.
+
+A filter that names zones off the battlefield ("creature cards you own that aren't on the battlefield",
+`gx-ir`'s `Scope::Elsewhere`) also reaches the cards there, hidden ones included (CR 109.2a, 611.3a): when such an
+entry comes or goes the seed takes the zones its filter lets through (`chars::scope::off_zones`), and one that stays
+costs nothing for them.
 
 #### Timestamps (613.7)
 
@@ -789,7 +894,7 @@ colours are no part of its identity is refused (`shape:cda colour identity`): th
 
 A static ability may apply only while a condition holds. The single table of
 condition codes and their properties is `gx-prog::static_cond::gate` (one row per
-code: zone mask, `DYN_CODES` wake bit, whether decided at the `ce` build, in the
+code: the store facets and the zones it reads, `DYN_CODES` wake bit, whether decided at the `ce` build, in the
 layer walk, or by another rule, index packing in `CeEntry.reserve`, negation, and
 combat tap reads; re-exported through `gx-view::ce::part::static_cond` and
 `gx-compile::statics::cond`). Build-time conditions (`When::Build`) drop false
@@ -797,10 +902,22 @@ entries at the `ce` build; walk-time conditions (`When::Walk`) keep their entrie
 and are tested in `chars::Walk::cond_holds_plain`; `When::Elsewhere` codes never
 produce `ce` entries.
 
+**One reader (CR 611.3a, 614.12).** What a condition asks is written once, in `chars::scope::board`:
+a `Board` gives the objects' entries, the layer walk's or the committed views', and the questions are asked
+of it. What decides how a permanent enters is considered before it is there: a condition of its own that
+counts permanents, mana symbols or entries does not count it, and one that counts the cards of the zone it
+leaves does. Only a test of the permanent itself reads it as it would exist on the battlefield
+(`chars::entered`). So `gx-core::act::entering` holds no list of conditions. It asks `entered::holds` for the
+permanent's own statics of layers 2 to 5, and `entered::exists` for the statics of the permanents
+already there: a static whose condition fails makes no effect that what enters could meet. The count of a
+keyword's instances (`gx-core::trigger::keyword`, CR 113.2c, 702.25b) asks `entered::exists` too. The column
+`enters` of the gate table says which codes can be asked of an entering permanent. A static that
+decides what enters by any other is refused when it is compiled (`engine:static condition as it enters`).
+
 **Negation (CR 611.3a, 508.1c, 509.1b).** "Can't attack unless you control ..." is a restriction under the negation of a
 gate (`StaticCond::Not`, one level). It is no code of its own: the gate keeps its code, its
 reader, its argument and its `dyn_code` bit, and the top bit of the argument's count byte
-(`static_cond::NOT`) turns the answer round in `chars::Walk::turned` whenever
+(`static_cond::NOT`) turns the answer round in `chars::scope::negate::turned` whenever
 `gx-prog::static_cond::gate(code).negatable` holds. A gate whose source slot is gone holds
 neither way. The count byte then holds at most 127. A negated union of conditions, or a
 negated test of another player's board, is not lowered.
@@ -817,7 +934,13 @@ share the `YARD_AT_LEAST` `dyn_code` bit: they read slot `ZONE` and `INCARNATION
 which that bit already pulls. The types are folded by `chars::sig::type_bits`, as a resolving
 `COUNT_DISTINCT` folds them: a card with two types counts both, a split card the types of both halves. "At
 most `n`" of the hand or life is the negation of "at least `n + 1`"; "drawn two or more cards this turn" is
-`TurnHistory(Draws, 2)`.
+`TurnHistory(Draws, 2)`. "Seven or more cards in exile" (`ExileAtLeast`, `EXILE_AT_LEAST`, CR 406.1) is the same
+gate over the cards of every player in exile, face-down ones too, and wakes with the same bit; a filter beside the
+row counts only the cards it accepts ("a card you own in exile that has an Adventure"). "No cards in your library" is
+the negation of `LibraryAtLeast(1)` (`LIBRARY_AT_LEAST`, CR 401.3), of the same bit. "Four or more card
+types among cards exiled with this creature" (`LinkedTypes`, CR 607.2a) is `LINKED_CREATURE_CARD` with the number
+of card types in its argument: it folds the types of the source's linked cards. "Three or more cards exiled with this creature"
+(`LinkedAtLeast`) is the same row with the flag `CARDS_THEMSELVES`, which counts the cards.
 
 The first four read a designation, which the `ce` stamp already covers. The codes from
 `static_cond::DYNAMIC` on read board state. A program whose statics use one sets
@@ -877,7 +1000,8 @@ never takes that path. `CONTROLS_AT_LEAST` carries `FULL_WALK` and packs its cod
 static index into `CeEntry.reserve`, so `chars` walks the entry's members and reads the
 battlefield's committed entries from the walk, and decides the condition inside
 `Walk::live` against layer-4 types and layer-2 control.
-A layer-4 effect gated on the count is a dependent of every layer-4 provider whose trial
+A count of names or controllers alone, final before layer 4, may gate a layer-4 effect too, and that effect depends on none there.
+A layer-4 effect gated on a count of card types is a dependent of every layer-4 provider whose trial
 application would make the count hold: it waits for them whatever the timestamps (CR 613.8a),
 the condition is final after layer 4 (CR 611.3a), a loop of such waits falls back to timestamp
 order (CR 613.8b), and a multi-part effect whose first part failed the count applies no later part.
@@ -901,6 +1025,13 @@ levels, and a larger one is refused as the card compiles (`engine:static tree si
   leaves read is final when the tree is asked (CR 613.1, 613.8) and no effect waits on it.
 - **What wakes it**: the wake bits of its leaves, recorded together by the build. A reader that
   looks at entries by their code asks a tree's leaves instead (`ce::cond::any_code`).
+- **What a payment changes**: a tree that reads permanents, a hand, a graveyard or life is refused by name
+  (`engine:static tree changed by a payment`) unless every part of the static says only how its object
+  attacks, blocks or untaps, which no cost reads. Beside such a tree the payment search can run out of real
+  steps before it finds the way to pay ([05](05-cast-resolve.md), "Real steps inside a listing"; #7638, #7780).
+  A tree or a designation beside a part about other objects than its source is refused too
+  (`engine:static for others ends in a payment`): the search takes the end of that part for a change that a
+  cost could feel, and offers a creature for a sacrifice that loses the payment (CR 601.2g, 611.3b).
 - **"Some player"**: the condition below is asked of each player of the group in turn, who stands as
   its "you" (CR 109.5). The players are those in the game (CR 800.4a), so the tree also wakes when a
   player leaves. A condition of the source or its host is refused there.
@@ -1219,15 +1350,17 @@ removes all abilities (`REMOVE_ALL`, CR 613.1f), whether a static exists at a
 layer depends on its source's walked abilities (613.6), and a source that loses
 or regains them changes every object its statics reach. So R holds every slot
 an entry can reach (`chars::seed::reached`), not every slot: the battlefield
-segment, since a filtered scope passes only battlefield objects (611.3a; the
-compiler refuses a static scope in any other zone, `engine:static filter zone`);
+segment; the graveyards and the stack once a static's filter names one of them
+(611.3a; the compiler refuses a static scope in any other zone, `engine:static filter zone`);
 every entry's source, which its self-only and characteristic-defining parts
 reach in any zone (604.3, 113.6) and whose own walk decides 613.6; the object
 that source is attached to (301.5f, 303.4m); and each locked set's members and
 named object (611.2c). A slot outside them is off the battlefield, is not
 dirty, and no entry reaches it, so its committed entry is the one a walk of
 every slot gives it. A static scope that reaches another zone must widen this
-set first. `remove_all_reach` checks it against a rebuild from zero.
+set first. A static with a condition on the turn or the board (`counted_reach`)
+takes the same zones: "during your turn, cards in your graveyard have
+flashback". `remove_all_reach` checks it against a rebuild from zero.
 
 A dependency pair in layer 4, 5, 6 or 7 (613.8a) takes the same R: its trial must
 see every object a provider reaches, and those are the slots above, never a
@@ -1443,8 +1576,10 @@ within one store.
   Sublayer 1a is built: copy entries sort first, and the walk applies that run in
   timestamp order before the `layer::WALK` sweep (`chars.rs`, the leading `L1A`
   loop; `chars/copy.rs`; `ce::part::layer::built` lists `L1A`). Sublayer 1b
-  is not a part entry: face-down profiles are the store's own (11). Layer 3 and the
-  player layer are not built (`ce::part::layer`).
+  is not a part entry: face-down profiles are the store's own (11). The
+  player layer is not built (`ce::part::layer`). Of layer 3 only the names that an
+  effect sets are built (`Op::SetName`, CR 612.8): its entries sort before layer 4's
+  and ride that layer's sweep, so the walk has no pass for them; the text maps are not.
 - **Power and toughness are `i16` (layer 7, CR 613.4, 122.1).** `chars` holds
   both as `i16` (`ch-entry` layout), and the counter step clamps the sum to
   `i16::MIN..=i16::MAX` (`gx-view/src/chars/members.rs`, `counter_pt`); the
@@ -1522,7 +1657,7 @@ predicates without a trial (phase.rs), and per-object dependency order
 | A creature that becomes a copy of a lord (layer 1) pumps others in layer 7c in the same walk | 613.6, 707.2, walk-made entry |
 | A creature lord and an effect that turns lands into creatures: the lands are in the cluster before the trial | 613.8a, potential scope |
 | A creature with five granted abilities dies; a trigger reads its LKI abilities after the slot is reused | 608.2h, D17, LKI spill pool |
-| "Can't have or gain flying" with an earlier timestamp than a flying grant: the creature has no flying either way | 113.11, can't-have list |
+| "Can't have or gain flying" with an earlier timestamp than a flying grant: the creature has no flying either way | 113.11, the last entry of the layer |
 | One slot changed 65,536 times in a loop: its reader still refreshes | D11, chars epoch |
 | Two type-changing effects, the later one turning lands into creatures and the earlier one affecting creatures: later applies first | 613.8a, 613.8b |
 | Three effects in a dependency loop in layer 4 apply in timestamp order; a fourth depending on one of them waits | 613.8b |

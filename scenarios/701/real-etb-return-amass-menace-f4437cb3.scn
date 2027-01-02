@@ -1,0 +1,45 @@
+# CR 701.47a, 603.2, 602.2: a real {2}{B} enchantment (Oracle id
+# f4437cb3-85f7-49b5-bb41-6a948549d987) returns a creature card from graveyard
+# to hand on entry, amasses Goblins 1 whenever a creature card leaves its
+# controller's graveyard, and activates {1}{B} to give Goblins and Orcs menace.
+scenario real-etb-return-amass-menace-f4437cb3
+cites 701.47a
+source cr-rule 701.47a
+seats 2
+format duel
+tag oracle amass graveyard trigger activated keyword
+def "Stand-in Ench" oracle f4437cb3-85f7-49b5-bb41-6a948549d987
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Ench" as @ench
+card p1 graveyard "Stand-in Bear" as @gy
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {2}{B}{1}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ench
+p1 pass
+p2 pass
+p1 choose target @gy
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @gy hand
+token @army "Goblin"
+counter @army +1/+1 1
+power @army 1
+
+[actions]
+p1 activate @ench
+p1 pass
+p2 pass
+
+[expect]
+has-keyword @army menace

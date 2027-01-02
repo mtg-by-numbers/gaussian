@@ -1,0 +1,87 @@
+# Creatures that would die are exiled with a counter instead (CR 614.1a), and their controller's opponent has a creature with
+# each keyword of a creature card so exiled: hexproof from the card types that one prints (CR 702.11d) and protection from red
+# of the other (CR 702.16a). A card in exile without a counter gives nothing. The creature loses all abilities, and with them
+# all it had from the cards (CR 613.1f).
+scenario a-real-creature-has-the-hexproof-and-protection-of-cards-exiled-with-a-blood-counter
+cites 702.11d 613.1f
+source cr-rule 702.11d
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Blood Keeper" oracle f196ae91-be5c-461b-a69f-aecb538923b4
+def "Grave Lord" oracle 3ddde895-12aa-488a-94fb-27a1064bdb72
+def "Tide Lord" oracle 07d40173-53e7-4328-a3b0-6214d93855b6
+def "Cliff Bird" oracle 01f07ab9-3c3e-4fea-9cd6-543a5b7056b8
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Wire Snare" oracle 456f2991-ab64-41bc-9bd1-a1b1e7993ed6
+def "Quick End" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Wand Flash" oracle 2bd81743-84c8-43ec-86f5-68230036827b
+def "Bog Hex" oracle 74c4c1e2-c50d-4c8f-889a-0d5674dc6d67
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+autopay
+card p1 battlefield "Blood Keeper" as @r
+card p2 battlefield "Grave Lord" as @n
+card p2 battlefield "Tide Lord" as @w
+card p2 battlefield "Plain Cub" as @c
+card p1 exile "Cliff Bird" as @plain
+card p1 hand "Quick End" as @k1
+card p1 hand "Quick End" as @k2
+mana p1 {2}{B}{B}{B}{B}
+card p2 battlefield "Wire Snare" as @snare
+card p2 hand "Wand Flash" as @b
+card p2 battlefield "Red Ridge" x 5
+card p3 hand "Bog Hex" as @f
+mana p3 {U}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k1 target @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @k2 target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @n exile
+now-counter @n blood 1
+has-keyword @r protection
+not-keyword @r flying
+
+[actions]
+p1 pass
+p2 cast @b
+
+[expect]
+offered target @c
+not-offered target @r
+
+[actions]
+p2 choose target @c
+p2 activate @snare
+
+[expect]
+not-offered target @r
+
+[actions]
+p2 choose target @c
+p2 pass
+p3 cast @f target @r
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+not-keyword @r protection

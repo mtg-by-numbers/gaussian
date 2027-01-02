@@ -176,9 +176,9 @@ pub(super) fn capped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let mut cells = super::super::activate::try_potential(cx, seat)?;
     let admit = super::super::admit::admit(cx, f)?;
     let gen_only = super::convoke::frame_units(cx, f, seat, admit, &mut cells)?;
-    let Some(mut t) = super::total::locked_extra(cx, f, o, spell, &[0; 8], 1)? else {
+    let Some(t) = super::total::locked_extra(cx, f, o, spell, &[0; 8], 1)? else {
         return Ok(true);
     };
-    t.generic = t.generic.saturating_sub(u16::from(gen_only));
+    let t = crate::mana::any::helped(&t, gen_only, admit);
     Ok(!crate::mana::pays(&cells, &t, admit))
 }

@@ -11,6 +11,15 @@ group! {
     DefendingPlayerIsNextOpponent,
     /// "Attacks one of your opponents" hears an attack on anyone (wrong, CR 508.3a).
     OpponentAttackHearsEveryAttack,
+    /// "A player attacks one or more of your opponents" hears an attack on anyone (wrong, CR 508.3e).
+    OpponentsAttackedHearsEveryAttack,
+    /// "With creatures with total power N or greater" is not asked for (wrong, CR 508.3d).
+    AttackPowerNotAsked,
+    /// An intervening "if" beside what an ability asks of the attack is not read (wrong, CR 603.4).
+    IfBesideAttackUnread,
+    /// "Defending player's graveyard" in an attack trigger omits the defending-player owner filter
+    /// and offers cards from other players' graveyards (wrong, CR 506.2, 508.5).
+    DefendingYardAllowsAnyOwner,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -32,17 +41,48 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["508.3a"],
         &["a-real-watcher-hears-only-the-attacks-on-its-controllers-opponents"],
     ),
+    (
+        M::OpponentsAttackedHearsEveryAttack,
+        &["508.3e"],
+        &["a-real-creature-pays-nobody-for-an-attack-on-its-controller-alone"],
+    ),
+    (
+        M::AttackPowerNotAsked,
+        &["508.3d"],
+        &["a-real-enchantment-turns-nothing-up-for-an-attack-of-power-five"],
+    ),
+    (
+        M::IfBesideAttackUnread,
+        &["603.4"],
+        &[
+            "a-real-enchantment-adds-a-combat-phase-after-the-first-attack-alone-only",
+            "a-real-creature-stays-in-a-graveyard-of-six-cards",
+        ],
+    ),
+    (
+        M::DefendingYardAllowsAnyOwner,
+        &["508.5"],
+        &["a-real-aura-reanimates-from-defending-players-graveyard-tapped-and-attacking"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::DefendingPlayerIsNextOpponent, "gx-compile::routine::value"),
     (M::OpponentAttackHearsEveryAttack, "gx-front::lower::atkdef"),
+    (M::OpponentsAttackedHearsEveryAttack, "gx-front::lower::ability::event"),
+    (M::AttackPowerNotAsked, "gx-front::lower::history"),
+    (M::IfBesideAttackUnread, "gx-compile::layout::atkwith"),
+    (M::DefendingYardAllowsAnyOwner, "gx-front::lower::filter"),
 ];
 
 pub const fn toggle(m: M) -> &'static str {
     match m {
         M::DefendingPlayerIsNextOpponent => "defending-player-is-next-opponent",
         M::OpponentAttackHearsEveryAttack => "attacks-an-opponent-hears-every-attack",
+        M::OpponentsAttackedHearsEveryAttack => "opponents-attacked-hears-every-attack",
+        M::AttackPowerNotAsked => "attack-power-not-asked",
+        M::IfBesideAttackUnread => "if-beside-attack-unread",
+        M::DefendingYardAllowsAnyOwner => "defending-yard-allows-any-owner",
     }
 }

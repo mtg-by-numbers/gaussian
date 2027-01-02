@@ -1,0 +1,47 @@
+# Oracle id d8dd7e7f-0053-44bb-bac0-1a08843d4c49: with 40 energy any amount up to 40 is offered, and 40 can be paid (CR 107.14, 107.1c).
+scenario a-real-payment-of-any-amount-of-energy-takes-forty
+cites 107.14 107.1c
+source cr-rule 107.14
+seats 4
+format commander
+tag spell energy cost oracle multiplayer
+def "Card A" oracle d8dd7e7f-0053-44bb-bac0-1a08843d4c49
+def "Card O" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+
+[setup]
+card p1 hand "Card A" as @s
+card p2 battlefield "Card O" as @x
+card p2 battlefield "Card O" as @y
+mana p1 {1}{R}
+energy p1 37
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+energy p1 40
+decision p1 choose
+offered mode 0
+offered mode 31
+offered mode 32
+offered mode 40
+not-offered mode 41
+
+[actions]
+p1 choose 40
+
+[expect]
+energy p1 0
+zone @x graveyard
+zone @y battlefield
+stack 0

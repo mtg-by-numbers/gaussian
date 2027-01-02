@@ -1,0 +1,39 @@
+# 4306a9e5-6845-4fd4-96ad-8888147612aa gives two energy; two more than none pay for a creature card of mana
+# value 2. It comes back to the battlefield under its player's control.
+scenario a-real-spell-returns-a-card-for-its-mana-value-in-energy
+cites 107.14 118.12
+source cr-rule 107.14
+seats 4
+format duel
+tag cost energy graveyard oracle multiplayer
+def "Stand-in Refurbish" oracle 4306a9e5-6845-4fd4-96ad-8888147612aa
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Refurbish" as @s
+card p1 graveyard "Stand-in Bear" as @x
+mana p1 {C}{C}{C}{C}{W}{B}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+energy p1 2
+
+[actions]
+p1 choose 1
+
+[expect]
+energy p1 0
+zone @x battlefield

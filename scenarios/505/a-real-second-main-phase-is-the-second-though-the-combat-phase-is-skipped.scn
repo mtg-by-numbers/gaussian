@@ -1,0 +1,38 @@
+# The combat phase is skipped (skip bit 3): the main phase after it is still the second of the turn (Oracle id 58c615f3).
+scenario a-real-second-main-phase-is-the-second-though-the-combat-phase-is-skipped
+cites 505.1b
+source cr-rule 505.1b
+seats 4
+format commander
+engine-only "the skipped combat phase is an op: which main phase comes next is the fact, and a cast adds nothing"
+tag turn trigger oracle multiplayer
+def "Stand-in Baker" oracle 58c615f3-8c3b-47bf-8032-809fc4232ccb
+
+[setup]
+card p1 battlefield "Stand-in Baker" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 op SKIP_NEXT p1 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main2
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1

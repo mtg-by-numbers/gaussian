@@ -26,6 +26,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         "a-copy-of-a-creature-that-left-is-made-from-its-last-state",
         "that-creature-fights-nothing-after-it-left",
         "a-real-damage-trigger-copies-its-source-after-that-died",
+        "a-real-creature-may-copy-the-creature-that-entered-until-end-of-turn",
+        "a-real-creature-becomes-each-creature-that-enters-and-keeps-its-ability",
+        "a-real-creature-becomes-the-creature-that-died-as-it-last-existed",
+        "a-real-creature-may-copy-each-of-its-dragons-that-enters",
+        "a-real-creature-damages-the-player-another-creature-attacks",
     ],
 )];
 

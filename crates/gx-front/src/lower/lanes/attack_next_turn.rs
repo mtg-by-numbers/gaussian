@@ -7,32 +7,24 @@
 //! and `duration` `DuringNextTurn` of that same player. It lowers to
 //! [`KeywordAct::AttackNextTurn`] of the player and [`ObjRef::Source`]. The player
 //! is the same target in both places; a count, another attacker filter, another
-//! defender or a second change refuses by shape. The three kinds of the shape
-//! (`PlayerRule::MustAttack`, `AttackDefenders::Objects`, `Duration::DuringNextTurn`)
-//! are in `lower::kinds::LOWERED`; any other use of them is for its reader to refuse.
+//! defender or a second change refuses by shape. Any other use of the
+//! three kinds of the shape (`PlayerRule::MustAttack`, `AttackDefenders::Objects`,
+//! `Duration::DuringNextTurn`) is for its reader to refuse.
 //!
 //! Design: [10-combat.md](../../../../../docs/hld/10-combat.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::filter::{obj_ref, player_ref};
-use crate::lower::{args, kind, shape};
+use crate::lower::{args, field as at, kind, shape};
 use gx_ir::effect::{Effect, KeywordAct};
 use gx_ir::filter::{ObjRef, PlayerRef};
-
-/// The parser kinds this lane lowers: none of its own.
-pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks: the one effect.
 pub const HOOKS: Hooks = Hooks {
     effect: Some(effect),
     ..Hooks::NONE
 };
-
-/// The member `k` of `v`, null when absent.
-fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// The `MustAttack` change of the one `PlayerRule` in `a`, when `a` is this shape.
 fn must_attack(a: &Value) -> Option<&Value> {

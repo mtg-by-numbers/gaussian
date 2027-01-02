@@ -7,20 +7,18 @@
 //! `origin::base`), a spell's own "costs {N} less" (`origin::self_reduction`,
 //! joined to the battlefield's reductions at the listing and at `TOTAL`) and
 //! a required additional cost of mana (the program's `Spell.additional`), a
-//! graveyard cast held on a permanent subtype (CR 601.3, 113.6: the record's
-//! `yard_subtype` is the program's id for it, one past the id so 0 names no
-//! permission, and `origin::yard` holds it while a permanent of that subtype
-//! is on the battlefield).
+//! graveyard cast at the card's own cost (CR 601.3, 113.6: the record's
+//! `yard_own`, which `origin::yard` offers while the condition beside it holds).
 //!
 //! Design: [05-cast-resolve.md](../../../docs/hld/05-cast-resolve.md#total-cost-6012f); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use crate::filter::{Refusal, Subtypes};
-use gx_ir::casting::{Casting, FlashCost};
+use gx_ir::casting::{AltCost, Casting, FlashCost};
 use gx_ir::cost::CostPart;
 use gx_ir::effect::Mana;
 use gx_ir::filter::ObjSet;
 use gx_prog::casting::{self as prog, flag};
-use gx_prog::spell::{GENERIC, Pips, leg};
+use gx_prog::spell::{GENERIC, Leg, Pips, leg};
 
 mod per_target;
 pub(crate) mod xlife;
@@ -41,15 +39,12 @@ pub struct Rows {
     /// kicker record (`prog::rider`), 0 for none (CR 702.109a, 702.152a,
     /// 702.27a), served by `Program::alt_rider`.
     pub rider: u8,
-    /// The records that count only while a condition holds, by their place in
-    /// `records` (CR 601.2f), served by `Program::cast_extra`.
-    pub conds: Vec<(u8, gx_prog::spell::Cond)>,
-    /// The record whose number the spell's own routine counts, its place in
-    /// `records`, and that number (CR 601.2f); `layout` compiles it.
-    pub amount: Option<(u8, gx_ir::value::Value)>,
-    /// Where its count ops stand in the spell's routine, served by
+    /// The records whose number the spell's own routine counts, each by its place in `records`, and
+    /// that number (CR 601.2f); `layout` compiles it.
+    pub numbers: Vec<(u8, gx_ir::value::Value)>,
+    /// Where the count ops of each of `numbers` stand in the spell's routine, served by
     /// `Program::cast_extra`.
-    pub read: Option<gx_prog::spell::CountRead>,
+    pub reads: Vec<gx_prog::spell::CountRead>,
 }
 
 /// The [`Pips`] index of a coloured type: W U B R G C.
@@ -199,7 +194,7 @@ fn reduced(
     };
     match packed {
         Ok(r) => Ok(Some(r)),
-        Err(why) => crate::routine::m1p::castcond::amount(&v, rows, why).map(|()| None),
+        Err(why) => crate::routine::m1p::castcond::amount(&v, st, rows, why).map(|()| None),
     }
 }
 
@@ -211,18 +206,21 @@ const ALT_TAP_MAX: u16 = 4;
 /// its one non-mana part becomes `alt` (up to [`ALT_TAP_MAX`] taps, else
 /// `engine:alt tap over 4`; or a single sacrifice, non-random discard, fixed
 /// life payment, or non-self move leg), and any other part or a second
-/// non-mana part refuses the face.
+/// non-mana part refuses the face. Its `{X}` and its hybrid and Phyrexian symbols (CR 107.3a, 107.4e,
+/// 107.4f) stand beside the mana ([`check_symbols`]).
 pub(crate) fn alternative(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::Casting, Refusal> {
-    use gx_prog::spell_legs;
     let mut pips: Pips = [0; 8];
     let mut alt = prog::Casting::NONE.alt;
     let mut has_leg = false;
+    let (mut x, mut symbols) = (0u8, Vec::new());
     for part in &c.parts {
         match part {
-            CostPart::Mana(m) if m.x == 0 && m.flex.is_empty() => {
+            CostPart::Mana(m) => {
                 for (d, s) in pips.iter_mut().zip(crate::layout::pips(m)) {
                     *d = d.saturating_add(s);
                 }
+                x = x.saturating_add(m.x);
+                symbols.extend(crate::mech::flex_pips(m));
             }
             CostPart::TapUntapped { .. } if !has_leg => {
                 alt = crate::layout::parts::leg(part, st)?;
@@ -239,24 +237,18 @@ pub(crate) fn alternative(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::
             | CostPart::PayLife(gx_ir::value::Value::Fixed(_))
             | CostPart::Move { .. }
             | CostPart::RevealHand
+            | CostPart::PayEnergy(_)
+            | CostPart::CollectEvidence(_)
+            | CostPart::Behold(..)
+            | CostPart::RemoveCounters {
+                from: ObjSet::Zone { .. },
+                ..
+            }
+            // CR 701.61a: a forage, the one choice of costs that is a part.
+            | CostPart::OneOf(_)
                 if !has_leg =>
             {
-                let l = xlife::cast_leg_x(part, st)?;
-                let ok = match l.kind {
-                    leg::LIFE | spell_legs::REVEAL_HAND => true,
-                    leg::SACRIFICE
-                    | leg::DISCARD
-                    | leg::MOVE
-                    | leg::MOVE_EXILE
-                    | spell_legs::EXILE_FROM_HAND
-                    | spell_legs::EXILE_FROM_GRAVEYARD
-                    | spell_legs::RETURN_FROM_GRAVEYARD => l.n > 0,
-                    _ => false,
-                };
-                if !ok {
-                    return Err("engine:alternative cost".into());
-                }
-                alt = l;
+                alt = xlife::at_cast(part, st, "engine:alternative cost")?;
                 has_leg = true;
             }
             _ => return Err("engine:alternative cost".into()),
@@ -266,13 +258,130 @@ pub(crate) fn alternative(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::
         flags: flag::ALTERNATIVE,
         pips,
         alt,
+        x,
+        symbols: prog::Symbols::of(&symbols).ok_or(SYMBOLS)?,
         ..Default::default()
     })
+}
+
+/// The refusal of a cost, paid in place of a mana cost, with symbols that the engine does not hold.
+const SYMBOLS: &str = "engine:symbols of another cost";
+
+/// Refuses the symbols of another cost ([`alternative`]) that the engine does not hold: other `{X}`
+/// than the mana cost has, as one number of them is in the mana value and in the total (CR 107.3a, 202.3e), and
+/// symbols beside a part that taps permanents or beside a required part (CR 118.8).
+fn check_symbols(row: &crate::layout::Row) -> Result<(), Refusal> {
+    let recs = &row.casting.records;
+    let beside = |c: &prog::Casting| c.flags & flag::ADDITIONAL != 0 || c.choice();
+    let odd = |r: &prog::Casting| {
+        let x = r.x != 0 && (r.x != row.x || r.alt.filter.reads_x());
+        let taps = r.alt.kind == leg::TAP_UNTAPPED || recs.iter().any(beside);
+        x || (!r.symbols.all().is_empty() && taps)
+    };
+    if recs.iter().any(odd) {
+        return Err(SYMBOLS.into());
+    }
+    Ok(())
+}
+
+/// Adds to `rows` a cost the face gives to other spells (CR 118.9): what an alternative cost of its own
+/// would be, under a flag that no way to cast the card has.
+pub(crate) fn given(
+    (c, added): (&gx_ir::change::GivenCost, bool),
+    st: &Subtypes,
+    rows: &mut Rows,
+) -> Result<(), Refusal> {
+    let mut r = record_of(c, st)?;
+    if added {
+        // CR 118.8: such a cost is one part that is no mana, the same for every spell.
+        if r.of_mana_value() || r.alt.kind == 0 || r.pips != [0; 8] || r.x != 0 {
+            return Err("engine:cost beside a spell's own".into());
+        }
+        r.flags |= flag::PRINTED;
+    }
+    if rows.records.len() >= MAX_PER_FACE {
+        return Err("engine:casting records".into());
+    }
+    rows.records.push(r);
+    Ok(())
+}
+
+/// The record of a cost that is given to a spell rather than its mana cost (CR 118.9).
+pub(crate) fn record_of(
+    c: &gx_ir::change::GivenCost,
+    st: &Subtypes,
+) -> Result<prog::Casting, Refusal> {
+    use gx_ir::change::GivenCost;
+    let of_value = |kind| prog::Casting {
+        flags: flag::GIVEN | flag::MANA_VALUE,
+        alt: gx_prog::spell::Leg {
+            kind,
+            ..prog::Casting::NONE.alt
+        },
+        ..Default::default()
+    };
+    Ok(match c {
+        GivenCost::Parts(c) => prog::Casting {
+            flags: flag::GIVEN,
+            ..alternative(c, st)?
+        },
+        // CR 702.185a, 702.190a: the record says which keyword it is, for the riders and the time.
+        GivenCost::Keyword(k, c) => prog::Casting {
+            flags: flag::GIVEN,
+            beyond: alt_code(*k),
+            ..alternative(c, st)?
+        },
+        GivenCost::Using(k) => prog::Casting {
+            flags: flag::GIVEN,
+            beyond: alt_code(*k),
+            ..Default::default()
+        },
+        GivenCost::LifeOfManaValue => of_value(leg::LIFE),
+        GivenCost::EnergyOfManaValue => of_value(gx_prog::spell_legs::PAY_ENERGY),
+        GivenCost::ManaOfManaValue => of_value(prog::Casting::NONE.alt.kind),
+    })
+}
+
+/// The record of `n` generic mana that a spell costs more than its own cost (CR 601.2f).
+pub(crate) fn more(n: u8) -> prog::Casting {
+    let mut r = prog::Casting {
+        flags: flag::GIVEN | flag::PRINTED,
+        ..Default::default()
+    };
+    // Wrong compile (scenario mutant, CR 601.2f): the spell costs one mana more, whatever the text says.
+    r.pips[gx_prog::spell::GENERIC] = match crate::toggle::on("permit-costs-one-more") {
+        true => 1,
+        false => n,
+    };
+    r
+}
+
+/// Compiles the way to cast `x` of a face with the mana cost `own` into `row`: that cost is a part
+/// of some ways ([`yard::permission`]), and nothing to the others.
+pub(crate) fn of_face(
+    x: &Casting,
+    own: Option<&gx_ir::cost::ManaCost>,
+    st: &Subtypes,
+    row: &mut crate::layout::Row,
+) -> Result<(), Refusal> {
+    match yard::permission(x, own, st, &mut row.casting) {
+        Some(r) => r,
+        None => row_with_watches(x, st, &mut row.casting, Some(&mut row.watches)),
+    }
 }
 
 /// Compiles a way to cast `x` into `rows`.
 pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
     row_with_watches(x, st, rows, None)
+}
+
+/// The row of `flags` with the mana `m`.
+fn mana_row(flags: u32, m: &[(Option<Mana>, u8)]) -> Result<prog::Casting, Refusal> {
+    Ok(prog::Casting {
+        flags,
+        pips: pips_of(m)?,
+        ..Default::default()
+    })
 }
 
 /// Compiles a way to cast `x` into `rows`, recording any watched-tally filters in `watches`.
@@ -299,17 +408,8 @@ pub(crate) fn row_with_watches(
         Casting::Flashback(FlashCost::Cost(c)) => yard::flashback_cost(c, st, rows)?,
         Casting::BeamMeUp(c) => yard::beam_me_up(c, st, rows)?,
         Casting::Harmonize(c) => yard::harmonize(c, st, rows)?,
-        Casting::ReduceSelf(m) => prog::Casting {
-            flags: flag::REDUCE,
-            pips: pips_of(m)?,
-            ..Default::default()
-        },
-        Casting::ReducePerOpponent(m) => crate::routine::m1p::costred::per_opponent(m)?,
-        Casting::AdditionalMana(m) => prog::Casting {
-            flags: flag::ADDITIONAL,
-            pips: pips_of(m)?,
-            ..Default::default()
-        },
+        Casting::ReduceSelf(m) => mana_row(flag::REDUCE, m)?,
+        Casting::AdditionalMana(m) => mana_row(flag::ADDITIONAL, m)?,
         Casting::Affinity(t) => counted(flag::PER_TYPE, 1u16 << crate::filter::type_bit(*t), 0),
         Casting::AffinitySubtype(s) => counted(flag::PER_TYPE, 0, st.id(s)?),
         Casting::Kicker(_) | Casting::Multikicker(_) | Casting::KickerCost(_) => kick(x, st, rows)?,
@@ -322,17 +422,10 @@ pub(crate) fn row_with_watches(
         Casting::ReduceByPower(t) => {
             counted(flag::PER_POWER, 1u16 << crate::filter::type_bit(*t), 0)
         }
-        // CR 601.3, 113.6: the record names the subtype id + 1, so 0 keeps
-        // naming no permission; an unknown subtype takes its id as a filter's
-        // does (a `compile:` refusal only past the id limit).
-        Casting::FromGraveyardWhileControl(s) => prog::Casting {
-            flags: 0,
-            pips: [0; 8],
-            yard_subtype: st.id(s)? + 1,
-            ..Default::default()
-        },
         // These write `rows` themselves (`pushed`).
         Casting::Convoke
+        | Casting::If(..)
+        | Casting::ReducePerOpponent(_)
         | Casting::OnlyIf(_)
         | Casting::Improvise
         | Casting::Delve
@@ -340,29 +433,42 @@ pub(crate) fn row_with_watches(
         | Casting::JumpStart
         | Casting::Escape(_)
         | Casting::YardCost(_)
+        | Casting::OwnFrom(..)
+        | Casting::YardMutate
+        | Casting::YardAlt
         | Casting::Mayhem(_)
+        | Casting::MayhemLand
         | Casting::Disturb(_)
+        | Casting::MoreThanMeetsTheEye(_)
         | Casting::DashRider
         | Casting::BlitzRider
         | Casting::BuybackRider
         | Casting::WarpRider
-        | Casting::SneakRider => return pushed(x, st, rows),
+        | Casting::SneakRider
+        | Casting::FlashUntilCleanup
+        | Casting::XAtMostToughness
+        | Casting::OptionalOr(..)
+        | Casting::OptionalEach(..)
+        | Casting::AltKeyword(_) => return pushed(x, st, rows),
         // CR 601.2b, 118.9: one card offers one alternative cost.
         Casting::AlternativeCost(c) => only_alternative(c, st, rows)?,
         // CR 702.96a, 702.148a, 118.9: overload and cleave alternative mana costs.
-        Casting::Overload(m) | Casting::Cleave(m) => only_alternative_mana(m, rows)?,
+        Casting::Overload(m) | Casting::Cleave(m) => only_alternative_mana(m, x, rows)?,
         // CR 702.42a, 118.8: entwine optional additional cost on a modal spell.
         Casting::Entwine(c) => entwine(c, st, rows)?,
         // CR 601.2b, 601.2h, 118.8: a required discard or sacrifice, paid while casting.
-        Casting::AdditionalCost(c) => additional_cost(c, st, rows)?,
-        // CR 601.2f, 118.7, 118.9: a reduction or an alternative cost while a count holds.
-        Casting::If(cond, rule) => {
-            return crate::routine::m1p::costred::conditional_row(cond, rule, st, rows, watches);
-        }
+        Casting::AdditionalCost(c) => match &c.parts[..] {
+            // CR 701.61a: a forage is one part, though it's paid one way of two.
+            [part @ CostPart::OneOf(ways)] if crate::layout::parts::leg(part, st).is_err() => {
+                return choice(ways, st, rows);
+            }
+            _ => additional_cost(c, st, rows)?,
+        },
         // CR 601.3, 117.1a: one face names one turn it may be cast from.
         // CR 601.3c, 702.8a: cast as though it had flash for a surcharge,
         // one permission a face.
         Casting::FlashFor(m) => flash_for(m, rows)?,
+        Casting::FlashWith(p) => flash_with(p, st, rows)?,
         Casting::OnlyAfterTurn(n) => after_turn(*n, rows)?,
         // CR 601.3, 508.1: a restriction that every way to cast the card reads.
         Casting::OnlyWhenAttacked => flag_only(flag::WHEN_ATTACKED, 0),
@@ -386,6 +492,8 @@ pub(crate) fn row_with_watches(
 /// 702.152a, 702.27a).
 fn pushed(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
     match x {
+        Casting::XAtMostToughness => xlife::at_most_toughness(rows),
+        Casting::FlashUntilCleanup => flash_until_cleanup(rows),
         Casting::Convoke => tap_pay(
             rows,
             crate::layout::types::CREATURE,
@@ -404,14 +512,29 @@ fn pushed(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
                 ..Default::default()
             },
         ),
+        // CR 601.2f, 118.7, 118.9: a reduction or an alternative cost while a condition holds.
+        Casting::If(k, rule) => crate::routine::m1p::costred::conditional_row(k, rule, st, rows),
+        // CR 702.125a: a reduction for each opponent still in the game.
+        Casting::ReducePerOpponent(m) => crate::routine::m1p::castcond::per_opponent(m, st, rows),
         // CR 601.3: a condition beside a record that says nothing else.
         Casting::OnlyIf(c) => crate::routine::m1p::castcond::only_if(c, st, rows),
+        // CR 601.2i, 118.8b: an optional cost, and a condition noted as the spell becomes cast.
+        Casting::OptionalEach(c, less) => each(c, less, st, rows),
+        Casting::OptionalOr(c, k) => {
+            let cost = kick(&Casting::KickerCost(c.clone()), st, rows)?;
+            crate::routine::m1p::castcond::noted(cost, k, st, rows)
+        }
         Casting::Retrace => yard::retrace(rows),
+        Casting::MayhemLand => yard::mayhem_land(rows),
         Casting::JumpStart => yard::jump_start(rows),
         Casting::Escape(c) => yard::escape(c, st, rows),
         Casting::YardCost(c) => yard::yard_cost(c, st, rows, 0),
         Casting::Mayhem(c) => yard::yard_cost(c, st, rows, prog::Casting::MAYHEM),
+        Casting::YardMutate => yard::mutate(rows),
+        Casting::YardAlt => yard::alt_only(rows),
         Casting::Disturb(c) => yard::yard_cost(c, st, rows, prog::Casting::DISTURB),
+        Casting::MoreThanMeetsTheEye(c) => yard::converted(c, st, rows),
+        Casting::AltKeyword(k) => alt_keyword(*k, rows),
         _ => rider(x, rows),
     }
 }
@@ -427,6 +550,32 @@ fn flash_for(m: &[(Option<Mana>, u8)], rows: &Rows) -> Result<prog::Casting, Ref
         pips: pips_of(m)?,
         ..Default::default()
     })
+}
+
+/// [`flash_for`] with a part that is no mana, never beside a required one: a cast asks for one of the two there
+/// (`gx-core` `cast::costs::own_legs`).
+fn flash_with(part: &CostPart, st: &Subtypes, rows: &Rows) -> Result<prog::Casting, Refusal> {
+    let beside = |r: &prog::Casting| {
+        r.choice() || r.per_target() || r.flags & flag::ADDITIONAL != 0 && r.alt.kind != 0
+    };
+    if rows.records.iter().any(beside) {
+        return Err("engine:flash cost".into());
+    }
+    Ok(prog::Casting {
+        alt: crate::layout::parts::leg(part, st)?,
+        ..flash_for(&[], rows)?
+    })
+}
+
+/// The face's own permission to be cast as though it had flash, for no surcharge, with the cleanup step's sacrifice as the
+/// face's one rider (CR 601.3, 702.8a, 603.7).
+fn flash_until_cleanup(rows: &mut Rows) -> Result<(), Refusal> {
+    if rows.rider != 0 || rows.records.len() >= MAX_PER_FACE {
+        return Err("engine:alt rider".into());
+    }
+    rows.records.push(flash_for(&[], rows)?);
+    rows.rider = prog::rider::OWN_FLASH;
+    Ok(())
 }
 
 /// The face's one turn bound, from its caster's `n`-th turn on (CR 601.3,
@@ -462,7 +611,11 @@ fn only_alternative(
 /// One mana-only alternative cost (`Overload`, `Cleave`; CR 118.9, 702.96a,
 /// 702.148a): at most one alternative cost per face, never beside another
 /// alternative cost or non-mana casting leg.
-fn only_alternative_mana(m: &[(Option<Mana>, u8)], rows: &Rows) -> Result<prog::Casting, Refusal> {
+fn only_alternative_mana(
+    m: &[(Option<Mana>, u8)],
+    x: &Casting,
+    rows: &Rows,
+) -> Result<prog::Casting, Refusal> {
     if rows
         .records
         .iter()
@@ -482,8 +635,45 @@ fn only_alternative_mana(m: &[(Option<Mana>, u8)], rows: &Rows) -> Result<prog::
     Ok(prog::Casting {
         flags: flag::ALTERNATIVE,
         pips,
+        beyond: alt_code(match x {
+            Casting::Cleave(_) => AltCost::Cleave,
+            _ => AltCost::Overload,
+        }),
         ..Default::default()
     })
+}
+
+/// The code of the alternative cost `k`, as `facts::ALT` holds the one a spell was cast for and
+/// each question for one names it (CR 118.9, 601.2b).
+pub(crate) const fn alt_code(k: AltCost) -> u8 {
+    match k {
+        AltCost::Evoke => prog::alt::EVOKE,
+        AltCost::Impending => prog::alt::IMPENDING,
+        AltCost::Dash => prog::alt::DASH,
+        AltCost::Blitz => prog::alt::BLITZ,
+        AltCost::Warp => prog::alt::WARP,
+        AltCost::Sneak => prog::alt::SNEAK,
+        AltCost::Spectacle => prog::alt::SPECTACLE,
+        AltCost::Surge => prog::alt::SURGE,
+        AltCost::Freerunning => prog::alt::FREERUNNING,
+        AltCost::WebSlinging => prog::alt::WEB_SLINGING,
+        AltCost::Overload => prog::alt::OVERLOAD,
+        AltCost::Cleave => prog::alt::CLEAVE,
+        AltCost::Escape => prog::alt::ESCAPE,
+        AltCost::Mayhem => prog::alt::MAYHEM,
+        AltCost::Madness => prog::alt::MADNESS,
+        AltCost::Foretell => prog::alt::FORETELL,
+        AltCost::OwnYard => prog::alt::OWN_YARD,
+        AltCost::Prowl => prog::alt::PROWL,
+    }
+}
+
+/// Names the face's one alternative cost, compiled before it, by its keyword (CR 118.9).
+fn alt_keyword(k: AltCost, rows: &mut Rows) -> Result<(), Refusal> {
+    let rec = rows.records.iter_mut().find(|r| r.alternative());
+    let rec = rec.filter(|r| r.beyond == 0);
+    rec.ok_or("engine:alternative cost keyword")?.beyond = alt_code(k);
+    Ok(())
 }
 
 /// The rider `x` (dash's, blitz's, warp's or sneak's) on the face's one alternative cost (CR
@@ -532,10 +722,6 @@ fn additional_cost(
     rows: &Rows,
 ) -> Result<prog::Casting, Refusal> {
     let bad = || "engine:additional cost part".to_owned();
-    // CR 118.8: "sacrifice a creature or pay {3}{B}" (M1P-13a).
-    if let [CostPart::OneOf(opts)] = &c.parts[..] {
-        return crate::routine::m1p::addcost::choice(opts, st, &rows.records);
-    }
     if rows
         .records
         .iter()
@@ -547,35 +733,19 @@ fn additional_cost(
     let mut alt = None;
     for part in &c.parts {
         match part {
-            CostPart::Mana(m) if pips == [0; 8] && m.x == 0 && m.flex.is_empty() => {
-                pips = crate::layout::pips(m);
-            }
-            CostPart::Discard { random: false, .. }
-            | CostPart::Sacrifice {
-                set: ObjSet::Zone { .. },
-                ..
-            }
-            | CostPart::PayLife(gx_ir::value::Value::Fixed(_))
-            | CostPart::TapUntapped {
-                set: ObjSet::Zone { .. },
-                ..
-            }
-            | CostPart::Move {
-                set: ObjSet::Zone { .. },
-                ..
-            }
-            | CostPart::RevealHand
-                if alt.is_none() =>
+            CostPart::Mana(m) | CostPart::Helped { mana: m, .. }
+                if pips == [0; 8] && m.x == 0 && m.flex.is_empty() =>
             {
-                // CR 107.3a, 601.2b: a leg that compares with X is read at the announcement.
-                let l = xlife::cast_leg_x(part, st)?;
-                // "Another" would leave the source out; a spell has none.
-                if !xlife::is_addl_leg(l.kind) || l.n == 0 {
-                    return Err(bad());
-                }
-                alt = Some(l);
+                pips = crate::layout::pips(m);
+                alt = crate::layout::parts::with_helpers(alt, part)?;
             }
+            // CR 107.3a, 701.67a: the X that is announced, which is no mana of the record.
+            CostPart::Helped { mana, .. } if pips == [0; 8] && mana.x == 1 => {
+                alt = crate::layout::parts::with_helpers(alt, part)?;
+            }
+            CostPart::Mana(_) => return Err(bad()),
             p if alt.is_none() && xlife::is_x(p) => alt = Some(xlife::leg(p, st)?),
+            p if alt.is_none() => alt = Some(xlife::at_cast(p, st, &bad())?),
             _ => return Err(bad()),
         }
     }
@@ -587,46 +757,88 @@ fn additional_cost(
     })
 }
 
-/// The record of a kicker cost with a sacrifice (CR 702.33a, 118.3): its one
-/// optional mana part becomes `pips`, its one sacrifice of permanents the
-/// caster controls becomes `alt`, and any other part refuses the face.
-fn kick_cost(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::Casting, Refusal> {
-    let mut pips: Pips = [0; 8];
-    let mut alt = None;
+/// The records of a required additional cost that is paid one of `ways` ("sacrifice a creature or pay {3}", CR
+/// 601.2b, 118.8), in printed order: one for each, with its mana and its part that is no mana. Never beside a
+/// kicker, an alternative cost or a part that is always paid.
+fn choice(ways: &[gx_ir::cost::Cost], st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
+    let beside = |r: &prog::Casting| r.alternative() || r.alt.kind != 0 || r.is_kick();
+    if rows.records.iter().any(beside) || rows.records.len() + ways.len() > MAX_PER_FACE {
+        return Err("engine:additional cost count".into());
+    }
+    for way in ways {
+        let (pips, alt) = optional_cost(way, st, "engine:additional cost choice")?;
+        rows.records.push(prog::Casting {
+            flags: flag::CHOICE,
+            pips,
+            alt: alt.unwrap_or(prog::Casting::NONE.alt),
+            ..Default::default()
+        });
+    }
+    Ok(())
+}
+
+/// The record of an optional cost `c` that is paid any number of times, for `less` less each (CR 118.8b, 601.2b,
+/// 601.2f): one of its objects a time. Its number stands where the way of a cost choice does.
+fn each(
+    c: &gx_ir::cost::Cost,
+    less: &[(Option<Mana>, u8)],
+    st: &Subtypes,
+    rows: &mut Rows,
+) -> Result<(), Refusal> {
+    let why = "engine:additional cost paid any number of times";
+    let beside =
+        |r: &prog::Casting| r.alternative() || r.alt.kind != 0 || r.is_kick() || r.choice();
+    let (mana, alt) = optional_cost(c, st, why)?;
+    let alt = alt.filter(|l| l.n == 1 && mana == [0; 8]).ok_or(why)?;
+    if rows.records.iter().any(beside) || rows.records.len() >= MAX_PER_FACE || rows.rider != 0 {
+        return Err("engine:additional cost count".into());
+    }
+    rows.records.push(prog::Casting {
+        flags: flag::CHOICE | flag::REDUCE | flag::MULTI,
+        pips: pips_of(less)?,
+        alt,
+        ..Default::default()
+    });
+    Ok(())
+}
+
+/// The mana and the one part that is no mana of a cost `c` a cast pays if its caster chooses it (CR 601.2b,
+/// 601.2h, 118.8, 702.33a);
+/// any other cost is refused, `why` where its part has no name for it.
+fn optional_cost(
+    c: &gx_ir::cost::Cost,
+    st: &Subtypes,
+    why: &str,
+) -> Result<(Pips, Option<Leg>), Refusal> {
+    let (mut pips, mut alt) = (None, None);
     for part in &c.parts {
         match part {
-            CostPart::Mana(m)
-                if alt.is_none() && pips == [0; 8] && m.x == 0 && m.flex.is_empty() =>
+            CostPart::Mana(m) | CostPart::Helped { mana: m, .. }
+                if pips.is_none() && m.x == 0 && m.flex.is_empty() =>
             {
-                pips = crate::layout::pips(m);
+                pips = Some(crate::layout::pips(m));
+                alt = crate::layout::parts::with_helpers(alt, part)?;
             }
-            CostPart::Sacrifice {
-                set: ObjSet::Zone { .. },
-                count,
-            }
-            | CostPart::TapUntapped {
-                set: ObjSet::Zone { .. },
-                count,
-            } if alt.is_none() && *count > 0 => {
-                let l = crate::layout::parts::leg(part, st)?;
-                // "Another" would leave the source out; a spell has none. A
-                // tap leg (conspire, CR 702.78a) is paid before the mana.
-                if !matches!(
-                    l.kind,
-                    gx_prog::spell::leg::SACRIFICE | gx_prog::spell::leg::TAP_UNTAPPED
-                ) {
-                    return Err("engine:kicker non-mana cost".into());
-                }
-                alt = Some(l);
-            }
-            _ => return Err("engine:kicker non-mana cost".into()),
+            CostPart::Mana(_) => return Err(why.into()),
+            p if alt.is_none() => alt = Some(xlife::at_cast(p, st, why)?),
+            _ => return Err(why.into()),
         }
     }
-    let alt = alt.ok_or_else(|| "engine:kicker non-mana cost".to_owned())?;
+    if pips.is_none() && alt.is_none() {
+        return Err(why.into());
+    }
+    Ok((pips.unwrap_or([0; 8]), alt))
+}
+
+/// The record of an optional additional cost with a part that is no mana (CR 702.33a, 118.3): kicker, conspire,
+/// bargain, teamwork.
+fn kick_cost(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::Casting, Refusal> {
+    let why = "engine:kicker non-mana cost";
+    let (pips, alt) = optional_cost(c, st, why)?;
     Ok(prog::Casting {
         flags: flag::KICK,
         pips,
-        alt,
+        alt: alt.ok_or(why)?,
         ..Default::default()
     })
 }
@@ -634,7 +846,7 @@ fn kick_cost(c: &gx_ir::cost::Cost, st: &Subtypes) -> Result<prog::Casting, Refu
 /// The record of a kicker or multikicker `x` (CR 702.33a-c) beside the face's
 /// earlier `rows`.
 fn kick(x: &Casting, st: &Subtypes, rows: &Rows) -> Result<prog::Casting, Refusal> {
-    // A cost choice's answer shares the kick flags' word (M1P-13a).
+    // A cost choice's answer shares the kick flags' word.
     if rows.records.iter().any(prog::Casting::choice) {
         return Err("engine:additional cost count".into());
     }
@@ -703,31 +915,7 @@ fn entwine(c: &gx_ir::cost::Cost, st: &Subtypes, rows: &Rows) -> Result<prog::Ca
     {
         return Err("engine:entwine".into());
     }
-    if c.parts.is_empty() {
-        return Err("engine:entwine cost".into());
-    }
-    let mut pips: Pips = [0; 8];
-    let mut has_mana = false;
-    let mut alt = None;
-    for part in &c.parts {
-        match part {
-            CostPart::Mana(m) if !has_mana && m.x == 0 && m.flex.is_empty() => {
-                pips = crate::layout::pips(m);
-                has_mana = true;
-            }
-            CostPart::Sacrifice {
-                set: ObjSet::Zone { .. },
-                count,
-            } if alt.is_none() && *count > 0 => {
-                let l = crate::layout::parts::leg(part, st)?;
-                if l.kind != gx_prog::spell::leg::SACRIFICE {
-                    return Err("engine:entwine cost".into());
-                }
-                alt = Some(l);
-            }
-            _ => return Err("engine:entwine cost".into()),
-        }
-    }
+    let (pips, alt) = optional_cost(c, st, "engine:entwine cost")?;
     if alt.is_some()
         && rows
             .records
@@ -752,14 +940,20 @@ pub(crate) fn finish(row: &crate::layout::Row) -> Result<(), Refusal> {
     {
         return Err("engine:entwine".into());
     }
+    // One field says that a spell was a foretold card or which alternative cost it was cast for (CR
+    // 702.143c, 118.9), and a foretold card may be cast for either.
+    if row.mech.foretell.is_some() && row.casting.records.iter().any(prog::Casting::alternative) {
+        return Err("engine:foretell beside an alternative cost".into());
+    }
+    check_symbols(row)?;
     xlife::check_alt(row)
 }
 
-/// A `Casting` record holding only `flags` and `at_least`.
-fn flag_only(flags: u32, at_least: u8) -> prog::Casting {
+/// A `Casting` record holding only `flags` and `window`.
+fn flag_only(flags: u32, window: u8) -> prog::Casting {
     prog::Casting {
         flags,
-        at_least,
+        window,
         ..Default::default()
     }
 }
@@ -776,10 +970,8 @@ pub(crate) const fn combat_window_code(w: gx_ir::casting::CombatWindow) -> u8 {
     use prog::combat_window as C;
     match w {
         W::DuringCombat => C::DURING_COMBAT,
-        W::DuringCombatBeforeBlockers => C::DURING_COMBAT_BEFORE_BLOCKERS,
         W::YourTurnBeforeAttackers => C::YOUR_TURN_BEFORE_ATTACKERS,
         W::BeforeCombatDamage => C::BEFORE_COMBAT_DAMAGE,
-        W::DuringCombatAfterBlockers => C::DURING_COMBAT_AFTER_BLOCKERS,
         W::During(p, t) => during_code(p, t),
     }
 }
@@ -810,6 +1002,14 @@ const fn period_code(p: gx_ir::casting::Period) -> u8 {
         P::BeforeEndStep => C::BEFORE_END_STEP,
         P::Main => C::MAIN,
         P::FirstCombat => C::FIRST_COMBAT,
+        P::CombatBeforeBlockers => C::DURING_COMBAT_BEFORE_BLOCKERS,
+        P::CombatAfterBlockers => C::DURING_COMBAT_AFTER_BLOCKERS,
+        P::BeforeAttackers => C::BEFORE_ATTACKERS,
+        P::BeforeCombat => C::BEFORE_COMBAT,
+        P::AfterCombat => C::AFTER_COMBAT,
+        P::BeforeCombatOrBeforeBlockers => C::BEFORE_COMBAT_OR_BEFORE_BLOCKERS,
+        P::FirstEndStep => C::FIRST_END_STEP,
+        P::ExtraTurn => C::EXTRA_TURN,
     }
 }
 

@@ -1,0 +1,26 @@
+# The {3} of a face-down cast and the life of the permission are both paid rather than a mana cost: the morph card is
+# cast from the top face up alone.
+scenario a-real-face-down-spell-is-not-cast-for-life-equal-to-its-mana-value
+cites 702.37c
+source cr-rule 702.37c
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Citadel" oracle 2bd111bb-ce02-414c-b5b7-e0e037d8d96b
+def "Stand-in Morph" oracle 11a163cc-ade3-4b55-b50e-3b3bf7e1962c
+
+[setup]
+card p1 battlefield "Stand-in Citadel" as @src
+card p1 library "Stand-in Morph" as @t
+mana p1 {U}{U}{U}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @t top-limited
+not-castable-as @t limited-face-down
+not-castable-as @t yard-face-down

@@ -1,0 +1,49 @@
+# CR 608.2h: two players exchange life totals and the token of a real sorcery (Oracle id 2eaee808) is as large as the
+# difference between them, whichever of the two has more: 15 both times.
+scenario a-real-token-takes-the-difference-of-two-life-totals
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag token life exchange oracle multiplayer
+def "Stand-in Transfusion" oracle 2eaee808-b72a-4950-ab4f-ab8e8d12f838
+
+[setup]
+card p1 hand "Stand-in Transfusion" as @a
+card p1 hand "Stand-in Transfusion" as @b
+await @t "Horror"
+await @u "Horror"
+life p2 10
+life p3 25
+mana p1 {9}{9}{B}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a target p2 target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 25
+life p3 10
+power @t 15
+toughness @t 15
+
+[actions]
+p1 cast @b target p2 target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 10
+life p3 25
+power @u 15

@@ -1,0 +1,54 @@
+# The land of p1 (Oracle id 77807103) puts both counters on p2's commander, which is a creature and a planeswalker
+# on p2's turn. That is one instruction, so the ability that triggers once as p1 puts counters on a creature p1
+# does not control (fb084141) triggers once (CR 608.2f, 122.1a, 122.1e).
+scenario a-real-land-puts-both-counters-on-another-players-commander-as-one-event
+cites 122.1e
+source cr-rule 122.1e
+seats 4
+format commander
+tag counters trigger oracle multiplayer
+def "Stand-in Tower" oracle 77807103-bcd5-479f-bedd-f5d97aa6d3d2
+def "Stand-in Champion" oracle 813c19f5-3580-488d-9eee-c7a563def532
+def "Stand-in Advisor" oracle fb084141-cb80-479e-b5d4-114c1f31eb6c
+
+[setup]
+card p1 battlefield "Stand-in Tower" as @land
+card p1 battlefield "Stand-in Advisor" as @adv
+commander p2 "Stand-in Champion" as @cmd
+mana p2 {W}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @cmd
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @land ability 1 target @cmd
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @cmd loyalty 5
+counter @cmd +1/+1 1
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 stack 0
+count p1 hand 1

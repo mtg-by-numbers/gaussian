@@ -1,0 +1,36 @@
+# Oracle id 8f4f0cd2-9777-4ea1-944d-306347dc48a2 attacks each combat if able unless its controller controls a creature with one name (Oracle
+# id 1208cb6e-34b4-4a23-9a5b-a01229113e38). Another player's does not count. p1's is no longer the one once an Aura takes its
+# name (CR 613.1c).
+scenario a-real-creature-must-attack-until-its-controller-has-the-one-with-the-name
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format duel
+tag static oracle combat name
+def "Stand-in Maul" oracle 8f4f0cd2-9777-4ea1-944d-306347dc48a2
+def "Stand-in Advocate" oracle 1208cb6e-34b4-4a23-9a5b-a01229113e38
+def "Stand-in Papers" oracle a5f5e71e-83a7-468d-829a-6392b764c76e
+
+[setup]
+card p1 battlefield "Stand-in Maul" as @m
+card p1 battlefield "Stand-in Advocate" as @own
+card p2 battlefield "Stand-in Advocate" as @theirs
+card p1 hand "Stand-in Papers" as @p
+mana p1 {U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @p target @own
+p1 pass
+p2 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+done-not-offered
+offered attack @m p2

@@ -1,0 +1,41 @@
+# p1's creature offers, each upkeep, a feather counter for a target, and with it flying and the size 3/1. The target has
+# such a counter already, and no counter can be put on a creature: p1 can't choose to put it (CR 608.2d, 614.17b), so
+# nobody is asked, and nothing that hangs on the put is done. The target stays 3/3 without flying, with its one counter.
+scenario a-real-counter-that-cant-be-put-again-changes-nothing
+cites 614.17b
+source cr-rule 614.17b
+seats 4
+format commander
+tag counter replace choice oracle
+def "Stand-in Mimic" oracle 176c0ca2-0ca1-45e2-8412-86de5dbead48
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Calm" oracle f0b4331b-ddd3-4f11-ba16-67c651c8954c
+
+[setup]
+card p1 battlefield "Stand-in Mimic" as @w sick
+card p2 battlefield "Stand-in Giant" as @v counter feather 1
+card p3 battlefield "Stand-in Calm" as @s
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose target @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+power @v 3
+toughness @v 3
+not-keyword @v flying
+counter @v feather 1

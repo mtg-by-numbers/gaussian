@@ -1,0 +1,39 @@
+# p1's creature (Oracle id 58582fac) adds a card to each instruction to draw while p1 has one card or none
+# in hand. p1 casts a spell (Oracle id 8f32ceb2) that has p1 draw two cards: that is three cards, and only
+# then each of the three draws is doubled (Oracle id 692a6833), so p1 draws six. Nothing is asked.
+scenario a-real-sphinx-adds-a-card-to-an-instruction-before-each-draw-is-doubled
+cites 616.1g 121.2a
+source cr-rule 616.1g
+seats 4
+format commander
+tag oracle replace draw multiplayer
+def "Deep Sphinx" oracle 58582fac-4c42-4a1c-9ab1-4a892b500da4
+def "Twin Thought" oracle 692a6833-3014-42f6-b1ad-333bb3292c65
+def "Two Pages" oracle 8f32ceb2-92c2-4dde-bf73-40bb79c3fcef
+
+[setup]
+card p1 battlefield "Deep Sphinx" as @s
+card p1 battlefield "Twin Thought" as @t
+card p1 hand "Two Pages" as @w
+mana p1 {3}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+count p1 hand 6
+count p2 hand 0
+count p3 hand 0
+count p4 hand 0
+count p1 library 2

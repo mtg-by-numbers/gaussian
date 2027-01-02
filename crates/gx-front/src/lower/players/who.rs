@@ -26,7 +26,7 @@
 
 use super::super::filter::{comparison, number, relation_of, set};
 use crate::json::Value;
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::{Refusal, args, field, kind, replace_nodes, shape};
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::effect::Counter;
@@ -35,23 +35,16 @@ use gx_ir::flow::{Cond, Measure};
 use gx_ir::players::{Seats, Who};
 use gx_ir::value::{Cmp, Value as Num};
 
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
-
 /// `v` with every player bound by loop `b` read as the ability's controller.
 pub(in crate::lower) fn unbound(v: &Value, b: i64) -> Value {
-    if kind(v) == Some("Bound") && args(v).int() == Some(b) {
-        return Value::Obj(vec![(
-            "kind".to_owned(),
-            Value::Str("AbilityController".to_owned()),
-        )]);
-    }
-    match v {
-        Value::Arr(a) => Value::Arr(a.iter().map(|x| unbound(x, b)).collect()),
-        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), unbound(x, b))).collect()),
-        other => other.clone(),
-    }
+    replace_nodes(v, &mut |v| {
+        (kind(v) == Some("Bound") && args(v).int() == Some(b)).then(|| {
+            Value::Obj(vec![(
+                "kind".to_owned(),
+                Value::Str("AbilityController".to_owned()),
+            )])
+        })
+    })
 }
 
 /// Whether the instructions `steps` discard cards, which are the same before and after (CR 701.9a).
@@ -166,6 +159,8 @@ fn step_of(v: &Value, (b, p): (i64, &Value), theirs: &dyn Fn(i64) -> bool) -> Va
     let own = (kind(v) == Some("MovedBy")).then(|| args(v)).filter(|a| {
         a.get("player").is_some_and(bound)
             && a.get("result").and_then(Value::int).is_some_and(theirs)
+            // A discarded card is the same card before the move and after it (CR 701.9a).
+            && crate::lower::before(a).is_some()
     });
     if let Some(a) = own {
         let kept = a.obj().unwrap_or(&[]).iter();
@@ -191,7 +186,7 @@ fn step_of(v: &Value, (b, p): (i64, &Value), theirs: &dyn Fn(i64) -> bool) -> Va
 /// The filter a counted set `s` is tested by for one seat: its zone, what it
 /// holds, and for a hand or other hidden zone "owned by that seat" (the
 /// engine reads each seat as the filter's "you", CR 603.4).
-fn counted(s: &ObjSet) -> Result<Filter, Refusal> {
+pub(super) fn counted(s: &ObjSet) -> Result<Filter, Refusal> {
     let ObjSet::Zone {
         zone,
         players,
@@ -235,7 +230,11 @@ pub(super) fn measure_by(binding: &Value, cond: &Value, want: Cmp) -> Result<Mea
     if comparison(field(ta, "comparison"))? != want {
         return Err(shape("exists player comparison"));
     }
-    let (left, right) = (field(a, "left"), field(ta, "value"));
+    measure_of_both(b, field(a, "left"), field(ta, "value"))
+}
+
+/// What both the player bound by `b` has in `left` and the controller in `right`.
+pub(super) fn measure_of_both(b: i64, left: &Value, right: &Value) -> Result<Measure, Refusal> {
     let theirs = unbound(left, b);
     if theirs == *left {
         return Err(shape("exists player binding unused"));
@@ -255,6 +254,7 @@ pub(super) fn measure_by(binding: &Value, cond: &Value, want: Cmp) -> Result<Mea
 pub(in crate::lower) fn measure_of(yours: Num) -> Result<Measure, Refusal> {
     match yours {
         Num::Expr(e) if *e == Expr::Life(PlayerRef::You) => Ok(Measure::Life),
+        Num::Expr(e) if *e == Expr::Speed(PlayerRef::You) => Ok(Measure::Speed),
         Num::Count(s) => counted(&s).map(Measure::Count),
         _ => Err(shape("exists player measure")),
     }
@@ -292,12 +292,18 @@ pub fn condition(c: &Value) -> Option<Result<Cond, Refusal>> {
         );
         let b = bound.int().ok_or_else(|| shape("exists player binding"))?;
         if you(players) {
-            return super::super::flow::condition(&unbound(cond, b));
+            let mine = unbound(cond, b);
+            let since = crate::fields::mark();
+            let r = super::super::flow::condition(&mine);
+            // The bound player read as the controller: what the copy's reader read is read.
+            crate::fields::read_rewritten(since, cond, &mine);
+            return r;
         }
         // CR 603.4, 601.2i: some player cast two or more spells in the turn before.
-        let c = args(cond);
-        let before =
-            || crate::lower::history::last_turn(field(c, "left"), field(c, "test"), Some(b));
+        let before = || {
+            let (left, test) = compared(cond)?;
+            crate::lower::history::last_turn(left, test, Some(b))
+        };
         if kind(players) == Some("All")
             && let Some(r) = before()
         {
@@ -317,10 +323,160 @@ pub fn condition(c: &Value) -> Option<Result<Cond, Refusal>> {
     })
 }
 
+/// "That player has more than each other player" (CR 102.1, 603.4): the number `left` of a player is
+/// `Greater` than the greatest of the same number among the others. The controller has a form of
+/// their own (`Expr::AmongPlayers`); `None` for it and for any other comparison.
+pub(in crate::lower) fn leads(left: &Value, test: &Value) -> Option<Result<Cond, Refusal>> {
+    let t = args(test);
+    if let Some(r) = none_level(left, t) {
+        return Some(r);
+    }
+    let most = field(t, "value");
+    let others = field(args(most), "players");
+    let who = (kind(most) == Some("AmongPlayers") && kind(others) == Some("OthersThan"))
+        .then(|| args(others))
+        .filter(|p| kind(p) != Some("AbilityController"))?;
+    Some(leads_of(left, t, (args(most), who)))
+}
+
+/// [`leads`] as a count of players: no other player has as much as that player.
+fn none_level(left: &Value, t: &Value) -> Option<Result<Cond, Refusal>> {
+    let zero = field(t, "value");
+    if kind(left) != Some("CountPlayers")
+        || field(t, "comparison").str() != Some("Equal")
+        || kind(zero) != Some("Constant")
+        || args(zero).int() != Some(0)
+        || kind(args(left)) != Some("Intersection")
+    {
+        return None;
+    }
+    let [others, level] = args(args(left)).arr()? else {
+        return None;
+    };
+    let who = args(others);
+    if kind(others) != Some("OthersThan")
+        || kind(who) == Some("AbilityController")
+        || kind(level) != Some("Matching")
+    {
+        return None;
+    }
+    let (binding, cond) = (
+        field(args(level), "binding"),
+        field(args(level), "condition"),
+    );
+    let since = crate::fields::mark();
+    let asked = renamed(cond, who, &you_node());
+    let by = match measure_by(binding, &asked, Cmp::Ge) {
+        Ok(m) => m,
+        Err(e) => return Some(Err(e)),
+    };
+    crate::fields::read_rewritten(since, cond, &asked);
+    Some(super::super::filter::player_ref(who).map(|p| Cond::Leads(p, by)))
+}
+
+/// The controller, as the release writes them.
+fn you_node() -> Value {
+    Value::Obj(vec![(
+        "kind".to_owned(),
+        Value::Str("AbilityController".to_owned()),
+    )])
+}
+
+fn leads_of(left: &Value, t: &Value, (most, who): (&Value, &Value)) -> Result<Cond, Refusal> {
+    let refused = || shape("more than each other player");
+    if comparison(field(t, "comparison"))? != Cmp::Gt
+        || field(most, "aggregation").str() != Some("Maximum")
+    {
+        return Err(refused());
+    }
+    let since = crate::fields::mark();
+    let mine = renamed(left, who, &you_node());
+    if mine == *left {
+        return Err(refused());
+    }
+    let by = measure_of(number(&mine)?)?;
+    crate::fields::read_rewritten(since, left, &mine);
+    // Both sides are one number, each read for its own player.
+    if !same_measure(&by, &measure_named(field(most, "number"))?) {
+        return Err(refused());
+    }
+    let who = super::super::filter::player_ref(who)?;
+    // The player whose number it is must be the one the others are told from.
+    if let Some(own) = args(left).get("player")
+        && super::super::filter::player_ref(own)? != who
+    {
+        return Err(refused());
+    }
+    Ok(Cond::Leads(who, by))
+}
+
+/// Whether two measures count the same objects, whatever order their filters are written in. What is
+/// on the battlefield is a permanent whether or not the text says so (CR 110.1).
+fn same_measure(a: &Measure, b: &Measure) -> bool {
+    fn parts(f: &Filter, out: &mut Vec<Filter>) {
+        match f {
+            Filter::AllOf(fs) => fs.iter().for_each(|f| parts(f, out)),
+            f => out.push(f.clone()),
+        }
+    }
+    let of = |f: &Filter| {
+        let mut v = Vec::new();
+        parts(f, &mut v);
+        if v.contains(&Filter::Zone(Zone::Battlefield)) {
+            v.retain(|f| *f != Filter::Permanent);
+        }
+        v.sort();
+        v.dedup();
+        v
+    };
+    match (a, b) {
+        (Measure::Count(f), Measure::Count(g)) => of(f) == of(g),
+        _ => a == b,
+    }
+}
+
+/// `v` with `new` in place of each `old` (a copy of the text, for a form that is read another way).
+pub(in crate::lower) fn renamed(v: &Value, old: &Value, new: &Value) -> Value {
+    replace_nodes(v, &mut |v| (v == old).then(|| new.clone()))
+}
+
+/// The measure the release calls `of`: a player's life, their cards in hand or what they control.
+pub(in crate::lower) fn measure_named(of: &Value) -> Result<Measure, Refusal> {
+    let node = |x: Value| ("kind".to_owned(), x);
+    let yours = Value::Obj(vec![
+        node(Value::Str("PlayerNumber".into())),
+        (
+            "args".into(),
+            Value::Obj(vec![
+                ("number".into(), of.clone()),
+                ("player".into(), you_node()),
+            ]),
+        ),
+    ]);
+    let since = crate::fields::mark();
+    let m = measure_of(number(&yours)?)?;
+    crate::fields::read_rewritten(
+        since,
+        of,
+        args(&yours).get("number").unwrap_or(&Value::Null),
+    );
+    Ok(m)
+}
+
+/// The number and the test of the comparison `c` (`Compare` by a `Compare`), `None` for any other
+/// condition or test.
+fn compared(c: &Value) -> Option<(&Value, &Value)> {
+    let test = field(args(c), "test");
+    (kind(c) == Some("Compare") && kind(test) == Some("Compare"))
+        .then(|| (field(args(c), "left"), test))
+}
+
 /// Whether `v` reads what a player did earlier, but for a read of what each of them moved that
-/// `lanes::m1_earlier` has marked with its instruction.
+/// `results` has marked with its instruction, and for what an instruction moved as it
+/// last existed: whose it was then never changes (CR 608.2h).
 fn unread(v: &Value) -> bool {
-    if crate::lower::lanes::m1_earlier::marked(v) {
+    let was = kind(v) == Some("Transition") && field(args(v), "phase").str() == Some("Before");
+    if was || crate::lower::results::marked(v) {
         return false;
     }
     match v {
@@ -360,8 +516,9 @@ fn who(players: Option<&Value>, bound: &Value, cond: &Value) -> Result<Who, Refu
 /// halves lowers; any other measure refuses by its shape.
 fn every_player(bound: &Value, cond: &Value, b: i64) -> Result<Cond, Refusal> {
     // CR 119.1, 800.4a: "a player has N or less life".
-    if kind(cond) == Some("Compare") && bound_life(field(args(cond), "left"), b) {
-        let t = field(args(cond), "test");
+    if let Some((left, t)) = compared(cond)
+        && bound_life(left, b)
+    {
         let (op, n) = (
             comparison(field(args(t), "comparison"))?,
             number(field(args(t), "value"))?,
@@ -376,10 +533,10 @@ fn every_player(bound: &Value, cond: &Value, b: i64) -> Result<Cond, Refusal> {
         };
     }
     // "A player was dealt combat damage by ...": one was exactly when the table's sum is not none.
-    if let ("EventHistory", c) = (kind(field(args(cond), "left")).unwrap_or(""), args(cond))
-        && let Some(all) = crate::fields::attempt(|| {
-            crate::lower::history::opponent(b, field(c, "left"), field(c, "test"), true).ok()
-        })
+    if let Some((left, t)) = compared(cond)
+        && kind(left) == Some("EventHistory")
+        && let Some(all) =
+            crate::fields::attempt(|| crate::lower::history::opponent(b, left, t, true).ok())
     {
         return Ok(all);
     }
@@ -402,12 +559,11 @@ fn bound_life(v: &Value, b: i64) -> bool {
 /// The condition of an `ExistsPlayer` over the controller's opponents.
 fn opponent_form(bound: &Value, cond: &Value) -> Result<Cond, Refusal> {
     // M1P-5c: the compared side is an event history, not a measure.
-    if kind(field(args(cond), "left")) == Some("EventHistory") {
-        let (b, c) = (
-            bound.int().ok_or_else(|| shape("exists player binding"))?,
-            args(cond),
-        );
-        return crate::lower::history::opponent(b, field(c, "left"), field(c, "test"), false);
+    if let Some((left, t)) = compared(cond)
+        && kind(left) == Some("EventHistory")
+    {
+        let b = bound.int().ok_or_else(|| shape("exists player binding"))?;
+        return crate::lower::history::opponent(b, left, t, false);
     }
     // "During an opponent's turn": every other player is an opponent (CR 102.3), so you are not
     // the active player (CR 102.1).
@@ -594,6 +750,12 @@ pub(in crate::lower) fn count(v: &Value) -> Option<Result<Num, Refusal>> {
     };
     let (b, cond) = (field(args(m), "binding"), field(args(m), "condition"));
     let more = |want| crate::fields::attempt(|| measure_by(b, cond, want).ok());
+    // CR 508.1b: nobody attacks themselves, so of every player they are opponents.
+    if outer.is_none_or(opponents)
+        && let Some(n) = crate::lower::arith::attacked_by_you(b, cond)
+    {
+        return Some(n.map(|e| Num::Expr(Box::new(e))));
+    }
     // The controller never has more or fewer than the controller: of every player the ones with
     // fewer are opponents.
     let e = if outer.is_none_or(opponents) {

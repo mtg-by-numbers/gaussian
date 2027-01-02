@@ -1,0 +1,108 @@
+# The player is asked about the first card of each turn alone, whoever's turn it is, and sees it before the answer (ruling of 2022-10-07).
+# Kept hidden, it brings nothing; shown, a creature card brings nothing either; an instant card makes the token though it left the hand.
+scenario a-real-judge-lets-its-player-show-the-first-card-of-any-turn
+cites 607.2d
+source cr-rule 607.2d
+seats 4
+format commander
+tag oracle multiplayer draw reveal trigger token
+def "Card Asker" oracle db07a3f9-c6d1-4cae-a899-12b3e8d94018
+def "Shared Bell" oracle fc8032e9-c83a-4cf9-92e1-b1d2d9642695
+def "Hot Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card Asker" as @j
+card p1 battlefield "Shared Bell" as @b
+card p2 battlefield "Shared Bell" as @d
+card p3 battlefield "Shared Bell" as @f
+card p1 library "Hot Spark" as @c1
+card p1 library "Hot Spark" as @c2
+card p1 library "Plain Bear" as @c3
+card p1 library "Hot Spark" as @c4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+known @c1 p1
+not-known @c1 p2
+
+[actions]
+p1 choose no
+
+[expect]
+decision p1 priority
+zone @c1 hand
+not-known @c1 p2
+stack 0
+
+[actions]
+p1 activate @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+zone @c2 hand
+not-known @c2 p2
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 activate @d
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+known @c3 p2
+stack 0
+
+[actions]
+p2 pass-to p3 main1
+p3 activate @f
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p1 choose yes
+
+[expect]
+known @c4 p3
+stack 1
+
+[actions]
+p3 op MOVE @c4 graveyard
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+stack 0
+tokens p1 1 creature

@@ -1,0 +1,74 @@
+# Four seats. CR 603.3, 121.2: a real 1/1 flying Bird (Oracle id
+# d9a3207a-a330-4517-967e-f37c9a9f1355) triggers whenever its controller draws
+# a card to put a +1/+1 counter on itself. Drawing two cards from a single
+# effect triggers it twice (growing it from 1/1 to 3/3), and an opponent's draw
+# step does not trigger it.
+scenario real-std-bird-draw-triggers-each-card-d9a3207a-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger draw counter multiplayer
+def "Stand-in Bird" oracle d9a3207a-a330-4517-967e-f37c9a9f1355
+def "Stand-in Bard" oracle cf56a5b4-48fa-4d53-a4b9-14afe079c1d3
+
+[setup]
+card p1 battlefield "Stand-in Bird" as @bird
+card p1 hand "Stand-in Bard" as @bard
+mana p1 {4}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+count p1 stack 2
+counter @bird +1/+1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @bird +1/+1 2
+power @bird 3
+toughness @bird 3
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+counter @bird +1/+1 2
+power @bird 3
+toughness @bird 3

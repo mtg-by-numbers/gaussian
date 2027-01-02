@@ -13,8 +13,8 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::dmgtrig::by_hit;
-use super::replace_then::{Much, field, much, times};
-use super::{args, filter, kind, replace};
+use super::replace_then::{Much, much, times};
+use super::{args, field, filter, kind, replace};
 use crate::json::Value;
 use gx_ir::ability::{DamageClass, FromThen, Repl};
 use gx_ir::filter::{PlayerRef, PlayerSet};

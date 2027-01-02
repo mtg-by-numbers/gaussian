@@ -23,6 +23,10 @@ impl Driver<'_> {
         if sources.len() != given.len() {
             return Ok(given.to_vec());
         }
+        let pumps = self
+            .eng
+            .trigger_order_pumps()
+            .map_err(|e| Refusal::fault(format!("reading the waiting triggers: {e}")))?;
         let declared = self.declared_order()?;
         let stayed = self.stayed()?;
         let mut alias = |slot: usize| {
@@ -32,7 +36,7 @@ impl Driver<'_> {
                 .map(|(a, _)| a.clone())
                 .filter(|a| self.case.cards.iter().any(|c| c.alias == *a))
         };
-        let mut rows: Vec<((usize, bool, String), u32)> = Vec::new();
+        let mut rows: Vec<((usize, bool, String, bool), u32)> = Vec::new();
         for (i, &slot) in sources.iter().enumerate() {
             let named = alias(slot);
             let place = (named.as_ref())
@@ -41,7 +45,8 @@ impl Driver<'_> {
             // `~` sorts after every alias: what the game created comes last.
             let moved = (named.as_ref()).is_some_and(|a| !stayed.contains(a));
             let name = named.unwrap_or_else(|| "~".into());
-            rows.push(((place, moved, name), i as u32 + 1));
+            let after = !pumps.get(i).copied().unwrap_or(false);
+            rows.push(((place, moved, name, after), i as u32 + 1));
         }
         rows.sort();
         Ok(given

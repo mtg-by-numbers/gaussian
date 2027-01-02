@@ -1,0 +1,36 @@
+# CR 611.1, 609.3: the library of p1 is empty, so no card of theirs is exiled and none is worth less than it. The cards of the others are
+# exiled all the same.
+scenario a-real-enchantment-whose-player-has-no-card-to-exile-lets-no-card-be-played
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag trigger exile cast free library oracle multiplayer
+def "Three Piles" oracle 9567d963-4815-466b-a319-6d138b6a0cd2
+def "Red Dart" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Bright Myr" oracle e110ee80-37af-4989-a5fb-95d51dc7f102
+
+[setup]
+card p1 battlefield "Three Piles" as @s
+card p2 library "Red Dart" as @dart
+card p3 library "Red Dart" as @other
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+turn p4 main1
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority upkeep
+zone @dart exile
+zone @other exile
+not-castable-as @dart plotted
+not-castable-as @other plotted

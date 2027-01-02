@@ -1,0 +1,33 @@
+# A real creature (Oracle id f96f1a94), board 1 of 2, played on its own text and rulings.
+scenario a-real-creature-f96f1a94-1
+cites 603.3 608.1
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer
+engine-only "the event the ability reads is made by an op (GAIN_LIFE): no cast takes part in what the ability does"
+def "Card Under Test" oracle f96f1a94-6226-4e1f-a7fb-a43a276b3c3a
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 graveyard "Card Under Test" as @s
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op GAIN_LIFE p1 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s hand
+decision p1 priority

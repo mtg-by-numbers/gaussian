@@ -1,0 +1,47 @@
+# What Oracle id 0462e985 deals damage to is what it was dealt to: hurt walker is a creature when it dies (CR 614.1).
+scenario the-damage-of-0462e985-hurt-walker-is-a-creature-when-it-dies
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag damage oracle
+def "Card 0" oracle 7340dbcb-4b26-4038-be8c-a89e76294221
+def "Card 1" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Card 2" oracle 0462e985-c99e-4404-b212-e9d8baecce72
+
+[setup]
+card p1 battlefield "Card 0" as @gid counter loyalty 6
+card p2 hand "Card 2" as @a
+mana p2 {2}{R}
+card p4 hand "Card 1" as @m1
+mana p4 {1}{B}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @a target @gid
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 activate @gid ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 cast @m1 target @gid
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @gid exile

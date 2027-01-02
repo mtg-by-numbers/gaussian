@@ -37,11 +37,6 @@ fn trigger(events: &[String]) -> Value {
     ))
 }
 
-#[test]
-fn anyof_registers_its_kind() {
-    assert_eq!(anyof::KINDS, ["EventSpec::AnyOf"]);
-}
-
 /// CR 603.2: "whenever this enters or attacks" is two triggered abilities
 /// with one body.
 #[test]
@@ -170,6 +165,15 @@ fn any_of_counts(a: &Value) -> bool {
         == Some("AnyOf")
 }
 
+/// Whether `a` triggers as either main phase begins (CR 505.1, 603.2), two alternatives of this family.
+fn either_main_phase(a: &Value) -> bool {
+    ["args", "event", "Turn", "point"]
+        .iter()
+        .try_fold(a, |v, k| v.get(k))
+        .and_then(Value::str)
+        == Some("MainPhaseBegins")
+}
+
 /// Every ability of every face that lowers today and uses none of this
 /// family's kinds goes through `anyof::abilities` untouched (`None`), so the hook,
 /// which runs first, never takes a face from today's lowering (review
@@ -198,7 +202,8 @@ fn anyof_takes_nothing_that_lowers_today() {
         for a in f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]) {
             let mut kinds = BTreeSet::new();
             schema.ability(a, &mut kinds);
-            if kinds.iter().any(|k| anyof::KINDS.contains(&k.as_str())) || any_of_counts(a) {
+            let own = any_of_counts(a) || either_main_phase(a) || a_card_played(a);
+            if kinds.contains("EventSpec::AnyOf") || own {
                 continue;
             }
             assert!(
@@ -211,4 +216,17 @@ fn anyof_takes_nothing_that_lowers_today() {
     })
     .expect("the faces decode");
     assert!(seen > 0, "no ability checked");
+}
+
+/// Whether `a` triggers on a card played, a land played or a spell cast (CR 701.18b), two alternatives of
+/// this family.
+fn a_card_played(a: &Value) -> bool {
+    if a.get("kind").and_then(Value::str) == Some("WithPresentation") {
+        return a.get("args").and_then(|x| x.get("ability")).is_some_and(a_card_played);
+    }
+    ["args", "event", "Player", "event"]
+        .iter()
+        .try_fold(a, |v, k| v.get(k))
+        .and_then(Value::str)
+        .is_some_and(|e| matches!(e, "PlaysCard" | "PlaysCardFromExile"))
 }

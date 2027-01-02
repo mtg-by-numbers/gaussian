@@ -1,0 +1,71 @@
+# Four seats. A real creature (77eb76cf-a361-44e0-aeee-e8ef4b695799) is one of seven cards in p1's graveyard as p1 attacks p2 with a Rat
+# (bca13a12-6723-4a5e-8f1b-21646a8b3e7e). p1 pays and returns it tapped and attacking p3, another player. It has +1/+0 for the other Rat.
+scenario a-real-creature-pays-to-come-back-attacking-beside-a-creature-of-its-type
+cites 508.4
+source cr-rule 508.4
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Stalk" oracle 77eb76cf-a361-44e0-aeee-e8ef4b695799
+def "Card Rat" oracle bca13a12-6723-4a5e-8f1b-21646a8b3e7e
+def "Card Kob" oracle 61023b48-0433-4993-9534-308c08cef07e
+def "Card Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 graveyard "Card Stalk" as @j
+card p1 battlefield "Card Rat" as @r
+card p1 graveyard "Card Kob" x 6
+card p1 battlefield "Card Swamp" as @s0
+card p1 battlefield "Card Swamp" as @s1
+card p1 battlefield "Card Swamp" as @s2
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @r p2
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 activate @s0
+p1 activate @s1
+p1 activate @s2
+p1 choose p3
+
+[expect]
+zone @j battlefield
+tapped @j
+power @j 4
+stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+life p3 36

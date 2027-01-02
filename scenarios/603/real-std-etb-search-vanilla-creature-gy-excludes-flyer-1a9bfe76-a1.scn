@@ -1,0 +1,65 @@
+# CR 603.3: a real {3}{G} 2/4 Ape (Oracle id
+# 1a9bfe76-6c74-4393-b04e-461422a29ddb) triggers on entry to optionally search
+# p1's library and/or graveyard for a creature card with no abilities and put
+# it into hand. Vanilla creatures in library and graveyard are offered while a
+# creature with flying in library or graveyard is excluded; picking the
+# graveyard vanilla puts it into hand without shuffling. Four seats.
+scenario real-std-etb-search-vanilla-creature-gy-excludes-flyer-1a9bfe76-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger enters search vanilla graveyard
+def "Stand-in Ape" oracle 1a9bfe76-6c74-4393-b04e-461422a29ddb
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Dwarf" oracle b40c5f3e-7080-4828-9215-79727c7a911f
+def "Stand-in Hawk" oracle a8d31e2f-7b2e-4135-8074-9e6ef778bd80
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10
+card p1 hand "Stand-in Ape" as @ape
+card p1 graveyard "Stand-in Bear" as @gy_van
+card p1 graveyard "Stand-in Hawk" as @gy_fly
+card p1 library "Stand-in Dwarf" as @lib_van
+card p1 library "Stand-in Hawk" as @lib_fly
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ape
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @gy_van
+offered choose @lib_van
+not-offered choose @gy_fly
+not-offered choose @lib_fly
+offered choose done
+
+[actions]
+p1 choose @gy_van
+
+[expect]
+zone @gy_van hand
+zone @gy_fly graveyard
+zone @lib_fly library

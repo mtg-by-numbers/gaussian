@@ -1,0 +1,37 @@
+# With a mana in the pool and an artifact of three charge counters a player pays for {3}{G}: two counters or three do, one or
+# none don't, though the artifact makes a {G} without any (CR 601.2g).
+scenario a-real-artifact-is-not-tapped-for-less-than-the-spell-needs
+cites 601.2g 107.3a
+source cr-rule 601.2g
+seats 4
+format commander
+tag mana counters oracle multiplayer
+def "Moss Orb" oracle b953d19f-6ba7-4aee-b353-c60dc9572610
+def "Tall Bear" oracle 4f890d42-e4f1-4eed-aa6c-718865de8927
+
+[setup]
+mana p1 {C}
+card p1 battlefield "Moss Orb" as @a counter charge 3
+card p1 hand "Tall Bear" as @s
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s pay @a 1
+
+[expect]
+offered mode 2
+offered mode 3
+not-offered mode 0
+not-offered mode 1
+
+[actions]
+p1 choose 2
+
+[expect]
+zone @s stack
+counter @a charge 1

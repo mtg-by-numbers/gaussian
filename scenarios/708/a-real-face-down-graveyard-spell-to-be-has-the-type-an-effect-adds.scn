@@ -1,0 +1,73 @@
+# CR 708.4, 601.3e: the real half (Oracle id c8abde48) makes permanent
+# spells enchantments. Another permanent (Oracle id e4625704) lets p1 cast a permanent spell of each
+# permanent type from the graveyard: p1 casts two cards face down, one as a creature spell, the next as an
+# enchantment spell, and no third.
+scenario a-real-face-down-graveyard-spell-to-be-has-the-type-an-effect-adds
+cites 708.4 601.3e
+source cr-rule 708.4
+seats 4
+format commander
+tag cast permission face-down oracle multiplayer
+def "Stand-in Room" oracle c8abde48-a07a-42a0-a43b-c357e6d9cad4
+def "Stand-in Captain" oracle e4625704-1d52-44e4-804f-2f45644d76ac
+def "Stand-in Waste" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Stand-in Morph" oracle 0aab31b7-7196-4843-b4f1-c15e9e05dd86
+
+[setup]
+card p1 hand "Stand-in Room" as @room
+card p1 battlefield "Stand-in Captain" as @k
+card p1 battlefield "Stand-in Waste" as @w0
+card p1 battlefield "Stand-in Waste" as @w1
+card p1 battlefield "Stand-in Waste" as @w2
+card p1 battlefield "Stand-in Waste" as @w3
+card p1 battlefield "Stand-in Waste" as @w4
+card p1 battlefield "Stand-in Waste" as @w5
+card p1 battlefield "Stand-in Waste" as @w6
+card p1 battlefield "Stand-in Waste" as @w7
+card p1 battlefield "Stand-in Waste" as @w8
+card p1 graveyard "Stand-in Morph" as @c
+card p1 graveyard "Stand-in Morph" as @d
+card p1 graveyard "Stand-in Morph" as @e
+mana p1 {W}{C}{C}{C}{C}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @room face 1 as half
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @w0
+p1 activate @w1
+p1 activate @w2
+p1 cast @c as face-down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @w3
+p1 activate @w4
+p1 activate @w5
+
+[expect]
+offered cast @d as face-down
+
+[actions]
+p1 cast @d as face-down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @w6
+p1 activate @w7
+p1 activate @w8
+
+[expect]
+face-down @c
+face-down @d
+not-offered cast @e as face-down

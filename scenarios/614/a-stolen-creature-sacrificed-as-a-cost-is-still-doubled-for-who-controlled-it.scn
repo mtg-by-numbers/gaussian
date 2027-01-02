@@ -1,0 +1,41 @@
+# p1 controls a creature that p2 owns (Oracle id 12b5fbe5-a426-4b7e-bef0-abea71170e49) and sacrifices it as the cost of
+# its own ability. It deals its damage as it last was, a creature p1 controlled, though its card now lies in p2's
+# graveyard: p1's static (Oracle id 7c340a39-4ee0-4ba1-bb66-6674f8020fda) doubles it (CR 608.2h, 609.7, 614.1a).
+scenario a-stolen-creature-sacrificed-as-a-cost-is-still-doubled-for-who-controlled-it
+cites 614.1a 608.2h 609.7
+source cr-rule 614.1a
+seats 4
+format commander
+tag replace damage activated lki oracle
+def "Stand-in Doubler" oracle 7c340a39-4ee0-4ba1-bb66-6674f8020fda
+def "Ember Mite" oracle 12b5fbe5-a426-4b7e-bef0-abea71170e49
+def "Deep Titan" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p1 battlefield "Stand-in Doubler"
+card p2 battlefield "Ember Mite" as @mite
+card p1 battlefield "Ember Mite" as @given
+card p2 battlefield "Deep Titan" as @guard
+mana p1 {R}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op EXCHANGE_CONTROL @given @mite
+p1 activate @mite target @guard
+
+[expect]
+zone @mite graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @guard 4

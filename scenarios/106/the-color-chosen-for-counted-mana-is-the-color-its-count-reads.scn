@@ -1,6 +1,6 @@
 # p1's real artifact (Oracle id cfb8cdde-11f6-441a-942b-32d8c191fc90) has p1 choose a color and
 # adds as much mana of it as p1's devotion to it. Two creatures of one green symbol each make two
-# green mana, and p2's creatures count for nothing (CR 700.5, 106.4).
+# green mana, and p2's creatures count for nothing (CR 700.5). Unspent, it is gone in the next step (CR 106.4).
 scenario the-color-chosen-for-counted-mana-is-the-color-its-count-reads
 cites 106.4 605.3b 700.5
 source cr-rule 106.4
@@ -31,3 +31,9 @@ pool p1 2
 tapped @relic
 stack 0
 castable @bear
+
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+pool p1 0

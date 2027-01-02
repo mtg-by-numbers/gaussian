@@ -1,0 +1,72 @@
+# Four seats. As a creature (89e17ccf-cde7-428d-bd64-47e2f79b40d7) enters, its player looks at seven cards and takes one of the two
+# Auras there; the third Aura is the eighth card.
+scenario a-real-creature-finds-an-aura-among-the-seven-top-cards
+cites 401.4
+source cr-rule 401.4
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Aura" oracle 090d88a9-7f2d-4bd1-a30a-7c48d05068be
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Dig" oracle 89e17ccf-cde7-428d-bd64-47e2f79b40d7
+def "Card Gear" oracle c48cf069-eb20-4a61-b58c-b031ec22a5f0
+def "Card Red" oracle 05c62f91-2a5b-4cba-8e66-78fb370ea409
+
+[setup]
+card p2 hand "Card Dig" as @d
+mana p2 {1}{G}{W}
+card p2 library "Card Bear" as @l1
+card p2 library "Card Aura" as @l2
+card p2 library "Card Red" as @l3
+card p2 library "Card Bear" as @l4
+card p2 library "Card Gear" as @l5
+card p2 library "Card Bear" as @l6
+card p2 library "Card Bear" as @l7
+card p2 library "Card Aura" as @l8
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+tape pick 6 0
+tape pick 5 0
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+
+[actions]
+p2 cast @d
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+known @l1 p2
+not-known @l1 p1
+offered choose @l2
+offered choose @l3
+not-offered choose @l1
+not-offered choose @l5
+not-offered choose @l8
+
+[actions]
+p2 choose @l3
+
+[expect]
+stack 0
+zone @l3 hand
+zone @l2 library
+zone @l1 library
+count p2 library 19

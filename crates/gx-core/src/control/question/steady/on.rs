@@ -16,7 +16,7 @@ use super::super::super::cast::convoke::spent;
 use super::super::super::{Ctx, GameStore};
 use super::super::hand::mark;
 use super::super::{Asked, Hand, Skip, holding};
-use super::conditional;
+use super::turns;
 
 /// Notes which abilities in `a` keep their conditions, whatever a cost in `a` or in `hand` takes;
 /// whether all do.
@@ -34,7 +34,7 @@ pub(in crate::control::question) fn lasts<
     a: &mut Asked,
 ) -> Result<bool, Skip> {
     // Engine point (wrong): whatever is given up could end any condition.
-    if gx_state::mutant::on("judge-condition-ends-with-any-cost") || conditional(cx) {
+    if gx_state::mutant::on("judge-condition-ends-with-any-cost") || turns(cx, seat, a) {
         return Ok(false);
     }
     let mut gone = leaving(a);
@@ -50,7 +50,7 @@ pub(in crate::control::question) fn lasts<
         field.iter().filter(spent).for_each(|&s| mark(&mut gone, s));
     }
     // CR 611.3b: with the source of an effect a permanent could stop being what is counted.
-    let holding = holding(cx, a.tells())?;
+    let holding = holding(cx, seat, a.tells())?;
     if gone.iter().zip(&holding).any(|(g, h)| g & h != 0) {
         return Ok(false);
     }

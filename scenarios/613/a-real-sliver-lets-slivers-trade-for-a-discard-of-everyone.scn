@@ -1,0 +1,56 @@
+# A real creature (Oracle id 7a08b371) gives every Sliver an ability: {1} and itself, and each player discards
+# a card; one with an empty hand does nothing.
+scenario a-real-sliver-lets-slivers-trade-for-a-discard-of-everyone
+cites 613.1f 701.9a
+source cr-rule 613.1f
+seats 4
+format commander
+tag activate cost discard grant multiplayer oracle
+def "Stand-in Source" oracle 7a08b371-1353-476d-ae72-379594f801da
+def "Stand-in Sliver" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+card p1 battlefield "Stand-in Sliver" as @s
+card p2 battlefield "Stand-in Sliver" as @o
+card p2 battlefield "Stand-in Bear" as @b
+card p1 hand "Stand-in Bear" as @h1
+card p2 hand "Stand-in Bear" as @h2
+card p3 hand "Stand-in Bear" as @h3
+card p3 hand "Stand-in Bolt" as @k3
+mana p1 {C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @s 0
+
+[actions]
+p1 activate @s ability 0
+
+[expect]
+zone @s graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose @k3
+
+[expect]
+zone @h1 graveyard
+zone @h2 graveyard
+zone @k3 graveyard
+zone @h3 hand

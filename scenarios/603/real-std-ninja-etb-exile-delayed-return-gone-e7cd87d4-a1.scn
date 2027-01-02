@@ -1,0 +1,83 @@
+# Four seats. CR 603.3, 603.7 (rulings 2026-01-27): a real 2/1 flying Ninja
+# (Oracle id e7cd87d4-028c-49d9-9416-69f57e7dfec5) triggers on entry to exile
+# up to one other target creature and sets a delayed end-step trigger returning
+# it under its owner's control unless {3}{B} is paid. Exiling p2's countered
+# Bear and then losing the Ninja before end step still fires the delayed
+# trigger at end step, returning p2's Bear under p2's control with zero
+# counters.
+scenario real-std-ninja-etb-exile-delayed-return-gone-e7cd87d4-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger enters exile delayed-trigger source-gone multiplayer
+def "Stand-in Ninja" oracle e7cd87d4-028c-49d9-9416-69f57e7dfec5
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Stand-in Ninja" as @nin
+card p2 battlefield "Stand-in Bear" as @foe counter +1/+1 1
+card p2 hand "Stand-in Bolt" as @bolt
+mana p1 {2}{W}
+mana p2 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @nin
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered target @foe
+not-offered target @nin
+
+[actions]
+p1 choose target @foe
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @foe exile
+
+[actions]
+p1 pass
+p2 cast @bolt
+p2 choose target @nin
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @nin graveyard
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 1
+zone @foe exile
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @foe battlefield
+controller @foe p2
+counter @foe +1/+1 0
+power @foe 2
+toughness @foe 2

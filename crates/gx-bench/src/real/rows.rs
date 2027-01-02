@@ -93,14 +93,32 @@ pub(crate) struct Rare {
     pub(crate) crimes: bool,
     /// `Program::has_turn_rules` ([`turn_rules`]).
     pub(crate) turn_rules: bool,
+    /// `Program::has_end_costs`: a payment ends an effect of some row (CR 116.2c).
+    pub(crate) end_costs: bool,
     /// `Program::has_mana_spent`: some row reads the mana spent on a spell (CR 601.2h).
     pub(crate) mana_spent: bool,
     /// `Program::has_spell_copy`: some row copies a stack object (CR 707.10).
     pub(crate) spell_copy: bool,
     /// `Program::has_damage_pairs`: some row reads per-turn damage pairs (CR 120.3).
     pub(crate) damage_pairs: bool,
+    /// `Program::reads_combat_seats`: some row asks who was dealt combat damage by what (CR 510.2).
+    pub(crate) combat_seats: bool,
     /// `Program::reads_counters_put`: some row asks who put counters on an object (CR 122.6).
     pub(crate) counters_put: bool,
+    /// `Program::reads_fought`: some row asks what its source fights (CR 509.1g, 608.2h).
+    pub(crate) fought: bool,
+    /// `Program::reads_crewed`: some row asks what crewed or saddled it (CR 702.122c, 702.171c).
+    pub(crate) crewed: bool,
+    /// `Program::reads_base_size`: some filter asks for a base size (CR 208.4b).
+    pub base_size: bool,
+    /// `Program::reads_was_cast`: some row asks whether an object was cast (CR 601.2a).
+    pub(crate) was_cast: bool,
+    /// `Program::shares_target_types`: two targets of some row must share a creature type (CR 608.2h).
+    pub(crate) target_types: bool,
+    /// `Program::reads_pairs`: some row asks whether a creature is paired (CR 702.95b).
+    pub(crate) pairs: bool,
+    /// `Program::keeps_choices`: some row keeps a choice as its ability resolves (CR 607.2d).
+    pub(crate) choices: bool,
     /// `Program::reads_arrivals`: some row reads the graveyard arrival code (CR 400.7).
     pub(crate) arrivals: bool,
     /// `Program::has_prevented_trigger`: some row has the trigger (CR 615.13).
@@ -114,6 +132,11 @@ pub(crate) struct Rare {
     /// `Program::has_first_tap`: some trigger asks for the first time a permanent became tapped this turn
     /// (CR 603.2).
     pub(crate) first_tap: bool,
+    /// `Program::has_first_counter`: some trigger asks for the first time counters were put on a permanent
+    /// this turn (CR 603.2, 122.6).
+    pub(crate) first_counter: bool,
+    /// `Program::has_activated_trigger`: some trigger hears an ability that is activated (CR 602.2).
+    pub(crate) activated: bool,
 }
 
 impl Rare {
@@ -122,10 +145,19 @@ impl Rare {
         Self {
             crimes: crimes(rows),
             turn_rules: turn_rules(rows),
+            end_costs: super::effects::end_costs(rows),
             mana_spent: rows.iter().any(Row::reads_mana_spent),
             spell_copy: rows.iter().any(Row::copies_spell),
             damage_pairs: rows.iter().any(Row::reads_damage_pairs),
+            combat_seats: rows.iter().any(Row::reads_combat_seats),
             counters_put: rows.iter().any(Row::reads_counters_put),
+            fought: rows.iter().any(Row::reads_fought),
+            crewed: rows.iter().any(Row::reads_crewed),
+            base_size: rows.iter().any(Row::reads_base_size),
+            was_cast: rows.iter().any(Row::reads_was_cast),
+            target_types: rows.iter().any(Row::shares_target_types),
+            pairs: rows.iter().any(Row::reads_pairs),
+            choices: rows.iter().any(Row::keeps_choices),
             arrivals: rows.iter().any(Row::reads_arrivals),
             prevented: (rows.iter()).any(|r| {
                 r.triggers
@@ -137,9 +169,13 @@ impl Rare {
                 .iter()
                 .any(|r| r.triggers.iter().any(|t| t.on == gx_prog::spell::On::State)),
             excess: rows.iter().any(Row::reads_excess),
-            first_tap: rows
-                .iter()
-                .any(|r| r.asks_turn_link(gx_prog::spell::DONE_THIS_TURN)),
+            first_tap: (rows.iter()).any(|r| r.asks_first(gx_prog::spell::BECAME_TAPPED)),
+            first_counter: (rows.iter()).any(|r| {
+                use gx_prog::spell::{GOT_CHARGE, GOT_COUNTER, GOT_PLUS_ONE};
+                r.asks_first(GOT_COUNTER | GOT_PLUS_ONE | GOT_CHARGE)
+            }),
+            activated: (rows.iter().flat_map(|r| &r.triggers))
+                .any(|t| matches!(t.on, gx_prog::spell::On::Activated(_))),
         }
     }
 
@@ -162,6 +198,9 @@ macro_rules! rare_methods {
         fn has_turn_rules(&$s) -> bool {
             $s.rare.turn_rules
         }
+        fn has_end_costs(&$s) -> bool {
+            $s.rare.end_costs
+        }
         fn has_mana_spent(&$s) -> bool {
             $s.rare.mana_spent
         }
@@ -171,14 +210,44 @@ macro_rules! rare_methods {
         fn has_damage_pairs(&$s) -> bool {
             $s.rare.damage_pairs
         }
+        fn reads_combat_seats(&$s) -> bool {
+            $s.rare.combat_seats
+        }
         fn reads_counters_put(&$s) -> bool {
             $s.rare.counters_put
+        }
+        fn reads_fought(&$s) -> bool {
+            $s.rare.fought
+        }
+        fn reads_crewed(&$s) -> bool {
+            $s.rare.crewed
+        }
+        fn reads_base_size(&$s) -> bool {
+            $s.rare.base_size
+        }
+        fn reads_was_cast(&$s) -> bool {
+            $s.rare.was_cast
+        }
+        fn shares_target_types(&$s) -> bool {
+            $s.rare.target_types
+        }
+        fn reads_pairs(&$s) -> bool {
+            $s.rare.pairs
+        }
+        fn keeps_choices(&$s) -> bool {
+            $s.rare.choices
         }
         fn reads_arrivals(&$s) -> bool {
             $s.rare.arrivals
         }
         fn has_first_tap(&$s) -> bool {
             $s.rare.first_tap
+        }
+        fn has_first_counter(&$s) -> bool {
+            $s.rare.first_counter
+        }
+        fn has_activated_trigger(&$s) -> bool {
+            $s.rare.activated
         }
         fn has_prevented_trigger(&$s) -> bool {
             $s.rare.prevented
@@ -231,6 +300,10 @@ impl super::RealBook {
     /// the methods of the whole book.
     pub(super) fn sealed(mut self) -> Self {
         let scan = gx_view::ce::part::Program::rare_scan(&self);
+        // The lists of the rows are linked by now: the book's one list says it (CR 120.10).
+        let excess =
+            |w: &gx_prog::spell::tally::Watch| w.edge == gx_prog::spell::tally::edge::EXCESS_DEALT;
+        self.rare.excess |= self.watches.all().iter().any(excess);
         self.rare = self.rare.with_word(scan);
         self
     }

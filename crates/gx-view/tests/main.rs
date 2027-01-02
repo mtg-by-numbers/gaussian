@@ -17,6 +17,7 @@ macro_rules! files {
 }
 
 files! {
+    abilities_now = "abilities_now.rs",
     act_sets_oracle = "act_sets_oracle.rs",
     act_sets_reader = "act_sets_reader.rs",
     act_sets_source_cost = "act_sets_source_cost.rs",
@@ -26,6 +27,7 @@ files! {
     attached_effect_walk = "attached_effect_walk.rs",
     attached_host = "attached_host.rs",
     attached_to_scope = "attached_to_scope.rs",
+    base_size_scope = "base_size_scope.rs",
     basic_land_replace = "basic_land_replace.rs",
     cant_untap = "cant_untap.rs",
     card_masks = "card_masks.rs",
@@ -86,6 +88,7 @@ files! {
     layer_walk = "layer_walk.rs",
     layout_codes = "layout_codes.rs",
     linked_static = "linked_static.rs",
+    links_seen = "links_seen.rs",
     live_links = "live_links.rs",
     locked_quiet = "locked_quiet.rs",
     max_speed = "max_speed.rs",

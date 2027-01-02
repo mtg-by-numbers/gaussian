@@ -1,0 +1,82 @@
+# Four seats. CR 614.5 (ruling 2026-10-07): a real 2/2 legendary Doctor
+# (Oracle id df8a0737-5841-4c17-b567-e9296541c3c9) replaces destruction of
+# another controlled creature with a +1/+1 counter by removing all +1/+1
+# counters from it and healing all damage. Destruction by Murder removes two
+# counters from one Bear and saves it; lethal Bolt damage on another Bear
+# removes its counter and heals all 3 damage; once counterless, a second Bolt
+# destroys the Bear; and the Doctor does not save itself even with a counter.
+scenario real-std-doctor-replace-destroy-damage-and-self-df8a0737-a1
+cites 614.5
+source cr-rule 614.5
+seats 4
+format commander
+tag oracle replacement destroy lethal-damage counter heal multiplayer
+def "Stand-in Doctor" oracle df8a0737-5841-4c17-b567-e9296541c3c9
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Murder" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Doctor" as @doc counter +1/+1 1
+card p1 battlefield "Stand-in Bear" as @b1 counter +1/+1 2
+card p1 battlefield "Stand-in Bear" as @b2 counter +1/+1 1
+card p2 hand "Stand-in Murder" as @m1
+card p2 hand "Stand-in Bolt" as @lt1
+card p2 hand "Stand-in Bolt" as @lt2
+card p2 hand "Stand-in Murder" as @m2
+mana p2 {2}{B}{B}{B}{B}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @m1
+p2 choose target @b1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @b1 battlefield
+counter @b1 +1/+1 0
+power @b1 2
+toughness @b1 2
+
+[actions]
+p2 cast @lt1
+p2 choose target @b2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @b2 battlefield
+counter @b2 +1/+1 0
+damage @b2 0
+
+[actions]
+p2 cast @lt2
+p2 choose target @b2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @b2 graveyard
+
+[actions]
+p2 cast @m2
+p2 choose target @doc
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @doc graveyard

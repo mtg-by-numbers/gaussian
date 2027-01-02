@@ -1,0 +1,97 @@
+# Oracle id 94917b80-ac32-45ab-b4ee-157ade024bcd: as it enters, any number of target Equipment of its controller's are attached to
+# target creature of theirs, and when one or more become attached that creature deals damage equal to its power to
+# up to one target creature (CR 601.2c, 603.12, 701.3b). The creature leaves before that damage is dealt, so its last power counts.
+scenario a-real-king-attaches-nine-equipment-and-its-creature-strikes-with-what-it-had
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag trigger target attach oracle multiplayer
+def "Stand-in 94917b80" oracle 94917b80-ac32-45ab-b4ee-157ade024bcd
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Blade" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+
+[setup]
+card p1 hand "Stand-in 94917b80" as @king
+mana p1 {R}{R}{R}{R}
+card p1 battlefield "Stand-in Bear" as @t counter lifelink 1
+card p1 battlefield "Stand-in Blade" as @q1
+card p1 battlefield "Stand-in Blade" as @q2
+card p1 battlefield "Stand-in Blade" as @q3
+card p1 battlefield "Stand-in Blade" as @q4
+card p1 battlefield "Stand-in Blade" as @q5
+card p1 battlefield "Stand-in Blade" as @q6
+card p1 battlefield "Stand-in Blade" as @q7
+card p1 battlefield "Stand-in Blade" as @q8
+card p1 battlefield "Stand-in Blade" as @q9
+card p1 battlefield "Stand-in Blade" as @old attached @t
+card p2 battlefield "Stand-in Bear" as @v counter +1/+1 40
+card p3 battlefield "Stand-in Bear" as @x
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @king
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+# The creature is named first, then the word, which may name the Equipment already on it too.
+decision p1 choose
+offered target @t
+offered target @king
+not-offered target @v
+not-offered target @q1
+
+[actions]
+p1 choose target @t
+
+[expect]
+decision p1 choose
+offered target @q1
+offered target @old
+offered choose done
+
+[actions]
+p1 choose target @q1
+p1 choose target @q2
+p1 choose target @q3
+p1 choose target @q4
+p1 choose target @q5
+p1 choose target @q6
+p1 choose target @q7
+p1 choose target @q8
+p1 choose target @q9
+p1 choose target @old
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @q1 @t
+attached @q9 @t
+attached @old @t
+decision p1 choose
+offered target @v
+offered choose done
+
+[actions]
+p1 choose target @v
+p1 op DESTROY @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+# Power 2 and ten times 2. The creature is the source, so the life its lifelink gains is its controller's.
+damage @v 22
+damage @x 0
+life p1 62

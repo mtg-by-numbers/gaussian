@@ -1,0 +1,50 @@
+# e4625704 lets p1 cast a permanent spell of each type from the graveyard in each of p1's turns. 24d0f5e7 may be cast
+# for its evoke cost {2}{U} (CR 118.9, 702.74a), all that p1 can pay.
+scenario a-real-evoke-card-is-cast-for-its-evoke-cost-by-the-rule-for-each-permanent-type
+cites 702.74a
+source cr-rule 702.74a
+seats 4
+format commander
+tag keyword cost alternative cast permission oracle multiplayer
+def "Cloud Seer" oracle 24d0f5e7-0d9e-4b76-900e-a7274e80312d
+def "Yard Tyrant" oracle e4625704-1d52-44e4-804f-2f45644d76ac
+
+[setup]
+card p1 battlefield "Yard Tyrant" as @k
+card p1 graveyard "Cloud Seer" as @x
+mana p1 {2}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @x grave-creature
+
+[actions]
+p1 cast @x as grave-creature
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x graveyard
+count p1 stack 0
+count p1 hand 2

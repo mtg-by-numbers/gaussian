@@ -1,0 +1,24 @@
+# Four seats. A creature (9640225a) alone gives one mana of any colour.
+scenario a-real-creature-without-another-gives-one-mana
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Adher" oracle 9640225a-8f31-495f-b9de-53ed348ff24b
+
+[setup]
+card p1 battlefield "Card Adher" as @x
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x ability 0
+
+[expect]
+pool p1 1
+tapped @x

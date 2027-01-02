@@ -77,11 +77,12 @@ fn validate_scoped_row<M: std::fmt::Debug>(
 }
 
 /// Checks the shard's claim-scoped mutations (`Mutation::scoped`) against the
-/// clean corpus results `good`; returns how many runs it judged.
+/// clean corpus results `good`, each violation added to `wrong`; returns how many runs it judged.
 pub(super) fn check_scoped_shard(
     good: &[run::RunResult],
     shard: usize,
     shards: usize,
+    wrong: &mut Vec<String>,
 ) -> usize {
     let mut pairs = 0;
     assert!(
@@ -98,7 +99,7 @@ pub(super) fn check_scoped_shard(
             pairs += 1;
             super::runs::wrong(m, &g.path)
         }) {
-            panic!("{msg}");
+            wrong.push(msg);
         }
     }
     pairs

@@ -100,14 +100,14 @@ fn two_mana_of_different_colours_are_known_exactly() {
 }
 
 /// CR 601.2g, 605.3a, 608.2h: a card discarded for mana is counted by a source that adds mana for each
-/// card in the graveyard. The spell is listed where the player of the search can pay for it with a hand
-/// of one card besides it, and never where nobody can; the judge is never wrong.
+/// card in the graveyard. The spell is listed exactly where the player of the search can pay for it with
+/// a hand of one card besides it, from the hand and from the graveyard; the judge is never wrong.
 #[test]
 fn a_card_discarded_for_mana_is_counted_in_the_graveyard() {
     let boards = boards(&at(["VIGIL", "IMP"]), &at(["TOMB", "WISP", "LENS", "HUSK"]), 2);
     let said = ask(&boards);
     let table = engine::Table::new(LIFE.into());
-    let (mut listed, mut hidden, mut wrong) = (0, vec![], vec![]);
+    let (mut listed, mut wrong) = (0, vec![]);
     for cards in &boards {
       // A card cast from the graveyard is no longer counted there (CR 601.2a).
       for mode in [Mode::Plain, Mode::Flashback] {
@@ -118,19 +118,14 @@ fn a_card_discarded_for_mana_is_counted_in_the_graveyard() {
             listed += u32::from(want && got);
             if want != got {
                 let names: Vec<_> = cards.iter().map(|&c| CARDS[c].name).collect();
-                // What gives itself up raises the count too, one that exiles from there lowers it, and a
-                // cast for another cost does not try a discard: those are not found yet.
-                let other = names.contains(&"WISP") || names.contains(&"TOMB");
-                let open = !got && (other || mode == Mode::Flashback);
-                let to = if open { &mut hidden } else { &mut wrong };
-                to.push(format!("{mode:?} {names:?} {cost:?}: listed {got}"));
+                wrong.push(format!("{mode:?} {names:?} {cost:?}: listed {got}"));
             }
         }
       }
     }
-    let some = |v: &[String]| v[..v.len().min(20)].join("\n");
-    println!("{said:?} listed {listed} hidden {}:\n{}", hidden.len(), some(&hidden));
-    assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), some(&wrong));
+    println!("{said:?} listed {listed}");
+    let some = wrong[..wrong.len().min(20)].join("\n");
+    assert!(wrong.is_empty(), "{} wrong:\n{some}", wrong.len());
     assert!(listed > 500, "{listed}");
 }
 
@@ -153,9 +148,9 @@ fn a_discard_made_to_ask_leaves_nothing_behind() {
     assert!(n > 500, "{n}");
     // {R}{G}{G} is only paid with the discard first: it was made, and with no mark left it was not.
     let both = at(["VIGIL", "IMP"]);
-    // Nor where a triggered ability would hear it (CR 603.2): that play is not found yet.
+    // A triggered ability that hears it waits until a player would get priority (CR 603.3).
     let heard = table.untouched(&at(["VIGIL", "IMP", "EAR"]), (0, 1, 2, 0), (1, YARD), false);
-    assert_eq!(heard, (false, true));
+    assert_eq!(heard, (true, true));
     let of = |full| table.untouched(&both, (0, 1, 2, 0), (1, YARD), full);
     assert_eq!([of(false), of(true)], [(true, true), (false, true)]);
 }

@@ -1,0 +1,90 @@
+# CR 602.1c, 707.2 (ruling 2026-01-27): a real {2} 1/3 Robot Ninja (Oracle id
+# 3dc71e16-b935-4ad7-b3f7-945ac2c179a7) buffs other artifact creatures +1/+0
+# and activates {5} to create a haste token copy of another target artifact p1
+# controls, sacrificed at the next end step. Targeting a 2/1 Robot Scout (not
+# itself) creates a 3/1 haste copy whose copied ETB draw-and-put-land triggers,
+# attacks p2 immediately for 3, and is sacrificed at the end step. Four seats.
+scenario real-std-copy-other-artifact-etb-haste-and-sac-end-3dc71e16-a1
+cites 602.1c
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle multiplayer activated token-copy haste delayed-sacrifice etb
+def "Stand-in Ninja" oracle 3dc71e16-b935-4ad7-b3f7-945ac2c179a7
+def "Stand-in Scout" oracle 393ff8c5-4da0-4290-b498-222cc0244026
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Ninja" as @ninja sick
+card p1 battlefield "Stand-in Scout" as @scout sick
+card p1 library "Stand-in Wood" as @draw
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {5}
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @ninja 0
+
+[actions]
+p1 activate @ninja ability 0
+
+[expect]
+decision p1 choose
+offered choose @scout
+not-offered choose @ninja
+
+[actions]
+p1 choose @scout
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @copy "Robot"
+power @copy 3
+toughness @copy 1
+has-keyword @copy haste
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @draw
+
+[expect]
+zone @draw battlefield
+tapped @draw
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @copy p2
+p1 pass-to p1 main2
+
+[expect]
+life p2 37
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0 creature

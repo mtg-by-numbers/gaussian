@@ -1,0 +1,63 @@
+# CR 701.47a, 603.3 (ruling 2023-06-16): a real {2}{B} 1/1 Zombie Wizard
+# (Oracle id 61897e1b-dea0-44c2-9e38-6e2627647e17) amasses Zombies 1 on entry.
+# With no Army controlled it creates a 0/0 black Zombie Army token and puts a
+# +1/+1 counter on it (1/1); when a second copy enters, it puts a second +1/+1
+# counter on that same Army token instead of creating another token.
+scenario real-precon-etb-amass-zombies-61897e1b-a0
+cites 701.47a 603.3
+source cr-rule 701.47a
+seats 4
+format commander
+tag oracle trigger amass token counter multiplayer
+def "Stand-in Necromancer" oracle 61897e1b-dea0-44c2-9e38-6e2627647e17
+
+[setup]
+card p1 hand "Stand-in Necromancer" as @wiz1
+card p1 hand "Stand-in Necromancer" as @wiz2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @wiz1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wiz1 battlefield
+tokens p1 1 creature
+token @army "1/1 Zombie"
+subtype @army Zombie
+subtype @army Army
+colour @army B
+counter @army +1/+1 1
+power @army 1
+toughness @army 1
+
+[actions]
+p1 cast @wiz2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wiz2 battlefield
+tokens p1 1 creature
+counter @army +1/+1 2
+power @army 2
+toughness @army 2

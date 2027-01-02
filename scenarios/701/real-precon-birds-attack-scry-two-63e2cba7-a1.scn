@@ -1,0 +1,72 @@
+# CR 701.22a, 603.3: a real {3}{U} 2/4 Legendary Elder Wizard (Oracle id
+# 63e2cba7-ec1a-44bf-b915-d2ae75851430) triggers once whenever its controller
+# attacks with one or more Birds to scry 2. Attacking with two Birds in a
+# four-seat game triggers only once, letting p1 look at the top two cards,
+# bottom the first, and keep the second on top; attacking later with only a
+# non-Bird does not trigger.
+scenario real-precon-birds-attack-scry-two-63e2cba7-a1
+cites 701.22a 603.3
+source cr-rule 701.22a
+seats 4
+format commander
+tag oracle trigger combat scry multiplayer
+def "Stand-in Elder" oracle 63e2cba7-ec1a-44bf-b915-d2ae75851430
+def "Stand-in Bird" oracle 01f07ab9-3c3e-4fea-9cd6-543a5b7056b8
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Elder" as @elder
+card p1 battlefield "Stand-in Bird" as @b1
+card p1 battlefield "Stand-in Bird" as @b2
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 library "Stand-in Bear" as @top1
+card p1 library "Stand-in Woods" as @top2
+card p1 library "Stand-in Bolt" as @top3
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b1 p2
+p1 attack @b2 p3
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+known @top1 p1
+known @top2 p1
+not-known @top1 p2
+
+[actions]
+p1 choose @top1
+p1 choose done
+
+[expect]
+library p1 @top2 @top3
+decision p1 priority attackers
+
+[actions]
+# Next turn of p1: attack only with non-Bird @bear -> no scry trigger.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p4
+
+[expect]
+decision p1 priority attackers
+library p1 @top3

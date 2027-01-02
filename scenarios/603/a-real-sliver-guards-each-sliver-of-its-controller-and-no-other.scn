@@ -1,0 +1,71 @@
+# CR 603.2. The creature with Oracle id 458ca9f4 triggers as a spell of an opponent targets a Sliver its
+# controller controls, itself too: p2 pays {2} once and not the second time. A creature that is no Sliver is not
+# guarded.
+scenario a-real-sliver-guards-each-sliver-of-its-controller-and-no-other
+cites 603.2
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger target oracle multiplayer
+def "Card A" oracle 458ca9f4-4622-48e1-9ca1-6a8117188973
+
+def "Card C" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Stand-in Bear" as @x
+card p2 hand "Card C" as @c
+card p2 hand "Card C" as @c2
+card p2 hand "Card C" as @c3
+mana p2 {G}{G}{G}{4}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass
+p2 cast @c target @x
+[expect]
+events TriggerPend 0
+count p1 stack 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 cast @c2 target @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+power @x 5
+power @a 4
+stack 0
+
+[actions]
+p1 pass
+p2 cast @c3 target @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose no
+[expect]
+events TriggerPend 2
+zone @c3 graveyard
+power @a 4
+stack 0

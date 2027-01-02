@@ -1,0 +1,103 @@
+# CR 702.179a, 702.179e: a real Start your engines! land (Oracle id
+# e2c35551-1ba5-4424-baf9-821b49bbcc8c) taps for {C} and unlocks a Max speed
+# activation ({3}, {T}, discard a card: draw a card) only at speed 4. At speed
+# 1 and speed 3 the Max speed activation is not offered while the mana ability
+# is offered; after three turns of opponent life loss (speed 4), the Max speed
+# activation discards the chosen card and draws the top library card.
+scenario real-land-start-engines-max-speed-rummage-e2c35551
+cites 702.179a 702.179e
+source cr-rule 702.179a
+seats 2
+format duel
+tag oracle land speed mana activated discard draw
+def "Stand-in Track" oracle e2c35551-1ba5-4424-baf9-821b49bbcc8c
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Track" as @land
+card p1 battlefield "Stand-in Bear" as @atk
+card p1 battlefield "Stand-in Wood" as @w1
+card p1 battlefield "Stand-in Wood" as @w2
+card p1 battlefield "Stand-in Wood" as @w3
+card p1 hand "Stand-in Bear" as @disc
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Stand-in Bear" as @d2
+card p1 library "Stand-in Bear" as @drawn
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @land
+
+[expect]
+zone @land battlefield
+offered activate @land 0
+not-offered activate @land 1
+
+[actions]
+# Tap for {C} on turn 1, then attack (sole attacker) to raise speed 1 -> 2.
+p1 activate @land ability 0
+
+[expect]
+tapped @land
+pool p1 1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @atk p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+# Turn 2: draw step draws @d1; attack raises speed 2 -> 3.
+p1 pass-to p2 main1
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @atk p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass-to p1 main2
+
+[expect]
+life p2 16
+offered activate @land 0
+not-offered activate @land 1
+
+[actions]
+# Turn 3: draw step draws @d2; attack raises speed 3 -> 4 (Max speed unlocked).
+p1 pass-to p2 main1
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @atk p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass-to p1 main2
+
+[expect]
+life p2 14
+offered activate @land 1
+
+[actions]
+# Tap 3 Woods for {3}, then activate Max speed rummage discarding @disc to draw @drawn.
+p1 activate @w1
+p1 activate @w2
+p1 activate @w3
+p1 activate @land ability 1 discard @disc
+p1 pass
+p2 pass
+
+[expect]
+tapped @land
+zone @disc graveyard
+zone @drawn hand

@@ -10,10 +10,14 @@
 //! resolving object (CR 608.2b), so "a land other than target 0" compiles there.
 
 use gx_ir::effect::Target;
-use gx_ir::filter::{Filter, ObjRef, Relation, SharedProp};
-use gx_prog::filter::{MAX_TARGET_REFS, atom, cmp, host_ref, needs};
+use gx_ir::filter::{Filter, ObjRef, Relation, SetProp, SharedProp};
+use gx_ir::value::Value;
+use gx_prog::count::set_arg;
+use gx_prog::filter::host_ref::{SHARES_SET, of, share, shares as shares_value};
+use gx_prog::filter::operand::kind;
+use gx_prog::filter::{Atom, MAX_OPERANDS, MAX_TARGET_REFS, Operand, atom, cmp, host_ref, needs};
 
-use super::{Lit, Refusal, Site};
+use super::{Lit, Refusal, Scratch, Site, Subtypes};
 
 /// The [`needs`] bits a target site fills for this relation: the engine reads
 /// the earlier targets from the stack object at choice, at castability and on
@@ -116,8 +120,78 @@ pub(super) fn controlled_with_target(i: u8, neg: bool) -> Result<Lit, Refusal> {
     }
 }
 
-/// The atom of a filter that asks for something in common with another object.
-pub(super) fn shares(f: &Filter, neg: bool, site: Site) -> Result<Lit, Refusal> {
+/// The object an instruction before this one chose, made or moved, which `f` compares with; two of
+/// them are refused.
+pub(crate) fn held(f: &Filter) -> Result<Option<ObjRef>, Refusal> {
+    let one = |o: &ObjRef| match o {
+        ObjRef::TargetBecame(_)
+        | ObjRef::Manifested(_)
+        | ObjRef::Exiled(_)
+        | ObjRef::Returned(_)
+        | ObjRef::Moved(_)
+        | ObjRef::Picked(_)
+        | ObjRef::Paid(_)
+        | ObjRef::GrantingObject => Some(*o),
+        _ => None,
+    };
+    match f {
+        // CR 205.3m, 608.2c: no context holds a target's creature types, so its register is read.
+        Filter::SharesWith(SharedProp::CreatureTypes, o @ ObjRef::Target(_)) => Ok(Some(*o)),
+        Filter::SameObject(o) => Ok(one(o)),
+        Filter::SharesNameWith(o) | Filter::SharesWith(_, o) => Ok(one(o)),
+        Filter::Not(x) => held(x),
+        Filter::AllOf(v) | Filter::AnyOf(v) => {
+            let mut out = None;
+            for o in v.iter().map(held).collect::<Result<Vec<_>, _>>()? {
+                if out.is_some() && o.is_some() && out != o {
+                    return Err("engine:filter shares with two objects".into());
+                }
+                out = out.or(o);
+            }
+            Ok(out)
+        }
+        _ => Ok(None),
+    }
+}
+
+/// "Has `property` in common with `o`", the trigger's event object or the one the routine holds in
+/// a register (`at`; CR 603.2, 608.2c, 608.2h); `None` for any other object.
+fn in_common(property: u8, o: ObjRef, at: Option<(ObjRef, u8)>, site: Site) -> Option<Lit> {
+    let with = match at {
+        Some((held, r)) if held == o => of::REGISTER + r,
+        _ if o == ObjRef::EventSubject => of::EVENT,
+        _ if o == ObjRef::Source && property == share::COLOUR => of::SOURCE,
+        _ => return None,
+    };
+    let value = shares_value(property, with);
+    (site == Site::Routine).then_some(Lit::Atom(atom::HOST_REF, cmp::EQ, value))
+}
+
+/// The atom of a filter that asks for something in common with another object: one the routine holds
+/// in a register among them ([`held`]).
+pub(super) fn shares(
+    f: &Filter,
+    (neg, site): (bool, Site),
+    st: &Subtypes,
+    sx: &Scratch<'_>,
+) -> Result<Lit, Refusal> {
+    if matches!(f, Filter::SharesWithSet(..) | Filter::SharesWithOther(..)) {
+        return with_set(f, (neg, site), st, sx);
+    }
+    // The event object's creature types have a value of their own.
+    let property = property_of(f).filter(|&p| p != (share::CREATURE_TYPE, ObjRef::EventSubject));
+    let own_name = matches!(f, Filter::SharesNameWith(ObjRef::EventSubject));
+    let lit = property.and_then(|(p, o)| in_common(p, o, sx.held, site));
+    if let Some(Lit::Atom(k, c, v)) = lit {
+        // A held register's sharing answers "does not share" for an empty register too: no object
+        // shares a type with none (CR 608.2h).
+        let held = sx.held.is_some_and(|(_, r)| {
+            gx_prog::filter::host_ref::shared(v).is_some_and(|(_, of)| of == of::REGISTER + r)
+        });
+        if !own_name && (!neg || held) {
+            return Ok(Lit::Atom(k, if neg { cmp::NE } else { c }, v));
+        }
+    }
     match f {
         Filter::SharesNameWith(o) => shares_name(*o, neg, site),
         Filter::SharesWith(p, o) => shares_with(*p, *o, neg, site),
@@ -148,6 +222,19 @@ fn shares_name(o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
     }
 }
 
+/// The property ([`share`]) `f` says an object has in common with one other, and that object.
+pub(crate) fn property_of(f: &Filter) -> Option<(u8, ObjRef)> {
+    let (p, o) = match f {
+        Filter::SharesNameWith(o) => (share::NAME, o),
+        Filter::SharesWith(SharedProp::Colours, o) => (share::COLOUR, o),
+        Filter::SharesWith(SharedProp::CardTypes, o) => (share::CARD_TYPE, o),
+        Filter::SharesWith(SharedProp::PermanentTypes, o) => (share::PERMANENT_TYPE, o),
+        Filter::SharesWith(SharedProp::CreatureTypes, o) => (share::CREATURE_TYPE, o),
+        _ => return None,
+    };
+    Some((p, *o))
+}
+
 /// "Shares a colour / a card type with target `i`" (`SHARES_COLOUR`,
 /// `SHARES_TYPE`; CR 105.2, 205.2a, 115.3, 608.2c). Only the positive form
 /// compiles: "does not share" must hold for a target that is gone, which the
@@ -155,7 +242,7 @@ fn shares_name(o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
 fn shares_with(p: SharedProp, o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
     let kind = match p {
         SharedProp::Colours => atom::SHARES_COLOUR,
-        SharedProp::CardTypes => atom::SHARES_TYPE,
+        SharedProp::CardTypes | SharedProp::PermanentTypes => atom::SHARES_TYPE,
         // CR 205.3m, 608.2h: a creature type shared with the source's host, now or last known.
         SharedProp::CreatureTypes => {
             return match o {
@@ -172,22 +259,128 @@ fn shares_with(p: SharedProp, o: ObjRef, neg: bool, site: Site) -> Result<Lit, R
                     host_ref::SHARES_EVENT_CREATURE_TYPE,
                 )),
                 // CR 205.3m, 608.2h: the source itself, now or as it last existed.
-                ObjRef::Source if site == Site::Routine => Ok(Lit::Atom(
-                    atom::HOST_REF,
-                    cmp::EQ,
-                    host_ref::SHARES_SOURCE_CREATURE_TYPE,
-                )),
+                ObjRef::Source if matches!(site, Site::Routine | Site::TriggerSubject) => {
+                    Ok(Lit::Atom(
+                        atom::HOST_REF,
+                        cmp::EQ,
+                        host_ref::SHARES_SOURCE_CREATURE_TYPE,
+                    ))
+                }
                 _ => Err("engine:filter shares with".into()),
             };
         }
     };
+    let of = match p {
+        SharedProp::PermanentTypes => atom::OF_PERMANENT_TYPE,
+        _ => 0,
+    };
     match o {
         _ if neg => Err("engine:filter does not share".into()),
         ObjRef::Target(i) if usize::from(i) < MAX_TARGET_REFS => {
-            Ok(Lit::Atom(kind, cmp::EQ, i16::from(i)))
+            Ok(Lit::Atom(kind, cmp::EQ, i16::from(i) | of))
         }
         _ => Err("engine:filter shares with".into()),
     }
+}
+
+/// Whether each test in `f` of something shared with a set is a "doesn't", and `f` asks for all of
+/// them: then to share with none of the sets is one question.
+pub(super) fn joined(f: &Filter) -> bool {
+    match f {
+        Filter::AllOf(v) => v.iter().all(joined),
+        Filter::Not(x)
+            if matches!(**x, Filter::SharesWithSet(..) | Filter::SharesWithOther(..)) =>
+        {
+            true
+        }
+        f => !compares_sets(f),
+    }
+}
+
+/// Whether some part of `f` compares the object with a set.
+fn compares_sets(f: &Filter) -> bool {
+    match f {
+        Filter::SharesWithSet(..) | Filter::SharesWithOther(..) => true,
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(compares_sets),
+        Filter::Not(x) => compares_sets(x),
+        _ => false,
+    }
+}
+
+/// `f`, "shares a property with an object of a set", or with another one than itself (CR 109.3): the
+/// `SHARES_SET` atom, and the set as a [`kind::SET`] operand, a packed count or the link of the cards
+/// exiled with the source. Read where the engine asks for each candidate: a
+/// routine's own instructions and a target.
+fn with_set(
+    f: &Filter,
+    (neg, site): (bool, Site),
+    st: &Subtypes,
+    sx: &Scratch<'_>,
+) -> Result<Lit, Refusal> {
+    let (p, set, reg) = match f {
+        Filter::SharesWithSet(p, set) => (p, set, 0),
+        Filter::SharesWithOther(p, set) => (p, set, kind::OTHERS),
+        _ => return Err("compile:filter literal".into()),
+    };
+    let asked = matches!(
+        site,
+        Site::Routine
+            | Site::SpellTarget
+            | Site::TriggerTarget
+            | Site::AbilityTarget
+            | Site::TriggerSubject
+    );
+    if !asked {
+        return Err("engine:filter shares with a set".into());
+    }
+    let linked = (reg == 0)
+        .then(|| crate::routine::linked::compared(set))
+        .flatten();
+    let word = match linked {
+        // CR 607.2a: the cards exiled with the source, by their link.
+        Some(link) => Some((set_arg(0, link), 0)),
+        None => crate::count::packed(&Value::Count(set.clone()), st)
+            .filter(|(a, _)| a & crate::count::COUNT_HAND == 0),
+    };
+    let (arg, ext) = word.ok_or("engine:filter shares with a set")?;
+    let reg = linked.map_or(reg, |_| kind::LINKED);
+    let prop = match p {
+        SetProp::Name => share::NAME,
+        SetProp::Colours => share::COLOUR,
+        SetProp::CardTypes => share::CARD_TYPE,
+        SetProp::CreatureTypes => share::CREATURE_TYPE,
+        SetProp::LandTypes => share::LAND_TYPE,
+    };
+    let o = Operand {
+        kind: kind::SET,
+        prop,
+        reg,
+        arg,
+        ext,
+    };
+    let mut ops = sx.ops.borrow_mut();
+    // The atom's answer is of all the sets at once: right where the object must share with none of them.
+    if !sx.joined.get() && ops.iter().any(|x| x.kind == kind::SET && *x != o) {
+        return Err("engine:filter shares with two sets".into());
+    }
+    if !ops.contains(&o) {
+        if ops.len() == MAX_OPERANDS {
+            return Err(super::operand::NUMBER.into());
+        }
+        ops.push(o);
+    }
+    let op = if neg { cmp::NE } else { cmp::EQ };
+    Ok(Lit::Atom(atom::HOST_REF, op, SHARES_SET))
+}
+
+/// Refuses a set beside a test of what an object on the stack targets or comes from: the two answers
+/// have one place, [`Candidate::worn`](gx_prog::filter::Candidate::worn).
+pub(super) fn set_beside_stack(atoms: &[Atom], ops: &[Operand]) -> Result<(), Refusal> {
+    let on_stack = atoms.iter().any(|a| a.kind == atom::STACK_FACT);
+    if on_stack && ops.iter().any(|o| o.kind == kind::SET) {
+        return Err("engine:filter shares with a set on the stack".into());
+    }
+    Ok(())
 }
 
 /// The two targets of one word have `p` in common, or none (`none`; CR 601.2c): the `ALIKE`
@@ -196,15 +389,12 @@ fn alike(p: SharedProp, first: u8, none: bool, site: Site) -> Result<Lit, Refusa
     let of = match p {
         SharedProp::CardTypes => 0,
         SharedProp::CreatureTypes => atom::OF_CREATURE_TYPE,
-        SharedProp::Colours => return Err("engine:filter targets alike".into()),
+        SharedProp::Colours | SharedProp::PermanentTypes => {
+            return Err("engine:filter targets alike".into());
+        }
     };
     if site == Site::Routine || usize::from(first) >= MAX_TARGET_REFS {
         return Err("engine:filter targets alike".into());
-    }
-    // CR 608.2b, 608.2h: a target that left is compared by the types it last had, which are
-    // not kept (#7754). The other pairs do nothing once one is gone; this one is still returned.
-    if matches!(p, SharedProp::CreatureTypes) && !none {
-        return Err("engine:types of a target that left".into());
     }
     let op = if none { cmp::NE } else { cmp::EQ };
     Ok(Lit::Atom(atom::ALIKE, op, i16::from(first) | of))

@@ -1,0 +1,52 @@
+# A creature that taps for mana gets a mutating card on top of it. The permanent has the mana ability of the
+# card below (CR 702.140e), so its controller taps it to pay for the next spell.
+scenario a-real-creature-under-a-mutating-spell-still-pays-with-its-mana-ability
+cites 702.140e 605.3a
+source cr-rule 702.140e
+seats 4
+format commander
+tag faces mana oracle
+def "Dawn Horn" oracle 9c13f77a-800c-4fb6-b54a-89a96e12d279
+def "Moss Sprite" oracle 61324e37-4b79-4325-bf46-621b4270afe2
+def "Moss Guard" oracle 6faa29c4-582a-42d5-b80c-4dc0bd738493
+
+[setup]
+card p1 hand "Dawn Horn" as @u
+card p1 hand "Moss Guard" as @g
+card p1 battlefield "Moss Sprite" as @d
+mana p1 {3}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+autopay
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @u face 1 target @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @d 4 4
+stack 0
+offered cast @g
+
+[actions]
+p1 cast @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @d
+zone @g battlefield

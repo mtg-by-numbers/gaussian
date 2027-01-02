@@ -155,9 +155,9 @@ impl Program for Cards {
 
     fn subtypes(&self, card: u16, face: u8) -> gx_prog::filter::Subtypes {
         if face == 0 && matches!(card, FRONTIER_ID | BASTION_ID | CITADEL_ID) {
-            [SIEGE_SUBTYPE, 0, 0, 0]
+            [SIEGE_SUBTYPE, 0, 0, 0, 0, 0]
         } else {
-            [0; 4]
+            [0; gx_prog::filter::SUBTYPE_CELLS]
         }
     }
 

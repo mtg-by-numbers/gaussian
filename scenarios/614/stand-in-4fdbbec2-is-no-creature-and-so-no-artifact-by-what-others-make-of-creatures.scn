@@ -1,0 +1,37 @@
+# The stand-in of Oracle id 4fdbbec2 takes its own creature type away, as its controller has too few red
+# symbols. The older effect of the one of Oracle id 62511d43 makes other creatures artifacts and waits for
+# that (CR 613.8a), so it reaches nothing here: no artifact enters, and the one of Oracle id 7129bdec taps none.
+scenario stand-in-4fdbbec2-is-no-creature-and-so-no-artifact-by-what-others-make-of-creatures
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag static entry tapped type oracle multiplayer
+def "Stand-in 4fdbbec2" oracle 4fdbbec2-e921-4b63-958d-f9ba1e417197
+def "Stand-in 62511d43" oracle 62511d43-8eaf-405a-9c81-7bd593d3a01e
+def "Stand-in 7129bdec" oracle 7129bdec-83e0-4c1e-a87b-ac0da1a714b3
+
+[setup]
+card p1 battlefield "Stand-in 62511d43"
+card p2 battlefield "Stand-in 7129bdec"
+card p1 hand "Stand-in 4fdbbec2" as @w
+mana p1 {R}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w battlefield
+not-type @w creature
+not-type @w artifact
+untapped @w

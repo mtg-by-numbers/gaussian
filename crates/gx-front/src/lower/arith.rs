@@ -3,7 +3,10 @@
 //! | Parser kind | IR | CR |
 //! |---|---|---|
 //! | `Multiply`, `Add`, `Subtract` | `Expr::Mul`, `Add`, `Sub` over two numbers | 107.1 |
-//! | `Maximum`, `Minimum` | `Expr::Max`, `Expr::Min` of two numbers | 107.1 |
+//! | `Maximum`, `Minimum`, `Exponentiate` | `Expr::Max`, `Expr::Min`, `Expr::Pow` of two numbers | 107.1 |
+//! | `Game` of `PlayersWhoLost` | `Expr::PlayersLost` | 104.3, 800.4a |
+//! | `CastX`, or `ObjectProperty` of `SpellX`, of the spell a cast trigger is about | `Expr::CastSpellX` | 107.3e, 601.2b |
+//! | `EventActivationX` in a trigger of a card being cycled | `Expr::CastSpellX`, the X of the cycling ability | 107.3a, 702.29c |
 //! | `Conditional` of two constants | `Expr::Add` of the smaller and `Value::When` the condition holds, the rest | 608.2h |
 //! | `AmongPlayers` of life, cards in hand or permanents over all players or your opponents | `Expr::AmongPlayers`, `Expr::LowestLife` | 102.1, 119.1, 402, 110.2 |
 //! | `Divide` | `Expr::Div`, `Rounding::Up` or `Down` (none given: down) | 107.1a |
@@ -14,6 +17,9 @@
 //! | `CountPlayers` of `OpponentsAttackedBy` the ability's controller, `ThisTurn` | `Expr::OpponentsAttacked` | 508.6, 500.4 |
 //! | `PlayerNumber` `CardsInHand` or `Permanents` of a player | `Value::Count` (`super::players::object_count`) | 402, 110.2 |
 //! | `PartySize` of a player | `Expr::PartySize` | 700.8a, 700.8b |
+//! | `PlayerNumber` of a player's speed | `Expr::Speed` | 702.179f |
+//! | `PlayerNumber` `UnspentMana` of a player | `Expr::Unspent` | 106.4 |
+//! | `PlayerNumber` `Descended` of the ability's controller this turn | `Expr::TurnHistory` of `History::Descended` | 700.11 |
 //! | `PlayerNumber` `CommanderColorIdentity` of the ability's controller | `Expr::IdentityColours` | 903.4, 903.4f |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `Source`, `Target` or `Paid` (the object a cost sacrificed, CR 400.7j) | `Expr::Of` | 608.2h, 208.1, 202.3, 400.7j |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `EventSubject` | `Expr::Sum` over the one-member event group (also of a block pair's "that creature") | 603.2, 608.2h, 208.1, 202.3 |
@@ -21,15 +27,20 @@
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `Query { index: 0, Transition }` an earlier sacrifice moved ("that creature's toughness") | `Expr::Sum` over `ObjSet::Moved(i)` (the compile reads it before the move) | 608.2c, 608.2h, 208.1, 202.3 |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of a `Result` after an earlier move of one target (`ObjRef::TargetBecame`) | `Expr::Of` | 608.2c, 400.7, 208.1, 202.3 |
 //! | `TimesKicked` of `Source` | `Value::Kicks` | 702.33d |
-//! | `TimesResolvedThisTurn` | `Expr::TimesResolved` (this ability's resolutions this turn, now included) | 603.7h |
+//! | `ObjectProperty` of `Loyalty` of `Source` or `Target` | `Expr::CountersOn` of its loyalty counters | 306.5c, 122.1 |
+//! | `TimesResolvedThisTurn`, or `Game` of `ResolutionsThisTurn` | `Expr::TimesResolved` (this ability's resolutions this turn, now included) | 603.7h |
+//! | `TimesActivatedThisTurn` | `Expr::TimesActivated` (this ability's activations this turn) | 602.2, 602.5b |
 //! | `ConvokeCount` of `Source` | `Expr::ConvokeCount` (an entry's counter amount) | 702.51c |
 //! | `ManaSpent` of `Source`, `EventSubject` or `Target` (`Count`, `DistinctColors`, `MaximumPerColor`) | `Expr::ManaSpent`, `ManaSpentColours`, `ManaSpentMaxColour` | 601.2h, 207.2c, 105.4 |
-//! | `CountDistinct` of `Powers`, `BasicLandTypes`, `CardTypes` or `Colors` over a set | `Expr::Distinct` | 208.1, 305.6, 205.2a, 105.2 |
+//! | `CountDistinct` of `Powers`, `BasicLandTypes`, `CardTypes`, `PermanentTypes` or `Colors` over a set | `Expr::Distinct` | 208.1, 305.6, 205.2a, 110.4, 105.2 |
 //! | `CountCounters` of one kind, or of every kind (`null`), on one object | `Expr::CountersOn` | 122.1, 608.2h |
 //! | the same over a zone's objects or the object the trigger fired for | `Expr::CountersIn` | 122.1, 603.10a, 608.2h |
+//! | `EventHistory` of the `DistinctSources` that crewed one object this turn | `Expr::CrewedBy` | 702.122b |
+//! | `Earlier` of the `Count` of the creatures `Devoured` by the source | `Expr::Devoured` | 702.82b |
 //! | `EventHistory` | `super::history::number`, the one reader of a history | 500.4, 903.8 |
+//! | `Stickers` of a measure | `Expr::NameStickers`, `Expr::StickerTotal`; of "that sticker" `Value::Bound` (`super::sticker`) | 123.6, 123.8 |
 //! | `DieResult` | `Value::Bound`, the result `super::dice` kept | 706.4 |
-//! | `CountCounters` of `PoisonCounter`, `RadCounter` or `ExperienceCounter` on `Players` (`CurrentOrLastKnown`) | `Expr::PlayerCounters` | 122.1f, 122.1i |
+//! | `CountCounters` of `PoisonCounter`, `RadCounter`, `ExperienceCounter` or `TicketCounter` on `Players` (`CurrentOrLastKnown`) | `Expr::PlayerCounters` | 122.1f, 122.1i |
 //!
 //! Operands lower through `super::filter::number`, so a number nests; a
 //! tree deeper than [`DEPTH`] refuses `shape:expression depth`. Any other
@@ -43,68 +54,14 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::filter::{number as operand, obj_ref, player_ref, player_set, set};
+use super::filter::{comparison, number as operand, obj_ref, player_ref, player_set, set};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::arith::{DistinctProp, Expr, Round};
 use gx_ir::effect::Effect;
-use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
 use gx_ir::flow::{Cond, Measure};
-use gx_ir::value::Value as Num;
-
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "Expr::Multiply",
-    "Expr::Add",
-    "Expr::Subtract",
-    "Expr::Divide",
-    "Rounding::Down",
-    "Rounding::Up",
-    "Expr::Aggregate",
-    "Expr::AmongPlayers",
-    "Aggregation::Maximum",
-    "Aggregation::Sum",
-    "Aggregation::Minimum",
-    "Expr::CountPlayers",
-    "PlayerSet::OpponentsAttackedBy",
-    "Expr::PlayerNumber",
-    "PlayerNumber::Life",
-    "PlayerNumber::CommanderColorIdentity",
-    "Operation::BindValue",
-    "Expr::BoundValue",
-    "Expr::ObjectProperty",
-    "Information::CurrentOrLastKnown",
-    // CR 400.7j: "the creature this cost sacrificed" is a query over the
-    // activation's own cost parts, read as `ObjRef::Paid`.
-    "ObjectSet::CostObjects",
-    "CostObjectView::Inputs",
-    "PaymentRef::Activation",
-    "PaymentRef::Casting",
-    "ObjectPhase::Before",
-    "Expr::TimesKicked",
-    "Expr::ConvokeCount",
-    "Expr::TimesResolvedThisTurn",
-    "Expr::ManaSpent",
-    "SpentManaAggregation::Count",
-    "SpentManaAggregation::DistinctColors",
-    "SpentManaAggregation::MaximumPerColor",
-    "Expr::CountDistinct",
-    "Expr::PartySize",
-    "Expr::StartingLife",
-    "Expr::LargestSharedGroup",
-    "DistinctProperty::Names",
-    "DistinctProperty::Powers",
-    "DistinctProperty::BasicLandTypes",
-    "DistinctProperty::CardTypes",
-    "DistinctProperty::Colors",
-    "DistinctProperty::ManaValues",
-    "DistinctProperty::CreatureTypes",
-    "DistinctProperty::ColorPairs",
-    "DistinctProperty::CounterTypes",
-];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/32";
+use gx_ir::value::{Cmp, Value as Num};
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
@@ -122,6 +79,31 @@ pub fn bind_value(a: &Value) -> Result<Effect, Refusal> {
         .and_then(|o| o.get("value"))
         .unwrap_or(&Value::Null);
     Ok(Effect::BindValue(id, operand(val)?))
+}
+
+/// A number of the game: how often this ability has resolved this turn, which two nodes ask, or the
+/// players who have lost; `None` for any other.
+fn of_the_game(v: &Value) -> Option<Expr> {
+    match args(v).str().filter(|_| kind(v) == Some("Game")) {
+        None if kind(v) != Some("Game") => Some(Expr::TimesResolved),
+        Some("ResolutionsThisTurn") => Some(Expr::TimesResolved),
+        Some("PlayersWhoLost") => Some(Expr::PlayersLost),
+        // CR 607.2d: the number kept of `Choose::AnyLife`.
+        Some("LifePaid") => Some(Expr::ChosenNumber),
+        _ => None,
+    }
+}
+
+/// A number that is on something outside the cards: coins, dice, stickers.
+fn kept(v: &Value) -> Option<Result<Num, Refusal>> {
+    match kind(v)? {
+        // CR 705.2: the flips won, or that came up heads, kept as the coins were flipped.
+        "CountCoinOutcomes" => Some(super::lanes::coin_flip::count(args(v))),
+        // CR 706.4: the result kept as the die was rolled.
+        "DieResult" => Some(super::dice::id(args(v).int()).map(Num::Bound)),
+        // CR 123.6, 123.8a: what is on the stickers.
+        _ => super::sticker::number(v),
+    }
 }
 
 /// The number an `Expr` `v` lowers to, or `None` for today's refusal by
@@ -143,9 +125,8 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
             _ => Err("Expr::TimesKicked".to_owned()),
         });
     }
-    // CR 706.4: the result kept as the die was rolled.
-    if kind(v) == Some("DieResult") {
-        return Some(super::dice::id(args(v).int()).map(Num::Bound));
+    if let Some(r) = kept(v) {
+        return Some(r);
     }
     // CR 702.51c: the creatures that convoked this object's spell.
     if kind(v) == Some("ConvokeCount") {
@@ -160,17 +141,22 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
     {
         return Some(r);
     }
+    if let Some(r) = super::players::secret::times(v) {
+        return Some(r.map(|e| Num::Expr(Box::new(e))));
+    }
     let e = match kind(v)? {
-        k @ ("Multiply" | "Add" | "Subtract") => pair(k, args(v)),
+        k @ ("Multiply" | "Add" | "Subtract" | "Minimum" | "Exponentiate") => pair(k, args(v)),
         "Divide" => divide(args(v)),
         "Aggregate" => aggregate(args(v))?,
-        "AmongPlayers" => among_players(args(v)),
+        "AmongPlayers" => {
+            super::players::secret::among(args(v)).unwrap_or_else(|| among_players(args(v)))
+        }
         "Maximum" => maximum_of_most(args(v)).unwrap_or_else(|| pair("Maximum", args(v))),
-        "Minimum" => pair("Minimum", args(v)),
         "Conditional" => conditional(args(v)),
         "CountPlayers" if kind(args(v)) == Some("OpponentsAttackedBy") => {
             opponents_attacked(args(args(v)))
         }
+        "CountPlayers" if super::results::hurt(args(v)).is_some() => super::results::hurt(args(v))?,
         "CountPlayers" => match player_set(args(v)) {
             Ok(p @ (PlayerSet::All | PlayerSet::Opponents(gx_ir::filter::PlayerRef::You))) => {
                 Ok(Expr::Players(p))
@@ -178,32 +164,25 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
             _ => return super::players::who::count(v),
         },
         "PlayerNumber" => {
-            let a = args(v);
-            let p = a.get("player").unwrap_or(&Value::Null);
-            match a.get("number").and_then(Value::str) {
-                // CR 903.4, 903.4f: the cost pays one life per colour in the
-                // activator's commanders' colour identity, so only the
-                // activator itself is this family's.
-                Some("CommanderColorIdentity") => {
-                    if player_ref(p).ok()? != PlayerRef::You {
-                        return None;
-                    }
-                    Ok(Expr::IdentityColours(PlayerRef::You))
-                }
-                Some("Life") => Ok(Expr::Life(player_ref(p).ok()?)),
-                _ => return None,
-            }
+            super::players::secret::number(args(v)).or_else(|| player_number(args(v)))?
         }
         // CR 603.7h: the times this ability has resolved this turn, now included.
-        "TimesResolvedThisTurn" => Ok(Expr::TimesResolved),
+        "TimesResolvedThisTurn" | "Game" => Ok(of_the_game(v)?),
+        "TimesMutated" => Ok(of_itself(args(v), Expr::TimesMutated)?),
+        "TimesActivatedThisTurn" => Ok(Expr::TimesActivated), // CR 602.2, 602.5b
+        "ChosenNumber" => Ok(Expr::ChosenNumber),             // CR 607.2d, 608.2d
         "StartingLife" => Ok(Expr::StartingLife(player_ref(args(v)).ok()?)),
         "ObjectProperty" => Ok(object_property(args(v))?),
+        "CastX" | "EventActivationX" => Ok(event_x(v)?),
         "ManaSpent" => Ok(mana_spent(args(v))?),
+        "ManaSpentFrom" => mana_from(args(v).get("object"), args(v).get("sources")),
         "CountCounters" => counters(args(v)),
-        "EventHistory" => return super::history::number(v),
+        "Earlier" => devoured(args(v))?,
+        "EventHistory" => return crewed_by(args(v)).or_else(|| super::history::number(v)),
         "CountDistinct" => distinct(args(v))?,
         "LargestSharedGroup" => largest_group(args(v)),
         "PartySize" => player_ref(args(v)).map(Expr::PartySize), // CR 700.8
+        "AsOf" => as_of(args(v))?,
         _ => return None,
     };
     Some(e.and_then(|e| {
@@ -214,6 +193,142 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
             Ok(n)
         }
     }))
+}
+
+/// A value read as it was at an earlier moment (`Expr::AsOf`, CR 500.1, 601.2i, 608.2h):
+/// per-seat snapshots as the turn began, or instant/sorcery spells cast before the event's spell.
+fn as_of(a: &Value) -> Option<Result<Expr, Refusal>> {
+    let moment = a.get("moment").unwrap_or(&Value::Null);
+    let val = a.get("value").unwrap_or(&Value::Null);
+    if moment.str() == Some("TurnBegan") {
+        return as_of_turn_began(val);
+    }
+    if moment.get("Cast").and_then(kind) == Some("EventSubject") {
+        return as_of_cast_subject(val);
+    }
+    None
+}
+
+/// `AsOf { moment: Cast(EventSubject), value: EventHistory(Instant|Sorcery cast ThisTurn) }`.
+fn as_of_cast_subject(val: &Value) -> Option<Result<Expr, Refusal>> {
+    if kind(val) != Some("EventHistory") {
+        return None;
+    }
+    let h = args(val);
+    if h.get("measure").and_then(Value::str) != Some("Occurrences")
+        || h.get("window").and_then(Value::str) != Some("ThisTurn")
+    {
+        return None;
+    }
+    let sp = h.get("event")?.get("Spell")?;
+    if sp.get("event").and_then(Value::str) != Some("Cast") {
+        return None;
+    }
+    let spells = sp.get("spells").unwrap_or(&Value::Null);
+    let items = (kind(spells) == Some("AnyOf")).then(|| args(spells).arr())??;
+    let is_type = |v: &Value, t: &str| kind(v) == Some("CardType") && args(v).str() == Some(t);
+    let inst_sorc = items.len() == 2
+        && items.iter().any(|v| is_type(v, "Instant"))
+        && items.iter().any(|v| is_type(v, "Sorcery"));
+    if !inst_sorc {
+        return None;
+    }
+    let players = sp.get("players").unwrap_or(&Value::Null);
+    let all_players = match kind(players)? {
+        "All" => true,
+        "One" if kind(args(players)) == Some("AbilityController") => false,
+        _ => return None,
+    };
+    Some(Ok(Expr::CastInstantsBefore { all_players }))
+}
+
+/// `AsOf { moment: "TurnBegan", value }`: life total, cards in hand, or untapped lands controlled.
+fn as_of_turn_began(val: &Value) -> Option<Result<Expr, Refusal>> {
+    use gx_ir::arith::TurnStart;
+    match kind(val)? {
+        "PlayerNumber" => {
+            let va = args(val);
+            let what = match va.get("number").and_then(Value::str)? {
+                "Life" => TurnStart::Life,
+                "CardsInHand" => TurnStart::CardsInHand,
+                _ => return None,
+            };
+            let p = player_ref(va.get("player").unwrap_or(&Value::Null)).ok()?;
+            Some(Ok(Expr::AtTurnStart(what, p)))
+        }
+        "CountObjects" => as_of_untapped_lands(args(val)),
+        _ => None,
+    }
+}
+
+/// `CountObjects(Zone(Battlefield, Permanent, AllOf([Land, ControlledBy(One(p)), Not(Tapped)])))`.
+fn as_of_untapped_lands(z: &Value) -> Option<Result<Expr, Refusal>> {
+    if kind(z) != Some("Zone") {
+        return None;
+    }
+    let za = args(z);
+    let bf = za
+        .get("scope")
+        .and_then(|s| s.get("Shared"))
+        .and_then(Value::str)
+        == Some("Battlefield");
+    if !bf || za.get("kind").and_then(Value::str) != Some("Permanent") {
+        return None;
+    }
+    let f = za.get("filter").unwrap_or(&Value::Null);
+    let parts = (kind(f) == Some("AllOf")).then(|| args(f).arr())??;
+    if parts.len() != 3 {
+        return None;
+    }
+    let (mut land, mut untapped, mut who) = (false, false, None);
+    for p in parts {
+        match kind(p) {
+            Some("CardType") if args(p).str() == Some("Land") => land = true,
+            Some("Not") if kind(args(p)) == Some("Tapped") => untapped = true,
+            Some("ControlledBy") if kind(args(p)) == Some("One") => {
+                who = player_ref(args(args(p))).ok();
+            }
+            _ => return None,
+        }
+    }
+    (land && untapped)
+        .then(|| who.map(|p| Ok(Expr::AtTurnStart(gx_ir::arith::TurnStart::UntappedLands, p))))
+        .flatten()
+}
+
+/// A number a player has that no object count gives: their life, their speed, or how many colours
+/// their commanders' identity has.
+fn player_number(a: &Value) -> Option<Result<Expr, Refusal>> {
+    let of = || player_ref(a.get("player").unwrap_or(&Value::Null)).ok();
+    let e = match a.get("number").and_then(Value::str)? {
+        // CR 903.4, 903.4f: the cost pays one life per colour in the activator's commanders' colour
+        // identity, so only the activator itself is this family's.
+        "CommanderColorIdentity" => Expr::IdentityColours(of().filter(|p| *p == PlayerRef::You)?),
+        "Life" => Expr::Life(of()?),
+        "Speed" => Expr::Speed(of()?), // CR 702.179f
+        // CR 701.52a: each Attraction once.
+        "AttractionsVisitedThisTurn" if of() == Some(PlayerRef::You) => Expr::Watched {
+            edge: gx_ir::arith::WatchEdge::Visited,
+            filter: Box::new(gx_ir::filter::Filter::Any),
+        },
+        // CR 702.29a: to cycle a card is to discard it.
+        "CardsCycledOrDiscardedThisTurn" if of() == Some(PlayerRef::You) => Expr::Watched {
+            edge: gx_ir::arith::WatchEdge::Discarded,
+            filter: Box::new(gx_ir::filter::Filter::Any),
+        },
+        "UnspentMana" => Expr::Unspent(of()?), // CR 106.4
+        // CR 700.11: permanent cards put into that player's graveyard this turn from anywhere.
+        "DescentsThisTurn" if of() == Some(PlayerRef::You) => Expr::TurnHistory(
+            gx_ir::filter::PlayerSet::One(PlayerRef::You),
+            if crate::toggle::on("descents-this-turn-reads-creatures-entered") {
+                gx_ir::arith::History::CreatureEntered
+            } else {
+                gx_ir::arith::History::Descended
+            },
+        ),
+        _ => return None,
+    };
+    Some(Ok(e))
 }
 
 /// CR 508.6, 500.4: `OpponentsAttackedBy` of the ability's controller this
@@ -228,7 +343,41 @@ fn opponents_attacked(a: &Value) -> Result<Expr, Refusal> {
     }
 }
 
-/// `Multiply`, `Add`, `Subtract`, `Maximum` or `Minimum` of two numbers.
+/// The opponents you attacked, asked of each player as "you attacked that player" (CR 508.6): the player `b`
+/// binds, one or more times this turn or this combat (CR 702.121a). `None` for any other condition `c`.
+pub(super) fn attacked_by_you(b: &Value, c: &Value) -> Option<Result<Expr, Refusal>> {
+    let at = |v: &'_ Value, k: &str| v.get(k).cloned().unwrap_or(Value::Null);
+    let h = args(c)
+        .get("left")
+        .filter(|h| kind(h) == Some("EventHistory"))?;
+    let batch = args(h).get("event")?.get("Batch")?;
+    let a = batch.get("event")?.get("Attack")?;
+    let read = || {
+        let refuse = || shape("players you attacked");
+        let one = at(&at(a, "defenders"), "Players");
+        let theirs = kind(&one) == Some("One")
+            && kind(args(&one)) == Some("Bound")
+            && args(args(&one)).int() == b.int();
+        let plain = at(batch, "count").is_null()
+            && at(batch, "including").is_null()
+            && at(batch, "per").str() == Some("Defender")
+            && kind(&at(a, "attackers")) == Some("Any")
+            && at(args(h), "measure").str() == Some("Occurrences");
+        let by = player_set(a.get("by").unwrap_or(&Value::Null))?;
+        if !theirs || !plain || by != PlayerSet::One(PlayerRef::You) {
+            return Err(refuse());
+        }
+        super::players::dealt::at_least_one(args(c).get("test").unwrap_or(&Value::Null))?;
+        match at(args(h), "window").str() {
+            Some("ThisTurn") => Ok(Expr::OpponentsAttacked(PlayerRef::You)),
+            Some("ThisCombat") => Ok(Expr::OpponentsAttackedThisCombat(PlayerRef::You)),
+            _ => Err(refuse()),
+        }
+    };
+    Some(read())
+}
+
+/// `Multiply`, `Add`, `Subtract`, `Maximum`, `Minimum` or `Exponentiate` of two numbers.
 fn pair(k: &str, a: &Value) -> Result<Expr, Refusal> {
     let [l, r] = a.arr().unwrap_or(&[]) else {
         return Err(shape("operands"));
@@ -239,6 +388,7 @@ fn pair(k: &str, a: &Value) -> Result<Expr, Refusal> {
         "Add" => Expr::Add(l, r),
         "Maximum" => Expr::Max(l, r),
         "Minimum" => Expr::Min(l, r),
+        "Exponentiate" => Expr::Pow(l, r),
         _ => Expr::Sub(l, r),
     })
 }
@@ -268,7 +418,27 @@ fn aggregate(a: &Value) -> Option<Result<Expr, Refusal>> {
         "Sum" => Expr::Sum,
         _ => return None,
     };
-    Some(set(a.get("objects").unwrap_or(&Value::Null)).map(|s| of(p, s)))
+    let summed = a.get("aggregation").and_then(Value::str) == Some("Sum");
+    Some(
+        set(a.get("objects").unwrap_or(&Value::Null))
+            .map(|s| if summed { sum(p, s) } else { of(p, s) }),
+    )
+}
+
+/// `p` of each object of `set`, added up: of the cards exiled with the source too (CR 607.3).
+fn sum(p: Prop, set: ObjSet) -> Expr {
+    let exiled = matches!(
+        set,
+        ObjSet::Zone {
+            filter: Filter::ExiledWith { .. },
+            ..
+        }
+    );
+    // Wrong lowering (scenario mutant, CR 607.3): one card's mana value, the greatest, not the sum.
+    if exiled && p == Prop::ManaValue && crate::toggle::on("linked-exile-mana-value-of-one") {
+        return Expr::Most(p, set);
+    }
+    Expr::Sum(p, set)
 }
 
 /// `Maximum` of two `Aggregate(Maximum, P, set)` expressions of the same
@@ -324,28 +494,7 @@ fn among_players(a: &Value) -> Result<Expr, Refusal> {
     if !matches!(who, PlayerSet::All | PlayerSet::Opponents(PlayerRef::You)) {
         return Err(shape("among players"));
     }
-    let node = |x: Value| ("kind".to_owned(), x);
-    let of = a.get("number").unwrap_or(&Value::Null);
-    let yours = Value::Obj(vec![
-        node(Value::Str("PlayerNumber".into())),
-        (
-            "args".into(),
-            Value::Obj(vec![
-                ("number".into(), of.clone()),
-                (
-                    "player".into(),
-                    Value::Obj(vec![node(Value::Str("AbilityController".into()))]),
-                ),
-            ]),
-        ),
-    ]);
-    let since = crate::fields::mark();
-    let m = super::players::who::measure_of(operand(&yours)?)?;
-    crate::fields::read_rewritten(
-        since,
-        of,
-        args(&yours).get("number").unwrap_or(&Value::Null),
-    );
+    let m = super::players::who::measure_named(a.get("number").unwrap_or(&Value::Null))?;
     if !greatest && m == Measure::Life && who == PlayerSet::All {
         return Ok(Expr::LowestLife);
     }
@@ -355,21 +504,24 @@ fn among_players(a: &Value) -> Result<Expr, Refusal> {
 /// `Conditional` of two constants: the smaller, and the difference while the
 /// condition holds (or, when `then` is the smaller, while it does not).
 fn conditional(a: &Value) -> Result<Expr, Refusal> {
-    let side = |k: &str| match operand(a.get(k).unwrap_or(&Value::Null))? {
-        Num::Fixed(n) => Ok(n),
-        _ => Err(shape("conditional number")),
-    };
-    let (then, otherwise) = (side("then")?, side("otherwise")?);
     let holds = super::flow::condition(a.get("condition").unwrap_or(&Value::Null))?;
-    let holds = if then < otherwise {
-        Cond::Not(Box::new(holds))
-    } else {
-        holds
-    };
-    let more = Num::Fixed((then - otherwise).abs());
+    let then = operand(a.get("then").unwrap_or(&Value::Null))?;
+    let otherwise = operand(a.get("otherwise").unwrap_or(&Value::Null))?;
+    if let (Num::Fixed(t), Num::Fixed(o)) = (&then, &otherwise) {
+        let holds = if t < o {
+            Cond::Not(Box::new(holds))
+        } else {
+            holds
+        };
+        let more = Num::Fixed((t - o).abs());
+        return Ok(Expr::Add(
+            Num::Fixed((*t).min(*o)),
+            Num::When(Box::new(holds), Box::new(more)),
+        ));
+    }
     Ok(Expr::Add(
-        Num::Fixed(then.min(otherwise)),
-        Num::When(Box::new(holds), Box::new(more)),
+        Num::When(Box::new(holds.clone()), Box::new(then)),
+        Num::When(Box::new(Cond::Not(Box::new(holds))), Box::new(otherwise)),
     ))
 }
 
@@ -390,6 +542,11 @@ pub(crate) fn named(name: &str) -> Option<Prop> {
     }
 }
 
+/// `n`, which the ability's own source has; `None` for that of another object, which nothing reads.
+fn of_itself(object: &Value, n: Expr) -> Option<Expr> {
+    (kind(object) == Some("Source")).then_some(n)
+}
+
 /// The number `v` reads of the object the effect acts on, as it is or was last (CR
 /// 608.2f, 613.4c): an `ObjectProperty` of `Affected`. Only an effect that takes its
 /// objects one by one asks; the reference means nothing elsewhere.
@@ -400,11 +557,19 @@ pub(super) fn own_property(v: &Value) -> Option<Prop> {
     .then(|| property(a))?
 }
 
+/// The X of the event: of the ability the event's card was cycled with (CR 107.3a, 702.29c), or [`cast_x`].
+fn event_x(v: &Value) -> Option<Expr> {
+    match kind(v) {
+        Some("EventActivationX") => super::evsubj::in_discard_body().then_some(Expr::CastSpellX),
+        _ => cast_x(args(v)),
+    }
+}
+
 /// The X announced for the spell a cast trigger is about (CR 107.3e, 601.2b): of the
 /// event's own spell, or of the source in a trigger of the source's own cast. The trigger
 /// takes the number as the spell is cast (`gx-core::trigger::cast_amount`); `None` anywhere else.
-fn cast_x(a: &Value) -> Option<Expr> {
-    let the_spell = match kind(a.get("object")?) {
+fn cast_x(object: &Value) -> Option<Expr> {
+    let the_spell = match kind(object) {
         Some("EventSubject") => super::evsubj::in_cast_body(),
         Some("Source") => super::evsubj::own_cast(),
         _ => false,
@@ -422,9 +587,18 @@ fn object_property(a: &Value) -> Option<Expr> {
         return None;
     }
     if text(a, "property") == Some("SpellX") {
-        return cast_x(a);
+        return cast_x(a.get("object")?);
     }
     let object = a.get("object").unwrap_or(&Value::Null);
+    // CR 306.5c, 608.2h: a planeswalker's loyalty is its loyalty counters, now or as it left.
+    if text(a, "property") == Some("Loyalty") {
+        return match obj_ref(object).ok()? {
+            o @ (ObjRef::Source | ObjRef::Target(_)) => {
+                Some(Expr::CountersOn(Some(gx_ir::effect::Counter::Loyalty), o))
+            }
+            _ => None,
+        };
+    }
     let p = property(a)?;
     // CR 603.2, 608.2h: a single-event trigger's group has one member, and a
     // member that has left is read from its held image (`gx-core::exec::each`).
@@ -436,12 +610,19 @@ fn object_property(a: &Value) -> Option<Expr> {
     {
         return Some(Expr::Sum(p, ObjSet::EventGroup));
     }
+    // CR 607.2a, 607.3: "the exiled card's power / mana value", the card exiled with the source
+    // (0 when no card is exiled with it, or when the exiled card has no such value).
+    if let Some(all) = super::filter::linked_one(object) {
+        let set = super::filter::set(all).ok()?;
+        // Wrong lowering (scenario mutant): reads 0 instead of the exiled card's property.
+        if crate::toggle::on("linked-exile-property-zero") {
+            return Some(Expr::Add(Num::Fixed(0), Num::Fixed(0)));
+        }
+        return Some(sum(p, set));
+    }
     // CR 608.2c, 608.2h: "that creature", the one an earlier instruction of
     // the body moved (`m1_thisway` marks the `Transition`), as it last existed.
-    // A moved object's capture does not carry a colour count.
-    if p != Prop::ColorCount
-        && let Some(s) = moved_one(a.get("object").unwrap_or(&Value::Null))
-    {
+    if let Some(s) = moved_one(a.get("object").unwrap_or(&Value::Null)) {
         return Some(Expr::Sum(p, s));
     }
     let o = match obj_ref(object).ok()? {
@@ -457,14 +638,18 @@ fn object_property(a: &Value) -> Option<Expr> {
         | ObjRef::Picked(_)
         // CR 303.4, 301.5, 608.2h: the object the source is, or was last, attached to.
         | ObjRef::AttachedToSourceLki
-        | ObjRef::Bound(_)) => o,
-        // Neither is a routine operand: the source's card is a filter atom,
-        // and no routine holds the object the source is attached to.
-        ObjRef::AttachedToSource
-        | ObjRef::SourceCard
+        // CR 509.1b: "the enchanted creature's toughness" as creatures are declared.
+        | ObjRef::AttachedToSource
+        | ObjRef::RingBearer
+        | ObjRef::Bound(_)
+        | ObjRef::EventOther) => o,
+        // No routine operand: the source's card is a filter atom.
+        ObjRef::SourceCard
+        | ObjRef::Moved(_)
         | ObjRef::HostOfTarget(_)
         | ObjRef::HostOfSourceHost
         | ObjRef::GrantingObject
+        | ObjRef::SourceOf(_)
         | ObjRef::HostOfBound(_) => return None,
         // M1L-19 (seam M1-IR2): not lowered here until that lane builds them.
         ObjRef::SourceBecame | ObjRef::EventDestination => return None,
@@ -475,6 +660,80 @@ fn object_property(a: &Value) -> Option<Expr> {
         | ObjRef::Returned(_) => return None,
     };
     Some(Expr::Of(p, o))
+}
+
+/// The filter "no mana was spent to cast it" or "mana was spent to cast it", of the comparison `c`
+/// of the mana spent on the candidate with 0 or 1 (CR 601.2h); `None` for any other number, or for
+/// mana of a kind.
+pub(super) fn was_mana_spent(c: &Value) -> Option<Filter> {
+    let spent = args(c.get("left")?);
+    let source = Value::Obj(vec![("kind".into(), Value::Str("Source".into()))]);
+    let of_source = super::anyof::with(spent, "object", &source);
+    (kind(spent.get("object")?) == Some("Candidate")).then_some(())?;
+    let since = crate::fields::mark();
+    let any = mana_spent(&of_source)?;
+    crate::fields::read_rewritten(since, spent, &of_source);
+    (any == Expr::ManaSpent(ObjRef::Source, 0x3F)).then_some(())?;
+    let test = args(c.get("test").filter(|t| kind(t) == Some("Compare"))?);
+    let n = operand(test.get("value")?).ok()?;
+    let some = match (comparison(test.get("comparison")?).ok()?, n) {
+        (Cmp::Eq | Cmp::Le, Num::Fixed(0)) | (Cmp::Lt, Num::Fixed(1)) => false,
+        (Cmp::Gt | Cmp::Ne, Num::Fixed(0)) | (Cmp::Ge, Num::Fixed(1)) => true,
+        _ => return None,
+    };
+    Some(match some {
+        true => Filter::ManaWasSpent,
+        false => Filter::Not(Box::new(Filter::ManaWasSpent)),
+    })
+}
+
+/// The mana spent to cast the object `o` that came from `sources` (CR 106.3, 601.2h).
+fn mana_from(o: Option<&Value>, sources: Option<&Value>) -> Result<Expr, Refusal> {
+    let none = || shape("mana of no source");
+    let o = o.ok_or_else(none)?;
+    let o = match kind(o) {
+        Some("EventSubject") => ObjRef::EventSubject,
+        _ => match obj_ref(o)? {
+            o @ (ObjRef::Source | ObjRef::Target(_)) => o,
+            _ => return Err(shape("mana spent on another object")),
+        },
+    };
+    let of = match super::filter::filter(sources.ok_or_else(none)?)? {
+        // "Using mana produced by this": of a permanent of this face's name, and of this very one.
+        it @ gx_ir::filter::Filter::SameObject(ObjRef::Source) if o == ObjRef::EventSubject => {
+            let name = super::statics::self_name().ok_or_else(none)?;
+            gx_ir::filter::Filter::AllOf(vec![gx_ir::filter::Filter::Named(name), it])
+        }
+        of => of,
+    };
+    Ok(Expr::ManaSpentFrom(o, Box::new(of)))
+}
+
+/// The test of the mana spent on the object `o` that the filter `f` makes (CR 601.2h): that some of it, or at
+/// least a number of it, came from sources of a kind. `None` for any other filter.
+pub(super) fn spent_test(o: &Value, f: &Value) -> Option<Result<Cond, Refusal>> {
+    let a = args(f);
+    let test = |sources, cmp, n| {
+        let spent = Num::Expr(Box::new(mana_from(Some(o), sources)?));
+        Ok(Cond::Compare(spent, cmp, n))
+    };
+    let counted = || {
+        if ["color", "payers"]
+            .iter()
+            .any(|k| a.get(k) != Some(&Value::Null))
+        {
+            return Err(shape("mana spent by colour or payer"));
+        }
+        let (Some(cmp), Some(n)) = (a.get("comparison"), a.get("value")) else {
+            return Err(shape("mana spent"));
+        };
+        test(a.get("sources"), comparison(cmp)?, operand(n)?)
+    };
+    match kind(f)? {
+        "ManaSpentFrom" => Some(test(Some(a), Cmp::Ge, Num::Fixed(1))),
+        "ManaSpent" => Some(counted()),
+        _ => None,
+    }
 }
 
 /// `ManaSpent`: mana or distinct colours spent to cast `object` matching
@@ -527,18 +786,21 @@ fn mana_spent(a: &Value) -> Option<Expr> {
 }
 
 /// `CountDistinct`: how many different values of a property the objects have (CR 208.1, 305.6,
-/// 205.2a, 105.2, 201.2, 202.3, 205.3m). Any other property gives `None`: its refusal by kind.
+/// 205.2a, 105.2, 201.2, 202.3, 205.3j, 205.3m). Any other property gives `None`: its refusal by kind.
 fn distinct(a: &Value) -> Option<Result<Expr, Refusal>> {
     let p = match a.get("property").and_then(Value::str)? {
         "Powers" => DistinctProp::Powers,
         "BasicLandTypes" => DistinctProp::BasicLandTypes,
         "CardTypes" => DistinctProp::CardTypes,
+        "PermanentTypes" => DistinctProp::PermanentTypes,
         "Colors" | "Colours" => DistinctProp::Colours,
         "Names" => DistinctProp::Names,
         "ManaValues" => DistinctProp::ManaValues,
         "CreatureTypes" => DistinctProp::CreatureTypes,
         "ColorPairs" => DistinctProp::ColourPairs,
         "CounterTypes" => DistinctProp::CounterKinds,
+        "PlaneswalkerTypes" => DistinctProp::PlaneswalkerTypes,
+        "UnlockedDoorNames" => DistinctProp::DoorNames,
         _ => return None,
     };
     let of = a.get("objects").unwrap_or(&Value::Null);
@@ -589,16 +851,90 @@ fn without_two_colours(v: &Value) -> Value {
     }
 }
 
-/// `LargestSharedGroup`: how many objects of the set have one name (CR 201.2) or one creature
-/// type (CR 205.3m) in common, at most.
+/// "Each creature it devoured" (CR 702.82b), or a number of the card its cost showed; `None` for a read of
+/// another instruction. Creatures of a kind are refused: their types as they were sacrificed are not kept.
+fn devoured(a: &Value) -> Option<Result<Expr, Refusal>> {
+    if text(a, "what") == Some("LeftGraveyard") {
+        let null = |k: &str| super::null(a.get(k));
+        let plain = null("by") && null("filter") && null("result");
+        let mv = a
+            .get("measure")
+            .and_then(|m| m.get("Greatest"))
+            .and_then(Value::str)
+            == Some("ManaValue");
+        return Some(if plain && mv {
+            Ok(Expr::Most(Prop::ManaValue, ObjSet::EventGroup))
+        } else {
+            Err(shape("earlier read"))
+        });
+    }
+    if text(a, "what") != Some("Devoured") {
+        return super::lanes::paid_cast::shown(a);
+    }
+    let null = |k: &str| super::null(a.get(k));
+    let creature = a
+        .get("filter")
+        .is_some_and(|f| kind(f) == Some("CardType") && args(f).str() == Some("Creature"));
+    let plain = null("by") && null("result") && text(a, "measure") == Some("Count");
+    Some(if creature && plain {
+        Ok(Expr::Devoured(ObjRef::Source))
+    } else {
+        Err(shape("devoured creatures of a kind"))
+    })
+}
+
+/// "Each creature that crewed it this turn" (CR 702.122b): the sources of the crewing of one object, each
+/// once; `None` for another history.
+fn crewed_by(h: &Value) -> Option<Result<Num, Refusal>> {
+    let pair = h.get("event")?.get("Pair")?;
+    if text(pair, "event") != Some("Crews") {
+        return None;
+    }
+    let of = pair.get("others").filter(|o| kind(o) == Some("SameObject"));
+    let any = pair.get("objects").is_some_and(|o| kind(o) == Some("Any"));
+    Some(match of {
+        Some(of)
+            if any
+                && text(h, "measure") == Some("DistinctSources")
+                && text(h, "window") == Some("ThisTurn") =>
+        {
+            super::filter::obj_ref(args(of)).map(|o| Num::Expr(Box::new(Expr::CrewedBy(o))))
+        }
+        _ => Err(shape("history of crewing")),
+    })
+}
+
+/// `LargestSharedGroup`: how many objects of the set have one name (CR 201.2), one creature
+/// type (CR 205.3m) or one card type (CR 205.2a) in common, at most.
 fn largest_group(a: &Value) -> Result<Expr, Refusal> {
     match distinct(a) {
-        Some(Ok(Expr::Distinct(s, p @ (DistinctProp::Names | DistinctProp::CreatureTypes)))) => {
-            Ok(Expr::LargestGroup(s, p))
-        }
+        Some(Ok(Expr::Distinct(
+            s,
+            p @ (DistinctProp::Names | DistinctProp::CreatureTypes | DistinctProp::CardTypes),
+        ))) => Ok(Expr::LargestGroup(s, p)),
         Some(Err(why)) => Err(why),
         _ => Err(shape("largest shared group")),
     }
+}
+
+/// `SubsetMeets`: a condition on how many cards of a set have the same card types (CR 205.2a): so many
+/// objects of the set have the same card types, no more and no fewer.
+pub(super) fn subset(a: &Value) -> Result<gx_ir::flow::Cond, Refusal> {
+    let one = match a.get("constraints").and_then(Value::arr) {
+        Some([c]) => text(c, "AllSameProperty") == Some("CardTypes"),
+        _ => false,
+    };
+    if !one || text(a, "comparison") != Some("GreaterOrEqual") {
+        return Err("Condition::SubsetMeets".into());
+    }
+    let of = set(a.get("objects").unwrap_or(&Value::Null))?;
+    let group = Expr::LargestGroup(of, DistinctProp::CardTypeSets);
+    let least = super::filter::number(a.get("amount").unwrap_or(&Value::Null))?;
+    Ok(gx_ir::flow::Cond::Compare(
+        Num::Expr(Box::new(group)),
+        gx_ir::value::Cmp::Ge,
+        least,
+    ))
 }
 
 /// `CountCounters`: the counters of one kind on a player or summed across a
@@ -613,7 +949,7 @@ fn counters(a: &Value) -> Result<Expr, Refusal> {
     let k = a.get("kind").filter(|k| !k.is_null());
     match kind(rec) {
         Some("Players") => match k.map(super::counter::kind).transpose()? {
-            Some(k @ (Counter::Poison | Counter::Rad | Counter::Experience)) => {
+            Some(k @ (Counter::Poison | Counter::Rad | Counter::Experience | Counter::Ticket)) => {
                 Ok(Expr::PlayerCounters(k, player_set(args(rec))?))
             }
             _ => Err(shape("player counter kind")),
@@ -663,7 +999,8 @@ fn depth(n: &Num) -> usize {
         | Expr::Sub(a, b)
         | Expr::Div(a, b, _)
         | Expr::Max(a, b)
-        | Expr::Min(a, b) => depth(a).max(depth(b)),
+        | Expr::Min(a, b)
+        | Expr::Pow(a, b) => depth(a).max(depth(b)),
         _ => 0,
     }
 }

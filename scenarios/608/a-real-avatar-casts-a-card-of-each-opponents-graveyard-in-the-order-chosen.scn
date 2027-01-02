@@ -1,0 +1,129 @@
+# Oracle id f21ce158-2925-4658-ab7b-b73718d31965: as it enters, one card of each opponent's graveyard is a target. p1 casts p3's card, then p2's, and
+# leaves p4's where it is. The last one cast resolves first. Both are exiled as they leave the stack, and a spell p1 casts from
+# the hand is not (CR 608.2g, 614.1a).
+scenario a-real-avatar-casts-a-card-of-each-opponents-graveyard-in-the-order-chosen
+cites 608.2g
+source cr-rule 608.2g
+seats 4
+format commander
+tag graveyard cast free target exile oracle multiplayer
+def "Stand-in Avatar" oracle f21ce158-2925-4658-ab7b-b73718d31965
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Study" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+def "Stand-in Axe" oracle 387b6b07-a283-412d-94c3-f7f1dc76e858
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Avatar" as @av
+card p1 hand "Stand-in Bolt" as @h
+card p1 graveyard "Stand-in Bolt" as @own
+card p2 graveyard "Stand-in Bolt" as @b
+card p2 graveyard "Stand-in Bolt" as @b2
+card p2 graveyard "Stand-in Bear" as @bear
+card p3 graveyard "Stand-in Study" as @s
+card p4 graveyard "Stand-in Axe" as @a
+mana p1 {5}{U}{U}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @av
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @av battlefield
+offered target @b
+offered target @b2
+not-offered target @own
+not-offered target @bear
+
+[actions]
+p1 choose target @b
+
+[expect]
+not-offered target @b2
+
+[actions]
+p1 choose target @s
+p1 choose target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @b
+offered choose @s
+offered choose @a
+not-offered choose @b2
+not-offered choose @own
+
+[actions]
+p1 choose @s
+
+[expect]
+zone @s stack
+offered choose @b
+offered choose @a
+not-offered choose @s
+
+[actions]
+p1 choose @b
+p1 choose p2
+
+[expect]
+decision p1 choose
+offered choose @a
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 priority
+zone @a graveyard
+zone @b stack
+zone @s stack
+pool p1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+zone @b exile
+zone @s stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s exile
+count p1 hand 3
+zone @a graveyard
+zone @b2 graveyard
+count p1 stack 0
+
+[actions]
+p1 cast @h target p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p4 37
+zone @h graveyard

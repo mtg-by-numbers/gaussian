@@ -33,6 +33,18 @@ p1 pass
 p2 pass
 p3 pass
 p4 pass
+
+# Each library may be looked through before a card is chosen in one (CR 701.23a).
+[expect]
+decision p1 choose
+offered choose @a
+not-offered choose @b
+known @b p1
+known @d p1
+not-known @b p2
+not-known @b p3
+
+[actions]
 p1 choose @a
 
 [expect]

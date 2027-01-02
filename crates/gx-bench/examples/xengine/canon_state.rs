@@ -147,6 +147,34 @@ fn is_ability_slot(st: u16, card: u16) -> bool {
     card == 0 && st & (status::TOKEN | status::COPY) == 0
 }
 
+/// Returns the 0-based position of ability slot `target` counted from the
+/// bottom over all live abilities on the stack without a ref (CR 113, 608.2m,
+/// #7878). The stack segment is stored top first (`Pos::Top == 0`), so this
+/// walks it in reverse. Copies (which have a reference of their own,
+/// `status::COPY`, CR 707.10) and ceased abilities of departed players
+/// (CR 800.4a) are skipped so they do not shift `x`.
+pub fn stack_ability_pos(g: &mut St, target: u16) -> Option<u16> {
+    let r = EmitStore::regions(g);
+    let left = zone::left_seats(&r.header.seat_fields);
+    let mut pos = 0usize;
+    for &sl in zone::segment(r.order, r.zones, r.index, zone::stack(r.n))
+        .iter()
+        .rev()
+    {
+        let Some(s) = r.slots.get(usize::from(sl)) else {
+            continue;
+        };
+        if zone::ceased(s, r.n, left) || !is_ability_slot(s.status, s.card) {
+            continue;
+        }
+        if sl == target {
+            return u16::try_from(pos).ok();
+        }
+        pos += 1;
+    }
+    None
+}
+
 impl RefTable {
     pub fn new(n_slots: usize) -> Self {
         Self {

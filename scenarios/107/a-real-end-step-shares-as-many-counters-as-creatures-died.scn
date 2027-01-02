@@ -1,0 +1,60 @@
+# Two creatures died this turn: at the end step two life, and two +1/+1 counters shared among one's own
+# creatures (CR 513.1a, 608.2d). Both on one: nothing more is asked.
+scenario a-real-end-step-shares-as-many-counters-as-creatures-died
+cites 107.1c
+source cr-rule 107.1c
+seats 2
+tag counter oracle
+def "Stand-in Feast" oracle 7e4e1d13-db1a-48e5-9b5f-f3e71d10c23e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Kill" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Stand-in Feast" as @f
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Bear" as @c
+card p2 battlefield "Stand-in Bear" as @d
+card p1 hand "Stand-in Kill" as @k
+card p1 hand "Stand-in Kill" as @m
+mana p1 {W}{W}{W}{W}{W}{W}{G}{G}{G}{G}{G}{G}{G}{B}{B}{B}{B}{B}{R}{R}{R}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k target @c
+p1 pass
+p2 pass
+p1 cast @m target @d
+p1 pass
+p2 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+stack 1
+life p1 20
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+life p1 22
+offered choose @a
+offered choose @b
+
+[actions]
+p1 choose @a
+p1 choose done
+
+[expect]
+stack 0
+counter @a +1/+1 2
+counter @b +1/+1 0

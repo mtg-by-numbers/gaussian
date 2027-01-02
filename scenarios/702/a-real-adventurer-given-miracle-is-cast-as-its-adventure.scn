@@ -1,0 +1,52 @@
+# A creature card with an Adventure is given miracle for {0}, and is cast as the Adventure for that (CR 702.94a, 715.3a).
+scenario a-real-adventurer-given-miracle-is-cast-as-its-adventure
+cites 702.94a
+source cr-rule 702.94a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Plain Fellow" oracle ba944437-0b55-47cb-92dc-2477ce6726c3
+def "Small Guide" oracle 04fbb7aa-0dd4-4ac6-837d-822227fb6356
+def "Stand-in Bell" oracle fc8032e9-c83a-4cf9-92e1-b1d2d9642695
+
+[setup]
+autopay
+card p1 battlefield "Plain Fellow" as @f
+card p1 battlefield "Stand-in Bell" as @b
+card p1 library "Small Guide" as @m
+mana p1 {1}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 choose 1
+p1 choose @f
+
+[expect]
+zone @m stack
+pool p1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m exile
+stats @f 7 6

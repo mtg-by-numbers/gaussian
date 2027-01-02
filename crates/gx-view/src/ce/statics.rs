@@ -20,8 +20,8 @@ use gx_state::store::d06_layers::CeEntry;
 use gx_state::zone::status;
 
 /// [`cond_reserve`] of the static `at = (card, face, idx)` of `slot`, and
-/// `STATUS_SCOPE` when it is a count gate that reads the tapped status of what
-/// it counts (CR 110.5, 611.3a): decided in the walk, which walks again when a
+/// `STATUS_SCOPE` when it is a gate that reads a status of what it counts or of
+/// its host (CR 110.5, 506.4, 611.3a): decided in the walk, which walks again when a
 /// status moves.
 fn kept_reserve(
     f: &Facts<'_>,
@@ -32,7 +32,7 @@ fn kept_reserve(
     monarch: bool,
 ) -> Option<u16> {
     let r = cond_reserve(f, prog, slot, at, monarch, &mut b.dyn_codes)?;
-    if super::cond::counts_status(prog, r as u8, at)
+    if super::cond::reads_status(prog, r as u8, at)
         && !gx_state::mutant::on("static-gate-status-not-rewalked")
     {
         b.special |= head::special::STATUS_SCOPE;
@@ -95,13 +95,15 @@ fn may_function(
     slot.zone != gx_state::zone::NONE
         && slot.status & hidden == 0
         && (slot.zone >= gx_state::zone::battlefield(n) || named.is_none_or(here))
-        && statics.is_none_or(|w| slot.pile != 0 || part::CardMasks::has(w, slot.card))
+        && statics
+            .is_none_or(|w| copy_val::patch(slot.base) != 0 || part::CardMasks::has(w, slot.card))
 }
 
 /// The statics of face `face` of `card`: none for a face-down profile, the copiable values of a
 /// face-down object, which have no text (CR 708.2a, 707.2).
 pub(super) fn statics_of(prog: &dyn Program, card: u16, face: u8) -> &[part::Static] {
-    if face & copy_val::PROFILE != 0 {
+    // A sticker sheet's are those of the objects its stickers are on (`super::sticker`).
+    if face & copy_val::PROFILE != 0 || prog.has_stickers() && prog.sticker_sheet(card).is_some() {
         &[]
     } else {
         prog.statics(card, face)
@@ -114,19 +116,36 @@ pub(super) fn statics_of(prog: &dyn Program, card: u16, face: u8) -> &[part::Sta
 /// (`copies`) skip when it is clear.
 #[inline]
 pub(crate) fn source_face(f: &Facts<'_>, prog: &dyn Program, slot: &Slot, si: usize) -> (u16, u8) {
-    let own = || {
-        (
-            slot.card,
-            crate::chars::printed_face(prog, slot.card, slot.face),
-        )
-    };
-    entry_copy(f, prog, slot, si).map_or_else(own, |v| {
-        let card = copy_val::card(v);
-        (
-            card,
-            crate::chars::printed_face(prog, card, copy_val::face(v)),
-        )
-    })
+    let v = source_value(f, prog, slot, si);
+    let card = copy_val::card(v);
+    (
+        card,
+        crate::chars::printed_face(prog, card, copy_val::face(v)),
+    )
+}
+
+/// The copiable value that [`source_face`] is of, with the patch that holds the lower components of a merged
+/// permanent (CR 702.140e, 707.2).
+#[inline]
+fn source_value(f: &Facts<'_>, prog: &dyn Program, slot: &Slot, si: usize) -> u32 {
+    entry_copy(f, prog, slot, si).unwrap_or_else(|| own_value(slot))
+}
+
+/// The copiable value of the object in `slot` under no copy effect.
+#[inline(always)]
+fn own_value(slot: &Slot) -> u32 {
+    copy_val::pack(slot.card, slot.face, copy_val::patch(slot.base))
+}
+
+/// The face that `entry`'s static of component `nth` of its source `slot` is on, 0 the top.
+pub(crate) fn component_face(
+    f: &Facts<'_>,
+    prog: &dyn Program,
+    (si, slot): (usize, &Slot),
+    nth: usize,
+) -> Option<(u16, u8)> {
+    let patch = copy_val::patch(source_value(f, prog, slot, si));
+    crate::chars::lower_faces(prog, f.patches, patch).nth(nth.checked_sub(1)?)
 }
 
 /// [`source_face`] of the source slot of entry `e`.
@@ -194,7 +213,7 @@ fn copies_part(prog: &dyn Program, r: &gx_state::store::d06_layers::CeRecord) ->
         .is_some_and(|p| p.layer == layer::L1A && p.op == part::Op::Copy)
 }
 
-/// The characteristics (`chars::SETS_*`) a copy exception gives a value for
+/// The characteristics (`chars::SETS_*`) a copy exception gives a value for, to component `nth` (0 the top)
 /// on the object in slot `si`: its entry copy record's patch when `copying`
 /// finds one, else a token's or copy's own (CR 707.2, 707.10); `0` for none.
 #[inline]
@@ -202,7 +221,7 @@ fn exception_sets(
     f: &Facts<'_>,
     prog: &dyn Program,
     (si, slot): (usize, &Slot),
-    copying: bool,
+    (copying, nth): (bool, usize),
 ) -> u8 {
     let entry = if copying {
         entry_copy(f, prog, slot, si)
@@ -211,19 +230,21 @@ fn exception_sets(
     };
     let patch = match entry {
         Some(v) => copy_val::patch(v),
-        None if slot.status & (status::TOKEN | status::COPY) != 0 => copy_val::patch(slot.base),
-        None => 0,
+        None => copy_val::patch(slot.base),
     };
     if patch == 0 {
         return 0;
     }
-    crate::chars::defines(prog, f.patches, copy_val::pack(0, 0, patch))
+    match nth.checked_sub(1) {
+        None => crate::chars::defines(prog, f.patches, copy_val::pack(0, 0, patch)),
+        Some(nth) => crate::chars::defines_below(prog, f.patches, (patch, nth)),
+    }
 }
 
 /// Whether a part of `st` defines a characteristic that `sets` names (CR 604.3,
 /// 707.9d): the copy does not have that ability.
 fn defines_set(prog: &dyn Program, st: &part::Static, sets: u8) -> bool {
-    use crate::chars::{SETS_COLOUR, SETS_SIZE};
+    use crate::chars::{SETS_COLOUR, SETS_CREATURE_TYPES, SETS_SIZE};
     if gx_state::mutant::on("copy-exception-keeps-defining-ability") {
         return false;
     }
@@ -231,7 +252,8 @@ fn defines_set(prog: &dyn Program, st: &part::Static, sets: u8) -> bool {
         .filter_map(|i| part_of(prog, st.routine, i))
         .any(|p| {
             p.cda
-                && ((p.layer == layer::L5 && sets & SETS_COLOUR != 0)
+                && ((p.layer == layer::L4 && sets & SETS_CREATURE_TYPES != 0)
+                    || (p.layer == layer::L5 && sets & SETS_COLOUR != 0)
                     || (p.layer == layer::L7A && sets & SETS_SIZE != 0))
         })
 }
@@ -255,6 +277,42 @@ pub(super) fn face_for(
     }
 }
 
+/// The faces whose statics the object in slot `si` has, its own first ([`face_for`]): of a merged
+/// permanent every component's (CR 702.140e), and of what copies one (CR 707.2, 731.2a).
+#[inline]
+pub(super) fn faces_for<'a>(
+    f: &'a Facts<'_>,
+    prog: &'a dyn Program,
+    (si, slot): (usize, &Slot),
+    copying: bool,
+) -> impl Iterator<Item = (u16, u8)> + 'a {
+    let v = if copying {
+        source_value(f, prog, slot, si)
+    } else {
+        own_value(slot)
+    };
+    let card = copy_val::card(v);
+    let top = crate::chars::printed_face(prog, card, copy_val::face(v));
+    let lower = crate::chars::lower_faces(prog, f.patches, copy_val::patch(v));
+    core::iter::once((card, top)).chain(lower)
+}
+
+/// Whether `test` holds for some face of [`faces_for`]: for one that copies nothing and has no patch it costs
+/// the test alone.
+#[inline(always)]
+pub(super) fn any_face(
+    f: &Facts<'_>,
+    prog: &dyn Program,
+    (si, slot): (usize, &Slot),
+    copying: bool,
+    test: impl Fn((u16, u8)) -> bool,
+) -> bool {
+    if !copying && copy_val::patch(slot.base) == 0 {
+        return test(face_for(f, prog, (si, slot), false));
+    }
+    faces_for(f, prog, (si, slot), copying).any(test)
+}
+
 /// [`push_static_parts`], recording the static's conditions (`codes` is the
 /// set before them) only when it made an entry: the walk reads no condition
 /// for a static with no layer part.
@@ -267,7 +325,7 @@ fn push_kept(
     walks: bool,
 ) -> Result<(), DeriveError> {
     let before = b.n;
-    push_static_parts(prog, b, st, at, (effect, reserve), walks)?;
+    push_static_parts(prog, b, st, at, (effect, reserve, 0), walks)?;
     if b.n == before {
         b.dyn_codes = codes;
     }
@@ -406,10 +464,8 @@ pub(super) fn add(
         if here == 0 {
             return Ok(());
         }
-        let top = face_for(f, prog, (si, slot), has_copy);
         // A merged permanent has the statics of every component (CR 702.140e).
-        let lower = crate::chars::lower_faces(prog, f.piles, slot);
-        for (nth, (card, face)) in core::iter::once(top).chain(lower).enumerate() {
+        for (nth, (card, face)) in faces_for(f, prog, (si, slot), has_copy).enumerate() {
             add_face_statics(
                 (f, prog),
                 b,
@@ -421,6 +477,9 @@ pub(super) fn add(
         }
         Ok(())
     })?;
+    if prog.has_stickers() {
+        super::sticker::add(b, prog, f, effect, effects)?;
+    }
     b.special |= (u32::from(bases & 0xF != 0) * head::special::CONTROLS)
         | (u32::from(b.dyn_codes != 0) * head::special::DYNAMIC);
     Ok(())
@@ -445,7 +504,7 @@ fn add_face_statics(
         incarnation: slot.incarnation,
     };
     let level = class_level(prog, slot.ctl_base);
-    let sets = exception_sets(f, prog, (si, slot), has_copy);
+    let sets = exception_sets(f, prog, (si, slot), (has_copy, nth));
     let unsolved = prog.has_cases() && !gx_state::event::emit::is_solved(slot.ctl_base);
     for (idx, st) in statics.iter().enumerate() {
         if sets != 0 && defines_set(prog, st, sets) {
@@ -461,19 +520,14 @@ fn add_face_statics(
             continue;
         };
         let codes = b.dyn_codes;
+        // CR 702.140e, 611.3a: the entry names the component whose static it is.
         let Some(reserve) = (!conds)
             .then_some(0)
             .or_else(|| kept_reserve(f, prog, b, (si, slot), (card, face, idx as u8), monarch))
         else {
             continue;
         };
-        // A lower component's conditioned static is not listed: its entry
-        // names no component, so the walk would read the top's static at
-        // `idx` (needs a component index in the entry's reserve word).
-        if nth > 0 && reserve != 0 {
-            b.dyn_codes = codes;
-            continue;
-        }
+        let reserve = super::cond::of_component(reserve, nth);
         if *effect >= effects {
             return Err(DeriveError::Capacity(ID));
         }

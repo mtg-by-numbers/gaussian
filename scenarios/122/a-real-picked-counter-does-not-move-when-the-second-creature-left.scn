@@ -1,6 +1,7 @@
 # Four seats. The ability of the creature of Oracle id 3f03d0e6 moves a counter from one creature
 # onto another, once. The next time the second one is returned to its owner's hand in response: a target is still legal,
-# so the ability resolves (CR 608.2b), and no counter is removed, for none can be put (CR 122.5).
+# so the ability resolves (CR 608.2b), and no counter is removed, for none can be put (CR 122.5). So p1 is not asked
+# which kind it would be (CR 608.2d).
 scenario a-real-picked-counter-does-not-move-when-the-second-creature-left
 cites 122.5
 source cr-rule 122.5
@@ -53,9 +54,9 @@ p1 pass
 p2 pass
 p3 pass
 p4 pass
-p1 choose stun
 
 [expect]
+decision p1 priority main1
 counter @a stun 1
 counter @a charge 1
 count p1 stack 0

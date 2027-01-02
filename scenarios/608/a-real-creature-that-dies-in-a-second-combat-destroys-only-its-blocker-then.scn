@@ -1,0 +1,74 @@
+# Four seats. A real creature (Oracle id a2404d88-0621-49ae-9908-052c23a96ac6) is blocked in two combats of
+# one turn by two different creatures and is destroyed in the second. Its trigger destroys what was
+# blocking it as it died (CR 603.10a, 608.2h), and not what blocked it earlier in the turn.
+scenario a-real-creature-that-dies-in-a-second-combat-destroys-only-its-blocker-then
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle combat block trigger dies destroy extra multiplayer
+def "Stand-in Votary" oracle a2404d88-0621-49ae-9908-052c23a96ac6
+def "Low Wall" oracle 08e6c786-d553-4c23-9137-cfad84146739
+
+[setup]
+card p1 battlefield "Stand-in Votary" as @holy
+card p2 battlefield "Low Wall" as @old
+card p2 battlefield "Low Wall" as @new
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @holy p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @old @holy
+p2 choose done
+# 33410 = the combat phase (0x82) added after the combat phase (0x82).
+p1 op ADD_STEP 33410 p1
+p1 op UNTAP @holy
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @holy p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @new @holy
+p2 choose done
+p1 op DESTROY @holy
+p1 pass
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @holy graveyard
+zone @new graveyard
+zone @old battlefield

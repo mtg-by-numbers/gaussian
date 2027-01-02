@@ -7,10 +7,10 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::compile;
 use gx_ir::arith::{Expr, WatchEdge};
-use gx_ir::effect::{Body, Counter, Effect};
+use gx_ir::effect::{Body, Counter, Effect, GrantCount, GrantPrice, GrantUntil, PlayTerms};
 use gx_ir::filter::{Filter, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
-use gx_ir::library::{HeldUntil, Library, PlayUntil};
+use gx_ir::library::Library;
 use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::cmp;
@@ -18,15 +18,14 @@ use gx_prog::op::{Arg, Instr, Opcode};
 use gx_prog::side::{Permit, price, until};
 use gx_prog::spell::impulse_bits::window as w;
 
-fn body(player: PlayerRef, n: Value, choose_one: bool, until: PlayUntil) -> Body {
+/// The top `n` cards of `owner`'s library exiled, to be played as `play` says.
+fn playable(owner: PlayerRef, n: Value, choose_one: bool, play: PlayTerms) -> Effect {
+    Effect::Library(Box::new(Library::ExilePlayable { owner, n, choose_one, play }))
+}
+
+fn body(player: PlayerRef, n: Value, choose_one: bool, until: GrantUntil) -> Body {
     Body {
-        targets: Vec::new(),
-        effects: vec![Effect::Library(Box::new(Library::ExilePlayable {
-            player,
-            n,
-            choose_one,
-            until,
-        }))],
+        effects: vec![playable(player, n, choose_one, PlayTerms::plain(player, until))],
         ..Default::default()
     }
 }
@@ -58,9 +57,9 @@ fn window(b: &Body) -> (u16, Permit) {
 #[test]
 fn the_permission_lasts_as_long_as_the_text_says() {
     for (until, row) in [
-        (PlayUntil::ThisTurn, until::END_OF_TURN),
-        (PlayUntil::EndOfYourNextTurn, until::END_OF_YOUR_NEXT_TURN),
-        (PlayUntil::YourNextEndStep, until::YOUR_NEXT_END_STEP),
+        (GrantUntil::EndOfTurn, until::END_OF_TURN),
+        (GrantUntil::EndOfNextTurn, until::END_OF_YOUR_NEXT_TURN),
+        (GrantUntil::NextEndStep, until::YOUR_NEXT_END_STEP),
     ] {
         let b = body(PlayerRef::You, Value::Fixed(2), false, until);
         let (args, library) = impulse(&b).expect("compiles");
@@ -75,11 +74,11 @@ fn the_permission_lasts_as_long_as_the_text_says() {
 /// routine binds refuses by name.
 #[test]
 fn a_computed_count_is_an_operand() {
-    let b = body(PlayerRef::You, Value::X, false, PlayUntil::ThisTurn);
+    let b = body(PlayerRef::You, Value::X, false, GrantUntil::EndOfTurn);
     let (args, _) = impulse(&b).expect("compiles");
     assert_ne!(args[1], Arg::Imm(0), "the count is read, not a constant");
-    let b = body(PlayerRef::You, Value::Bound(0), false, PlayUntil::ThisTurn);
-    assert_eq!(impulse(&b).err().as_deref(), Some("engine:impulse amount"));
+    let b = body(PlayerRef::You, Value::Bound(0), false, GrantUntil::EndOfTurn);
+    assert_eq!(impulse(&b).err().as_deref(), Some("compile:unbound value"));
 }
 
 /// A count of objects is counted into a register before the op, not folded.
@@ -96,7 +95,7 @@ fn a_count_of_objects_is_counted_first() {
         PlayerRef::You,
         Value::Count(Box::new(set)),
         false,
-        PlayUntil::YourNextEndStep,
+        GrantUntil::NextEndStep,
     );
     let c = compile(&b, &Subtypes::default()).expect("compiles");
     let ops: Vec<Opcode> = c
@@ -121,14 +120,14 @@ fn a_count_of_objects_is_counted_first() {
 /// and fails by name past it (`gx-core` `a_count_past_the_batch_fails_by_name`).
 #[test]
 fn a_large_constant_compiles() {
-    let b = body(PlayerRef::You, Value::Fixed(20), false, PlayUntil::ThisTurn);
+    let b = body(PlayerRef::You, Value::Fixed(20), false, GrantUntil::EndOfTurn);
     assert!(impulse(&b).is_ok());
 }
 
 /// A zero count is still the one op: it exiles nothing at resolution.
 #[test]
 fn a_zero_count_still_compiles() {
-    let b = body(PlayerRef::You, Value::Fixed(0), false, PlayUntil::ThisTurn);
+    let b = body(PlayerRef::You, Value::Fixed(0), false, GrantUntil::EndOfTurn);
     assert!(impulse(&b).is_ok());
 }
 
@@ -136,7 +135,7 @@ fn a_zero_count_still_compiles() {
 /// `SEARCH` of one among them, then the op with the window's `CHOOSE`.
 #[test]
 fn choosing_one_picks_before_the_exile_and_marks_the_pick() {
-    let b = body(PlayerRef::You, Value::Fixed(2), true, PlayUntil::EndOfYourNextTurn);
+    let b = body(PlayerRef::You, Value::Fixed(2), true, GrantUntil::EndOfNextTurn);
     let c = compile(&b, &Subtypes::default()).expect("compiles");
     let ops: Vec<Opcode> = c
         .ops
@@ -149,26 +148,20 @@ fn choosing_one_picks_before_the_exile_and_marks_the_pick() {
     assert_eq!(window(&b).0, w::CHOOSE.put(1));
 }
 
-fn held(
-    (owner, player): (PlayerRef, PlayerRef),
-    until: HeldUntil,
-    (cast_only, any_mana, any_colour): (bool, bool, bool),
-) -> Body {
+fn held((owner, player): (PlayerRef, PlayerRef), until: GrantUntil, (cast_only, price): (bool, GrantPrice)) -> Body {
+    let play = PlayTerms { cast_only, price, ..PlayTerms::plain(player, until) };
     Body {
-        targets: Vec::new(),
-        effects: vec![Effect::Library(Box::new(Library::ExileHeld {
-            owner,
-            n: Value::Fixed(2),
-            player,
-            until,
-            cast_only,
-            any_mana,
-            any_colour,
-            face_down: false,
-            condition: None,
-        }))],
+        effects: vec![playable(owner, Value::Fixed(2), false, play)],
         ..Default::default()
     }
+}
+
+/// `b`, whose one effect is such an exile, with its terms changed by `f`.
+fn with(mut b: Body, f: impl FnOnce(&mut PlayTerms)) -> Body {
+    let Effect::Library(l) = &mut b.effects[0] else { unreachable!() };
+    let Library::ExilePlayable { play, .. } = &mut **l else { unreachable!() };
+    f(play);
+    b
 }
 
 /// "During any turn you attacked with a token": this turn's watched attackers
@@ -184,19 +177,16 @@ fn attacked(f: Filter, n: i32) -> Cond {
     )
 }
 
-fn held_if(until: HeldUntil, condition: Cond) -> Body {
-    let mut b = held((PlayerRef::You, PlayerRef::You), until, (false, false, false));
-    let Effect::Library(l) = &mut b.effects[0] else { unreachable!() };
-    let Library::ExileHeld { condition: c, .. } = &mut **l else { unreachable!() };
-    *c = Some(condition);
-    b
+fn held_if(until: GrantUntil, condition: Cond) -> Body {
+    let b = held((PlayerRef::You, PlayerRef::You), until, (false, GrantPrice::Own));
+    with(b, |p| p.cond = Some(condition))
 }
 
 /// #4402: a condition is the permission's, over its watch (routine-local), which the routine lists
 /// once with the attack edge; the loop fingerprint keeps its tally.
 #[test]
 fn a_condition_names_its_watch() {
-    let b = held_if(HeldUntil::WhileExiled, attacked(Filter::Token, 1));
+    let b = held_if(GrantUntil::WhileThere, attacked(Filter::Token, 1));
     let c = compile(&b, &Subtypes::default()).expect("compiles");
     let want = gx_prog::spell::turn_history(gx_prog::spell::tally::watch_local(0), cmp::GE, 1);
     assert_eq!(window(&b).1.cond, want);
@@ -214,39 +204,60 @@ fn a_condition_of_anothers_entry_refuses() {
     {
         *edge = WatchEdge::AnotherEntered;
     }
-    let b = held_if(HeldUntil::WhileExiled, cond);
+    let b = held_if(GrantUntil::WhileThere, cond);
     assert_eq!(impulse(&b).err().as_deref(), Some("engine:another entry read without its source"));
 }
 
-/// A condition other than at least one watched attacker, or with a window that
-/// ends on time, refuses by name.
+/// More than one watched attacker, and a condition of numbers alone, refuse by name.
 #[test]
-fn a_condition_that_is_not_the_watch_refuses() {
+fn a_condition_no_cast_asks_refuses() {
     for cond in [attacked(Filter::Token, 2), Cond::Compare(Value::Fixed(1), Cmp::Ge, Value::Fixed(1))] {
-        let b = held_if(HeldUntil::WhileExiled, cond);
-        assert_eq!(impulse(&b).err().as_deref(), Some("engine:impulse held condition"));
+        let b = held_if(GrantUntil::WhileThere, cond);
+        assert_eq!(impulse(&b).err().as_deref(), Some("engine:play permission condition"));
     }
-    let b = held_if(HeldUntil::ThisTurn, attacked(Filter::Token, 1));
-    assert_eq!(impulse(&b).err().as_deref(), Some("engine:impulse held condition"));
+}
+
+/// CR 601.3: "you may play one of those cards" is one permission over them all, each time it is given
+/// another; mana of any type does not tell it apart from another permission.
+#[test]
+fn one_of_the_cards_has_its_rows() {
+    let one = |price| with(body(PlayerRef::You, Value::Fixed(2), false, GrantUntil::NextEndStep), |p| {
+        (p.count, p.price) = (GrantCount::One, price);
+    });
+    let c = compile(&one(GrantPrice::Own), &Subtypes::default()).expect("compiles");
+    let row = Permit { until: until::YOUR_NEXT_END_STEP, one: true, ..Permit::PLAIN };
+    assert_eq!(c.permits, vec![row; usize::from(gx_prog::side::ONE_ROWS)]);
+    let why = impulse(&one(GrantPrice::AnyType)).err();
+    assert_eq!(why.as_deref(), Some("engine:permission for one card with other mana"));
+}
+
+/// CR 607.2a: "until you exile another card with this" is `PERMIT`'s, never this op's.
+#[test]
+fn until_another_is_exiled_refuses() {
+    for until in [GrantUntil::AnotherExiled, GrantUntil::WhileSourceControlled] {
+        let b = body(PlayerRef::You, Value::Fixed(1), false, until);
+        assert_eq!(impulse(&b).err().as_deref(), Some("engine:impulse held window"), "{until:?}");
+    }
 }
 
 /// CR 611.2a, 609.4b: the controller plays while the card stays, cast only, with mana of any type or
 /// colour as the text says; the first operand is the library's player.
 #[test]
 fn a_held_permission_says_how_it_is_cast() {
-    for (flags, cast_only, price) in [
-        ((false, false, false), false, price::OWN),
-        ((true, false, false), true, price::OWN),
-        ((false, true, false), false, price::ANY_TYPE),
-        ((true, true, false), true, price::ANY_TYPE),
-        ((false, false, true), false, price::ANY_COLOUR),
+    use GrantPrice::{AnyColour, AnyType, Own};
+    for (terms, price) in [
+        ((false, Own), price::OWN),
+        ((true, Own), price::OWN),
+        ((false, AnyType), price::ANY_TYPE),
+        ((true, AnyType), price::ANY_TYPE),
+        ((false, AnyColour), price::ANY_COLOUR),
     ] {
-        let b = held((PlayerRef::You, PlayerRef::You), HeldUntil::WhileExiled, flags);
-        let want = Permit { until: until::WHILE_THERE, cast_only, price, ..Permit::PLAIN };
-        assert_eq!(window(&b), (w::CONTROLLER.put(1), want), "{flags:?}");
+        let b = held((PlayerRef::You, PlayerRef::You), GrantUntil::WhileThere, terms.clone());
+        let want = Permit { until: until::WHILE_THERE, cast_only: terms.0, price, ..Permit::PLAIN };
+        assert_eq!(window(&b), (w::CONTROLLER.put(1), want), "{terms:?}");
         assert!(impulse(&b).expect("compiles").1);
     }
-    let b = held((PlayerRef::Target(0), PlayerRef::You), HeldUntil::ThisTurn, (false, false, false));
+    let b = held((PlayerRef::Target(0), PlayerRef::You), GrantUntil::EndOfTurn, (false, GrantPrice::Own));
     assert_eq!(window(&b), (w::CONTROLLER.put(1), Permit::PLAIN), "another library for a turn");
     let (args, _) = impulse(&b).expect("compiles");
     assert_ne!(args[0], Arg::Imm(0), "the library's player is read");
@@ -255,23 +266,15 @@ fn a_held_permission_says_how_it_is_cast() {
 /// Cast only for a turn (CR 601.2, 305.1); the owner may not play: refused by name.
 #[test]
 fn a_held_part_without_its_window_refuses() {
-    let b = held((PlayerRef::You, PlayerRef::You), HeldUntil::ThisTurn, (true, false, false));
+    let b = held((PlayerRef::You, PlayerRef::You), GrantUntil::EndOfTurn, (true, GrantPrice::Own));
     assert_eq!(window(&b).1, Permit { cast_only: true, ..Permit::PLAIN });
-    let b = held((PlayerRef::Target(0), PlayerRef::Target(0)), HeldUntil::WhileExiled, (false, false, false));
+    let b = held((PlayerRef::Target(0), PlayerRef::Target(0)), GrantUntil::WhileThere, (false, GrantPrice::Own));
     assert_eq!(impulse(&b).err().as_deref(), Some("engine:impulse held player"));
 }
 
 /// [`held`] of `owner`'s library, face down.
-fn hidden(owner: PlayerRef, until: HeldUntil, spend: (bool, bool, bool)) -> Body {
-    let mut b = held((owner, PlayerRef::You), until, spend);
-    for e in &mut b.effects {
-        if let Effect::Library(l) = e
-            && let Library::ExileHeld { face_down, .. } = &mut **l
-        {
-            *face_down = true;
-        }
-    }
-    b
+fn hidden(owner: PlayerRef, until: GrantUntil, terms: (bool, GrantPrice)) -> Body {
+    with(held((owner, PlayerRef::You), until, terms), |p| p.look = true)
 }
 
 /// CR 406.3, 609.4b: face down is the window's, any colour the permission's, and one text may have
@@ -279,17 +282,17 @@ fn hidden(owner: PlayerRef, until: HeldUntil, spend: (bool, bool, bool)) -> Body
 #[test]
 fn face_down_and_any_colour_are_told_apart() {
     let you = PlayerRef::You;
-    let (none, colour) = ((false, false, false), (false, false, true));
-    for (flags, price) in [(none, price::OWN), (colour, price::ANY_COLOUR)] {
+    let (none, colour) = ((false, GrantPrice::Own), (false, GrantPrice::AnyColour));
+    for (flags, price) in [(none.clone(), price::OWN), (colour, price::ANY_COLOUR)] {
         for (down, b) in [
-            (0, held((you, you), HeldUntil::WhileExiled, flags)),
-            (1, hidden(you, HeldUntil::WhileExiled, flags)),
+            (0, held((you, you), GrantUntil::WhileThere, flags.clone())),
+            (1, hidden(you, GrantUntil::WhileThere, flags)),
         ] {
             let (win, p) = window(&b);
             assert_eq!((w::FACE_DOWN.get(win), p.price), (down, price));
         }
     }
-    let timed = hidden(you, HeldUntil::ThisTurn, none);
+    let timed = hidden(you, GrantUntil::EndOfTurn, none);
     assert_eq!(impulse(&timed).err().as_deref(), Some("engine:impulse held window"));
 }
 
@@ -299,7 +302,7 @@ fn face_down_and_any_colour_are_told_apart() {
 #[test]
 fn a_loop_over_some_players_reads_each_ones_library() {
     let bound = PlayerRef::Bound(0);
-    let one = hidden(bound, HeldUntil::WhileExiled, (false, false, true));
+    let one = hidden(bound, GrantUntil::WhileThere, (false, GrantPrice::AnyColour));
     let poison = Expr::PlayerCounters(Counter::Poison, PlayerSet::One(bound));
     let b = Body {
         effects: vec![Effect::ForEachPlayer(Box::new(ForEach {
@@ -331,12 +334,8 @@ fn a_loop_over_some_players_reads_each_ones_library() {
 fn a_held_reader_makes_the_exile_leave_its_cards_in_a_set_register() {
     use gx_ir::ability::{DelayedTrigger, Step, TriggerEvent};
     use gx_ir::filter::ObjSet;
-    let exile = Effect::Library(Box::new(Library::ExilePlayable {
-        player: PlayerRef::You,
-        n: Value::Fixed(2),
-        choose_one: false,
-        until: PlayUntil::YourNextEndStep,
-    }));
+    let play = PlayTerms::plain(PlayerRef::You, GrantUntil::NextEndStep);
+    let exile = playable(PlayerRef::You, Value::Fixed(2), false, play);
     let delayed = Effect::DelayedTrigger(Box::new(DelayedTrigger {
         event: TriggerEvent::Step {
             step: Step::End,
@@ -349,6 +348,9 @@ fn a_held_reader_makes_the_exile_leave_its_cards_in_a_set_register() {
         hold: Some(ObjSet::Moved(0)),
         player: None,
         number: None,
+        first: false,
+        waits: None,
+        combat: false,
     }));
     let window = |effects: Vec<Effect>| {
         let b = Body { targets: Vec::new(), effects, ..Default::default() };

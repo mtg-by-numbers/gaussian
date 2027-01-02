@@ -61,6 +61,7 @@ fn equip_where(parts: Vec<CostPart>, limit: Filter) -> Keyword {
     Keyword::EquipWhere {
         cost: Cost { parts },
         target: Box::new(limit),
+        once_each_turn: false,
     }
 }
 

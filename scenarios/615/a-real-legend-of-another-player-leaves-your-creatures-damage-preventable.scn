@@ -1,0 +1,41 @@
+# p2 controls b685757b and p1 attacks p3, who prevents all damage from sources of others: only combat damage
+# by creatures of p2 can't be prevented.
+scenario a-real-legend-of-another-player-leaves-your-creatures-damage-preventable
+cites 615.12
+source cr-rule 615.12
+seats 4
+format commander
+tag replace damage combat oracle multiplayer
+def "Card A" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card B" oracle b685757b-521e-4353-a233-97052359723d
+def "Card C" oracle fbf7a7f4-9915-4a53-84b3-e55e9f487323
+
+[setup]
+card p1 battlefield "Card A" as @bear
+card p2 battlefield "Card B" as @q
+card p3 battlefield "Card C" as @veil
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 40

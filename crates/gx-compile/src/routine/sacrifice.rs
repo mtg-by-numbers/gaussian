@@ -48,6 +48,9 @@ use crate::filter::Refusal;
 use gx_ir::effect::{Destination, Effect, Pick};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::Cond;
+use gx_ir::library::{Chosen, Library};
+use gx_ir::value::{Cmp, Value};
+use gx_prog::op::choose_hand;
 
 /// Conjoins `Filter::Controller(Relation::Opponent)` into `f`, flattening
 /// when `f` is already `Filter::AllOf` (CR 102.3, 109.5).
@@ -78,9 +81,15 @@ fn requires_you(set: &ObjSet) -> bool {
 /// as a `CHOOSE_OBJ`'s delivery register `rN`, or (for `s0`) through
 /// `SEARCH`, which writes it.
 pub(super) fn names_set(t: &Text<'_>, i: u8) -> bool {
+    let from = t.again.map_or(0, |p| p.body);
+    names_in(&t.lines[from..], i)
+}
+
+/// [`names_set`] of the lines `lines`.
+fn names_in(lines: &[String], i: u8) -> bool {
     let s = format!("s{i}");
     let choose = format!("CHOOSE_OBJ r{i},");
-    t.lines.iter().any(|l| {
+    lines.iter().any(|l| {
         l.starts_with(&choose)
             || (i == 0 && l.starts_with("SEARCH "))
             || l.split(|ch: char| !ch.is_ascii_alphanumeric())
@@ -100,13 +109,20 @@ pub(crate) fn free_set(t: &Text<'_>, what: &str) -> Result<u8, Refusal> {
 
 /// The first set register that no line names and no search (`s0`) or look (`s1`) takes, for a set
 /// kept while they run.
-pub(super) fn free_set_past_library(t: &Text<'_>, what: &str) -> Result<u8, Refusal> {
+pub(crate) fn free_set_past_library(t: &Text<'_>, what: &str) -> Result<u8, Refusal> {
     free_from(2, t, what)
 }
 
 fn free_from(first: u8, t: &Text<'_>, what: &str) -> Result<u8, Refusal> {
     (first..MAX_SET)
         .find(|&i| !names_set(t, i))
+        // CR 702.96a: one text or the other resolves, so a set of the other one alone is free.
+        .or_else(|| {
+            let (before, here) = (t.other_arm.start, t.other_arm.end);
+            (first..MAX_SET).find(|&i| {
+                here > 0 && !names_in(&t.lines[..before], i) && !names_in(&t.lines[here..], i)
+            })
+        })
         .ok_or_else(|| format!("engine:{what} beside a set register"))
 }
 
@@ -174,7 +190,12 @@ fn line_with(e: &Effect, upto: bool, c: &mut Compiled, t: &mut Text<'_>) -> Resu
     if count > 127 {
         return Err("engine:sacrifice players".into());
     }
-    if !c.adds.is_empty() {
+    // CR 605.3b, 701.21a: a mana ability may sacrifice its own source as it resolves, once its
+    // counters are gone: one move with nothing to choose.
+    let own = !*one && *set == ObjSet::One(ObjRef::Source);
+    // CR 702.24a: a triggered ability that also adds mana gives up a whole set, no choice either.
+    let whole = t.trigger && !*one;
+    if c.in_mana_ability() && !own && !whole {
         return Err("engine:sacrifice in a mana ability".into());
     }
     if !*one {
@@ -242,8 +263,26 @@ fn line_fixed(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    if let Some((new_set, id, seat)) = bound_share(set) {
+        return bound_fixed(&new_set, id, seat, c, t);
+    }
+    line_fixed_at(players, set, c, t)
+}
+
+/// [`line_fixed`] with no per-seat pick to bind first.
+fn line_fixed_at(
+    players: &PlayerSet,
+    set: &ObjSet,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     if *set == ObjSet::One(ObjRef::Source) {
         return source(players, t);
+    }
+    // CR 701.21a: what the source is or was attached to, by you, if you control it.
+    if *set == ObjSet::One(ObjRef::AttachedToSource) && *players == PlayerSet::One(PlayerRef::You) {
+        let host = super::host_lki(t)?;
+        return fixed_obj(players, &host, false, t).map(|_| ());
     }
     // CR 113.10, 701.21a: a target or the object that gave the ability, by whoever controls it
     // now; one that is gone is not moved (CR 400.7).
@@ -254,6 +293,17 @@ fn line_fixed(
         }
         t.lines.push(format!("MOVE {obj}, #3, #2"));
         return Ok(());
+    }
+    // CR 603.2, 701.21a: the object the event is about, while that player controls it.
+    if *set == ObjSet::EventGroup && t.trigger {
+        return super::evmember::each(c, t, |_, t, m| {
+            // Wrong compile (scenario mutant, CR 701.21a): whoever controls it.
+            if crate::toggle::on("event-object-sacrificed-by-anyone") {
+                t.lines.push(format!("MOVE {m}, #3, #2"));
+                return Ok(());
+            }
+            fixed_obj(players, m, false, t).map(|_| ())
+        });
     }
     if *set == ObjSet::Held && t.held {
         match players {
@@ -267,17 +317,7 @@ fn line_fixed(
             _ => {}
         }
     }
-    if matches!(
-        (set, players),
-        (
-            ObjSet::One(ObjRef::AttachedToSourceLki),
-            PlayerSet::One(PlayerRef::ControllerOf(ObjRef::AttachedToSourceLki))
-        ) | (
-            ObjSet::One(ObjRef::AttachedToSource),
-            PlayerSet::One(PlayerRef::ControllerOf(ObjRef::AttachedToSource))
-        )
-    ) {
-        let host = super::host_lki(t)?;
+    if let Some(host) = attached_host(set, players, t)? {
         t.lines.push(format!("MOVE {host}, #3, #2"));
         return Ok(());
     }
@@ -285,20 +325,11 @@ fn line_fixed(
         PlayerSet::One(PlayerRef::You) if !requires_you(set) => {
             Err("engine:sacrifice players".into())
         }
-        PlayerSet::All | PlayerSet::One(PlayerRef::You) => {
-            let ObjSet::Zone {
-                zone: Zone::Battlefield,
-                players: None,
-                ..
-            } = set
-            else {
-                return Err("engine:sacrifice set".into());
-            };
-            if t.this_way.read() && !t.batched {
-                return sacrifice_all_this_way(set, c, t);
-            }
-            each_obj(set, t.batched, true, t, c, |o| format!("MOVE {o}, #3, #2"))
+        // CR 608.2c: what everybody picked, or left, at one time.
+        PlayerSet::All if matches!(set, ObjSet::Moved(gx_ir::effect::KEPT..)) && !t.batched => {
+            sacrifice_all_this_way(set, c, t)
         }
+        PlayerSet::All | PlayerSet::One(PlayerRef::You) => fixed_all(set, c, t),
         _ => Err("engine:sacrifice players".into()),
     }
 }
@@ -409,7 +440,9 @@ fn fixed_obj(
     let own =
         obj == "ctx.self" && *players == PlayerSet::One(PlayerRef::ControllerOf(ObjRef::Source));
     let by = match *players {
-        PlayerSet::One(p @ (PlayerRef::You | PlayerRef::EventSubject)) => p,
+        PlayerSet::One(
+            p @ (PlayerRef::You | PlayerRef::EventSubject | PlayerRef::ActivePlayer),
+        ) => p,
         _ if own => PlayerRef::You,
         _ => return Err("engine:sacrifice players".into()),
     };
@@ -488,7 +521,7 @@ fn choose_move_with(
     let Effect::ChooseMove { player, set, to } = e else {
         return Ok(());
     };
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:choose move in a mana ability".into());
     }
     if t.batched {
@@ -519,12 +552,13 @@ fn choose_move_with(
         t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, {seat}"));
     }
     capture(set_reg, false, t)?;
+    let tested = super::look_back::picked(set_reg, c, t)?;
     t.lines.push(format!(
         "MOVE_SET s{set_reg}, #1, #{}",
         t.this_way.lki_flag()
     ));
     record_this_way(t);
-    Ok(())
+    super::look_back::arrived(tested, set_reg, t)
 }
 
 // "For each creature sacrificed (destroyed) this way" (CR 608.2c, 400.7j).
@@ -558,17 +592,153 @@ pub(super) fn move_this_way(
     t.next = mark;
     capture(reg, !matches!(s, ObjSet::One(_)), t)?;
     let tested = super::look_back::before(s, c, t)?;
+    // CR 400.7j, 614.6: when the later words speak of the card ("it", "that card"), it is found in
+    // any public zone a replacement sent it to (never in a hidden zone, CR 400.7j); "cards put
+    // there this way" are only those that arrived.
+    let found = if crate::toggle::on("move-this-way-finds-redirected") {
+        true
+    } else {
+        d != Destination::Hand && speaks_of_the_card(s, t)
+    };
+    let public = u16::from(found) * gx_prog::op::FOUND_IN_PUBLIC;
     t.lines.push(format!(
         "MOVE_SET s{reg}, #{zone}, #{}",
-        u16::from(cause) | t.this_way.lki_flag()
+        u16::from(cause) | t.this_way.lki_flag() | public
     ));
     record_this_way(t);
+    if d == Destination::ExilePileShuffled {
+        let key = t.this_way.key();
+        t.this_way.piles.push(key);
+        c.unordered += 1;
+    }
     super::look_back::arrived(tested, reg, t)?;
     // A later return of that set writes what it makes into the target's register (CR 400.7j, 603.7c).
     if let (ObjSet::One(ObjRef::Target(i)), true) = (s, t.this_way.read()) {
         super::results::leave_target(t, *i);
     }
     super::linked::moved(reg, zone, t)
+}
+
+/// Whether every later read of this effect in `t.effects` speaks of the moved card itself ("it",
+/// "that card": testing its qualities without requiring a zone, moving it on, or letting it be
+/// played), rather than counting or aggregating "cards put there this way" (CR 400.7j, 614.6).
+fn speaks_of_the_card(s: &ObjSet, t: &Text<'_>) -> bool {
+    if !t.this_way.read() {
+        return false;
+    }
+    let k = t.this_way.key();
+    if is_moved_k(s, k) || (k < 8 && t.this_way.lki_of(k as u8)) {
+        return false;
+    }
+    let later = if k < 8 {
+        t.effects.get(t.this_way.at..).unwrap_or(&[])
+    } else {
+        t.effects
+    };
+    let mut saw_card = false;
+    for e in crate::walk::all(later) {
+        match effect_reads_k(e, k) {
+            CardRead::None => {}
+            CardRead::TheCard => saw_card = true,
+            CardRead::ThisWay => return false,
+        }
+    }
+    saw_card
+}
+
+/// How one effect (ignoring child effects, which `walk::all` visits separately) reads key `k`.
+fn effect_reads_k(e: &Effect, k: usize) -> CardRead {
+    match e {
+        Effect::If { cond, .. } => cond_reads_k(cond, k),
+        Effect::May { .. } | Effect::ForEachPlayer(_) | Effect::Modal(_) | Effect::Kept(..) => {
+            CardRead::None
+        }
+        Effect::ForEachObject(x) if is_moved_k(&x.set, k) => CardRead::ThisWay,
+        Effect::ForEachObject(_) => CardRead::None,
+        Effect::Move(ObjSet::Moved(i), _) if usize::from(*i) == k => CardRead::TheCard,
+        Effect::Library(l) if puts_moved_k(l, k) => CardRead::TheCard,
+        Effect::PlayCards(p) if matches!(p.set, ObjSet::Moved(i) if usize::from(i) == k) => {
+            CardRead::TheCard
+        }
+        Effect::MayPlayThisTurn(ObjSet::Moved(i), _) if usize::from(*i) == k => CardRead::TheCard,
+        _ if mentions_moved_k(e, k) => CardRead::ThisWay,
+        _ => CardRead::None,
+    }
+}
+
+fn puts_moved_k(l: &Library, k: usize) -> bool {
+    matches!(
+        l,
+        Library::Put {
+            from: Chosen::Set(ObjSet::Moved(i)),
+            ..
+        } if usize::from(*i) == k
+    )
+}
+
+/// How a condition reads effect `k`'s moved set.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CardRead {
+    None,
+    TheCard,
+    ThisWay,
+}
+
+fn cond_reads_k(c: &Cond, k: usize) -> CardRead {
+    match c {
+        Cond::Compare(Value::Count(s), cmp, Value::Fixed(n))
+            if is_moved_k(s, k)
+                && matches!(
+                    (cmp, n),
+                    (Cmp::Ge, 1) | (Cmp::Gt, 0) | (Cmp::Eq, 0) | (Cmp::Lt, 1)
+                ) =>
+        {
+            match &**s {
+                ObjSet::MovedWhere(_, f) if !names_zone(f) => CardRead::TheCard,
+                _ => CardRead::None,
+            }
+        }
+        Cond::All(v) | Cond::Any(v) => {
+            let mut out = CardRead::None;
+            for x in v {
+                match cond_reads_k(x, k) {
+                    CardRead::None => {}
+                    CardRead::TheCard => out = CardRead::TheCard,
+                    CardRead::ThisWay => return CardRead::ThisWay,
+                }
+            }
+            out
+        }
+        Cond::Not(x) => cond_reads_k(x, k),
+        _ => {
+            if mentions_moved_k(c, k) {
+                CardRead::ThisWay
+            } else {
+                CardRead::None
+            }
+        }
+    }
+}
+
+fn is_moved_k(s: &ObjSet, k: usize) -> bool {
+    matches!(
+        s,
+        ObjSet::Moved(i) | ObjSet::MovedWhere(i, _) | ObjSet::MovedBefore(i, _)
+            if usize::from(*i) == k
+    )
+}
+
+fn names_zone(f: &Filter) -> bool {
+    matches!(f, Filter::Zone(_))
+        || matches!(f, Filter::AllOf(v) | Filter::AnyOf(v) if v.iter().any(names_zone))
+}
+
+fn mentions_moved_k<T: core::fmt::Debug>(x: &T, k: usize) -> bool {
+    let text = format!("{x:?}");
+    let exact = format!("Moved({k})");
+    let where_ = format!("MovedWhere({k},");
+    let before = format!("MovedBefore({k},");
+    text.contains(&exact) || text.contains(&where_) || text.contains(&before)
 }
 
 /// Extracts [`Pick`] from a dynamically counted sacrifice sentinel.
@@ -610,14 +780,14 @@ pub(super) fn counted_if(
     Some(counted_one(counted_pick(e)?, c, t))
 }
 
-/// Validates a dynamically counted sacrifice's [`Pick`] and returns its
-/// battlefield filter and count expression.
+/// The battlefield filter of the set a counted sacrifice is picked from, or why it cannot be
+/// asked here.
 pub(super) fn counted_check<'a>(
-    pick: &'a Pick,
+    from: &'a ObjSet,
     c: &Compiled,
     t: &Text<'_>,
-) -> Result<(&'a Filter, &'a gx_ir::value::Value), Refusal> {
-    if !c.adds.is_empty() {
+) -> Result<&'a Filter, Refusal> {
+    if c.in_mana_ability() {
         return Err("engine:sacrifice in a mana ability".into());
     }
     // CR 101.4: all players' picks are made before any are sacrificed; a
@@ -633,12 +803,26 @@ pub(super) fn counted_check<'a>(
         zone: Zone::Battlefield,
         players: None,
         filter,
-    } = &pick.from
+    } = from
     else {
         return Err("engine:sacrifice set".into());
     };
-    let n_expr = pick.n.as_ref().ok_or("engine:sacrifice count")?;
-    Ok((filter, n_expr))
+    Ok(filter)
+}
+
+/// Emits into register `k` the word of a `CHOOSE_OBJ` for `seat`, a pick in a loop over the players that joins set
+/// register `all` after it: `bits` say how many, and the later players know what is in `all` by then (CR 101.4b).
+pub(super) fn after_word(
+    k: u8,
+    (seat, bits): (&str, u32),
+    all: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) {
+    c.words
+        .push(bits | choose_hand::pack(0, 0, choose_hand::after(0, all)));
+    t.lines
+        .push(format!("ADD r{k}, {seat}, k@F{}", c.words.len() - 1));
 }
 
 /// Emits clamped dynamic-count `CHOOSE_OBJ` into `dest`, optionally unioning
@@ -659,6 +843,9 @@ pub(super) fn emit_counted_choose(
     t.lines.push(String::new());
     t.lines.push(format!("MUL r{k}, r{k}, #256"));
     t.lines.push(format!("ADD r{k}, r{k}, {seat}"));
+    if let Some(all) = union {
+        after_word(k, (&format!("r{k}"), 0), all, c, t);
+    }
     let f = filter_ref(c, filter, t)?;
     t.lines.push(format!("CHOOSE_OBJ r{dest}, {f}, r{k}"));
     if let Some(all) = union {
@@ -683,7 +870,8 @@ pub(super) fn finish_counted(set: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
 }
 
 fn counted_one(pick: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let (filter, n_expr) = counted_check(pick, c, t)?;
+    let filter = counted_check(&pick.from, c, t)?;
+    let n_expr = pick.n.as_ref().ok_or("engine:sacrifice count")?;
     let set = free_set(t, "sacrifice")?;
     t.lines.push(format!("SET_OP s{set}, s{set}, #0"));
     let mark = t.next;
@@ -700,6 +888,11 @@ pub(super) fn regenerate(o: &str) -> String {
     format!("REGENERATE {o}, #0")
 }
 
+/// The op that removes all damage marked on one object: as much as there can be (CR 120.6).
+pub(super) fn heal(o: &str) -> String {
+    format!("REMOVE_DAMAGE {o}, #{}", i16::MAX)
+}
+
 /// The op for one object that can't be regenerated this turn (CR 701.19c).
 pub(super) fn cant_regenerate(o: &str) -> String {
     format!("REGENERATE {o}, #{}", gx_prog::op::CANT_REGENERATE)
@@ -709,4 +902,161 @@ pub(super) fn cant_regenerate(o: &str) -> String {
 /// regeneration shield replaces it (CR 701.8, 701.19c).
 pub(super) fn destroy_no_regen(o: &str) -> String {
     format!("DESTROY_NO_REGEN {o}")
+}
+
+/// CR 608.2c, 101.4: inside a loop over players, "the chosen object of that player" is the one
+/// member of the pick's kept set (effect `id`) whose controller is the loop's seat register
+/// (`Relation::TargetPlayer(s)` after binding). Rewrites such a shared-type test to the one
+/// picked object, and returns the set, effect id and seat register of the first one found.
+fn bound_share(set: &ObjSet) -> Option<(ObjSet, u8, u8)> {
+    fn filter(f: &Filter, found: &mut Option<(u8, u8)>) -> Filter {
+        match f {
+            Filter::AllOf(v) => Filter::AllOf(v.iter().map(|x| filter(x, found)).collect()),
+            Filter::AnyOf(v) => Filter::AnyOf(v.iter().map(|x| filter(x, found)).collect()),
+            Filter::Not(x) => Filter::Not(Box::new(filter(x, found))),
+            Filter::SharesWithSet(p, s) => {
+                if let ObjSet::MovedWhere(id, inner) = &**s
+                    && let Filter::Controller(Relation::TargetPlayer(seat)) = &**inner
+                    && let Some(p) = match p {
+                        gx_ir::filter::SetProp::Colours => Some(gx_ir::filter::SharedProp::Colours),
+                        gx_ir::filter::SetProp::CardTypes => {
+                            Some(gx_ir::filter::SharedProp::CardTypes)
+                        }
+                        gx_ir::filter::SetProp::CreatureTypes => {
+                            Some(gx_ir::filter::SharedProp::CreatureTypes)
+                        }
+                        _ => None,
+                    }
+                {
+                    if found.is_some_and(|(i, r)| (i, r) != (*id, *seat)) {
+                        return f.clone();
+                    }
+                    *found = Some((*id, *seat));
+                    return Filter::SharesWith(p, ObjRef::Picked(u8::MAX));
+                }
+                f.clone()
+            }
+            other => other.clone(),
+        }
+    }
+    fn objset(s: &ObjSet, found: &mut Option<(u8, u8)>) -> ObjSet {
+        match s {
+            ObjSet::Zone {
+                zone,
+                players,
+                filter: f,
+            } => ObjSet::Zone {
+                zone: *zone,
+                players: *players,
+                filter: filter(f, found),
+            },
+            ObjSet::Without(all, those) => {
+                ObjSet::Without(Box::new(objset(all, found)), Box::new(objset(those, found)))
+            }
+            ObjSet::Union(v) => ObjSet::Union(v.iter().map(|x| objset(x, found)).collect()),
+            other => other.clone(),
+        }
+    }
+    let mut found = None;
+    let new = objset(set, &mut found);
+    found.map(|(id, seat)| (new, id, seat))
+}
+
+/// Emits the loop over the kept set of `id` that leaves the register holding its one member
+/// controlled by `seat`.
+fn chosen_seat_pick(id: u8, seat: u8, t: &mut Text<'_>) -> Result<u8, Refusal> {
+    let set = super::results::moved_reg(id, t)?;
+    let (r, m, k) = (t.reg()?, t.reg()?, t.reg()?);
+    t.lines.push(format!("LOAD r{r}, #0"));
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!(
+        "GET r{k}, r{m}, #{}",
+        gx_prog::filter::prop::CONTROLLER
+    ));
+    t.lines.push(format!("EQ r{k}, r{k}, r{seat}"));
+    let skip = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("LOAD r{r}, r{m}"));
+    let next = t.pc();
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    t.lines[head] = format!("FOR_EACH_IN r{m}, s{set}, #{end}");
+    // Wrong compile (scenario mutant, CR 608.2c): every pick passes, so the last one stays.
+    let pass = if crate::toggle::on("pick-of-any-seat") {
+        skip + 1
+    } else {
+        next
+    };
+    t.lines[skip] = format!("JUMP_IF_NOT r{k}, #{pass}");
+    Ok(r)
+}
+
+/// Whether `set` is a battlefield set (or all of one without some).
+fn holds_ground(set: &ObjSet) -> bool {
+    let ground = |s: &ObjSet| {
+        matches!(
+            s,
+            ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                ..
+            }
+        )
+    };
+    match set {
+        ObjSet::Without(all, _) => ground(all),
+        other => ground(other),
+    }
+}
+
+/// A fixed sacrifice of the set `new_set` with the per-seat pick register of `id` in place.
+fn bound_fixed(
+    new_set: &ObjSet,
+    id: u8,
+    seat: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let chosen = chosen_seat_pick(id, seat, t)?;
+    t.picked.push(chosen);
+    let out = line_fixed_at(&PlayerSet::All, new_set, c, t);
+    t.picked.pop();
+    out
+}
+
+/// The host of a sacrificed Aura that leaves with its host (CR 704.5m), else `None`.
+fn attached_host(
+    set: &ObjSet,
+    players: &PlayerSet,
+    t: &mut Text<'_>,
+) -> Result<Option<String>, Refusal> {
+    const HOST_SET: [ObjRef; 2] = [ObjRef::AttachedToSourceLki, ObjRef::AttachedToSource];
+    let mut host = None;
+    for r in HOST_SET {
+        if matches!(
+            (set, players),
+            (
+                ObjSet::One(s),
+                PlayerSet::One(PlayerRef::ControllerOf(c))
+            ) if *s == r && *c == r
+        ) {
+            host = Some(r);
+        }
+    }
+    match host {
+        Some(_) => super::host_lki(t).map(Some),
+        None => Ok(None),
+    }
+}
+
+/// A fixed sacrifice of a battlefield set by its controller.
+fn fixed_all(set: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if !holds_ground(set) {
+        return Err("engine:sacrifice set".into());
+    }
+    if t.this_way.read() && !t.batched {
+        return sacrifice_all_this_way(set, c, t);
+    }
+    each_obj(set, t.batched, true, t, c, |o| format!("MOVE {o}, #3, #2"))
 }

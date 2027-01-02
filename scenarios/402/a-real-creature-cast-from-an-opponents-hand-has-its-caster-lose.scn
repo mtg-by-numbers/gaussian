@@ -1,0 +1,52 @@
+# A player casts a card from an opponent's hand as an ability resolves. A card in a hand is its owner's (CR 402.1), so
+# its caster did not cast it from a hand of their own (CR 603.4) and loses the game.
+scenario a-real-creature-cast-from-an-opponents-hand-has-its-caster-lose
+cites 402.1
+source cr-rule 402.1
+seats 4
+format commander
+tag oracle
+def "Mind Raider" oracle ce70f16c-ea45-4f1d-aafb-34a5d05d31e7
+def "Doom Avatar" oracle 09d01406-b529-4c3b-900e-d8c889a4c400
+
+[setup]
+card p1 battlefield "Mind Raider" as @k
+card p2 hand "Doom Avatar" as @a
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose yes
+p1 choose @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+lost p1
+alive p2

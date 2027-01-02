@@ -119,6 +119,8 @@ rust_binary(
 gx_unit_test(
     name = "unit",
     crate = ":gx_scenario",
+    # The search's root for one seat (`undo_tests::seat_copy`).
+    deps = ["//crates/gx-search:gx_search"],
     tags = ["card-data"],
     data = LEDGER_DATA + ORACLE_DATA,
     rustc_flags = TEST_OPT,
@@ -133,7 +135,7 @@ gx_tests(
         "src/run/engine/mutant/ORDER",
         "//:rule_docs",
         "//:cr_ids",
-    ],
+    ] + glob(["tests/proof_shown/**"]),
     card_data = [
         "activate_index",
         "adventures_mutants",
@@ -170,6 +172,7 @@ gx_tests(
         "ledger",
         "mutant_moves_dirty",
         "no_quoted_text",
+        "named_answers",
         "optional_discard_pick",
         "player_names",
         "oracle_face",
@@ -203,6 +206,7 @@ gx_tests(
         "vizier",
         "vizier_aliases",
         "vizier_answers",
+        "vizier_asked_values",
         "vizier_assign",
         "vizier_assign_order",
         "vizier_attack",
@@ -212,6 +216,7 @@ gx_tests(
         "vizier_cast_forms",
         "vizier_choice",
         "vizier_costs",
+        "vizier_counts",
         "vizier_discards",
         "vizier_drive",
         "vizier_edges",
@@ -219,6 +224,7 @@ gx_tests(
         "vizier_library",
         "vizier_mana_source",
         "vizier_meld",
+        "vizier_named",
         "vizier_names",
         "vizier_numbers",
         "vizier_observe",
@@ -238,6 +244,7 @@ gx_tests(
         "vizier_splice",
         "vizier_state",
         "vizier_tokens",
+        "vizier_translation",
         "vizier_trigger_order",
         "vizier_turn_up",
         "vizier_unasked",
@@ -276,6 +283,7 @@ gx_tests(
         "ledger",
         "mutant_moves_dirty",
         "no_quoted_text",
+        "named_answers",
         "optional_discard_pick",
         "player_names",
         "oracle_face",
@@ -309,6 +317,7 @@ gx_tests(
         "vizier",
         "vizier_aliases",
         "vizier_answers",
+        "vizier_asked_values",
         "vizier_assign",
         "vizier_assign_order",
         "vizier_attack",
@@ -318,6 +327,7 @@ gx_tests(
         "vizier_cast_forms",
         "vizier_choice",
         "vizier_costs",
+        "vizier_counts",
         "vizier_discards",
         "vizier_drive",
         "vizier_edges",
@@ -325,6 +335,7 @@ gx_tests(
         "vizier_library",
         "vizier_mana_source",
         "vizier_meld",
+        "vizier_named",
         "vizier_names",
         "vizier_numbers",
         "vizier_observe",
@@ -344,13 +355,14 @@ gx_tests(
         "vizier_splice",
         "vizier_state",
         "vizier_tokens",
+        "vizier_translation",
         "vizier_trigger_order",
         "vizier_turn_up",
         "vizier_unasked",
         "vizier_who_pays",
     ],
-    # `cite_homes` takes most of a bundle's time by itself. Every check over the whole corpus is
-    # in `corpus`: one process runs each scenario on each engine once, on four threads of its own.
+    # `cite_homes` takes most of a bundle's time by itself. Every check that reads the runs of
+    # the whole corpus is in `corpus`, one process that makes each run once.
     solo = [
         "cite_homes",
         "corpus",
@@ -365,12 +377,16 @@ gx_tests(
         "packed",
     ],
     # `template` took 197 s of 300 s on a busy machine: its three slowest checks are a target of their own.
-    # `proof` runs a shape sample on PRs. `proof_a`..`proof_g` run all seven templates in full; no CI
-    # run lists them yet (MAIN_ONLY in tools/ci/shard.py), so they are run by hand and at each batch's closing.
+    # `proof` runs a shape sample on PRs. `proof_a`..`proof_g` and `proof_o` run all eight templates in full, and
+    # `proof_h`..`proof_n` and `proof_p` hold them to the abilities listed in tests/proof_shown/. The
+    # 2-hourly run on main has all sixteen (MAIN_ONLY in tools/ci/shard.py), a pull request none.
     shards = {
         "payment_truth": ["a", "b", "c", "d"],
-        "proof": ["a", "b", "c", "d", "e", "f", "g"],
+        "proof": ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p"],
         "reloads": ["a", "b", "c"],
+        "corpus": ["a", "b", "c", "d", "e", "f"],
+        "leaves": ["a", "b"],
+        "packed": ["a", "b"],
         "template": ["a"],
         "trials": ["a", "b", "c"],
     },
@@ -379,7 +395,16 @@ gx_tests(
     # The pull request's part of the payment check, in two targets: in one it took over 128 s.
     pr_shards = {"payment_truth": ["e"]},
     shard_cpus = {
-        "corpus": 4,
+        # `corpus` holds one table of runs that its checks share; `corpus_a` to `corpus_f`
+        # are the hidden-card twins, a share of the scenarios each (`corpus/twins.rs`).
+        # Every board and every wrong engine: 54 s of its own on 12 threads, 9 of them busy, at 17,278 boards.
+        "corpus": 12,
+        "corpus_a": 4,
+        "corpus_b": 4,
+        "corpus_c": 4,
+        "corpus_d": 4,
+        "corpus_e": 4,
+        "corpus_f": 4,
         "payment_truth": 4,
         "payment_truth_a": 4,
         "payment_truth_b": 4,
@@ -394,10 +419,15 @@ gx_tests(
         "trials_a": 4,
         "trials_b": 4,
         "trials_c": 4,
-        "asked": 4,
+        # Plays every board; 203 s of 300 s on 4 threads at 13,537 boards on a busy machine.
+        "asked": 8,
         "leaves": 4,
+        "leaves_a": 4,
+        "leaves_b": 4,
         "packed": 4,
-        "proof": 1,
+        "packed_a": 4,
+        "packed_b": 4,
+        "proof": 4,
         "proof_a": 2,
         "proof_b": 2,
         "proof_c": 2,
@@ -405,6 +435,15 @@ gx_tests(
         "proof_e": 2,
         "proof_f": 2,
         "proof_g": 2,
+        "proof_h": 2,
+        "proof_i": 2,
+        "proof_j": 2,
+        "proof_k": 2,
+        "proof_l": 2,
+        "proof_m": 2,
+        "proof_n": 2,
+        "proof_o": 2,
+        "proof_p": 2,
     },
     oracle = ORACLE,
     data = {
@@ -427,6 +466,7 @@ gx_tests(
         "emblem_mutants": LEDGER_DATA,
         "copy_relation": LEDGER_DATA,
         "core_copy_mutants": LEDGER_DATA,
+        "named_answers": LEDGER_DATA,
         "offered_amount": LEDGER_DATA,
         "optional_discard_pick": LEDGER_DATA,
         "player_names": LEDGER_DATA,

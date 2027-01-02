@@ -18,6 +18,8 @@
 //!   LKI references released; a dropped state trigger clears `on_stack`.
 //! - `DelayedAdd`: `a` is the payload offset of the staged 12-word delayed
 //!   record; the lowest free delayed row takes it (CR 603.7).
+//!   With `cause` bit [`delayed_add::SOURCE`] no record is made: the record in row `c` takes the
+//!   staged image as the last-known row of its source (CR 603.7d, 608.2h).
 //! - `DelayedEnd`: `c` is the delayed row, which must be in use (CR 603.7b, 603.7c).
 //!
 //! Journal: whole prior rows and free words go to [`region::PENDING`]
@@ -50,6 +52,15 @@ pub mod pend {
     pub const GROUP_FACTS: u8 = 128;
 }
 
+/// `DelayedAdd.cause` bits.
+pub mod delayed_add {
+    /// No new record: delayed record `c` takes the 36-word LKI image that is staged as its
+    /// source's, as the source leaves (CR 603.7d, 608.2h).
+    pub const SOURCE: u8 = 1;
+    /// The image is followed by its facts word, 4 u16 words (D-ARCH1).
+    pub const FACTS: u8 = 2;
+}
+
 /// `PendingLki.cause` bits.
 pub mod pending_lki {
     /// The image is followed by its facts word, 4 u16 words (D-ARCH1).
@@ -57,6 +68,11 @@ pub mod pending_lki {
     /// An ability of the source that waits reads what it is attacking: the row keeps it
     /// (CR 608.2h; `spill::attacking`).
     pub const ATTACKED: u8 = 2;
+    /// Some ability of the game asks what blocked its source: the row keeps what blocked this one
+    /// (CR 608.2h; `spill::attached`).
+    pub const FOUGHT: u8 = 4;
+    /// Some ability of the game counts stickers: the row keeps those of this object (CR 123.4, 608.2h).
+    pub const STICKERS: u8 = 8;
 }
 
 /// `TriggerPut.cause` values.
@@ -148,6 +164,7 @@ pub fn pending_to_bytes(p: &Pending) -> [u8; Pending::SIZE] {
 }
 
 /// A pending record from its 24 spec bytes.
+#[inline(always)] // As a call it cost 1,944 instructions a step of `trigger_wipe`.
 pub fn pending_from_bytes(b: &[u8]) -> Pending {
     let mut r = R { b, at: 0 };
     Pending {
@@ -238,6 +255,7 @@ pub fn lki_to_bytes(l: &Lki) -> [u8; Lki::SIZE] {
 }
 
 /// An LKI record from its 72 spec bytes.
+#[inline(always)] // As a call it cost 4,464 instructions a step of `trigger_wipe`.
 pub fn lki_from_bytes(b: &[u8]) -> Lki {
     let mut r = R { b, at: 0 };
     Lki {
@@ -380,7 +398,7 @@ fn lowest_free_but(words: &[u32], rows: usize, skip: Option<usize>) -> Option<us
 /// A trigger mark to write: its row, and whether it takes a free row.
 pub(super) type MarkPlan = Option<(usize, bool)>;
 
-mod full;
+pub(super) mod full;
 use full::{delayed_full, hold_full, lki_full, pend_full, trig_full, word_full};
 
 mod bytes;
@@ -403,13 +421,15 @@ pub use group::{
     ability_tag_word, decode_group, encode_group, lone_choice_at, lone_group_word, members_of,
 };
 pub use group_lki::group_lki_cause;
+pub use lki::{image_renewed, phased_image};
 pub(super) use restore::restore;
 pub use source_lki::{HOST_ROW, ability_host_row, ability_source_host, source_lki_cause};
 pub use spill::{
-    KeptCells, MAX_ATTACHED, MAX_BLOCKING, MAX_SPELL_WORDS, SpellImage, attacked_kept_unread,
-    chain_head, combat_attacked, combat_blocked_by, lki_row_attached, lki_row_attacked,
-    lki_row_attacked_retarget, lki_row_blocking, lki_row_cells, lki_row_counter, lki_row_facts,
-    lki_row_objects_retarget, lki_row_spell, lki_row_spell_retarget,
+    AbilityImage, FIGHTS, KeptCells, MAX_ATTACHED, MAX_BLOCKING, MAX_SPELL_WORDS, SpellImage,
+    attacked_kept_unread, chain_head, combat_attacked, combat_blocked_by, lki_awaits,
+    lki_row_ability, lki_row_attached, lki_row_attacked, lki_row_attacked_retarget,
+    lki_row_blocked_by, lki_row_blocking, lki_row_cells, lki_row_counter, lki_row_facts,
+    lki_row_objects_retarget, lki_row_spell, lki_row_spell_retarget, lki_row_stickers,
 };
 pub(in crate::event::emit) use spill::{Spills, kept_row, kept_tail};
 pub(super) use sweep::Sweep;
@@ -474,17 +494,57 @@ impl<B: MarkOps> Regions<'_, B> {
         let rows = self.lki.len();
         // The old reference first (its four bytes, read without decoding the
         // image): one compare rejects almost every row before the whole
-        // record is compared.
+        // record is compared. A plain walk of the words, not `used_rows`: whether the calls
+        // of that iterator are inlined moved `trigger_wipe` by 3%.
         let old = image_old(img);
-        let shared = used_rows(self.lki_free, rows).find(|&i| {
-            self.lki.get(i).is_some_and(|l| {
-                l.old == old && l.refs < u8::MAX - 1 && image_eq(l, &lki_from_bytes(img))
-            })
-        });
-        if let Some(i) = shared {
-            return Some((i, false));
+        for (w, &free) in self.lki_free.iter().enumerate() {
+            let mut used = !free;
+            while used != 0 {
+                let i = 32 * w + used.trailing_zeros() as usize;
+                used &= used - 1;
+                // The bits past the last row name none.
+                let Some(l) = self.lki.get(i) else {
+                    break;
+                };
+                if l.old == old && l.refs < u8::MAX - 1 && image_eq(l, &lki_from_bytes(img)) {
+                    return Some((i, false));
+                }
+            }
         }
         lowest_free_but(self.lki_free, rows, skip).map(|i| (i, true))
+    }
+
+    /// Whether another pending state-trigger row or ability object on the
+    /// stack holds the state trigger (`source`, `ability`), apart from the
+    /// row `skip_row` and stack slot `skip_slot` that are leaving (CR 603.8,
+    /// 603.2d): the additional copies pended together are each on the stack.
+    /// A copy of the ability (CR 707.10) is not the ability that triggered
+    /// and does not hold the state trigger.
+    pub(super) fn state_elsewhere(
+        &self,
+        source: u32,
+        ability: u16,
+        skip_row: Option<usize>,
+        skip_slot: Option<usize>,
+    ) -> bool {
+        if self.mark_of(source, ability).is_none() {
+            return false;
+        }
+        let pending = used_rows(self.pending_free, self.pending.len()).any(|i| {
+            Some(i) != skip_row
+                && self.pending.get(i).is_some_and(|p| {
+                    p.source == source && p.ability == ability && p.flags & pflag::STATE != 0
+                })
+        });
+        pending
+            || self.slots.iter().enumerate().any(|(i, s)| {
+                Some(i) != skip_slot
+                    && s.zone == zone::stack(self.n)
+                    && s.stack_source == source
+                    && s.stack_ability == ability
+                    && s.cast_flags & crate::event::push_ability::ACTIVATED == 0
+                    && s.status & status::COPY == 0
+            })
     }
 
     /// The trigger record of (`source`, `ability`), if any.
@@ -688,6 +748,9 @@ impl<B: MarkOps> Regions<'_, B> {
         ev: &Event,
         payload: &[u16],
     ) -> Result<(ObjRef, Touched), EmitError> {
+        if ev.cause & delayed_add::SOURCE != 0 {
+            return self.fold_delayed_source(ev, payload);
+        }
         let bad = EmitError::BadOperand(K::DelayedAdd);
         let words = payload.get(ev.a as usize..).ok_or(bad)?;
         let b = words_to_bytes::<{ Delayed::SIZE }>(words).ok_or(bad)?;

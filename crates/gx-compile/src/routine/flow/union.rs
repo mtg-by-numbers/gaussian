@@ -12,7 +12,7 @@ use gx_prog::filter::seats;
 
 /// Whether `Effect::If { cond, then, otherwise }` is a simultaneous union batch
 /// sentinel (`Cond::OnEvent(Cond::All([]))` with empty `otherwise`, CR 608.2f).
-pub(super) fn is_batch(k: &C, otherwise: &[Effect]) -> bool {
+pub(crate) fn is_batch(k: &C, otherwise: &[Effect]) -> bool {
     otherwise.is_empty()
         && matches!(k, C::OnEvent(inner) if matches!(&**inner, C::All(v) if v.is_empty()))
 }
@@ -38,7 +38,9 @@ pub(super) fn act(x: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
     let ones = core::mem::take(&mut t.batch_ones);
     let seats = core::mem::take(&mut t.batch_seats);
     let skip = core::mem::replace(&mut t.batch_zone_skip, batch_ones_of(then));
+    let lone = core::mem::replace(&mut t.lone, true);
     let res = super::super::line(x, c, t);
+    t.lone = lone;
     (t.batch_ones, t.batch_seats, t.batch_zone_skip) = (ones, seats, skip);
     res
 }
@@ -52,6 +54,9 @@ pub(super) fn batch_ones_of(arms: &[Effect]) -> Vec<ObjRef> {
             Effect::Destroy(ObjSet::One(o))
             | Effect::DestroyNoRegen(ObjSet::One(o))
             | Effect::Counter(ObjSet::One(o), _)
+            | Effect::CounterWhen {
+                on: ObjSet::One(o), ..
+            }
             | Effect::Tap(ObjSet::One(o))
             | Effect::Untap(ObjSet::One(o))
             | Effect::Move(ObjSet::One(o), _)
@@ -130,6 +135,15 @@ pub(super) fn union_draw_or_mill(
             ops.push(super::super::player(p, t)?);
         }
     }
+    if is_draw {
+        return walk(&ops, |s| format!("DRAW {s}, {amt}"), t);
+    }
+    super::super::mill_this_way::mill_together(t, |t, take| walk(&ops, |s| take(s, &amt), t))
+        .map(drop)
+}
+
+/// The seat loop of [`union_draw_or_mill`]: the lines of `act` for each seat among `ops`.
+fn walk(ops: &[String], act: impl Fn(&str) -> String, t: &mut Text<'_>) -> Result<(), Refusal> {
     let r_s = t.reg()?;
     let r_eq = t.reg()?;
     let head = hole(t);
@@ -137,14 +151,14 @@ pub(super) fn union_draw_or_mill(
         t.lines.push(format!("LOAD r{r_eq}, #0"));
     }
     let mut jumps = Vec::with_capacity(ops.len());
-    for p_op in &ops {
+    for p_op in ops {
         t.lines.push(format!("EQ r{r_eq}, r{r_s}, {p_op}"));
         jumps.push(hole(t));
     }
     let skip = hole(t);
     let do_op = t.pc();
-    let name = if is_draw { "DRAW" } else { "MILL" };
-    t.lines.push(format!("{name} r{r_s}, {amt}"));
+    t.lines
+        .extend(act(&format!("r{r_s}")).lines().map(String::from));
     let next_pc = t.pc();
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();

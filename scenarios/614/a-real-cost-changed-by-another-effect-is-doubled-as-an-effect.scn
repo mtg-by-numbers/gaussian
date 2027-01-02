@@ -1,0 +1,27 @@
+# Card A (Oracle id 01546b7d) doubles the counters an effect puts. The cost of the planeswalker of Oracle id
+# 298a7e1a puts one loyalty counter, which is no effect, but the creature of Oracle id 699610c9 has two put in
+# its place: a replacement effect puts those, so card A applies and four are put (CR 614.16, 616.1f).
+scenario a-real-cost-changed-by-another-effect-is-doubled-as-an-effect
+cites 614.1a 122.6
+source cr-rule 614.1a
+seats 2
+format duel
+tag replace counters loyalty cost oracle
+def "Stand-in Season" oracle 01546b7d-a233-4176-8843-d732074dc5b6
+def "Stand-in One More" oracle 699610c9-c991-4faf-b712-d015ef0799ad
+def "Stand-in Walker" oracle 298a7e1a-b254-442e-bc1d-2a3e5296d849
+
+[setup]
+card p1 battlefield "Stand-in Season"
+card p1 battlefield "Stand-in One More"
+card p1 battlefield "Stand-in Walker" as @walker counter loyalty 3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @walker ability 0
+
+[expect]
+counter @walker loyalty 7

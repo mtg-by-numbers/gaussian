@@ -1,0 +1,54 @@
+# 13b5c9ef (CR 404.2): whenever this attacks and isn't blocked, you may put
+# the top creature card of defending player's graveyard onto the battlefield
+# under your control; if you do, this assigns no combat damage this turn.
+scenario a-real-unblocked-dancer-reanimates-defending-players-top-creature
+cites 404.2
+source cr-rule 404.2
+seats 4
+format commander
+tag oracle graveyard combat multiplayer
+def "Stand-in Dancer" oracle 13b5c9ef-d0e3-453d-ae5e-8de4f310cc38
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Shock" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield "Stand-in Dancer" as @dancer
+card p2 graveyard "Stand-in Shock" as @noncr
+card p2 graveyard "Stand-in Bear" as @cr
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @dancer p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# p2 has no blockers -> unblocked trigger resolves: choose yes -> @cr enters under p1's control; p2 takes 0 damage.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+p1 pass-to p1 main2
+
+[expect]
+known-to @noncr p1
+zone @cr battlefield
+controller @cr p1
+zone @noncr graveyard
+life p2 40
+decision p1 priority

@@ -81,6 +81,24 @@ fn mark(o: &str, your: bool, t: &mut Text<'_>) {
     );
 }
 
+/// Compiles `Effect::SkipSeatsNextUntapSnapshot(who, s)` (CR 502.3, 611.2c):
+/// marks each permanent in `s` as the effect resolves so it skips `who`'s next
+/// untap step; permanents that arrive later or are blinked (CR 400.7) are not marked.
+pub(super) fn snapshot_for(
+    who: &PlayerRef,
+    s: &ObjSet,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let p = super::value::player(who, t)?;
+    let marked = !crate::toggle::on("untap-next-unmarked");
+    super::each_obj::each_obj_ops(s, (t.batched, false, false), t, c, |o, lines| {
+        if marked {
+            lines.push(format!("DESIGNATE {o}, #{OBJ_SKIP_YOUR_UNTAP}, {p}"));
+        }
+    })
+}
+
 /// Compiles "the permanents of `s` don't untap during that player's next untap step" (CR 502.3, 611.2a):
 /// of `who`, or of the player who controls them. CR 611.2c: marking what is there now would miss what
 /// comes later, so the types are kept for the player and read in that step.
@@ -134,6 +152,10 @@ fn read(f: &Filter, of: &mut Option<PlayerRef>, mask: &mut u16) -> bool {
         }
         Filter::Controller(Relation::TargetPlayer(k)) if of.is_none() => {
             *of = Some(PlayerRef::Target(*k));
+            true
+        }
+        Filter::Controller(Relation::Bound(k)) if of.is_none() => {
+            *of = Some(PlayerRef::Bound(*k));
             true
         }
         f if *mask == 0 => {

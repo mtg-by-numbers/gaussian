@@ -778,3 +778,69 @@ fn patch_ref_holds_and_releases_a_live_patch() {
     assert!(*g == after, "a refused PatchRef changes nothing");
     assert_eq!(armed.disarm(), 0);
 }
+
+/// CR 707.2, 800.4a (#8057): a packed `Replace` frame (`flags = 1`) holding a staged copy row
+/// referencing an external store patch holds a reference on that patch from `FramePush` until
+/// `FramePop`, keeping it alive even after the original holder releases its reference.
+#[test]
+fn packed_replace_frame_holds_and_releases_external_patch() {
+    use core::mem::offset_of;
+    use gx_state::event::emit::{REPLACE_KIND, frame};
+    use gx_state::store::d07_replacement::ReplaceFrame;
+
+    let (mut g, mut d, _) = board();
+    let mut w = [0u16; 8];
+    let (e1, n1) = patch_add(1, 0, 0x101, &mut w);
+    em(&mut g, &mut d, e1, &w[..n1]).unwrap();
+    let hold = Event::new(K::PatchRef, 1).with_c(1).with_cause(0);
+    let rel = Event::new(K::PatchRef, 1).with_c(1).with_cause(1);
+    em(&mut g, &mut d, hold, &[]).unwrap();
+    assert_eq!(g.patches[0].refs, 1);
+
+    // Build a packed Replace frame (flags = 1) with k = 2 rows:
+    // row 0 (in window, first = 0, w = 1): a CeAdd copy row referencing patch 1 (b = 1 << 24).
+    // row 1 (delta record, back = 0, all 16 bytes zero): a plain filler row.
+    let s = g.slots.len();
+    let set_bytes = (s / 4 / 8).next_multiple_of(4);
+    let tail = offset_of!(ReplaceFrame, applied) + 2 * set_bytes;
+    let base = offset_of!(ReplaceFrame, decider);
+    let count_off = tail + (offset_of!(ReplaceFrame, count) - base);
+    let rows_off = tail + (offset_of!(ReplaceFrame, rows) - base);
+    // Packed payload: 8-byte head + 16-byte window + 8-byte padded record (3 bytes: back=0, mask=0).
+    let total_size = (rows_off + 8 + 16 + 8).next_multiple_of(8);
+    let body_bytes = total_size - frame::HEADER;
+    let mut buf = vec![0u8; total_size];
+    buf[count_off..count_off + 2].copy_from_slice(&2u16.to_le_bytes());
+    // Packed head: first = 0, w = 1, asked = 0, len = 3.
+    buf[rows_off..rows_off + 2].copy_from_slice(&0u16.to_le_bytes());
+    buf[rows_off + 2..rows_off + 4].copy_from_slice(&1u16.to_le_bytes());
+    buf[rows_off + 4..rows_off + 6].copy_from_slice(&0u16.to_le_bytes());
+    buf[rows_off + 6..rows_off + 8].copy_from_slice(&3u16.to_le_bytes());
+    let ce_row = Event::new(K::CeAdd, 1).with_b(1u32 << 24);
+    buf[rows_off + 8..rows_off + 24].copy_from_slice(&ce_row.to_bytes());
+    // Record for row 1: back = 0, bits = 0 (3 zero bytes, already zeroed).
+
+    let body_words: Vec<u16> = buf[frame::HEADER..]
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&b| u16::from_le_bytes(b))
+        .collect();
+    assert_eq!(body_words.len() * 2, body_bytes);
+    let push_c = u32::from(REPLACE_KIND) | ((total_size as u32 / 8) << 8) | (1u32 << 20);
+    let push = Event::new(K::FramePush, 1).with_a(0).with_c(push_c);
+    em(&mut g, &mut d, push, &body_words).unwrap();
+    assert_eq!(g.patches[0].refs, 2, "packed Replace frame holds patch 1");
+
+    // Original holder leaves: patch 1 stays live because the packed Replace frame holds it.
+    em(&mut g, &mut d, rel, &[]).unwrap();
+    assert_eq!(g.patches[0].refs, 1);
+    assert!(!bit(&g.patches_free, 0));
+    assert_eq!(g.check_patches(), Ok(()));
+
+    // Pop the packed Replace frame: patch 1 drops to 0 and is freed.
+    let pop = Event::new(K::FramePop, 1);
+    em(&mut g, &mut d, pop, &[]).unwrap();
+    assert!(bit(&g.patches_free, 0));
+    assert_eq!(g.check_patches(), Ok(()));
+}

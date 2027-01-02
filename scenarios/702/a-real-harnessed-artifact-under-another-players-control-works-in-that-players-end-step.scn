@@ -1,0 +1,81 @@
+# Four seats. A real artifact (Oracle id b175e826-09e8-4fae-9f2e-b902f95b282d) is harnessed by p1, and p2
+# gains control of it for a turn. It is the same permanent and harnessed still, so its ability triggers at p2's end step and is
+# p2's: it takes a permanent p2 controls.
+scenario a-real-harnessed-artifact-under-another-players-control-works-in-that-players-end-step
+cites 702.186b
+source cr-rule 702.186b
+seats 4
+format commander
+tag oracle multiplayer keyword activated trigger designation control
+def "Stand-in Mind" oracle b175e826-09e8-4fae-9f2e-b902f95b282d
+def "Stand-in Tome" oracle 83133f51-bfbd-4db5-9be0-f660e3b66435
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Short Loan" oracle 7de034a4-a42a-4e60-9ec9-5e9bb9987cfa
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Mind" as @s
+card p1 battlefield "Stand-in Tome" as @own
+card p2 battlefield "Stand-in Tome" as @foe
+card p2 hand "Short Loan" as @loan
+card p1 battlefield "Pale Field"
+card p1 battlefield "Pale Field"
+card p1 battlefield "Pale Field"
+card p1 battlefield "Pale Field"
+card p1 battlefield "Pale Field"
+card p1 battlefield "Pale Field"
+card p2 battlefield "Red Peak"
+card p2 battlefield "Red Peak"
+card p2 battlefield "Red Peak"
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 activate @s ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+harnessed @s
+
+[actions]
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @own
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+p2 cast @loan target @s
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @s p2
+harnessed @s
+
+[actions]
+p2 pass-to p2 main2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered target @foe
+not-offered target @own
+not-offered target @s

@@ -1,0 +1,87 @@
+# A real land whose mana is for creature spells of a chosen type (Oracle id 79ba18fd) is a creature this turn
+# (8b21146d). Its mana pays for a spell of the type and is mana from a creature: with two more from creatures, a real
+# creature that counts three (3431ee42) draws a card (CR 106.3, 106.6).
+scenario a-real-land-that-is-a-creature-says-its-chosen-type-and-its-source
+cites 608.2h 106.6
+source cr-rule 608.2h
+seats 4
+format commander
+tag mana cast oracle multiplayer
+def "Stand-in Weaver" oracle 3431ee42-c34a-4972-9488-41b83ba5f943
+def "Quiet Yard" oracle 79ba18fd-f184-43c1-86df-56ee18ce806c
+def "Land Waker" oracle 8b21146d-3e92-46e7-b5d9-8240fba5088e
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Kiln Hulk" oracle 7cfb32af-ac59-4459-ac9e-2762488e9180
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Weaver" as @i
+card p1 hand "Quiet Yard" as @sc
+card p1 battlefield "Land Waker" as @k
+card p1 battlefield "Small Elf" as @e
+card p1 battlefield "Small Elf" as @f
+card p1 hand "Kiln Hulk" as @h
+card p1 hand "Ash Bear" as @b
+card p1 battlefield "Plain Forest" as @w
+card p1 battlefield "Plain Forest" as @w2
+card p1 battlefield "Plain Forest" as @w3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @sc
+p1 choose Golem
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 activate @w ability 0
+p1 activate @k ability 0 target @sc
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @w2 ability 0
+p1 activate @w3 ability 0
+p1 activate @sc ability 2
+
+[expect]
+pool p1 3
+
+[actions]
+p1 activate @e ability 0
+p1 activate @f ability 0
+
+[expect]
+castable @h
+
+[actions]
+p1 cast @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 3
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h battlefield

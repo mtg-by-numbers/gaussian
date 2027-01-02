@@ -1,0 +1,56 @@
+# A kindred enchantment comes. Another enchantment has a permanent type in common with it; a kindred artifact has only
+# kindred, which is no permanent type, and the bear has nothing.
+scenario a-real-artifact-returns-only-a-permanent-of-a-permanent-type-of-the-one-that-came
+cites 110.4
+source cr-rule 110.4
+seats 4
+format commander
+tag oracle multiplayer type return trigger
+def "Odd Turnstile" oracle 5cd2fd32-4da2-40eb-b003-c0b9a9ec91c1
+def "Kin Tide" oracle a931b609-1486-447b-9479-61a45d64f2ef
+def "Kin Whispers" oracle 5c5d1a62-3b83-4812-82bb-d95b39b990b4
+def "Kin Blade" oracle 73ca14bb-0586-4716-8d4c-738a93950ed5
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Odd Turnstile" as @t
+card p1 hand "Kin Tide" as @e
+card p1 battlefield "Kin Whispers" as @f
+card p1 battlefield "Kin Blade" as @k
+card p1 battlefield "Plain Bear" as @b
+card p2 battlefield "Kin Whispers" as @o
+mana p1 {1}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @e battlefield
+decision p1 choose
+offered choose @f
+not-offered choose @k
+not-offered choose @b
+not-offered choose @e
+not-offered choose @o
+not-offered choose @t
+
+[actions]
+p1 choose @f
+
+[expect]
+zone @f hand
+zone @k battlefield

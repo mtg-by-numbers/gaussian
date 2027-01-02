@@ -1,0 +1,43 @@
+# Four seats. A real creature (Oracle id b6e36e77-0cea-4b7a-b968-774b1e74a992) with
+# cumulative upkeep—sacrifice a creature starts with one age counter beside a creature
+# that can't be sacrificed (Oracle id 81c6c4f0-81ad-463c-a42b-60a73e6d70f3). On upkeep it
+# gets a second age counter: two creatures must be sacrificed, but only one can be, so the
+# upkeep cannot be paid and the creature is sacrificed while the other stays (CR 702.24a, 614.17b).
+scenario a-real-construct-cumulative-upkeep-cannot-sacrifice-a-cant-sacrifice-creature
+cites 702.24a 614.17b
+source cr-rule 702.24a
+seats 4
+format commander
+tag keyword trigger cost sacrifice replace oracle multiplayer
+def "Stand-in Construct" oracle b6e36e77-0cea-4b7a-b968-774b1e74a992
+def "Stand-in Fixed" oracle 81c6c4f0-81ad-463c-a42b-60a73e6d70f3
+
+[setup]
+card p1 battlefield "Stand-in Construct" as @c counter age 1
+card p1 battlefield "Stand-in Fixed" as @f
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c graveyard
+zone @f battlefield
+decision p1 priority upkeep

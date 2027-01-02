@@ -1,0 +1,102 @@
+# Four seats. CR 602.1c, 122.1a: a real 1/1 Artificer (Oracle id
+# ec19a9bc-6fc1-4150-976b-37a47b165016) creates a 3/3 Golem token on entry and
+# has a {2} tap activated ability putting a +1/+1 counter on each controlled
+# creature token and granting them trample until end of turn. Summoning sick on
+# entry it cannot activate; next turn activating before combat buffs the Golem
+# token to 4/4 with trample while leaving a nontoken Bear at 2/2, letting the
+# Golem trample over a 2/2 blocker for 2 damage.
+scenario real-std-artificer-tap-pump-tokens-trample-ec19a9bc-a1
+cites 602.1c
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle activated token counter trample multiplayer
+def "Stand-in Artificer" oracle ec19a9bc-6fc1-4150-976b-37a47b165016
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Artificer" as @art
+card p1 battlefield "Stand-in Bear" as @ally tapped
+card p1 battlefield "Stand-in Wood" as @w1
+card p1 battlefield "Stand-in Wood" as @w2
+card p2 battlefield "Stand-in Bear" as @blk tapped
+mana p1 {2}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @art
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @gol "3/3 Golem"
+not-offered activate @art 0
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 main1
+p1 activate @w1
+p1 activate @w2
+
+[expect]
+offered activate @art 0
+
+[actions]
+p1 activate @art ability 0
+
+[expect]
+tapped @art
+count p1 stack 1
+counter @gol +1/+1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @gol +1/+1 1
+power @gol 4
+toughness @gol 4
+counter @ally +1/+1 0
+power @ally 2
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @gol p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @blk @gol
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+
+[expect]
+zone @blk graveyard
+life p2 38

@@ -1,0 +1,55 @@
+# Four seats. An enchantment that takes all abilities from creatures (Oracle id
+# ed7bdb3e-5c51-4547-9266-76a791e0b2b0) is on the battlefield. Player 1 controls a real legendary
+# creature with storied (Oracle id 69cc089a-abd3-4edb-bc79-f02daac70837) and two artifacts: three
+# that count, but the creature has no storied, so player 1 has no enduring story. A spell (Oracle
+# id fd591199-9f7a-4147-a150-13279dbb4498) destroys the enchantment: the creature has storied
+# again and player 1 gets one (CR 702.195a). Player 3 has the same creature beside one legendary
+# artifact, two permanents that count, and gets none.
+scenario a-real-storied-creature-without-its-abilities-gives-no-story
+cites 702.195a
+source cr-rule 702.195a
+seats 4
+format commander
+tag oracle multiplayer keyword status layer
+def "Song Keeper" oracle 69cc089a-abd3-4edb-bc79-f02daac70837
+def "Stand-in Leveler" oracle ed7bdb3e-5c51-4547-9266-76a791e0b2b0
+def "Clean Slate" oracle fd591199-9f7a-4147-a150-13279dbb4498
+def "Old Relic" oracle 3c756eda-4fc1-4766-99be-32d8c9f35262
+def "Tin Walker" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p1 battlefield "Song Keeper" as @x
+card p1 battlefield "Old Relic"
+card p1 battlefield "Tin Walker"
+card p1 hand "Clean Slate" as @clean
+mana p1 {W}
+card p2 battlefield "Stand-in Leveler" as @hum
+card p3 battlefield "Song Keeper" as @y
+card p3 battlefield "Old Relic"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @clean target @hum
+
+[expect]
+not-designated p1 enduring-story
+power @x 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hum graveyard
+designated p1 enduring-story
+not-designated p3 enduring-story
+power @x 4
+has-keyword @x vigilance
+power @y 3

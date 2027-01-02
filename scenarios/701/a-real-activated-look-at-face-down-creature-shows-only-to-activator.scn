@@ -1,0 +1,45 @@
+# Four seats. p1 controls a real creature (Oracle id 387a5937-cdbd-4e8e-8efb-4d444aa9cbc9)
+# with an activated ability that looks at target face-down creature. p2 controls a hidden
+# face-down creature. p1 activates targeting it: p1 and p2 know it, p3 and p4 do not,
+# and it remains face down (CR 701.20e, 708.5).
+scenario a-real-activated-look-at-face-down-creature-shows-only-to-activator
+cites 701.20e
+source cr-rule 701.20e
+seats 4
+format commander
+tag effect hidden multiplayer oracle
+def "Mist Seer" oracle 387a5937-cdbd-4e8e-8efb-4d444aa9cbc9
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Mist Seer" as @seer
+mana p1 {1}{U}
+card p2 battlefield "Plain Cub" as @down face-down
+hide @down
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+face-down @down
+not-known @down p1
+known @down p2
+not-known @down p3
+not-known @down p4
+
+[actions]
+p1 activate @seer target @down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-down @down
+known @down p1
+known @down p2
+not-known @down p3
+not-known @down p4

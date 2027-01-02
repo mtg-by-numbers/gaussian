@@ -33,14 +33,16 @@ group! {
     /// "You may return it at the beginning of the next end step" is asked as the first ability resolves
     /// (wrong, CR 603.7c).
     DelayedMayAskedNow,
-    /// The same choice is offered for a card that has left the graveyard (wrong, CR 608.2d).
-    DelayedMayAskedOfGone,
     /// "The first time it becomes a target each turn" is "this triggers only once each turn": a target it
     /// was before it had the ability leaves the next one the first (wrong, CR 603.2, against 603.2h).
     TargetIsOnceEachTurn,
     /// "If it's the first time that creature has become tapped this turn" is "this triggers only once each
     /// turn", so a second creature is not heard (wrong, CR 603.2, against 603.2h).
     TapIsOnceEachTurn,
+    /// "The first creature spell you cast each turn" as though it had flash is any of them (wrong, CR 601.3e).
+    FirstFlashIsEverySpell,
+    /// It is the first one only while no spell of any kind was cast (wrong, CR 601.3e, 601.2i).
+    FirstFlashCountsEverySpell,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -69,8 +71,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::BatchIsOnceEachTurn,
+        &["701.16a"],
+        &["a-real-creature-that-came-after-the-first-investigation-hears-no-other"],
+    ),
+    (
+        M::BatchIsOnceEachTurn,
         &["701.9a"],
         &["a-real-first-discard-of-the-turn-may-come-before-the-trigger-was-there"],
+    ),
+    (
+        M::BatchIsOnceEachTurn,
+        &["702.29c"],
+        &["a-real-creature-that-comes-after-the-first-cycled-card-waits-for-the-next-turn"],
     ),
     (
         M::EachEventCountsItsResolutions,
@@ -80,15 +92,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::OwnCardIsAnother,
         &["400.7e"],
-        &["a-creature-that-returns-another-creature-card-as-it-leaves-is-not-that-card"],
+        &[
+            "a-creature-that-returns-another-creature-card-as-it-leaves-is-not-that-card",
+            "a-real-dead-creature-exiles-another-card-and-counts-its-types",
+        ],
     ),
     (
         M::DelayedMayAskedNow,
-        &["603.7c"],
-        &["a-return-at-the-next-end-step-that-may-happen-is-asked-for-then"],
-    ),
-    (
-        M::DelayedMayAskedOfGone,
         &["603.7c"],
         &["a-return-at-the-next-end-step-that-may-happen-is-asked-for-then"],
     ),
@@ -102,6 +112,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.26a"],
         &["a-real-creature-untaps-the-first-time-it-becomes-tapped-in-a-turn"],
     ),
+    (
+        M::FirstFlashIsEverySpell,
+        &["601.3e"],
+        &[
+            "a-real-rogue-lets-the-first-creature-spell-of-each-turn-be-cast-in-combat",
+            "a-real-wizards-first-creature-spell-comes-after-another-spell",
+            "a-real-creature-spell-that-was-countered-was-the-first-of-the-turn",
+            "a-real-wizard-that-was-the-first-creature-spell-of-its-turn-helps-from-the-next-turn",
+        ],
+    ),
+    (
+        M::FirstFlashCountsEverySpell,
+        &["601.3e"],
+        &["a-real-wizards-first-creature-spell-comes-after-another-spell"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -111,12 +136,16 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LifeLossIsOnceEachTurn, "gx-compile::layout::nth"),
     (M::TokenCreatedIsOnceEachTurn, "gx-compile::layout::nth"),
     (M::BatchIsOnceEachTurn, "gx-compile::layout::nth"),
-    (M::EachEventCountsItsResolutions, "gx-compile::routine::resolved"),
+    (
+        M::EachEventCountsItsResolutions,
+        "gx-compile::routine::resolved",
+    ),
     (M::OwnCardIsAnother, "gx-front::lower::ability"),
-    (M::DelayedMayAskedNow, "gx-front::lower::flow"),
-    (M::DelayedMayAskedOfGone, "gx-front::lower::flow"),
+    (M::DelayedMayAskedNow, "gx-front::lower::lanes::m1p_delayed"),
     (M::TargetIsOnceEachTurn, "gx-compile::layout::nth"),
     (M::TapIsOnceEachTurn, "gx-compile::layout::nth"),
+    (M::FirstFlashIsEverySpell, "gx-compile::player_rule"),
+    (M::FirstFlashCountsEverySpell, "gx-compile::player_rule"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -130,8 +159,9 @@ pub const fn toggle(m: M) -> &'static str {
         M::EachEventCountsItsResolutions => "each-event-counts-its-resolutions",
         M::OwnCardIsAnother => "own-card-is-another",
         M::DelayedMayAskedNow => "delayed-may-asked-now",
-        M::DelayedMayAskedOfGone => "delayed-may-asked-of-gone",
         M::TargetIsOnceEachTurn => "first-target-is-once-each-turn",
         M::TapIsOnceEachTurn => "first-tap-is-once-each-turn",
+        M::FirstFlashIsEverySpell => "first-flash-is-every-spell",
+        M::FirstFlashCountsEverySpell => "first-flash-counts-every-spell",
     }
 }

@@ -53,7 +53,7 @@ pub mod at {
 
 /// Header `flags` bits.
 pub mod header_flag {
-    /// Attackers were declared this combat (CR 508.8 reads it).
+    /// A creature was declared as an attacker or put onto the battlefield attacking this combat (CR 508.8 reads it).
     pub const ATTACKERS: u8 = 1;
     /// Blockers were declared this combat.
     pub const BLOCKERS: u8 = 2;
@@ -87,7 +87,13 @@ pub mod row_flag {
     pub const ENTERED: u8 = 32;
     /// First or double strike as the first damage step began (CR 510.4).
     pub const FS_SNAP: u8 = 64;
+    /// Was attacking a planeswalker that left combat (CR 506.4c, 702.19e); cleared on reselect.
+    pub const REMOVED_PW: u8 = 128;
 }
+
+/// Sentinel [`Combatant::target`] when the attacked planeswalker or battle left combat (CR 506.4c):
+/// never a seat index and never a live [`ObjRef`].
+pub const NO_TARGET: u32 = u32::MAX;
 
 /// Journal target of the combat header.
 pub const HEADER: u16 = 0xFFFF;
@@ -370,7 +376,9 @@ impl<B: MarkOps> Regions<'_, B> {
         if !entered || crate::mutant::on("attacked-seats-count-entered") {
             self.or_byte(at::ATTACKED_SEATS + atk, 1 << def);
         }
-        if !entered {
+        // CR 508.8: one put onto the battlefield attacking has the later steps too. Engine point
+        // (wrong): only a declared one has.
+        if !entered || !crate::mutant::on("entered-attacker-skips-damage") {
             self.or_byte(at::FLAGS, header_flag::ATTACKERS);
         }
         self.set_status(si, status::ATTACKING, 0);
@@ -568,6 +576,7 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         if let Some(x) = self.combatants.get_mut(row) {
             x.target = ev.b;
+            x.flags &= !row_flag::REMOVED_PW;
             // CR 508.7a, 508.5: the attack that moved has a new defending player.
             x.defending = def as u8 + 1;
         }
@@ -684,19 +693,32 @@ impl<B: MarkOps> Regions<'_, B> {
             .is_some_and(|c| c.iter().enumerate().all(|(i, r)| i == row || r.obj == 0))
     }
 
-    /// Journals what removing `row` writes: the row, the pairs naming it
-    /// (every pair when the table empties), the header and, with `keep`, its left row.
+    /// Journals what removing `row` writes: the row, any attacker whose attacked permanent leaves
+    /// combat (CR 506.4c), the pairs naming it (every pair when the table empties), the header
+    /// and, with `keep`, its left row.
     fn leave_save(&mut self, row: usize, keep: bool, ev: u16) -> Result<Leaves, EmitError> {
         let clear = self.last_live(row);
-        let rows = if clear { self.n_rows() } else { 0 };
+        let gone = (!clear)
+            .then(|| self.combatants.get(row).copied())
+            .flatten()
+            .filter(|c| c.flags & role::MASK == role::ATTACKED && c.obj != 0)
+            .map(|c| c.obj);
+        let rows = if clear || gone.is_some() {
+            self.n_rows()
+        } else {
+            0
+        };
         self.save_combat_header(ev)?;
         self.save_combatant(row, ev)?;
         for i in 0..rows {
             if i != row
-                && self
-                    .combatants
-                    .get(i)
-                    .is_some_and(|c| *c != Combatant::ZERO)
+                && self.combatants.get(i).is_some_and(|c| {
+                    if let Some(obj) = gone {
+                        c.flags & role::MASK == role::ATTACKER && c.target == obj
+                    } else {
+                        *c != Combatant::ZERO
+                    }
+                })
             {
                 self.save_combatant(i, ev)?;
             }
@@ -707,28 +729,33 @@ impl<B: MarkOps> Regions<'_, B> {
                 self.save_pair(i, ev)?;
             }
         }
+        let removed_pw = gone.is_some_and(|obj| {
+            let si = usize::from(ObjRef::from_u32(obj).slot);
+            self.slots
+                .get(si)
+                .is_none_or(|s| protector_of(s.cmdr).is_none())
+        });
         if keep {
-            return self.left_save(row, clear, ev);
+            return self.left_save(row, clear, removed_pw, ev);
         }
-        Ok(Leaves::plain(row))
+        Ok(Leaves::plain(row, removed_pw))
     }
 
     /// Writes the removal that [`Self::leave_save`] journalled.
     fn leave_put(&mut self, l: Leaves) {
-        self.leave_row(l.row);
+        self.leave_row(l.row, l.removed_pw);
         self.left_put(l);
     }
 
-    /// Clears `row` and what names it.
-    fn leave_row(&mut self, row: usize) {
+    /// Clears `row` and what names it; when an attacked permanent leaves combat, its attackers
+    /// attack nothing from then on (CR 506.4c), keeping `declared_target` and `defending`.
+    fn leave_row(&mut self, row: usize, removed_pw: bool) {
         let clear = self.last_live(row);
-        let blocker = self
-            .combatants
-            .get(row)
-            .is_some_and(|c| c.flags & role::MASK == role::BLOCKER);
+        let old = self.combatants.get(row).copied().unwrap_or(Combatant::ZERO);
+        let blocker = old.flags & role::MASK == role::BLOCKER;
         let np = self.n_pairs();
+        let n = self.n_rows();
         if clear {
-            let n = self.n_rows();
             for c in self.combatants.iter_mut().take(n) {
                 *c = Combatant::ZERO;
             }
@@ -745,6 +772,20 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         if let Some(c) = self.combatants.get_mut(row) {
             *c = Combatant::ZERO;
+        }
+        // Engine point (CR 506.4c): wrong, attackers keep naming the departed planeswalker/battle.
+        if old.flags & role::MASK == role::ATTACKED
+            && old.obj != 0
+            && !crate::mutant::on("attacked-leave-keeps-target")
+        {
+            for c in self.combatants.iter_mut().take(n) {
+                if c.flags & role::MASK == role::ATTACKER && c.target == old.obj {
+                    c.target = NO_TARGET;
+                    if removed_pw {
+                        c.flags |= row_flag::REMOVED_PW;
+                    }
+                }
+            }
         }
         for p in self.block_pairs.iter_mut().take(np) {
             // A blocked attacker stays blocked (509.1h): only the pair goes.

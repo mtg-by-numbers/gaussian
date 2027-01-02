@@ -1,0 +1,76 @@
+# CR 614.1c, 205.3m: a real {1} artifact (Oracle id
+# 311eef28-21e9-44fa-96df-d281f0a9ba34) chooses one of eight creature types as
+# it enters without using the stack. Choosing Elf causes a subsequent Elf
+# entering under p1's control to trigger 1 life gain, while a non-Elf Bear does
+# not trigger it. Four seats.
+scenario real-std-choose-kindred-type-enables-lifegain-311eef28-a0
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag oracle multiplayer replacement enter-choice creature-type lifegain
+def "Stand-in Relic" oracle 311eef28-21e9-44fa-96df-d281f0a9ba34
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Relic" as @art
+card p1 hand "Stand-in Elf" as @elf
+card p1 hand "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{G}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @art
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose Elf
+
+[expect]
+zone @art battlefield
+chosen-type @art Elf
+count p1 stack 0
+
+[actions]
+p1 cast @elf
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @elf battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41
+
+[actions]
+p1 cast @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+count p1 stack 0
+life p1 41

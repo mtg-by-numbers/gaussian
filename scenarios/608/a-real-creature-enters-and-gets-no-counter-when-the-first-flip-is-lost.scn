@@ -1,0 +1,35 @@
+# ba7cc6be: no flip won, no counter.
+scenario a-real-creature-enters-and-gets-no-counter-when-the-first-flip-is-lost
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag coin trigger oracle multiplayer
+def "Card A" oracle ba7cc6be-e575-4592-ada7-bbad3ae2225b
+
+[setup]
+card p1 hand "Card A" as @c
+mana p1 {5}{R}{R}
+tape coin tails
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c +1/+1 0
+power @c 4
+events Chance 1

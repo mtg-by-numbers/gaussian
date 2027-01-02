@@ -1,0 +1,47 @@
+# 42226b87-0746-4ebf-9fd0-108d508462af entered as a copy of 61324e37-4b79-4325-bf46-621b4270afe2, and a card with flying is merged under it. The
+# permanent goes on being the copied creature (CR 613.2a, 731.2a), 2/1, with flying besides (702.140e).
+scenario a-real-card-merged-under-a-clone-leaves-what-it-copies-on-top
+cites 613.2a 731.2a 702.140e
+source cr-rule 613.2a
+seats 4
+format commander
+tag faces oracle
+def "Moss Sprite" oracle 61324e37-4b79-4325-bf46-621b4270afe2
+def "Gust Bird" oracle 1cadb1e1-19b6-4ce5-8eb5-7851cec7dfa3
+def "Mirror" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+
+[setup]
+card p1 battlefield "Moss Sprite" as @e
+card p1 hand "Mirror" as @m
+card p1 hand "Gust Bird" as @a
+mana p1 {3}{U}{3}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @e
+p1 cast @a face 1 target @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @m 2 1
+has-keyword @m flying
+subtype @m Elf
+zone @m battlefield

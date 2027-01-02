@@ -1,0 +1,63 @@
+# A state trigger waits for a state of the object that has the ability. One
+# copy is destroyed while the state is false; when the state holds only the
+# surviving copy's state trigger is pended, twice by the doubling artifact
+# (CR 603.2d, 603.8), and again after both copies leave the stack.
+scenario a-state-trigger-of-a-gone-source-does-not-pend
+cites 603.2d 603.8
+source cr-rule 603.8
+seats 4
+format duel
+tag trigger state
+def "Lone Shrine" enchantment ability "Stub No Creatures"
+def "Echo Banner" artifact triggers-again "enchantment you-control"
+def "Lone Recruit" creature 1/1
+
+[setup]
+card p1 battlefield "Lone Shrine" as @gone
+card p1 battlefield "Lone Shrine" as @live
+card p1 battlefield "Echo Banner" as @banner
+card p1 battlefield "Lone Recruit" as @recruit
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @gone
+p1 op MOVE @recruit graveyard
+
+[expect]
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+decision p1 priority main1
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+count p1 stack 1
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 2
+count p1 stack 0
+events TriggerPend 4
+decision p1 trigger-order

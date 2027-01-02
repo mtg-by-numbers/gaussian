@@ -13,16 +13,18 @@ use core::cell::Cell;
 use gx_prog::filter::Filter;
 use gx_prog::op::spec::facet;
 use gx_prog::spell::Ability;
+use gx_prog::static_cond::zone_bit;
+use gx_prog::touch::{OTHERS_LIFE, Touch};
 use gx_state::event::emit::attached_to;
 use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::mutant::trial::{self, Forgets};
 use gx_state::rng::ChanceSource;
-use gx_view::ce::part::{Part, Static};
+use gx_view::ce::part::Static;
 use gx_view::derive::{Buffer, Program, ViewId};
 use gx_view::{ce, chars, repl_index};
 
-use super::super::super::question::steady::{self, by};
+use super::super::super::question::steady::{self, PAYS};
 use super::super::costs::tap;
 use super::super::{Ctx, GameStore, SLOT_WORDS, StepError, each};
 use super::Rest;
@@ -33,7 +35,7 @@ use crate::replace;
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Can {
     /// See [`Board`].
-    pub(super) does: u8,
+    pub(super) does: Touch,
     /// See [`Board`].
     pub(super) far: bool,
     /// The objects that a cost could take besides its source, or tap.
@@ -51,16 +53,19 @@ pub(super) struct Board {
     pub(super) triggers: Triggers,
     /// Something reads what is tapped.
     pub(super) tap: bool,
-    /// Something reads what is there: on the battlefield, in a hand, in a graveyard.
-    pub(super) there: bool,
-    /// Something reads life, or replaces its loss.
+    /// The objects of [`Self::gone`] whose leaving something reads: what is on the battlefield, in a hand,
+    /// in a graveyard.
+    pub(super) there: [u32; SLOT_WORDS],
+    /// Something reads the payer's life, which the mana abilities change, or replaces a loss of life.
     pub(super) life: bool,
+    /// Something reads the life of others, which the mana abilities change.
+    pub(super) others: bool,
     /// Something reads counters.
     pub(super) counters: bool,
     /// Something reads a hand.
     pub(super) hand: bool,
-    /// What the mana abilities of the seat could change ([`by`]).
-    pub(super) does: u8,
+    /// What the mana abilities of the seat could change, and the way of a card to the stack.
+    pub(super) does: Touch,
     /// Some mana ability puts a counter on another object than its source, or takes one from there.
     pub(super) far: bool,
     /// The objects that a cost of a mana ability could make leave their zone.
@@ -94,23 +99,23 @@ pub(super) fn board<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     let watched = |cx: &mut Ctx<'_, '_, J, L, G, C>, k| tap::watched(cx, k);
     let leaves = can.gone.iter().any(|&w| w != 0);
-    let (life, counters) = (can.does & by::LIFE != 0, can.does & by::COUNTER != 0);
-    let if_so = |so, bits| if so { bits } else { 0 };
-    let moves = by::MOVE | by::HAND | by::LAND;
-    let want = by::TAP
-        | by::HAND
-        | if_so(leaves, moves)
-        | if_so(life, by::LIFE | by::SEAT)
-        | if_so(counters, by::COUNTER);
-    let felt = steady::felt(cx, seat, want);
+    let felt = steady::felt(cx, seat, can.does);
+    let counters = can.does.facets & facet::COUNTERS != 0;
+    let there = if felt.zones == 0 || !leaves {
+        [0; SLOT_WORDS]
+    } else {
+        steady::missed(cx, seat, can.does, &can.gone)
+    };
     Ok(Board {
         mana: watched(cx, EventKind::AddMana),
         triggers: Triggers::read(cx, can)?,
-        tap: felt & by::TAP != 0 || watched(cx, EventKind::Tap),
-        there: felt & moves != 0,
-        life: life && (felt & (by::LIFE | by::SEAT) != 0 || watched(cx, EventKind::LoseLife)),
-        counters: counters && (felt & by::COUNTER != 0 || scoped(cx, facet::COUNTERS)),
-        hand: felt & by::HAND != 0,
+        tap: felt.meets(PAYS) || watched(cx, EventKind::Tap),
+        there,
+        life: can.does.facets & (facet::LIFE | OTHERS_LIFE) != 0
+            && (felt.meets(Touch::HURTS) || watched(cx, EventKind::LoseLife)),
+        others: felt.meets(Touch::of(OTHERS_LIFE)),
+        counters: counters && (felt.facets & facet::COUNTERS != 0 || scoped(cx, facet::COUNTERS)),
+        hand: felt.zones & zone_bit::HAND != 0,
         does: can.does,
         far: can.far,
         gone: can.gone,
@@ -203,7 +208,7 @@ pub(super) fn abilities<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
 }
 
 /// Whether the object in `slot` gives nothing to another while it is there: no static ability but one for
-/// its own size, no replacement effect, no other effect that lasts as long as it does, nothing attached
+/// itself alone, no replacement effect, no other effect that lasts as long as it does, nothing attached
 /// to it and it to nothing.
 pub(super) fn inert<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -228,19 +233,13 @@ pub(super) fn inert<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let face = chars::ability_face(prog, chars::copies(v.ce_orders), s, v.chars, at);
     let mut its = ce::entries(&v).filter(|e| e.src == u32::from(slot));
     !face.is_some_and(|f| gives(prog, f))
-        && its.all(|e| e.record == ce::NO_RECORD && own_size(prog.part(e.routine, e.part)))
-}
-
-/// Whether part `p` of an effect says how large its own source is and nothing else (CR 604.3, 613.4): that
-/// ends with its source, and what is left has the size it had.
-fn own_size(p: Option<Part>) -> bool {
-    p.is_some_and(|p| p.op.is_pt_op() && (p.filter.self_only || p.cda))
+        && its.all(|e| e.record == ce::NO_RECORD && steady::of_itself(prog.part(e.routine, e.part)))
 }
 
 /// Whether a face has an ability that does something for others while its object is where it is.
 pub(super) fn gives(prog: &dyn Program, (card, face): (u16, u8)) -> bool {
-    let own = |s: &Static| s.parts != 0 && (0..s.parts).all(|k| own_size(prog.part(s.routine, k)));
-    !prog.statics(card, face).iter().all(own)
+    let alone = |s: &Static| steady::all_of_itself(prog, s);
+    !prog.statics(card, face).iter().all(alone)
         || !prog.repl_defs(card, face).is_empty()
         || !prog.player_rules(card, face).is_empty()
         || !prog.cost_mods(card, face).is_empty()

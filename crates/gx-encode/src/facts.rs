@@ -38,9 +38,8 @@ use gx_view::sba_cand::ty::BASIC;
 /// Maximum triggered abilities scanned per face in [`CardFacts::build`].
 const MAX_TRIGGERS: u8 = 16;
 
-/// Activated abilities one [`FaceFacts`] holds (the program caps a face's
-/// abilities at [`MAX_ABILITIES`]).
-pub const ABILITIES: usize = MAX_ABILITIES as usize;
+/// Activated abilities one [`FaceFacts`] holds; the program lets a face have up to [`MAX_ABILITIES`].
+pub const ABILITIES: usize = 8;
 
 /// What a face's spell is, one bit per class.
 ///
@@ -615,7 +614,7 @@ fn abilities(p: &dyn Program, card: u16, face: u8, is_land: bool, out: &mut Face
             out.n_abilities = i + 1;
         }
     }
-    out.more = p.ability(card, face, MAX_ABILITIES).is_some();
+    out.more = p.ability(card, face, ABILITIES as u8).is_some();
 }
 
 /// Scans the face's triggered abilities for `HAS_TRIGGER`, `HAS_ETB`, and
@@ -645,7 +644,7 @@ fn one_ability(ab: &Ability<'_>, routine_eff: u32) -> AbilityFacts {
             .map(|(i, l)| (i, l.n)),
         ..AbilityFacts::NONE
     };
-    if ab.tap {
+    if ab.tap || out.crew.is_some() {
         out.effects |= ability_effect::TAP_COST;
     }
     if !ab.effect.targets.is_empty() {
@@ -666,24 +665,7 @@ fn one_ability(ab: &Ability<'_>, routine_eff: u32) -> AbilityFacts {
     if routine_eff & effect::RECURSION != 0 {
         out.effects |= ability_effect::RECURSION;
     }
-    for leg in ab.costs {
-        let n = i8::try_from(leg.n).unwrap_or(i8::MAX);
-        match leg.kind {
-            leg::LOYALTY_ADD => out.loyalty = out.loyalty.saturating_add(n),
-            leg::LOYALTY_REMOVE => out.loyalty = out.loyalty.saturating_sub(n),
-            leg::TAP_UNTAPPED | leg::TAP_POWER | gx_prog::spell_legs::TAP_POWER_SADDLE => {
-                out.effects |= ability_effect::TAP_COST;
-            }
-            leg::SACRIFICE_SELF
-            | leg::SACRIFICE
-            | leg::SACRIFICE_OTHER
-            | leg::SACRIFICE_OTHER_POWER
-            | gx_prog::spell_legs::SACRIFICE_ALL => out.effects |= ability_effect::SAC_COST,
-            leg::LIFE | leg::LIFE_IDENTITY => out.effects |= ability_effect::LIFE_COST,
-            leg::X_MANA => out.effects |= ability_effect::X_COST,
-            _ => {}
-        }
-    }
+    cost_legs(ab, &mut out);
     for &op in ab.effect.ops {
         if op.is(Opcode::AttachTo) {
             out.attach = true;
@@ -703,6 +685,26 @@ fn one_ability(ab: &Ability<'_>, routine_eff: u32) -> AbilityFacts {
         }
     }
     out
+}
+
+/// What the legs of the ability's cost say (CR 118.3, 606.4).
+fn cost_legs(ab: &Ability<'_>, out: &mut AbilityFacts) {
+    for leg in ab.costs {
+        let n = i8::try_from(leg.n).unwrap_or(i8::MAX);
+        match leg.kind {
+            leg::LOYALTY_ADD => out.loyalty = out.loyalty.saturating_add(n),
+            leg::LOYALTY_REMOVE => out.loyalty = out.loyalty.saturating_sub(n),
+            leg::TAP_UNTAPPED => out.effects |= ability_effect::TAP_COST,
+            leg::SACRIFICE_SELF
+            | leg::SACRIFICE
+            | leg::SACRIFICE_OTHER
+            | leg::SACRIFICE_OTHER_POWER
+            | gx_prog::spell_legs::SACRIFICE_ALL => out.effects |= ability_effect::SAC_COST,
+            leg::LIFE | leg::LIFE_IDENTITY => out.effects |= ability_effect::LIFE_COST,
+            leg::X_MANA => out.effects |= ability_effect::X_COST,
+            _ => {}
+        }
+    }
 }
 
 /// Unions a mana ability's constant `ADD_MANA` words into the face's

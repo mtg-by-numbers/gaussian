@@ -44,6 +44,19 @@ pub const fn index_of(cmdr: u8) -> Option<usize> {
     }
 }
 
+/// Which commander of its owner the object in `slot` is (CR 903.3), the one place that says so: a token or a copy
+/// never is one (CR 903.3a, 707.2), but a merged permanent with a commander among its cards is, a token on top or
+/// not (CR 903.3c). It is asked of the marker first: a game with no commander stops there.
+#[inline]
+pub fn of(slot: &Slot) -> Option<usize> {
+    let made = |s: &Slot| {
+        s.status & (status::TOKEN | status::COPY) != 0
+            // Engine point (CR 903.3c): wrong, a merged token is no commander whatever card is under it.
+            && (s.pile == 0 || crate::mutant::on("commander-under-a-token-forgotten"))
+    };
+    index_of(slot.cmdr).filter(|_| !made(slot))
+}
+
 /// The `cmdr_flags` pending-return bit of commander index `k` (bits 1 and 2,
 /// 13-seat-cmdr; CR 903.9a).
 pub const fn return_bit(k: usize) -> u8 {
@@ -76,6 +89,13 @@ pub fn flags(seat: &Seat) -> u8 {
 /// 903.4): 0 for a seat with no commander (CR 903.4f).
 pub fn identity(seat: &Seat) -> u8 {
     seat.commander.get(IDENTITY).copied().unwrap_or(0)
+}
+
+/// Whether seat `s` has designated a commander (CR 903.3; 13-seat-cmdr `cmd_card`).
+pub fn has(seat: &Seat) -> bool {
+    const CARD: usize = offset_of!(SeatCmdr, cmd_card_0);
+    let cards = seat.commander.get(CARD..CARD + 4);
+    cards.is_some_and(|c| c.iter().any(|&b| b != 0))
 }
 
 /// Whether zone `z` is a graveyard or exile at `n` seats (CR 903.9a).
@@ -121,14 +141,12 @@ impl<B: MarkOps> Regions<'_, B> {
         si: usize,
         to: u8,
         batch: u16,
+        create: bool,
     ) -> Result<Option<(usize, u8)>, EmitError> {
-        let Some(sl) = self.slots.get(si) else {
+        let Some(sl) = self.slots.get(si).filter(|_| !create) else {
             return Ok(None);
         };
-        if sl.status & (status::TOKEN | status::COPY) != 0 {
-            return Ok(None);
-        }
-        let (Some(k), owner) = (index_of(sl.cmdr), sl.owner() as usize) else {
+        let (Some(k), owner) = (of(sl), sl.owner() as usize) else {
             return Ok(None);
         };
         let Some(seat) = self.seats.get(owner) else {

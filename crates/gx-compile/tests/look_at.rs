@@ -39,6 +39,7 @@ fn look_at_top_and_hand_compile_to_look_ops_and_never_move() {
         ..Default::default()
     };
     let top = |n| Effect::LookAtTop {
+        by: PlayerRef::You,
         whose: PlayerRef::Target(0),
         n,
     };

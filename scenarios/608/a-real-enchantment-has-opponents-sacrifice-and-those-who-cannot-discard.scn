@@ -1,0 +1,83 @@
+# 087d2e42 enters: p2 sacrifices one of two creatures, p3 has none and discards one of two cards, and p4
+# sacrifices its Vehicle and keeps its card.
+scenario a-real-enchantment-has-opponents-sacrifice-and-those-who-cannot-discard
+cites 608.2h 101.4
+source cr-rule 608.2h
+seats 4
+format commander
+tag player-choice oracle multiplayer
+def "Card A" oracle 087d2e42-c69f-4cd2-b2e3-e0b64ac2893b
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+def "Card D" oracle 07ff619a-21ee-44b6-b666-ceab4a78096a
+def "Card E" oracle 2b15d571-2f90-44f7-9153-20ed51253045
+
+[setup]
+card p1 hand "Card A" as @e
+mana p1 {1}{B}
+card p1 battlefield "Card B" as @own
+card p2 battlefield "Card B" as @a
+card p2 battlefield "Card C" as @b
+card p2 hand "Card B" as @h2
+card p3 hand "Card B" as @c
+card p3 hand "Card C" as @d
+card p3 battlefield "Card D" as @art
+card p4 battlefield "Card E" as @v
+card p4 hand "Card B" as @h4
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @a
+offered choose @b
+zone @v battlefield
+
+[actions]
+p2 choose @b
+
+[expect]
+zone @b battlefield
+decision p4 choose
+offered choose @v
+not-offered choose @h4
+
+[actions]
+p4 choose @v
+
+[expect]
+zone @a battlefield
+zone @b graveyard
+zone @v graveyard
+zone @h2 hand
+zone @h4 hand
+decision p3 choose
+offered choose @c
+offered choose @d
+
+[actions]
+p3 choose @c
+
+[expect]
+zone @c graveyard
+zone @d hand
+zone @art battlefield
+zone @own battlefield
+zone @h2 hand
+zone @h4 hand
+count p1 hand 0

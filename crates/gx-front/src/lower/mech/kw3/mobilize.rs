@@ -42,7 +42,7 @@ fn mobilize(x: &Value) -> Result<Ability, Refusal> {
     } else {
         count
     };
-    let warriors = Effect::CreateTokensTapped(Box::new(CreateTokens {
+    let warriors = Effect::CreateTokens(Box::new(CreateTokens {
         count,
         who: PlayerRef::You,
         face: TokenFace {
@@ -54,6 +54,7 @@ fn mobilize(x: &Value) -> Result<Ability, Refusal> {
             pt: Some((1, 1)),
             abilities: Vec::new(),
             back: None,
+            tapped: true,
         },
     }));
     let attacking = Effect::TokensEnter(Box::new(TokensEnter {
@@ -98,6 +99,9 @@ fn mobilize(x: &Value) -> Result<Ability, Refusal> {
             hold,
             player: None,
             number: None,
+            first: false,
+            waits: None,
+            combat: false,
         })));
     }
     Ok(Ability::Triggered {

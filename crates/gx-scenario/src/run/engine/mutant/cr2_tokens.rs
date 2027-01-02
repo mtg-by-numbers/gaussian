@@ -40,7 +40,7 @@ group! {
     /// Turning a face-down permanent face up leaves it face down
     /// (CR 708.8).
     TurnedUpStaysDown,
-    /// A face-down permanent that leaves the battlefield is not revealed:
+    /// A face-down permanent that leaves the battlefield, or lies there as the game ends, is not revealed:
     /// only its controller knows what it was (CR 708.9).
     LeavingStaysHidden,
     /// A face-down permanent that leaves the battlefield is revealed with its
@@ -62,9 +62,6 @@ group! {
     /// Cloaking two cards from a library cloaks both in one simultaneous batch
     /// instead of one at a time (CR 701.58e).
     CloakSimultaneous,
-    /// The "manifests dread" trigger listens for a permanent becoming tapped,
-    /// so manifesting dread never triggers it (CR 701.62b).
-    DreadTriggerSilent,
     /// A Shard token's ability draws before it scries (CR 111.10e).
     ShardDrawsFirst,
     /// A Powerstone or Vibranium token's mana carries class 0 instead of its
@@ -154,7 +151,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::CloakNoWard, &["701.58", "701.58a"]),
     (M::CloakOnlyOnce, &["701.58e"]),
     (M::CloakSimultaneous, &["701.58e"]),
-    (M::DreadTriggerSilent, &["701.62b"]),
     (M::ShardDrawsFirst, &["111.10e"]),
     (M::RoleStaticDropped, &["111.10j", "111.10k"]),
     (M::RoleBonusLost, &["111.10m", "111.10n", "111.10p", "111.10q"]),
@@ -217,6 +213,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "mana-spent-on-a-subtype-spell-or-its-sources-ability",
             "a-real-red-mana-pays-only-a-creature-spell",
             "a-real-dragon-creature-mana-pays-no-kindred-spell",
+            "a-real-land-any-colour-texts-differ-by-restriction-and-cost",
         ],
     ),
 ];
@@ -315,6 +312,14 @@ impl super::hooks::Hooks for M {
                 }
             }
             M::LeavingStaysHidden => {
+                // CR 708.9: the end of the game shows them, too.
+                let over = {
+                    use gx_state::store::d13_multiplayer::SeatHeader;
+                    let at = core::mem::offset_of!(SeatHeader, flags);
+                    let f = &g.g.regions().header.seat_fields;
+                    f.get(at)
+                        .is_some_and(|f| f & gx_state::event::verify::GAME_OVER != 0)
+                };
                 let left: Vec<(usize, u8)> = {
                     let now = g.g.regions().slots;
                     b.slots
@@ -322,7 +327,7 @@ impl super::hooks::Hooks for M {
                         .zip(now.iter())
                         .enumerate()
                         .filter(|(_, (was, is))| {
-                            was.status & status::FACE_DOWN != 0 && is.zone != was.zone
+                            was.status & status::FACE_DOWN != 0 && (over || is.zone != was.zone)
                         })
                         .map(|(i, (was, _))| (i, was.owner()))
                         .collect()

@@ -51,6 +51,7 @@ fn line(p: Prop, places: &[u8], t: &mut Text<'_>) -> Result<String, Refusal> {
         Prop::Toughness => prop::TOUGHNESS,
         Prop::ManaValue => prop::MANA_VALUE,
         Prop::ColorCount => prop::COLOR_COUNT,
+        Prop::StationPower => prop::STATION_POWER,
     };
     let acc = t.reg()?;
     let mark = t.next;

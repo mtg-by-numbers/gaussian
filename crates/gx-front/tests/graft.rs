@@ -7,7 +7,7 @@ gx_alloc::install!();
 use gx_front::json::{Value, parse};
 use gx_front::lower::index::Index;
 use gx_front::lower::mech::kw3::{self, graft};
-use gx_front::lower::{self, counter::counter_id};
+use gx_front::lower;
 use gx_front::ogram::{self, FaceRec, Release};
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::effect::{Counter, Effect};
@@ -55,7 +55,7 @@ fn graft_lowers_to_entry_counters_and_enters_trigger() {
             Effect::Intervening(Cond::Is(
                 ObjRef::Source,
                 Filter::Counters {
-                    kind: counter_id(Counter::PlusOne),
+                    kind: Counter::PlusOne,
                     cmp: Cmp::Ge,
                     value: Num::Fixed(1),
                 },

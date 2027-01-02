@@ -9,7 +9,7 @@
 //! is the resolving routine's id with the payment's number `j` (0 or 1, the
 //! op's `index` low bit) in bit 15: `routine | j << 15`, which is what the
 //! engine (`gx-core` `exec::pay`) asks for. Routine ids are the real book's
-//! (a spell's is its card id, an ability's `ABILITIES + card * 8 + i`, a
+//! (a spell's is its card id, an ability's `ability_routine(card, i)`, a
 //! trigger's `TRIGGERS + card * 8 + i`), all below `0x8000`.
 //!
 //! Cost: built once with the program; a read is one binary search.
@@ -116,9 +116,9 @@ impl CostAbilities {
             };
             routine(&mut entries, card, &r.ops, r.adds.len(), &r.words);
             for (i, a) in r.abilities.iter().enumerate() {
-                let id = card
-                    .checked_mul(8)
-                    .and_then(|c| c.checked_add(super::ABILITIES + i as u16));
+                let id = u8::try_from(i)
+                    .ok()
+                    .and_then(|i| super::ability_routine(card, i));
                 if let Some(id) = id {
                     routine(&mut entries, id, &a.ops, a.adds.len(), &a.words);
                 }

@@ -46,71 +46,60 @@ fn a_permit_reads_its_rule_from_the_program() {
         incarnation: 4,
     };
     let list = Stub.player_rules(3, 1);
-    let mut p = Permits::NONE;
-    assert_eq!(p.add(obj, (3, 1), list, 0, &mut 0), 2);
-    assert_eq!(p.n, 2, "the two play permissions, not the other rule");
-    let top = p.of_kind(kind::PLAY_FROM_TOP).next().unwrap();
-    assert_eq!((top.obj, top.n), (obj, RULES[1].n));
+    let top = Src {
+        obj,
+        kind: list[1].kind,
+        n: list[1].n,
+        face: 1,
+        idx: 1,
+        card: 3,
+        number: 0,
+    };
+    let free = Src {
+        obj,
+        kind: list[2].kind,
+        n: list[2].n,
+        face: 1,
+        idx: 2,
+        card: 3,
+        number: 0,
+    };
     assert!(core::ptr::eq(top.rule(&Stub), &list[1]));
-    let free = p.of_kind(kind::CAST_FROM_HAND_FREE).next().unwrap();
     assert!(core::ptr::eq(free.rule(&Stub), &list[2]));
     assert_eq!((*top.rule(&Stub), *free.rule(&Stub)), (RULES[1], RULES[2]));
-    assert!(!p.any(kind::PLAY_FROM_GRAVE_PER_TYPE));
-    let gone = Src { card: 7, ..*top };
+    let gone = Src { card: 7, ..top };
     assert_eq!(*gone.rule(&Stub), PlayerRule::NONE);
     assert!(core::mem::size_of::<Src>() <= 16);
 }
 
-/// CR 601.3: the same permission over and over takes one place in the list, a different one its own,
-/// and no permission is passed by when the list is full: the walk goes on from the first not taken.
+/// CR 601.3: streaming permissions visits every distinct permission without a fixed
+/// pool cap — past 8 and past [`PAGE`] — and stops early on `Break`.
 #[test]
-fn equal_permits_share_a_place_and_the_walk_goes_on() {
-    let list = Stub.player_rules(3, 1);
-    let (mut p, mut done) = (Permits::NONE, 0);
-    let mut nth = 0;
-    for slot in 0..6 {
-        let obj = ObjRef {
-            slot,
-            incarnation: 1,
-        };
-        nth = p.add(obj, (3, 1), list, nth, &mut done);
-    }
-    assert_eq!((nth, done, p.n), (12, MAX, MAX));
-    p.keep_different(&Stub);
-    assert_eq!(p.n, 2);
-    let before = done;
-    nth = 0;
-    for slot in 0..6 {
-        let obj = ObjRef {
-            slot,
-            incarnation: 1,
-        };
-        nth = p.add(obj, (3, 1), list, nth, &mut done);
-    }
-    assert_eq!((nth, done, p.n), (12, 12, 2 + 12 - before));
-    assert!(p.whole().is_ok());
-    let full = Permits {
-        over: true,
-        ..Permits::NONE
-    };
-    assert!(matches!(full.whole(), Err(StepError::Stall(_))));
-}
+fn each_walk_streams_past_eight_and_past_page_with_early_break() {
+    use gx_state::store::n2;
+    use gx_state::zone::{Cause, Pos, pack_dest};
+    use gx_view::derive::PullCx;
 
-/// CR 601.3: permissions that spend nothing are one; each use that a permission gives once a turn is its
-/// own, however equal the texts are.
-#[test]
-fn only_permissions_that_spend_nothing_are_equal() {
-    use gx_prog::player_rule::limited::ANY_NUMBER;
-    static LIST: [PlayerRule; 4] = [
-        rule(kind::PLAY_LANDS_FROM_GRAVE, 0, 0),
-        rule(kind::PLAY_LIMITED, ANY_NUMBER, 0),
-        rule(kind::PLAY_LIMITED, 0, 0),
+    const DISTINCT_PERMS: [PlayerRule; 4] = [
+        rule(kind::PLAY_FROM_TOP, 0, 0),
+        rule(kind::CAST_FROM_HAND_FREE, 0, 0),
         rule(kind::PLAY_FROM_GRAVE_PER_TYPE, 0, 0),
+        rule(kind::PLAY_LIMITED, limited::GRAVE, 0),
     ];
-    struct Four;
-    impl Program for Four {
+
+    struct Many;
+    impl Program for Many {
+        fn has_player_rules(&self) -> bool {
+            true
+        }
+        fn has_play_permits(&self) -> bool {
+            true
+        }
         fn face(&self, _: u16, _: u8) -> Face {
-            Face::default()
+            Face {
+                types: ty::ARTIFACT,
+                ..Face::default()
+            }
         }
         fn statics(&self, _: u16, _: u8) -> &[Static] {
             &[]
@@ -118,23 +107,100 @@ fn only_permissions_that_spend_nothing_are_equal() {
         fn part(&self, _: u16, _: u8) -> Option<Part> {
             None
         }
-        fn player_rules(&self, _: u16, _: u8) -> &[PlayerRule] {
-            &LIST
+        fn player_rules(&self, card: u16, _: u8) -> &[PlayerRule] {
+            let i = usize::from(card) % DISTINCT_PERMS.len();
+            &DISTINCT_PERMS[i..=i]
         }
     }
-    let src = |slot: u16, i: u8| Src {
-        obj: ObjRef {
+
+    let mut g = n2::Store::EMPTY;
+    let mut d = n2::Derived::ZERO;
+    let mut s = gx_state::scratch::n2::Scratch::ZERO;
+    let mut log = ();
+    let bf = zone::battlefield(2);
+    // Put 25 distinct permanents (past 8 and past PAGE = 16) on seat 0's battlefield.
+    for idx in 0..25u16 {
+        let slot = g.alloc_slot().expect("slot");
+        let obj = ObjRef {
             slot,
-            incarnation: 1,
+            incarnation: 0,
+        };
+        let ev = Event::zone_move(
+            idx + 1,
+            obj.to_u32(),
+            pack_dest(bf, Pos::Bottom),
+            Cause::Create,
+        )
+        .with_seat(0)
+        .with_b(u32::from(idx + 1));
+        gx_state::event::emit::emit::<gx_state::journal::Undo, (), _>(
+            &mut g,
+            &mut d,
+            &mut log,
+            &ev,
+            &[],
+        )
+        .expect("move to bf");
+    }
+    PullCx::new(&Many, &mut s)
+        .pull(&g, &mut d, ViewId::Chars)
+        .expect("pull chars");
+
+    let mut visited = [0u16; 32];
+    let mut count = 0usize;
+    let v = d.view();
+    let res = each_walk(
+        &Many,
+        &mut g,
+        &v,
+        0,
+        |_| true,
+        |_, s| {
+            visited[count] = s.obj.slot;
+            count += 1;
+            ControlFlow::<()>::Continue(())
         },
-        kind: LIST[usize::from(i)].kind,
-        n: LIST[usize::from(i)].n,
-        face: 0,
-        idx: i,
-        card: 5,
-    };
-    let equal = [0, 1, 2, 3].map(|i| same(&Four, &src(1, i), &src(2, i)));
-    assert_eq!(equal, [true, true, false, false]);
+    );
+    assert!(res.is_continue());
+    assert_eq!(count, 25, "all 25 permissions visited without any pool cap");
+    for (i, &slot) in visited[..count].iter().enumerate() {
+        assert_eq!(usize::from(slot), i);
+    }
+
+    // Early break stops on the 19th permission (inside the second page).
+    let mut seen = 0usize;
+    let found = each_walk(
+        &Many,
+        &mut g,
+        &v,
+        0,
+        |_| true,
+        |_, s| {
+            seen += 1;
+            if s.obj.slot == 18 {
+                ControlFlow::Break(s.obj.slot)
+            } else {
+                ControlFlow::Continue(())
+            }
+        },
+    );
+    assert_eq!(found, ControlFlow::Break(18));
+    assert_eq!(seen, 19);
+
+    // Seat 1 has zero permissions: visits nothing.
+    let mut opp_seen = 0usize;
+    let _ = each_walk(
+        &Many,
+        &mut g,
+        &v,
+        1,
+        |_| true,
+        |_, _| {
+            opp_seen += 1;
+            ControlFlow::<()>::Continue(())
+        },
+    );
+    assert_eq!(opp_seen, 0);
 }
 
 const SUB_DRAGON: u16 = 41;
@@ -216,9 +282,9 @@ impl Program for SubStub {
     }
     fn subtypes(&self, card: u16, _: u8) -> gx_prog::filter::Subtypes {
         match card {
-            1 => [SUB_DRAGON, 0, 0, 0],
-            2 => [SUB_GOBLIN, 0, 0, 0],
-            _ => [0; 4],
+            1 => [SUB_DRAGON, 0, 0, 0, 0, 0],
+            2 => [SUB_GOBLIN, 0, 0, 0, 0, 0],
+            _ => [0; gx_prog::filter::SUBTYPE_CELLS],
         }
     }
     fn subtype_types(&self, id: u16) -> u16 {
@@ -264,6 +330,7 @@ fn passes_checks_printed_subtypes_changeling_and_chosen_type() {
         face: 0,
         idx,
         card: 9,
+        number: 0,
     };
     let dragon_rule = mk(0);
     let aura_rule = mk(1);

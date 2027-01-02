@@ -1,0 +1,32 @@
+# Four seats. The mana of a real land that loses its last counter is there, but the land is sacrificed as the mana
+# ability resolves, before the cost is paid (CR 601.2g, 601.2h, 605.3b). A spell that also costs a land needs another one.
+scenario a-real-land-that-gives-its-last-counter-for-mana-is-no-land-to-sacrifice
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag cast mana costs counters oracle multiplayer
+def "Spent Vale" oracle 26259c65-8f4e-42a6-b8a7-f65c36d35c4d
+def "Quick Till" oracle 28b46183-c62f-47b1-9fee-3ba148202cab
+
+[setup]
+card p1 battlefield "Spent Vale" as @v counter depletion 1
+card p1 hand "Quick Till" as @r
+card p2 battlefield "Spent Vale" as @x counter depletion 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered cast @r
+
+[actions]
+p1 activate @v
+
+[expect]
+zone @v graveyard
+pool p1 2
+not-offered cast @r

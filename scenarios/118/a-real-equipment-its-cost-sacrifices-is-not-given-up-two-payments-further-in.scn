@@ -1,0 +1,54 @@
+# The ability that an Equipment (Oracle id ccc2eb6d-21cf-45cf-b4e4-4b2a2517136a) gives costs {3}, {T} and the sacrifice
+# of that very Equipment (CR 201.5a, 602.2b). While it is paid for, a creature (Oracle id
+# 9db7d8f0-0712-4e32-825c-1339e7a8d768) makes mana for {1} and {T}, and that {1} is paid by an artifact (Oracle id
+# 68e1f7e0-a9b3-437f-8086-0c0cb85f2880) that makes two mana for the sacrifice of any artifact. It doesn't list the
+# Equipment there either, as the first cost still needs it (CR 118.3, 601.2g). Four seats.
+scenario a-real-equipment-its-cost-sacrifices-is-not-given-up-two-payments-further-in
+cites 118.3 201.5a 601.2g 602.2b
+source cr-rule 118.3
+seats 4
+format commander
+tag grant activate cost mana oracle multiplayer
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Mallet" oracle ccc2eb6d-21cf-45cf-b4e4-4b2a2517136a
+def "Stand-in Druid" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Stand-in Shaman" oracle 9db7d8f0-0712-4e32-825c-1339e7a8d768
+def "Stand-in Works" oracle 68e1f7e0-a9b3-437f-8086-0c0cb85f2880
+def "Stand-in Petal" oracle 32e5339e-9e4f-46f8-b305-f9d6d3ba8bb5
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Mallet" as @mallet attached @bear
+card p1 battlefield "Stand-in Druid" as @druid
+card p1 battlefield "Stand-in Shaman" as @shaman
+card p1 battlefield "Stand-in Works" as @works
+card p2 battlefield "Stand-in Petal" as @petal
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @bear 0
+
+[actions]
+p1 activate @bear ability 0 target @petal
+
+[expect]
+offered activate @shaman 0
+
+[actions]
+p1 activate @shaman
+
+[expect]
+offered activate @works 0
+
+[actions]
+p1 activate @works
+
+[expect]
+decision p1 choose
+offered choose @works
+not-offered choose @mallet

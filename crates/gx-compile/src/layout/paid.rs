@@ -16,7 +16,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use gx_ir::cost::{Cost, CostPart};
-use gx_ir::effect::Body;
+use gx_ir::effect::{Body, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Prop};
 use gx_prog::spell::{self, leg};
 
@@ -178,7 +178,8 @@ fn mark_tests(
     st: &crate::filter::Subtypes,
 ) -> Result<bool, Refusal> {
     let (trig, copy) = paid_held_mask(body);
-    if paid_mask(body) | paid_attacked_mask(body) | trig | copy != 0
+    let second = beside_tests(body, k)?;
+    if paid_attacked_mask(body) | trig | copy != 0
         || paid_other(body)
         || crate::routine::targets::share_mask(&body.effects) != 0
         || tests.len() > 2
@@ -212,7 +213,23 @@ fn mark_tests(
             filter,
         });
     }
+    if let Some(p) = second {
+        legs.push(spell::Leg {
+            kind: gx_prog::spell_legs::RECORD_PAID,
+            n: n & 0xFF00 | u16::from(gx_prog::spell_legs::SECOND | code_of(p)?),
+            filter: gx_prog::filter::Filter::ANY,
+        });
+    }
     Ok(true)
+}
+
+/// The one number the body reads of the object paid for cost part `k`, whose tests take X.
+fn beside_tests(body: &Body, k: u8) -> Result<Option<Prop>, Refusal> {
+    let (mask, p) = (paid_mask(body), paid_second(body));
+    if mask != 0 && (mask != 1 << k || p != paid_prop(body)) {
+        return Err("compile:paid object two reads".into());
+    }
+    Ok(p)
 }
 
 /// CR 605.3b: a mana ability has no stack object to hold a second number.
@@ -234,6 +251,7 @@ fn code_of(p: Prop) -> Result<u8, Refusal> {
         Prop::Power => Ok(prop::POWER),
         Prop::Toughness => Ok(prop::TOUGHNESS),
         Prop::ManaValue => Ok(prop::MANA_VALUE),
+        Prop::StationPower => Ok(prop::STATION_POWER),
         _ => Err("compile:paid object prop".into()),
     }
 }
@@ -255,6 +273,7 @@ fn record(p: Option<Prop>, at: usize, legs: &mut Vec<spell::Leg>) -> Result<bool
         (leg::TAP_UNTAPPED | gx_prog::spell_legs::EXILE_FROM_GRAVEYARD, Some(Prop::Power)) => {
             prop::POWER
         }
+        (leg::TAP_UNTAPPED, Some(Prop::StationPower)) => prop::STATION_POWER,
         _ => return Err("compile:paid object prop".into()),
     };
     if n != 1 || legs.iter().filter(|l| l.kind == kind).count() != 1 {
@@ -305,15 +324,21 @@ fn mark_attacked(cost: &Cost, k: u32, legs: &mut Vec<spell::Leg>) -> Result<bool
     Ok(false)
 }
 
-/// Records what the sacrifice (`!copy`) or graveyard exile (`copy`) at cost
-/// part `k` made of the object, for the delayed trigger or token copy that
-/// holds it (`RECORD_PAID` with `BECAME`; CR 400.7j, 603.7c, 707.2). The leg
-/// keeps its kind, the cost's only one of it.
+/// Records what the sacrifice (`!copy`) or exile from a hand or a graveyard (`copy`) at cost
+/// part `k` made of the object, for the delayed trigger or copy that
+/// holds it (`RECORD_PAID` with `BECAME`; CR 400.7j, 603.7c, 707.2). A copy of a
+/// sacrificed object is of the permanent as it last existed, so it holds that one
+/// (`OBJECT`; CR 608.2h), whose power takes X. The leg keeps its kind, the cost's only one of it.
 fn mark_held(cost: &Cost, k: u32, legs: &mut Vec<spell::Leg>, copy: bool) -> Result<bool, Refusal> {
     use gx_ir::effect::Destination;
     use gx_ir::filter::Zone;
-    let match_kind: fn(u8) -> bool = match (copy, cost.parts.get(k as usize)) {
-        (false, Some(CostPart::Sacrifice { count: 1, .. })) => {
+    let part = cost.parts.get(k as usize);
+    let left = copy && matches!(part, Some(CostPart::Sacrifice { .. }));
+    if left && (cost.parts.iter()).any(|p| matches!(p, CostPart::Mana(m) if m.x > 0)) {
+        return Err("compile:paid object with x".into());
+    }
+    let match_kind: fn(u8) -> bool = match (copy, part) {
+        (_, Some(CostPart::Sacrifice { count: 1, .. })) => {
             |kind| matches!(kind, leg::SACRIFICE | leg::SACRIFICE_OTHER)
         }
         (
@@ -328,6 +353,28 @@ fn mark_held(cost: &Cost, k: u32, legs: &mut Vec<spell::Leg>, copy: bool) -> Res
                     },
             }),
         ) => |kind| kind == gx_prog::spell_legs::EXILE_FROM_GRAVEYARD,
+        (
+            true,
+            Some(CostPart::Move {
+                count: 1,
+                to: Destination::Exile,
+                set: ObjSet::Zone {
+                    zone: Zone::Hand, ..
+                },
+            }),
+        ) => |kind| kind == gx_prog::spell_legs::EXILE_FROM_HAND,
+        (
+            true,
+            Some(CostPart::Move {
+                count: 1,
+                to: Destination::Exile,
+                set:
+                    ObjSet::Zone {
+                        zone: Zone::Battlefield,
+                        ..
+                    },
+            }),
+        ) => |kind| kind == gx_prog::part::MOVE_EXILE,
         _ => return Err("compile:paid object non-sacrifice".into()),
     };
     let mut of = legs.iter().filter(|l| match_kind(l.kind));
@@ -337,12 +384,99 @@ fn mark_held(cost: &Cost, k: u32, legs: &mut Vec<spell::Leg>, copy: bool) -> Res
     if l.n != 1 {
         return Err("compile:paid object leg kind".into());
     }
+    let code = if left {
+        gx_prog::spell_legs::OBJECT | gx_prog::filter::prop::POWER
+    } else {
+        gx_prog::spell_legs::BECAME
+    };
     legs.push(spell::Leg {
         kind: gx_prog::spell_legs::RECORD_PAID,
-        n: u16::from(l.kind) << 8 | u16::from(gx_prog::spell_legs::BECAME),
+        n: u16::from(l.kind) << 8 | u16::from(code),
         filter: gx_prog::filter::Filter::ANY,
     });
     Ok(false)
+}
+
+/// Whether additional cost leg `rec` supports a spell `RECORD_PAID` read.
+fn spell_paid_leg_ok(pay_kind: u8, n: u16, obj_only: bool) -> bool {
+    let base = matches!(
+        pay_kind,
+        leg::SACRIFICE
+            | leg::DISCARD
+            | gx_prog::spell_legs::EXILE_FROM_GRAVEYARD
+            // CR 608.2h: the card as it was shown.
+            | gx_prog::part::REVEAL
+    );
+    let public = matches!(
+        pay_kind,
+        leg::SACRIFICE | gx_prog::spell_legs::EXILE_FROM_GRAVEYARD
+    );
+    base && n == 1 && (!obj_only || public)
+}
+
+/// Resolves the `(code, filter)` for a spell's primary `RECORD_PAID` record.
+fn spell_paid_code(
+    obj_only: bool,
+    cond: Option<(u8, Vec<Filter>)>,
+    mask: u8,
+    body: &Body,
+    st: &crate::filter::Subtypes,
+) -> Result<(u8, gx_prog::filter::Filter), Refusal> {
+    if obj_only {
+        return Ok((gx_prog::spell_legs::OBJECT, gx_prog::filter::Filter::ANY));
+    }
+    match cond {
+        Some((0, fs)) if fs.len() == 1 => Ok((
+            gx_prog::spell_legs::MATCHES,
+            crate::filter::compile(&fs[0], crate::filter::Site::Other, st)?,
+        )),
+        Some((0, _)) => Err("compile:paid object two reads".into()),
+        Some(_) => Err("compile:paid object leg".into()),
+        None if mask != 1 => Err("compile:paid object leg".into()),
+        None => {
+            let p = paid_prop(body).ok_or_else(|| "compile:paid object two reads".to_owned())?;
+            Ok((code_of(p)?, gx_prog::filter::Filter::ANY))
+        }
+    }
+}
+
+/// Validates a spell's `REVEAL` additional cost against the read `code` (CR 608.2h):
+/// mana value is read from X; power is read from the live revealed card in hand (falling back to X).
+fn check_reveal_spell(
+    pay_kind: u8,
+    code: u8,
+    (modal, divided, second): (bool, bool, bool),
+) -> Result<(), Refusal> {
+    if pay_kind != gx_prog::part::REVEAL {
+        return Ok(());
+    }
+    let live_hand = code == gx_prog::filter::prop::POWER && !modal && !divided && !second;
+    if !live_hand && (code != gx_prog::filter::prop::MANA_VALUE || second) {
+        return Err("compile:a number of a shown card that can change".into());
+    }
+    Ok(())
+}
+
+/// Pushes one `RECORD_PAID` casting record onto `row`.
+fn push_spell_record(
+    row: &mut super::Row,
+    pay_kind: u8,
+    code: u8,
+    filter: gx_prog::filter::Filter,
+) -> Result<(), Refusal> {
+    if row.casting.records.len() >= crate::casting::MAX_PER_FACE {
+        return Err("engine:casting records".into());
+    }
+    row.casting.records.push(gx_prog::casting::Casting {
+        flags: 0,
+        alt: spell::Leg {
+            kind: gx_prog::spell_legs::RECORD_PAID,
+            n: u16::from(pay_kind) << 8 | u16::from(code),
+            filter,
+        },
+        ..Default::default()
+    });
+    Ok(())
 }
 
 /// Marks a spell reading a pre-move property or filter test of its required
@@ -366,50 +500,71 @@ pub(super) fn mark_spell(
     let (Some(rec), None) = (addl.next(), addl.next()) else {
         return Err("compile:paid object outside activation".into());
     };
-    if extra != 0
-        || paid_other(body)
-        || paid_second(body).is_some()
-        || (mask != 0 && cond.is_some())
-    {
+    let second = paid_second(body);
+    let modal = body
+        .effects
+        .iter()
+        .any(|e| matches!(e, Effect::Modal(_) | Effect::ModalPick(_)));
+    let obj_only = hc == 1 && mask == 0 && cond.is_none() && (extra ^ hc) == 0 && second.is_none();
+    let taken = (second.is_some() || obj_only) && (modal || body.divided.is_some());
+    if (!obj_only && extra != 0) || paid_other(body) || taken || (mask != 0 && cond.is_some()) {
         return Err("compile:paid object two reads".into());
     }
     if row.x != 0 {
         return Err("compile:paid object with x".into());
     }
     let pay_kind = rec.alt.kind;
-    if !matches!(
-        pay_kind,
-        leg::SACRIFICE | leg::DISCARD | gx_prog::spell_legs::EXILE_FROM_GRAVEYARD
-    ) || rec.alt.n != 1
-    {
+    if !spell_paid_leg_ok(pay_kind, rec.alt.n, obj_only) {
         return Err("compile:paid object leg kind".into());
     }
-    let (code, filter) = match cond {
-        Some((0, fs)) if fs.len() == 1 => (
-            gx_prog::spell_legs::MATCHES,
-            crate::filter::compile(&fs[0], crate::filter::Site::Other, st)?,
-        ),
-        Some((0, _)) => return Err("compile:paid object two reads".into()),
-        Some(_) => return Err("compile:paid object leg".into()),
-        None if mask != 1 => return Err("compile:paid object leg".into()),
-        None => {
-            let p = paid_prop(body).ok_or_else(|| "compile:paid object two reads".to_owned())?;
-            (code_of(p)?, gx_prog::filter::Filter::ANY)
-        }
+    let (code, filter) = spell_paid_code(obj_only, cond, mask, body, st)?;
+    check_reveal_spell(
+        pay_kind,
+        code,
+        (modal, body.divided.is_some(), second.is_some()),
+    )?;
+    push_spell_record(row, pay_kind, code, filter)?;
+    if let Some(p) = second {
+        push_spell_record(
+            row,
+            pay_kind,
+            gx_prog::spell_legs::SECOND | code_of(p)?,
+            gx_prog::filter::Filter::ANY,
+        )?;
+    }
+    Ok(true)
+}
+
+/// Records the mana value of the permanent that a cost of the spell returned, as X of it, when the permanent it
+/// becomes enters with so many counters (CR 400.7j, 608.2h, 614.1c).
+pub(super) fn mark_entry(row: &mut super::Row, e: &gx_ir::enter::Entry) -> Result<(), Refusal> {
+    use gx_ir::value::Value;
+    let of = |n: &Value| match n {
+        Value::When(_, n) => crate::enter::of_paid(n),
+        n => crate::enter::of_paid(n),
     };
+    if !e.counters.iter().any(|(_, n)| of(n)) {
+        return Ok(());
+    }
+    if row.x != 0 {
+        return Err("compile:paid object with x".into());
+    }
     if row.casting.records.len() >= crate::casting::MAX_PER_FACE {
         return Err("engine:casting records".into());
     }
-    row.casting.records.push(gx_prog::casting::Casting {
-        flags: 0,
-        alt: spell::Leg {
-            kind: gx_prog::spell_legs::RECORD_PAID,
-            n: u16::from(pay_kind) << 8 | u16::from(code),
-            filter,
-        },
-        ..Default::default()
-    });
-    Ok(true)
+    // Wrong compile (scenario mutant `ReturnedCreatureUnrecorded`): the number is not written.
+    if !crate::toggle::on("returned-creature-unrecorded") {
+        row.casting.records.push(gx_prog::casting::Casting {
+            flags: 0,
+            alt: spell::Leg {
+                kind: gx_prog::spell_legs::RECORD_PAID,
+                n: u16::from(leg::MOVE) << 8 | u16::from(gx_prog::filter::prop::MANA_VALUE),
+                filter: gx_prog::filter::Filter::ANY,
+            },
+            ..Default::default()
+        });
+    }
+    Ok(())
 }
 
 /// Refuses `compile:paid object outside activation` when a body outside an
@@ -433,7 +588,6 @@ pub(crate) fn none(body: &Body) -> Result<(), Refusal> {
 /// (`engine:counters as it last existed`), never a wrong number.
 fn reads_departed_source(cost: &gx_ir::cost::Cost, body: &Body) -> Result<(), Refusal> {
     use gx_ir::arith::Expr;
-    use gx_ir::effect::Effect;
     use gx_ir::filter::{ObjRef, ObjSet};
     use gx_ir::value::Value;
     let leaves = cost.parts.iter().any(|p| {
@@ -445,7 +599,7 @@ fn reads_departed_source(cost: &gx_ir::cost::Cost, body: &Body) -> Result<(), Re
             }
         )
     });
-    let reads = body.effects.iter().any(|e| {
+    let reads = crate::walk::all(&body.effects).iter().any(|e| {
         matches!(
             e,
             Effect::AddManaCounted {
@@ -468,9 +622,13 @@ fn reads_departed_source(cost: &gx_ir::cost::Cost, body: &Body) -> Result<(), Re
 /// (CR 608.2h, 400.7j); whether there was one. A mana ability keeps the number
 /// (CR 605.3b: it has no stack object to hold the creature).
 pub(super) fn object_leg(legs: &mut [spell::Leg]) -> bool {
-    let want = u16::from(leg::TAP_UNTAPPED) << 8 | u16::from(gx_prog::filter::prop::POWER);
+    let base = u16::from(leg::TAP_UNTAPPED) << 8;
+    let wants = [
+        base | u16::from(gx_prog::filter::prop::POWER),
+        base | u16::from(gx_prog::filter::prop::STATION_POWER),
+    ];
     legs.iter_mut()
-        .find(|l| l.kind == gx_prog::spell_legs::RECORD_PAID && l.n == want)
+        .find(|l| l.kind == gx_prog::spell_legs::RECORD_PAID && wants.contains(&l.n))
         .map(|l| l.n |= u16::from(gx_prog::spell_legs::OBJECT))
         .is_some()
 }
@@ -480,10 +638,10 @@ pub(super) fn object_leg(legs: &mut [spell::Leg]) -> bool {
 pub(super) fn object_read(
     c: crate::routine::Compiled,
     on: bool,
-    (legs, body, st): (&mut [spell::Leg], &Body, &crate::filter::Subtypes),
+    (legs, cost, body, st): (&mut [spell::Leg], &Cost, &Body, &crate::filter::Subtypes),
 ) -> Result<crate::routine::Compiled, Refusal> {
     if on && object_leg(legs) {
-        return crate::routine::compile_paid_object(body, st);
+        return crate::routine::compile_paid_object(body, cost, st);
     }
     Ok(c)
 }

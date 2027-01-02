@@ -44,7 +44,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 514.1 | Discard down to maximum hand size | `gx-core::control::step` cleanup Discard stage, `Choose` for the discarding seat; cards that can't be discarded are not listed and stay (614.17b, `control::choose::discard`) | `frame` | follows; gx follows |
 | 514.2 | Damage removed and end-of-turn effects end, simultaneously | `gx-core::control::step` cleanup: one event batch of `ClearDamage` and `CeEnd` | `frame` | follows; gx follows |
 | 514.3 | Normally no priority in cleanup | `gx-core::control::step` cleanup has no Priority stage by default | `frame` | follows; gx follows |
-| 514.3a | SBAs or triggers in cleanup: priority, then another cleanup | `gx-core::control::step` cleanup Check stage, repeat count register | `frame` | follows; gx follows |
+| 514.3a | SBAs or triggers in cleanup: priority, then another cleanup | `gx-core::control::step` cleanup Check stage, repeat count register; a delayed trigger "at the beginning of the next cleanup step" has the step's own id (`gx-ir::ability::Step::Cleanup`), and one made in a cleanup step waits for the next (scenario `three-real-tokens-are-exiled-in-the-cleanup-step-and-ones-made-in-it-in-the-next`) | `frame` | follows; gx follows |
 
 ## How the reference engines do it
 

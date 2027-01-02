@@ -40,14 +40,15 @@ pub(super) fn mana_value(m: ManaCost) -> u8 {
     m.value()
 }
 
-/// The colours of a face and its multicoloured bit: those the card sets for
+/// The colours of a face, its multicoloured bit and [`gx_prog::cda::COLOURS_BY_ABILITY`]: those the card sets for
 /// itself, else its colour indicator's, else its cost's (CR 604.3, 204.2, 202.2).
 pub(super) fn of_face(c: &gx_ir::card::Card) -> u8 {
     let indicator = c.abilities.iter().find_map(|a| match a {
         Ability::ColourIndicator(b) => Some(*b & 0x1F),
         _ => None,
     });
-    let mut colours = set_by_itself(&c.abilities)
+    let own = set_by_itself(&c.abilities);
+    let mut colours = own
         .or(indicator)
         .unwrap_or_else(|| c.cost.as_ref().map_or(0, cost_colours));
     // Wrong compiles for the rule-wide colour mutants (CR 105.2, 105.2c, 202.2).
@@ -58,6 +59,9 @@ pub(super) fn of_face(c: &gx_ir::card::Card) -> u8 {
     }
     if colours.count_ones() > 1 {
         colours |= 1 << 6;
+    }
+    if own.is_some() {
+        colours |= gx_prog::cda::COLOURS_BY_ABILITY;
     }
     colours
 }
@@ -98,7 +102,9 @@ pub(super) fn parts_colours(parts: &[CostPart]) -> u8 {
     parts
         .iter()
         .filter_map(|p| match p {
-            CostPart::Mana(m) | CostPart::ManaCounted { mana: m, .. } => Some(cost_colours(m)),
+            CostPart::Mana(m)
+            | CostPart::ManaCounted { mana: m, .. }
+            | CostPart::Helped { mana: m, .. } => Some(cost_colours(m)),
             // CR 903.4: the symbols of every cost in a choice of costs.
             CostPart::OneOf(costs) => {
                 Some(costs.iter().fold(0, |id, c| id | parts_colours(&c.parts)))
@@ -168,9 +174,6 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
         Ability::Keyword(
             Keyword::Equip(m)
             | Keyword::Fortify(m)
-            | Keyword::Morph(m)
-            | Keyword::Megamorph(m)
-            | Keyword::Disguise(m)
             | Keyword::Ward(m)
             | Keyword::Mutate(m)
             | Keyword::Unearth(m)
@@ -181,9 +184,14 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
             | Keyword::Miracle(m)
             | Keyword::Suspend(_, m),
         ) => cost_colours(m),
-        // CR 903.4: the mana symbols of an equip or ward cost with more than mana.
+        // CR 903.4: the mana symbols of an equip, ward or morph cost with more than mana.
         Ability::Keyword(Keyword::EquipWhere { cost, .. }) => parts_colours(&cost.parts),
-        Ability::Keyword(Keyword::WardCost(cost)) => parts_colours(&cost.parts),
+        Ability::Keyword(
+            Keyword::WardCost(cost)
+            | Keyword::Morph(cost)
+            | Keyword::Megamorph(cost)
+            | Keyword::Disguise(cost),
+        ) => parts_colours(&cost.parts),
         Ability::Scoped(x) => ability_colours(&x.ability),
         Ability::Casting(x) => casting_colours(x),
         Ability::Prototype { cost, .. } => cost_colours(cost),
@@ -215,6 +223,7 @@ fn effect_mana_spent_colours(e: &gx_ir::effect::Effect) -> u8 {
         | E::BindValue(_, amount)
         | E::AddCounters { count: amount, .. }
         | E::Repeat(amount, _)
+        | E::Again(Some(amount))
         | E::RemoveCounters(_, _, amount) => value_mana_spent_colours(amount),
         E::Discard(d) => match &**d {
             gx_ir::discard::Discard::Cards { count: n, .. }
@@ -224,7 +233,7 @@ fn effect_mana_spent_colours(e: &gx_ir::effect::Effect) -> u8 {
             }
             _ => 0,
         },
-        E::CreateTokens(t) | E::CreateTokensTapped(t) => value_mana_spent_colours(&t.count),
+        E::CreateTokens(t) => value_mana_spent_colours(&t.count),
         E::CreateTokensSized(t, (p, n)) => {
             value_mana_spent_colours(&t.count)
                 | value_mana_spent_colours(p)
@@ -232,6 +241,7 @@ fn effect_mana_spent_colours(e: &gx_ir::effect::Effect) -> u8 {
         }
         E::CreateTokenCopies(t) => value_mana_spent_colours(&t.count) | copied_colours(&t.except),
         E::CreateTokenCopiesEach(t) => copied_colours(&t.except),
+        E::CopySpell(t) => copied_colours(&t.except),
         E::Continuous(x) => x.changes.iter().fold(0, |b, c| match c {
             gx_ir::change::Change::PumpExpr { power, toughness } => {
                 b | value_mana_spent_colours(power) | value_mana_spent_colours(toughness)
@@ -271,7 +281,8 @@ fn value_mana_spent_colours(v: &gx_ir::value::Value) -> u8 {
             | Expr::Sub(a, b)
             | Expr::Div(a, b, _)
             | Expr::Max(a, b)
-            | Expr::Min(a, b) => value_mana_spent_colours(a) | value_mana_spent_colours(b),
+            | Expr::Min(a, b)
+            | Expr::Pow(a, b) => value_mana_spent_colours(a) | value_mana_spent_colours(b),
             _ => 0,
         },
         _ => 0,
@@ -290,6 +301,18 @@ fn copied_colours(e: &gx_ir::tokens::CopyExcept) -> u8 {
 fn granted_colours(changes: &[gx_ir::change::Change]) -> u8 {
     changes.iter().fold(0, |id, c| match c {
         gx_ir::change::Change::GrantAbility(a) => id | ability_colours(a),
+        gx_ir::change::Change::CostInstead {
+            cost: gx_ir::change::GivenCost::Parts(c),
+            ..
+        }
+        | gx_ir::change::Change::CastCost {
+            cost: gx_ir::change::GivenCost::Parts(c),
+            ..
+        }
+        | gx_ir::change::Change::CostInstead {
+            cost: gx_ir::change::GivenCost::Keyword(_, c),
+            ..
+        } => id | parts_colours(&c.parts),
         _ => id,
     })
 }
@@ -316,7 +339,6 @@ fn casting_colours(c: &Casting) -> u8 {
         | Casting::ReduceByPower(_)
         | Casting::ReduceByCount(_)
         | Casting::ReduceByValue(_)
-        | Casting::FromGraveyardWhileControl(_)
         | Casting::Convoke
         | Casting::Improvise
         | Casting::Delve
@@ -324,24 +346,35 @@ fn casting_colours(c: &Casting) -> u8 {
         | Casting::OnlyWhenAttacked
         | Casting::OnlyCombatWindow(_)
         | Casting::OnlyIf(_)
+        | Casting::YardMutate
+        | Casting::YardAlt
         | Casting::DashRider
         | Casting::BlitzRider
         | Casting::BuybackRider
         | Casting::WarpRider
         | Casting::SneakRider
+        | Casting::FlashUntilCleanup
+        | Casting::FlashWith(_)
+        | Casting::XAtMostToughness
+        | Casting::AltKeyword(_)
         | Casting::Retrace
-        | Casting::JumpStart => 0,
+        | Casting::JumpStart
+        | Casting::MayhemLand => 0,
         // CR 903.4: the alternative cost's mana symbols count, as they do
         // in the other cast costs above (the Bringer cycle's five colours).
         Casting::AlternativeCost(c)
         | Casting::KickerCost(c)
+        | Casting::OptionalOr(c, _)
+        | Casting::OptionalEach(c, _)
         | Casting::AdditionalCost(c)
         | Casting::Entwine(c)
         | Casting::Escape(c)
         | Casting::YardCost(c)
+        | Casting::OwnFrom(_, c)
         | Casting::BeamMeUp(c)
         | Casting::Mayhem(c)
         | Casting::Disturb(c)
+        | Casting::MoreThanMeetsTheEye(c)
         | Casting::Harmonize(c)
         | Casting::PerTarget { cost: c, .. } => parts_colours(&c.parts),
         // M1P-13b: a condition on a way to cast adds no symbol.

@@ -156,7 +156,13 @@ where
                 .map_err(crate::act::ActError::Trigger)?;
         } else {
             let mut ev = [Event::ZERO; 8];
-            let n = effect(g, si, &mut ev);
+            let n = allowed(g, &*d, pcx.prog, si, &mut ev);
+            // CR 121.2a, 616.1g: a draw is one instruction, whose place an effect may take.
+            if let Some(e) = ev.iter_mut().take(n).find(|e| e.kind == K::Draw as u8)
+                && let Some(whole) = crate::replace::whole_draw(g, d, pcx, (e.seat(), 1))?
+            {
+                *e = whole;
+            }
             let rows = ev.get(..n).unwrap_or(&[]);
             if !rows.is_empty()
                 && let crate::act::Acted::Suspended { .. } =
@@ -179,6 +185,31 @@ where
     } else {
         Resolved::Removed
     })
+}
+
+/// [`effect`], or nothing when it makes a player the monarch who can't become it (CR 101.2, 726.2): whoever is the
+/// monarch stays it.
+fn allowed<G: EmitStore + Source>(
+    g: &mut G,
+    d: &G::Derived,
+    prog: &dyn Program,
+    si: usize,
+    out: &mut [Event],
+) -> usize
+where
+    G::Derived: Buffer,
+{
+    let n = effect(g, si, out);
+    let crown = u32::from(gx_state::event::designation::MONARCH);
+    let to = (n.checked_sub(1).and_then(|k| out.get(k)))
+        .filter(|e| e.kind == K::Designate as u8 && e.c() == crown)
+        .map(Event::seat);
+    let barred = |s| {
+        let kind = gx_prog::player_rule::kind::CANT_BECOME_MONARCH;
+        crate::control::player_rules::binds(prog, g, &d.view(), (s, kind))
+    };
+    let kept = prog.has_player_rules() && crate::exec::crown_can_be_barred();
+    if kept && to.is_some_and(barred) { 0 } else { n }
 }
 
 /// The stub effect of the ability at slot `si` as proposed events.

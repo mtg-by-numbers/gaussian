@@ -1,0 +1,89 @@
+# Four seats. A real enchantment (3fe5cfcd-b25f-49d8-9f60-8b4c388a9c68) of p1 is used twice, and a real instant (bdb3ca68-ec1f-4e16-81cc-d23f8f52c728)
+# destroys it. p1 draws three for a real instant (ce588fd3-642e-4df9-8061-6fcfc6e81270): in place of each of the first two, each
+# opponent discards a card of their choice, as far as they have one; the third is drawn.
+scenario a-real-enchantment-has-opponents-discard-in-place-of-the-next-draw
+cites 614.11 614.6
+source cr-rule 614.11
+seats 4
+format commander
+tag replacement draw oracle multiplayer
+def "Card Waste" oracle 3fe5cfcd-b25f-49d8-9f60-8b4c388a9c68
+def "Card Three" oracle ce588fd3-642e-4df9-8061-6fcfc6e81270
+def "Card Kill" oracle bdb3ca68-ec1f-4e16-81cc-d23f8f52c728
+
+[setup]
+card p1 battlefield "Card Waste" as @w
+card p1 hand "Card Three" as @t
+card p2 hand "Card Kill" as @k
+card p2 hand "Filler Card" as @a1
+card p2 hand "Filler Card" as @a2
+card p2 hand "Filler Card" as @a3
+card p3 hand "Filler Card" as @b1
+mana p1 {5}{U}{U}
+mana p2 {1}{G}
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @w ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @k target @w
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @w graveyard
+stack 0
+count p2 hand 3
+
+[actions]
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+decision p2 choose
+count p1 hand 0
+
+[actions]
+p2 choose @a2
+
+[expect]
+zone @b1 graveyard
+zone @a2 graveyard
+count p4 hand 0
+events Draw 0
+decision p2 choose
+
+[actions]
+p2 choose @a1
+
+[expect]
+zone @a1 graveyard
+zone @a3 hand
+count p1 hand 1
+events Draw 1
+stack 0

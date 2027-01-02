@@ -1,0 +1,72 @@
+# CR 603.2, 122.6. The first time is the object's, not a player's: p2 puts the first +1/+1 counter of the turn on the
+# creature with Oracle id ce8ec966, so it triggers, and the one its controller puts there later is the second. In the
+# next turn the first counter is heard again.
+scenario a-real-creature-that-another-player-gave-the-first-counter-hears-no-later-one
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag trigger counters oracle multiplayer
+def "Card A" oracle ce8ec966-ecff-425e-944c-36dc8d4aef23
+def "Card C" oracle 504f21e8-82ac-4433-b5e9-640989480f58
+def "Card F" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @a tapped
+card p2 hand "Card C" as @c1
+card p1 hand "Card C" as @c2
+card p1 hand "Card C" as @c3
+card p1 battlefield "Card F" as @f
+mana p2 {G}
+mana p1 {G}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass
+p2 cast @c1 target @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+stack 0
+
+[actions]
+p1 cast @c2 target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+counter @a +1/+1 2
+stack 0
+
+[actions]
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+p1 activate @f
+p1 cast @c3 target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 2
+counter @a +1/+1 3

@@ -29,7 +29,6 @@ p1 cast @drain target p1
 p1 cast @aim target @drain
 p1 pass
 p2 pass
-p1 choose yes
 p1 choose target p2
 
 [expect]

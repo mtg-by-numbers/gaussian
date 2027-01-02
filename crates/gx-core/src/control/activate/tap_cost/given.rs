@@ -287,7 +287,7 @@ pub(in crate::control::activate) fn leaves<
         return Ok(out);
     }
     for i in (0..64u8).filter(|i| (listed | hid) >> i & 1 != 0) {
-        let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, slot, i) else {
+        let Some((ab, _)) = plain::ability_in(cx, at, slot, i) else {
             break;
         };
         let bit = 1u64 << i;
@@ -338,9 +338,8 @@ fn taps_given<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (seat, slot, at): (u8, u16, Option<(u16, u8)>),
     rows: u64,
 ) -> bool {
-    let prog = cx.env.derive.prog;
     (0..64u8).filter(|i| rows >> i & 1 != 0).any(|i| {
-        let ab = plain::ability_in(&*cx.d, prog, at, slot, i);
+        let ab = plain::ability_in(cx, at, slot, i);
         ab.is_some_and(|(ab, _)| {
             taps_another(&ab) && costs::outer::only_taps_given(cx, (seat, slot), &ab, bar)
         })
@@ -350,14 +349,13 @@ fn taps_given<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// Whether the abilities `rows` of `slot`, whose face is `at`, only tap or cost life: then an equal
 /// source has the same answer. What leaves its zone could take an effect with it.
 fn only_taps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &Ctx<'_, '_, J, L, G, C>,
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     (slot, at): (u16, Option<(u16, u8)>),
     rows: u64,
 ) -> bool {
-    let prog = cx.env.derive.prog;
     let stays = |k: u8| matches!(k, leg::TAP_UNTAPPED | leg::LIFE);
     (0..64u8).filter(|i| rows >> i & 1 != 0).all(|i| {
-        let ab = plain::ability_in(&*cx.d, prog, at, slot, i);
+        let ab = plain::ability_in(cx, at, slot, i);
         ab.is_some_and(|(ab, _)| {
             !costs::removes_self(&ab) && ab.costs.iter().all(|l| stays(l.kind))
         })

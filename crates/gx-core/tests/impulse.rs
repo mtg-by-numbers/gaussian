@@ -112,6 +112,9 @@ impl Program for Guide {
     fn permit_made(&self, _: u16, index: u8) -> Option<u16> {
         Some(index.into())
     }
+    fn side_flags(&self) -> u32 {
+        gx_prog::side::flag(gx_prog::side::PERMIT)
+    }
     fn foretell_cost(&self, card: u16) -> Option<Pips> {
         (card == FLASH).then_some(ONE)
     }
@@ -718,6 +721,39 @@ fn any_type_pays_for_this_cast_alone() {
     let s = &w.g.slots[usize::from(o.slot)];
     assert_eq!((s.zone, s.controller(), s.owner()), (zone::stack(4), 1, 3));
     assert_eq!(w.zone_of(w.now(plain)), zone::exile(4));
+}
+
+/// A foretold card cast by another permission was foretold all the same, and a card with that permission
+/// alone was not (CR 702.143c).
+#[test]
+fn a_foretold_card_cast_by_another_permission_was_foretold() {
+    for foretold in [true, false] {
+        let mut w = World::new();
+        w.mana(1, 3);
+        let o = w.on_top(3, GREEN);
+        w.held(1, 3, 1, HELD_ANY);
+        let o = w.now(o);
+        if foretold {
+            w.with(|cx| {
+                let b = cx.batch().unwrap();
+                let ev = Event::new(K::LinkSet, b)
+                    .with_a(o.to_u32())
+                    .with_b(u32::from(link::FORETOLD) | 3 << 16);
+                cx.emit_with(&ev, &[]).unwrap();
+            });
+        }
+        let face = gx_core::control::cast::operand(o.slot, 3, EXILE_PERMIT);
+        w.with(|cx| {
+            cast::begin(cx, 1, face).unwrap();
+            while let Some(top) = cx.top().filter(|f| f.kind == FrameKind::Cast) {
+                assert!(matches!(cast::run(cx, top).unwrap(), Flow::Continue));
+            }
+        });
+        let word = w.g.facts[usize::from(o.slot)];
+        assert_eq!(w.zone_of(o), zone::stack(4));
+        let asked = u64::from(gx_prog::casting::alt::FORETELL);
+        assert_eq!(gx_state::facts::cast_for(word, asked), foretold);
+    }
 }
 
 /// 32 held cards at four seats leave the links pool (320 rows) far from full.

@@ -1,0 +1,53 @@
+# 60fc89a1-cc6f-4a32-84c3-09abf7a4a1df on its back face: as its first main phase begins its
+# player pays {W} and turns it. It has turned into its front face, so that face's ability
+# triggers and makes a creature token (CR 701.27a).
+scenario a-real-bride-turned-back-makes-another-kithkin
+cites 701.27a
+source cr-rule 701.27a
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Bride" oracle 60fc89a1-cc6f-4a32-84c3-09abf7a4a1df
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Ox" oracle 19b4cf0b-e1e4-4e50-80bc-673bc6ef8bb8
+def "Stand-in Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Bride" as @m back-face
+card p1 battlefield "Stand-in Plain" as @p
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 draw
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 activate @p
+p1 choose done
+
+[expect]
+stack 1
+tapped @p
+tokens p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+stack 0
+not-offered activate @m

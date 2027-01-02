@@ -1,0 +1,42 @@
+# p1 has no card in hand and the Gate (dade5835) keeps the Bear home. p1 draws two cards before attackers are declared: then the
+# Bear of power 2 may attack and the Bull of power 3 not (CR 508.1c; note of 2020-08-07). The Gate leaving later changes nothing
+# for the attack.
+scenario a-real-gate-reads-the-hand-as-attackers-are-declared
+cites 508.1c
+source cr-rule 508.1c
+seats 2
+format duel
+tag combat attack restriction count oracle
+def "Hand Gate" oracle dade5835-ccaf-45e3-b9a3-46017e0384b3
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Still Wall" oracle 5ccb57e1-ca94-4b5a-8e5f-b8b5e692cfb9
+def "Strong Bull" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+
+[setup]
+card p1 battlefield "Hand Gate" as @gate
+card p1 battlefield "Moss Bear" as @a
+card p1 battlefield "Strong Bull" as @b
+card p1 battlefield "Still Wall" as @wall
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 op DRAW p1 2
+p1 pass
+p2 pass
+[expect]
+decision p1 attackers
+offered attack @a p2
+not-offered attack @b p2
+not-offered attack @wall p2
+[actions]
+p1 attack @a p2
+p1 op DESTROY @gate
+p1 pass
+p2 pass
+p1 pass-to p2 main1
+[expect]
+life p2 18

@@ -1,0 +1,51 @@
+# The back face of 60fc89a1-cc6f-4a32-84c3-09abf7a4a1df adds X {G} or X {W}, X the number of
+# other creatures its player controls: two here, not itself nor the creature of an opponent. The
+# colour is chosen as the mana ability is activated (CR 605.3b), one for all of it, and before
+# that a spell of either can be cast with it (CR 605.3a).
+scenario a-real-bride-adds-green-or-white-for-each-other-creature
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Bride" oracle 60fc89a1-cc6f-4a32-84c3-09abf7a4a1df
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Ox" oracle 19b4cf0b-e1e4-4e50-80bc-673bc6ef8bb8
+
+[setup]
+card p1 battlefield "Stand-in Bride" as @m back-face
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Bear" as @t tapped
+card p2 battlefield "Stand-in Bear" as @o
+card p1 hand "Stand-in Bear" as @b
+card p1 hand "Stand-in Ox" as @w
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @b
+offered cast @w
+offered activate @m 1
+not-offered activate @m 2
+
+[actions]
+p1 activate @m ability 0
+
+[expect]
+pool p1 2
+tapped @m
+offered cast @b
+not-offered cast @w
+stack 0
+
+[actions]
+p1 op UNTAP @m
+p1 activate @m ability 1
+
+[expect]
+pool p1 4
+offered cast @w

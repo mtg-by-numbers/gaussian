@@ -1,0 +1,53 @@
+# Once during each of their turns the controller of the Vehicle may pay {0} rather than the mana cost of a spell
+# cast from exile. The top card of the library is exiled and may be played this turn, and is cast with no mana.
+# Its twin in the hand can not be.
+scenario a-real-vehicle-lets-a-spell-be-cast-from-exile-for-nothing
+cites 118.9
+source cr-rule 118.9
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Test Airship" oracle e7611ef9-e5fc-45eb-bc3f-4358a27107fd
+def "Test Tinkerer" oracle 9221b29b-9351-4f70-9af4-8b9a33b43138
+def "Test Trinket" oracle 17dbbca3-ac1c-4d4e-9618-3e66ac3ccd24
+def "Test Shambler" oracle 17ae652c-b1c7-4dde-ae9e-50b9e286776c
+
+[setup]
+card p1 battlefield "Test Airship" as @source
+card p1 battlefield "Test Tinkerer" as @mole
+card p1 battlefield "Test Trinket" as @a1
+card p1 battlefield "Test Trinket" as @a2
+card p1 library "Test Shambler" as @card
+card p1 hand "Test Shambler" as @twin
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mole ability 0 sacrifice @a1 sacrifice @a2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable-impulse @card
+not-castable @twin
+
+[actions]
+p1 cast @card as impulse
+
+[expect]
+zone @card stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @card battlefield

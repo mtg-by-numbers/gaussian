@@ -11,6 +11,7 @@ use gx_scenario::vizier::answer;
 
 const BEAR: &str = "14c8f55d-d177-4c25-a931-ebeb9e6062a0";
 const COST_CHOICE: &str = "d437ecc2-2fd3-4ad3-b23e-217f55e58dae";
+const THREE_WAYS: &str = "74de3356-9779-40f9-9881-fe795a1d5bbd";
 const BEHOLD_CHOICE: &str = "b63e5518-61f3-4cde-a799-5f3ee6aba70b";
 
 fn run_dsl(body: &str, action: &str, autopay: bool) -> Result<CoreEngine, String> {
@@ -137,6 +138,25 @@ fn vizier_cast_additional_cost_choices_end_to_end() {
     let (c, out) = run_vizier(&bst, "A cast $s choosing { sacrifice = $w; };");
     assert_eq!(c, Code::Legal, "{out}");
     assert!(out.contains("$s.zone = battlefield;") && out.contains("$w.zone = A.hand;"));
+}
+
+#[test]
+fn vizier_takes_the_named_one_of_three_ways_to_pay() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    // The third way is no cost given by a rule: there is none on the table (CR 118.9, 601.2b).
+    let st = format!(
+        "mana A = {{ black: 2, colorless: 8 }};\ncard oracle \"{THREE_WAYS}\" as $s {{ owner = A; zone = hand; }}\n\
+         card oracle \"{BEAR}\" as $d {{ owner = A; zone = hand; }}\n\
+         card oracle \"{BEAR}\" as $mine {{ owner = A; controller = A; zone = battlefield; }}"
+    );
+    for (say, gone, kept) in [("discard = $d", "d", "mine"), ("sacrifice = $mine", "mine", "d")] {
+        let (c, out) = run_vizier(&st, &format!("A cast $s choosing {{ {say}; }};"));
+        assert_eq!(c, Code::Legal, "{say}: {out}");
+        assert!(out.contains(&format!("${gone}.zone = A.graveyard;")), "{say}: {out}");
+        assert!(!out.contains(&format!("${kept}.zone = A.graveyard;")), "{say}: {out}");
+    }
 }
 
 const PHYREXIAN_ACTIVATED: &str = "c4779671-2a01-4eef-847c-ede36091fc4a";

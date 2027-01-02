@@ -1,0 +1,40 @@
+# A real enchantment (Oracle id 3165fe8f) exiles two creature cards of a single graveyard beside {1}. An artifact (Oracle
+# id 8d02b297) sacrifices a creature for that mana. With one creature card there the creature is the other one,
+# as mana is made before a cost is paid (CR 118.3, 601.2g, 601.2h).
+scenario a-creature-given-up-for-mana-is-one-of-two-cards-of-a-single-graveyard
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag activate cost mana oracle
+def "Stand-in Garden" oracle 3165fe8f-52d7-40f7-bb14-8f4300a564e6
+def "Stand-in Altar" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Garden" as @s
+card p1 battlefield "Stand-in Altar" as @altar
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 graveyard "Stand-in Bear" as @b2
+card p2 graveyard "Stand-in Bear" as @theirs
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @s 0
+
+[actions]
+p1 activate @s ability 0
+p1 activate @altar ability 0
+p1 choose @b1
+p1 choose @b1
+p1 choose @b2
+
+[expect]
+zone @b1 exile
+zone @b2 exile
+zone @theirs graveyard

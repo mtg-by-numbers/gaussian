@@ -1,0 +1,38 @@
+# It is the second player's turn. The first two players each have the Demon, which lets its controller pay life
+# for an enchantment spell in their own turns only, and an Aura with flash and mana value 2. Nobody has mana.
+# The second player casts theirs for 2 life, the first player can not.
+scenario a-cost-in-life-that-a-real-creature-gives-is-for-its-players-own-turns
+cites 118.9
+source cr-rule 118.9
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Test Bloodpriest" oracle 53716e0b-4d4e-40b0-8370-38e11f73d195
+def "Test Zeal" oracle 05c62f91-2a5b-4cba-8e66-78fb370ea409
+
+[setup]
+card p1 battlefield "Test Bloodpriest" as @demon
+card p1 hand "Test Zeal" as @aura
+card p2 battlefield "Test Bloodpriest" as @host
+card p2 hand "Test Zeal" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @theirs target @host
+
+[expect]
+zone @theirs stack
+life p2 38
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-castable @aura

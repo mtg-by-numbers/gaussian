@@ -5,9 +5,10 @@
 gx_alloc::install!();
 
 use gx_front::ir::ability::Ability;
-use gx_front::ir::effect::Effect;
+use gx_front::ir::effect::{Effect, FlipTimes, Flips};
 use gx_front::ir::filter::PlayerRef;
 use gx_front::ir::flow::Cond;
+use gx_front::ir::value::{Cmp, Value as Num};
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability::ability;
 use gx_front::lower::index::Index;
@@ -41,11 +42,17 @@ fn called_and_uncalled_flips_lower_for_controller_and_other_players() {
         extract(ability(&flip_spell(you, "Called", "Lost"))),
         Cond::Not(Box::new(Cond::FlipWon))
     );
-    assert_eq!(extract(ability(&flip_spell(you, "Uncalled", "Heads"))), Cond::FlipWon);
-    assert_eq!(
-        extract(ability(&flip_spell(you, "Uncalled", "Tails"))),
-        Cond::Not(Box::new(Cond::FlipWon))
-    );
+    // CR 705.2: a flip for heads or tails is won by nobody, so what it showed is counted.
+    for (face, side) in [("Heads", Flips::WON), ("Tails", Flips::LOST)] {
+        let Ok(Ability::Spell(b)) = ability(&flip_spell(you, "Uncalled", face)) else {
+            panic!("{face} lowers to a spell");
+        };
+        let [Effect::FlipCoins(f), Effect::If { cond, .. }] = b.effects.as_slice() else {
+            panic!("expected a flip and an If, got {:?}", b.effects);
+        };
+        assert!(!f.called && f.times == FlipTimes::Number(Num::Fixed(1)));
+        assert_eq!(*cond, Cond::Compare(Num::Bound(side), Cmp::Ge, Num::Fixed(1)));
+    }
     assert_eq!(
         extract(ability(&flip_spell(ev, "Called", "Lost"))),
         Cond::Not(Box::new(Cond::FlipWonBy(PlayerRef::EventSubject)))
@@ -69,6 +76,7 @@ fn effects_have_flip(effects: &[Effect]) -> bool {
         Effect::If { cond, then, otherwise } => {
             has_flip_cond(cond) || effects_have_flip(then) || effects_have_flip(otherwise)
         }
+        Effect::FlipCoins(_) => true,
         Effect::DelayedTrigger(d) => effects_have_flip(&d.body.effects),
         _ => false,
     })

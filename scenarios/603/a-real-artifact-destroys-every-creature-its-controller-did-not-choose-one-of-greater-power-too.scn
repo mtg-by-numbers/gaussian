@@ -1,0 +1,70 @@
+# Four seats. As it enters after p1 cast it, p1 chooses for each player a creature of power 2 or less that player controls;
+# every other creature is destroyed, those of greater power too, and nothing else (Oracle id
+# fcd54631-ea47-49a7-ad5f-9a9a51a815ba; CR 603.4, 608.2d).
+scenario a-real-artifact-destroys-every-creature-its-controller-did-not-choose-one-of-greater-power-too
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag oracle choose trigger cast multiplayer
+def "Stand-in Glyph" oracle fcd54631-ea47-49a7-ad5f-9a9a51a815ba
+def "Field Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "White Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 hand "Stand-in Glyph" as @glyph
+card p1 battlefield "White Plain" x 5
+card p1 battlefield "Field Bear" as @b1
+card p2 battlefield "Field Bear" as @b2
+card p2 battlefield "Field Bear" as @b3
+card p2 battlefield "Stand-in Giant" as @big
+card p3 battlefield "Stand-in Giant" as @big3
+card p4 battlefield "White Plain" as @land4
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @glyph
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @glyph battlefield
+decision p1 choose
+offered choose @b1
+not-offered choose @b2
+not-offered choose @b3
+
+[actions]
+p1 choose @b1
+
+[expect]
+decision p1 choose
+offered choose @b2
+offered choose @b3
+not-offered choose @big
+not-offered choose @b1
+
+[actions]
+p1 choose @b3
+
+[expect]
+zone @b1 battlefield
+zone @b2 graveyard
+zone @b3 battlefield
+zone @big graveyard
+zone @big3 graveyard
+zone @land4 battlefield
+zone @glyph battlefield

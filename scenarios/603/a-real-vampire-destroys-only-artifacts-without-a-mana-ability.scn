@@ -1,0 +1,56 @@
+# As a real creature (Oracle id d9ee7916) enters, up to as many artifacts without a mana ability are destroyed as its
+# controller has Vampires, itself one of them. An artifact with an activated or a triggered mana ability (CR 605.1a,
+# 605.1b) is no target, nor is an artifact creature that another permanent gives one (CR 113.10).
+scenario a-real-vampire-destroys-only-artifacts-without-a-mana-ability
+cites 603.3d
+source cr-rule 603.3d
+seats 4
+format commander
+tag target mana oracle multiplayer
+def "Stand-in Arson" oracle d9ee7916-2c9d-4489-8dd8-86929b09c6ea
+def "Stand-in Obelisk" oracle 02e81bb8-ba80-4483-9b9f-973dcae0fc9d
+def "Stand-in Might" oracle d38ad188-515e-4865-a0ed-5d0fd4c7b453
+def "Stand-in Stone" oracle 004584f8-fd89-4a3e-9782-c117dbe1532b
+def "Stand-in Steel" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Stand-in Song" oracle 043f869d-b11c-4c0d-9591-2bf0df7bde55
+
+[setup]
+card p1 hand "Stand-in Arson" as @a
+card p2 battlefield "Stand-in Obelisk" as @o
+card p2 battlefield "Stand-in Might" as @g
+card p2 battlefield "Stand-in Stone" as @s
+card p2 battlefield "Stand-in Steel" as @t
+card p3 battlefield "Stand-in Steel" as @u
+card p2 battlefield "Stand-in Song"
+mana p1 {3}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered target @s
+offered target @u
+not-offered target @o
+not-offered target @g
+not-offered target @t
+
+[actions]
+p1 choose target @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s graveyard
+zone @u battlefield

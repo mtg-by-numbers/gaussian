@@ -1,0 +1,75 @@
+# CR 113.2c, 602.2: the real creature (Oracle id 2fdeb920) has the activated abilities of the creature
+# cards in all graveyards, two of them the same card (705a1985), whose ability asks how often it was activated.
+# The fourth activation of one is copied: the copy is no activation, and it reads four as well, so two
+# delayed triggers wait.
+scenario a-copy-of-a-real-given-ability-reads-the-count-of-the-same-ability
+cites 707.10 113.2c
+source cr-rule 707.10
+seats 4
+format commander
+tag activate count given oracle multiplayer
+def "Stand-in Ooze" oracle 2fdeb920-2e48-4308-9517-743eec219c04
+def "Stand-in Whelp" oracle 705a1985-ed39-4a4b-812e-a677170b596e
+def "Stand-in Echo" oracle 1091c83a-a4b9-457f-a69a-9a44a7e10759
+
+[setup]
+card p1 battlefield "Stand-in Ooze" as @z
+card p1 graveyard "Stand-in Whelp" as @a
+card p2 graveyard "Stand-in Whelp" as @b
+card p1 battlefield "Stand-in Echo" as @e
+await-ability @first @z
+await-ability @second @z
+await-ability @third @z
+await-ability @fourth @z
+mana p1 {R}{R}{R}{R}{1}{1}{1}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main2
+priority p1
+
+[actions]
+p1 activate @z ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @z ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @z ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @z ability 1
+p1 activate @e
+p1 choose target @fourth
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+stats @z 9 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 trigger-order

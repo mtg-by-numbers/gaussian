@@ -1,0 +1,60 @@
+# CR 608.2h, 602.2b, 707.10. The artifact with Oracle id bbf9494c copies an ability that was countered and whose cost
+# was another creature. The copy deals damage equal to the power that the sacrificed creature had, 4 with its
+# counters, not to the power of its source.
+scenario a-real-countered-ability-is-copied-with-what-its-cost-sacrificed
+cites 707.10 608.2h 602.2b
+source cr-rule 707.10
+seats 4
+format commander
+tag trigger activate copy stack oracle multiplayer
+def "Card A" oracle bbf9494c-c4bb-4d36-98fe-8387846b342e
+def "Card K" oracle 84d47913-53ac-4d4d-bac3-bc0306d43e12
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Card C" oracle b8fe20ee-d52d-4494-acf4-202808a2a22d
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card K" as @k
+card p1 battlefield "Stand-in Bear" as @b counter +1/+1 2
+card p2 hand "Card C" as @c
+mana p2 {1}{U}
+await-ability @one @k
+mana p1 {2}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @k target p3 sacrifice @b
+[expect]
+zone @b graveyard
+stack 2
+
+[actions]
+p1 pass
+p2 cast @c target @one
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose target p4
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+life p4 36
+life p3 40
+stack 0

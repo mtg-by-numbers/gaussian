@@ -1,0 +1,42 @@
+# Four seats. An enchantment (f343b6f9) hears its player play a land from anywhere other than their hand: one from the
+# graveyard costs each opponent 1 life.
+scenario a-real-enchantment-hears-a-land-played-from-the-graveyard-and-none-from-the-hand
+cites 113.3c
+source cr-rule 113.3c
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Digger" oracle 4f819ba4-52ef-4fdd-8e4c-5ae3b2f44db5
+def "Card Vis" oracle f343b6f9-41c3-419b-a57c-a7b08603ef5c
+def "Card Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card Vis" as @e
+card p1 battlefield "Card Digger" as @d
+card p1 graveyard "Card Wood" as @g
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @g
+
+[expect]
+zone @g battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+life p1 40
+life p2 39
+life p3 39
+life p4 39

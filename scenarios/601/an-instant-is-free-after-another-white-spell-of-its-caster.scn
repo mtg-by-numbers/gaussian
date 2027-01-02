@@ -1,0 +1,82 @@
+# A real {3}{W} instant (Oracle id 0dc9acfb-3f8b-4a34-b44c-5cc62689904b) may be cast without paying its mana cost
+# if its caster has cast another white spell this turn (CR 118.9): a white spell of another player does not do,
+# and the first copy, still on the stack, does for the second one. Which cost is paid is asked while both can be
+# (CR 601.2b). It destroys all enchantments.
+scenario an-instant-is-free-after-another-white-spell-of-its-caster
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost reduce oracle
+def "Card A" oracle 0dc9acfb-3f8b-4a34-b44c-5cc62689904b
+def "Cleric" oracle 0a1a0911-dcd5-4a2f-8deb-abb5b273b0fb
+def "Quest A" oracle 35906166-71d1-4089-bbe4-4055edb81fb0
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 hand "Card A" as @a
+card p1 hand "Card A" as @b
+card p1 hand "Card A" as @c
+card p1 hand "Card A" as @d
+card p2 hand "Cleric" as @white
+card p1 battlefield "Quest A" as @e1
+card p3 battlefield "Quest A" as @e3
+card p3 battlefield "Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 op ADD_MANA p2 73728
+p2 cast @white
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-castable @a
+
+[actions]
+p1 op ADD_MANA p1 73728
+p1 op ADD_MANA p1 206080
+p1 cast @a
+
+[expect]
+pool p1 0
+castable @b
+
+[actions]
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @e1 graveyard
+zone @e3 graveyard
+zone @bear battlefield
+stack 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 op ADD_MANA p1 73728
+p1 op ADD_MANA p1 206080
+p1 cast @c
+p1 choose 1
+
+[expect]
+pool p1 4
+
+[actions]
+p1 cast @d
+p1 choose 0
+
+[expect]
+pool p1 0
+stack 4

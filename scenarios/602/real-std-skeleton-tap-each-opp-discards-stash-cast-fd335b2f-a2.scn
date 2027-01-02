@@ -1,0 +1,100 @@
+# Four seats. CR 602.1c, 602.5d: a real 1/3 legendary Skeleton Rogue (Oracle
+# id fd335b2f-e6a2-45ac-949e-a67278b21cb6) has a sorcery-speed tap ability
+# costing {3}{B} making each opponent discard a card, feeding its trigger that
+# exiles discarded cards with stash counters playable using any mana type.
+# Not offered during combat, in main2 it makes p2 and p4 discard (skipping
+# empty-handed p3), exiles both with stash counters, and p1 casts p2's {1}{G}
+# Bear from exile using {W}{W}.
+scenario real-std-skeleton-tap-each-opp-discards-stash-cast-fd335b2f-a2
+cites 602.1c
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle activated sorcery-speed discard stash any-mana multiplayer
+def "Stand-in Skeleton" oracle fd335b2f-e6a2-45ac-949e-a67278b21cb6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Skeleton" as @tb
+card p1 battlefield "Stand-in Swamp" as @swp
+card p1 battlefield "Stand-in Plains" as @pl1
+card p1 battlefield "Stand-in Plains" as @pl2
+card p1 battlefield "Stand-in Plains" as @pl3
+card p1 battlefield "Stand-in Plains" as @pl4
+card p1 battlefield "Stand-in Plains" as @pl5
+card p2 hand "Stand-in Bear" as @p2b
+card p2 hand "Filler Card" as @p2f
+card p4 hand "Stand-in Bolt" as @p4lt
+card p4 hand "Filler Card" as @p4f
+mana p1 {3}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[expect]
+not-offered activate @tb 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+p1 activate @swp ability 0
+p1 activate @pl1 ability 0
+p1 activate @pl2 ability 0
+p1 activate @pl3 ability 0
+
+[expect]
+offered activate @tb 0
+
+[actions]
+p1 activate @tb ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @p2b
+p4 choose @p4lt
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @p2b exile
+zone @p4lt exile
+count p2 hand 1
+count p4 hand 1
+
+[actions]
+p1 activate @pl4 ability 0
+p1 activate @pl5 ability 0
+p1 cast @p2b face 3 as impulse
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @p2b battlefield
+controller @p2b p1
+pool p1 0

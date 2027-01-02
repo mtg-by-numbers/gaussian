@@ -1,0 +1,32 @@
+# Four seats. No permanent card in a graveyard can enter the battlefield. A double-faced card there has only its front
+# face (CR 712.6a), here a sorcery, which is no permanent card: p1 may play it as the land its back is.
+scenario a-sorcery-card-with-a-land-on-its-back-is-no-permanent-card-in-a-graveyard
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag play zones oracle faces
+def "Yard Lens" oracle 33c722cf-b4bf-431f-aefd-ee96241a7fbf
+def "Sealed Tomb" oracle 7866ab01-22f3-4d87-bdb0-c0ae0e91ffc9
+def "Two Ways" oracle d2075f58-b0e9-4e85-b7e6-0523a27a1d5b
+
+[setup]
+card p1 battlefield "Yard Lens"
+card p2 battlefield "Sealed Tomb"
+card p1 graveyard "Two Ways" as @two
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+playable @two face 1
+
+[actions]
+p1 play @two face 1
+
+[expect]
+zone @two battlefield
+lands-played p1 1

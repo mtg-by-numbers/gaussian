@@ -1,0 +1,48 @@
+# A real creature (Oracle id ac675899: when another player attacks with two or more creatures,
+# that player draws a card if none of them attacked its controller). Both attack a battle that
+# p1 protects, and one is destroyed while the ability waits. A battle is not its protector, for the
+# one that left as for the one that stays (CR 608.2h), so p2 draws.
+scenario attackers-of-your-battle-did-not-attack-you-one-of-them-gone
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag combat trigger lki oracle multiplayer
+def "Ember Lookout" oracle ac675899-25bb-4f06-9c8c-bf188024495f
+def "Frontier Hold" oracle 1e5a5a7d-2c34-4e56-96e9-ebcf7745a03c
+def "Ash Bear" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 battlefield "Ember Lookout"
+card p2 battlefield "Ash Bear" as @a
+card p2 battlefield "Ash Bear" as @b
+card p3 battlefield "Frontier Hold" as @hold counter defense 5
+protector @hold p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a @hold
+p2 attack @b @hold
+p1 op DESTROY @a
+
+[expect]
+zone @a graveyard
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p2 hand 1
+stack 0

@@ -1,0 +1,66 @@
+# CR 603.3: a real {4}{B} 5/4 Citizen (Oracle id
+# 0e6609b4-f359-4bf1-a06e-f4317a0e7b3c) triggers on attack to optionally
+# sacrifice another creature or artifact; if you do, draw a card and put a
+# +1/+1 counter on itself. It cannot sacrifice itself; sacrificing an artifact
+# draws the top card and grows it to 6/5, dealing 6 combat damage to p2. Four
+# seats.
+scenario real-std-attack-sac-artifact-draw-and-counter-0e6609b4-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger attack sacrifice draw counter
+def "Stand-in Citizen" oracle 0e6609b4-f359-4bf1-a06e-f4317a0e7b3c
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Citizen" as @cit
+card p1 battlefield "Stand-in Ring" as @ring
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @cit p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @ring
+not-offered choose @cit
+offered choose done
+
+[actions]
+p1 choose @ring
+
+[expect]
+zone @ring graveyard
+zone @d1 hand
+counter @cit +1/+1 1
+power @cit 6
+toughness @cit 5
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 34

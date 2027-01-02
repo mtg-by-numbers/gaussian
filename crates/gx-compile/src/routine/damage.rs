@@ -10,12 +10,25 @@
 
 use gx_ir::effect::{Effect, Recipient, TargetBase, TargetKind};
 use gx_ir::filter::ObjRef;
+use gx_ir::value::Value;
 
 use super::seats;
 use super::{
     Compiled, Text, amount, each_obj, each_seat, event_group_filter_ref, one_obj, resolve_obj,
 };
 use crate::filter::Refusal;
+
+/// What `COLLECT_NEXT` collects of a damage step (`gx_state::event::emit::COLLECT_DAMAGED`).
+pub(super) const COLLECTED: u16 = 0x08;
+
+/// The damage instruction `e`, which leaves what it was dealt to for a later instruction.
+pub(super) fn step(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    super::results::acting(COLLECTED, c, t, |c, t| match e {
+        // CR 615.12: the same damage ops, each flagged as unpreventable.
+        Effect::Unpreventable(inner) => unpreventable(inner, c, t),
+        _ => line(e, c, t),
+    })
+}
 
 /// Compiles an `Effect::Damage` or `Effect::DamageFrom` instruction `e` into
 /// `t`: the source operand is the ability itself (`ctx.self`), or the target
@@ -49,6 +62,28 @@ fn is_object_target(s: u8, t: &Text<'_>) -> bool {
                 | TargetKind::UnpaidAltOnly(TargetBase::Object(_))
         )
     )
+}
+
+/// The number `n` of damage `e` deals: the counters of the target that deals it, or any other.
+fn dealt(e: &Effect, n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    if let Effect::DamageFrom {
+        source: ObjRef::Target(s),
+        ..
+    } = e
+        && let Some(n) = super::counters_on::of_dealer(n, *s, t)?
+    {
+        return Ok(n);
+    }
+    amount(n, c, t)
+}
+
+/// The object that gave the ability, which deals the damage (CR 113.10, 201.5a).
+fn dealt_by_giver(t: &mut Text<'_>) -> Result<String, Refusal> {
+    // Wrong, on purpose, for the scenario mutant: the object that has the ability deals it.
+    if crate::toggle::on("giver-damage-is-the-holders") {
+        return Ok("ctx.self".to_owned());
+    }
+    super::giver(t)
 }
 
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -107,6 +142,12 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             to,
             amount: n,
         } => (super::guards::host_lki(t)?, to, n),
+        // CR 113.10, 201.5a, 120.2, 608.2h: the object that gave the ability, as it was if it has left.
+        Effect::DamageFrom {
+            source: ObjRef::GrantingObject,
+            to,
+            amount: n,
+        } => (dealt_by_giver(t)?, to, n),
         // CR 608.2c, 120.2: the permanent the body's pick chose deals the damage.
         Effect::DamageFrom {
             source: ObjRef::Picked(k),
@@ -122,7 +163,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         Effect::DamageFrom { .. } => return Err("compile:damage source".into()),
         _ => return Err("compile:damage op".into()),
     };
-    let n = amount(n, c, t)?;
+    let n = dealt(e, n, c, t)?;
     deal(&src, to, &n, alone, c, t)
 }
 
@@ -210,7 +251,57 @@ fn deal_to(
         // A live set is a continuous effect's recipient, never a damage one.
         Recipient::Live(_) => return Err("engine:live damage".to_owned()),
         Recipient::Players(p) => each_seat(p, alone, t, op)?,
-        Recipient::AttackedBy(o) => super::m1z_10::damage_to(*o, alone, c, t, op)?,
+        Recipient::AttackedBy(o) => super::m1z_10::damage_to(*o, c, t, op)?,
+        Recipient::PlayerOrPlaneswalker(p) => player_or_planeswalker(p, c, t, op)?,
     }
+    Ok(())
+}
+
+/// One mixed pick list (`CHOOSE_OBJS` with `choose_objs::RECIPIENT`, CR 608.2d)
+/// offering `p` and each planeswalker controlled by `p`, then applying `op` to
+/// whichever was picked (nothing if `p` left the game).
+fn player_or_planeswalker(
+    p: &gx_ir::filter::PlayerRef,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+    op: impl Fn(&str) -> String,
+) -> Result<(), Refusal> {
+    if t.batched {
+        return Err("engine:recipient choice in a batch".into());
+    }
+    if super::sacrifice::free_set(t, "recipient choice")? != 0 {
+        return Err("engine:recipient choice beside a set register".into());
+    }
+    let seat = super::player(p, t)?;
+    let filter = gx_ir::filter::Filter::AllOf(vec![
+        gx_ir::filter::Filter::Type(gx_ir::filter::CardType::Planeswalker),
+        gx_ir::filter::Filter::Controller(gx_ir::filter::Relation::You),
+    ]);
+    let f = super::filter_ref(c, &filter, t)?;
+    let (shift, base) = (c.words.len(), c.words.len() + 1);
+    c.words.push(1u32 << 28);
+    c.words.push(gx_prog::op::choose_objs::pack(
+        1,
+        1,
+        gx_prog::op::choose_objs::RECIPIENT,
+    ));
+    let mark = t.next;
+    let (w, mask) = (t.reg()?, t.reg()?);
+    t.lines.push(format!("MUL r{w}, {seat}, k@F{shift}"));
+    t.lines.push(format!("ADD r{w}, r{w}, ctx.controller"));
+    t.lines.push(format!("ADD r{w}, r{w}, k@F{base}"));
+    t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{w}"));
+    let to_pw = super::flow::hole(t);
+    t.lines.push(op(&seat));
+    let to_end = super::flow::hole(t);
+    let pw = t.pc();
+    super::flow::fill(t, to_pw, format!("JUMP_IF_NOT r{mask}, #{pw}"));
+    let head = super::flow::hole(t);
+    t.lines.push(op(&format!("r{w}")));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    super::flow::fill(t, head, format!("FOR_EACH_IN r{w}, s0, #{end}"));
+    super::flow::fill(t, to_end, format!("JUMP #{end}"));
+    t.release(mark, c);
     Ok(())
 }

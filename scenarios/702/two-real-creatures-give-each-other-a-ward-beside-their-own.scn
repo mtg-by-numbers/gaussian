@@ -1,0 +1,62 @@
+# Two creatures that give the others a ward that costs 2 life (Oracle id 96c2d71e-0fc9-42aa-bc6b-6d0ae3f66f8b): each has its own and the other's,
+# and each triggers on its own, so the spell costs 4 life.
+scenario two-real-creatures-give-each-other-a-ward-beside-their-own
+cites 702.21a
+source cr-rule 702.21a
+seats 4
+format commander
+tag keyword multiplayer oracle ward life trigger
+def "Toll Goblin" oracle 96c2d71e-0fc9-42aa-bc6b-6d0ae3f66f8b
+def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Toll Goblin" as @one
+card p1 battlefield "Toll Goblin" as @two
+card p2 hand "Spark" as @s1
+mana p2 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @s1 target @one
+
+[expect]
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 1
+
+[expect]
+life p2 38
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 1
+
+[expect]
+life p2 36
+count p2 stack 1

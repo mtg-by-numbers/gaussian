@@ -1,5 +1,5 @@
 //! A permanent chosen during resolution and read by a later instruction
-//! (`gx_front::lower::lanes::pick_read`, CR 608.2c, 608.2d): `ChooseObjects`
+//! (`gx_front::lower::picks`, CR 608.2c, 608.2d): `ChooseObjects`
 //! whose result a `Result` after it names lowers to `Effect::ChoosePermanent`,
 //! and each read to `ObjRef::Picked(n)`. All samples are hand-written JSON in
 //! the parser's shape: no card text.

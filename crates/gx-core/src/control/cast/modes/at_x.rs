@@ -4,7 +4,7 @@
 //! are not chosen together.
 //!
 //! Cost: `x::moves`, one compare for a spell with no `{X}`; the rest runs only while a permanent
-//! with protection from a mana value is on the battlefield.
+//! with protection from a mana value is on the battlefield, or for a spell with a mode whose target reads X.
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md) "X max".
 
@@ -59,7 +59,12 @@ pub(in crate::control::cast) fn offered<
 
 /// Whether the modes of `word`, and `need` more, can take their targets at X = `x`, with
 /// `Ctx::x_value` set for it.
-fn hold_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control::cast) fn hold_at<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &Spell<'_>,
     of: (ObjRef, u8),
@@ -93,7 +98,7 @@ fn word_holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let p = Picked::of(Ranges::new(prog.mode_targets(spell.routine), n, word));
     let p = gift::restrict(cx.g, spell, o, p);
     let p = announce::restrict_kicked(cx.g, spell, o, p);
-    let kicked = gx_prog::casting::kick::total(announce::kicks_of(cx.g, o)) != 0;
+    let kicked = announce::extra(cx.g, spell, o);
     let (at, w, b) = ((o.slot, seat, 0), x / 64, u32::from(x % 64));
     let many = count::window_for(cx, spell, at, w, (kicked, Some(p)))?;
     Ok(many >> b & 1 != 0 && x::picked_hold(cx, spell, at, (w, b), p)?)

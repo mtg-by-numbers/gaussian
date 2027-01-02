@@ -1,0 +1,56 @@
+# Four seats. A real enchantment (853a3c2b-3d37-453a-8a77-4d90bd3a1cb7) of p1 hears p2 shuffle for a real
+# sorcery (82004860-e589-4e38-8d61-8c0210e4ea39) of p2: p2 puts a card of p2's choice from hand on top, the
+# found one if p2 likes. That is after the shuffle, so the card stays on top.
+scenario a-real-enchantment-puts-a-card-back-for-the-controller-of-the-spell-that-shuffles
+cites 603.2 701.24a
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card W" oracle 853a3c2b-3d37-453a-8a77-4d90bd3a1cb7
+def "Card Tutor" oracle 82004860-e589-4e38-8d61-8c0210e4ea39
+
+[setup]
+card p1 battlefield "Card W" as @w
+card p1 hand "Filler Card" as @mine
+card p2 hand "Card Tutor" as @t
+card p2 hand "Filler Card" as @h
+mana p2 {1}{B}
+tape shuffle p2 3 2 1
+card p2 library "Filler Card" as @f
+card p2 library "Filler Card" x 3
+card p1 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @t
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose @f
+
+[expect]
+stack 1
+zone @f hand
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+offered choose @h
+offered choose @f
+
+[actions]
+p2 choose @f
+
+[expect]
+library p2 @f
+zone @h hand
+zone @mine hand

@@ -1,0 +1,56 @@
+# "A permanent" that deals damage is one on the battlefield, or one that has left it (CR 109.2, 608.2h): a cycled card
+# triggers nothing; a creature sacrificed for its own damage does; one that stayed is returned.
+# Real Oracle cards:
+# - Card T (35426427-4268-4c8f-9fe1-270f2ce43d97): an enchantment that returns a permanent that damages you to its owner's hand.
+# - Card P (900b9409-9c16-414d-8674-2ea42c2415a1): a creature: 1 damage to each opponent when it is cycled.
+# - Card S (7efd5d62-6da2-428a-98e3-5b842f668656): a creature, sacrifice it: 1 damage to any target.
+# - Card W (29b3cb3e-aeb1-43eb-8095-9f7881aa34bd): a creature, {T}: 1 damage to any target.
+scenario a-real-permanent-that-dealt-damage-returns-and-a-cycled-card-does-not-count
+cites 603.2
+source cr-rule 603.2
+seats 2
+format duel
+tag trigger damage cycling sacrifice oracle
+def "Card T" oracle 35426427-4268-4c8f-9fe1-270f2ce43d97
+def "Card P" oracle 900b9409-9c16-414d-8674-2ea42c2415a1
+def "Card S" oracle 7efd5d62-6da2-428a-98e3-5b842f668656
+def "Card W" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+
+[setup]
+card p1 battlefield "Card T" as @t
+card p2 hand "Card P" as @p
+card p2 battlefield "Card S" as @s
+card p2 battlefield "Card W" as @w
+mana p2 {R}{1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 activate @p discard @p
+p2 pass-to p2 empty
+
+[expect]
+life p1 19
+events TriggerPend 1
+
+[actions]
+p2 activate @s target p1
+p2 pass
+p1 pass
+
+[expect]
+life p1 18
+stack 1
+events TriggerPend 2
+
+[actions]
+p2 pass-to p2 empty
+p2 activate @w target p1
+p2 pass-to p2 empty
+
+[expect]
+life p1 17
+zone @w hand
+events TriggerPend 3

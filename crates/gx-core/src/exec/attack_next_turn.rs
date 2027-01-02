@@ -18,7 +18,6 @@ use gx_view::derive::Source;
 
 use super::super::{Exec, ExecError, live};
 use super::At;
-use crate::marks::link::TURN_RULE;
 use crate::marks::turn_rule::{self, pack};
 use gx_prog::player_rule::kind::ATTACK_OBJECT;
 
@@ -51,10 +50,11 @@ impl Exec<'_> {
         if live(g, o).is_none() {
             return Ok(());
         }
-        let value = pack(seat, ATTACK_OBJECT, 0) | turn_rule::UNTIL_TURN;
+        let (id, value) = pack(seat, ATTACK_OBJECT, 0);
+        let value = value | turn_rule::UNTIL_TURN;
         let ev = Event::new(K::LinkSet, 1)
             .with_a(o)
-            .with_b(u32::from(TURN_RULE) | (u32::from(value) << 16))
+            .with_b(u32::from(id) | (u32::from(value) << 16))
             .with_cause(gx_state::event::emit::LINK_BY_VALUE);
         self.stage(ev, pc)
     }

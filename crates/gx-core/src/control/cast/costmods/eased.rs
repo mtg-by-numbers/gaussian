@@ -34,13 +34,13 @@ use gx_state::zone::status;
 use gx_view::chars::casting_active;
 use gx_view::derive::{Program, ViewId};
 
-use super::super::announce::{kicks_of, mode_of};
+use super::super::announce::{extra, mode_of};
 use super::super::candidates::feasible::{joint, x as feasible_x};
 use super::super::candidates::{candidates_with, named_slots, upto};
 use super::super::modes::{all_modes, target_range};
-use super::super::origin::target_match::{Records, passes, records};
+use super::super::origin::target_match::{Records, made, records};
 use super::super::origin::{inactive_alt_mask_for, untargeted_reduction};
-use super::super::{FLAGS, Listing, MAX_MODES, SLOT_BASE, flag};
+use super::super::{FLAGS, Listing, MAX_MODES, SLOT_BASE, flag, on_stack};
 use super::by_x::{self, Allowed};
 use super::targeting::{Gain, Hits, mana};
 use super::taxed::Set;
@@ -172,9 +172,8 @@ fn could_pass(t: &Target, f: &Filter) -> bool {
 
 /// Whether a filter reads the earlier target at place `k` (CR 115.3).
 fn names(f: &Filter, k: usize) -> bool {
-    let mut atoms = f.atoms.iter().take(usize::from(f.atoms_n));
     (any_place() && f.needs & needs::TARGETS != 0)
-        || atoms.any(|a| a.earlier().is_some_and(|e| usize::from(e) == k))
+        || u32::from(f.target_places()) >> k.min(31) & 1 != 0
 }
 
 /// The targets chosen so far: as a filter reads them, all of them, and what they change.
@@ -229,8 +228,25 @@ struct Walk<'a> {
     ways: Ways,
 }
 
-/// The ways the targets of `spell`, cast by `seat` from `slot`, can change its cost.
+/// The ways the targets of `spell`, cast by `seat` from `slot`, can change its cost, with the card on the stack when
+/// that can change them (CR 601.2a, 601.2c, 601.2f).
 fn ways<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    active: &Active,
+    who: (u8, u16, u16, u8),
+    spell: &Spell<'_>,
+    made: Made,
+) -> Result<Ways, StepError> {
+    let (seat, slot, card, face) = who;
+    let reads = active.reads(cx.env.derive.prog, (card, face));
+    let there = on_stack::moves_price(cx, spell, reads, (slot, seat))?;
+    on_stack::judged(cx, there, (slot, seat, face), |cx| {
+        ways_now(cx, active, who, spell, made)
+    })
+}
+
+/// [`ways`] of the board as it is.
+fn ways_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     active: &Active,
     (seat, slot, card, face): (u8, u16, u16, u8),
@@ -243,7 +259,7 @@ fn ways<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         recs: records(prog, card, face),
         who: (seat, slot),
         spell,
-        up_to: prog.up_to_targets(spell.routine),
+        up_to: upto::mask(cx, (spell.targets, spell.routine), seat),
         skip: made.skip,
         left: LOOKS,
         ways: Ways {
@@ -294,9 +310,9 @@ impl Walk<'_> {
             for (i, m) in rows.iter().enumerate() {
                 out.rows |= u16::from(m.is_some_and(|m| could_pass(t, &m.filter))) << i;
             }
-            // The spell's own words read its first target (`origin::target_match`).
+            // The spell's own words read any of its targets (`origin::target_match`).
             for (i, rec) in self.recs.recs.iter().take(self.recs.n).enumerate() {
-                out.own |= u8::from(k == 0 && could_pass(t, &rec.alt.filter)) << i;
+                out.own |= u8::from(could_pass(t, &rec.alt.filter)) << i;
             }
         }
         out
@@ -355,7 +371,7 @@ impl Walk<'_> {
             if slot == self.who.1 || self.word(&so, k).contains(&v.to_u32()) {
                 continue;
             }
-            let Some(way) = self.way(cx, t, (k, v), &so)? else {
+            let Some(way) = self.way(cx, t, v, &so)? else {
                 continue;
             };
             let known = !read
@@ -415,13 +431,13 @@ impl Walk<'_> {
         so.all.get(lo..k).unwrap_or(&[])
     }
 
-    /// What the targets `so` change with `v` at place `k` beside them; `None` when no X makes
+    /// What the targets `so` change with `v` beside them; `None` when no X makes
     /// them legal together.
     fn way<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         t: &Target,
-        (k, v): (usize, ObjRef),
+        v: ObjRef,
         so: &Chosen,
     ) -> Result<Option<Way>, StepError> {
         let (seat, me) = self.who;
@@ -436,12 +452,8 @@ impl Walk<'_> {
         if !so.all.contains(&v.to_u32()) {
             (_, way.hits) = self.active.added_by(cx, v, &so.way.hits)?;
         }
-        // The spell's own words read its first target (`origin::target_match`).
-        if k == 0 {
-            for (i, rec) in self.recs.recs.iter().take(self.recs.n).enumerate() {
-                way.own |= u8::from(passes(cx, seat, v.to_u32(), &rec.alt.filter)) << i;
-            }
-        }
+        // The spell's own words read any of its targets (`origin::target_match`).
+        way.own |= made(cx, seat, &[v.to_u32()], &self.recs);
         Ok(Some(way))
     }
 }
@@ -451,6 +463,42 @@ impl Walk<'_> {
 #[cold]
 #[inline(never)]
 pub(in crate::control::cast) fn pays<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut Listing<MODS, FLEX>,
+    seat: u8,
+    at: (u16, u16, u8),
+    spell: &Spell<'_>,
+    (opt, card_casting): (PayOpt, bool),
+) -> Result<bool, StepError> {
+    if pays_branch(cx, memo, seat, at, spell, (opt, card_casting))? {
+        return Ok(true);
+    }
+    // CR 601.2b, 702.174m: a gift costs nothing, and a target only for its promise may take more off.
+    // Engine point (wrong): the listing does not look at such a target.
+    if opt.branch != Branch::Printed
+        || !(spell.gift && spell.targets.iter().any(|t| t.gift_only))
+        || gx_state::mutant::on("promised-target-reduction-not-listed")
+    {
+        return Ok(false);
+    }
+    let opt = PayOpt {
+        branch: Branch::Kicked,
+        ..opt
+    };
+    pays_branch(cx, memo, seat, at, spell, (opt, card_casting))
+}
+
+/// [`pays`] with the targets of the branch in `opt` alone.
+#[cold]
+#[inline(never)]
+fn pays_branch<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,
@@ -546,7 +594,12 @@ pub(in crate::control::cast) fn prices<
         return Some(out);
     }
     // The X and the number of targets chosen first (CR 601.2b) could change the price too.
-    if spell.x != 0 || prog.target_counts(spell.routine) != 0 || prog.run_word(spell.routine) != 0 {
+    // So could a promised gift, whose targets are not among these (CR 702.174m).
+    if spell.x != 0
+        || spell.gift
+        || prog.target_counts(spell.routine) != 0
+        || prog.run_word(spell.routine) != 0
+    {
         return None;
     }
     let made = Made {
@@ -603,7 +656,7 @@ impl Branch {
             } else {
                 0
             };
-            joint::inactive_mask(spell.targets, true, kicked, skip)
+            joint::inactive_mask(spell.targets, kicked, skip)
         };
         match self {
             Self::Printed => of(false, false),
@@ -711,8 +764,8 @@ fn ahead_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.pull(ViewId::Chars)?;
     let alt = cx.read(usize::from(f.at) + FLAGS, 1) as u8 & flag::ALT != 0;
     // Engine point (CR 702.33g, wrong): the targets that the kicker asked about adds are not read.
-    let kicked = asked && !gx_state::mutant::on("kicked-target-reduction-unread")
-        || gx_prog::casting::kick::total(kicks_of(cx.g, o)) != 0;
+    let kicked =
+        asked && !gx_state::mutant::on("kicked-target-reduction-unread") || extra(cx.g, spell, o);
     let branch = match (alt, kicked) {
         (true, _) => Branch::Alternative,
         (_, true) => Branch::Kicked,
@@ -744,7 +797,7 @@ fn ahead_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// What the reductions `hold` (a bit each) of a spell's own take off (CR 601.2f).
-fn own_less(recs: &Records, hold: u8) -> Pips {
+pub(in crate::control::cast) fn own_less(recs: &Records, hold: u8) -> Pips {
     let mut own = [0; 8];
     for (i, rec) in recs.recs.iter().take(recs.n).enumerate() {
         if hold >> i & 1 != 0 {
@@ -762,12 +815,18 @@ pub(in crate::control::cast) struct Out {
 }
 
 impl Out {
-    const NONE: Self = Self {
+    pub(in crate::control::cast) const NONE: Self = Self {
         objects: [0; SLOT_WORDS],
         seats: 0,
     };
 
-    fn add(&mut self, c: u32) {
+    /// Each candidate, the players first.
+    pub(in crate::control::cast) fn each(&self) -> impl Iterator<Item = u32> + use<'_> {
+        let players = (0..32u32).filter(|p| self.seats >> p & 1 != 0);
+        players.chain(bits(&self.objects).map(|s| SLOT_BASE + u32::from(s)))
+    }
+
+    pub(in crate::control::cast) fn add(&mut self, c: u32) {
         match c.checked_sub(SLOT_BASE) {
             None => self.seats |= 1 << (c & 31),
             Some(s) => {

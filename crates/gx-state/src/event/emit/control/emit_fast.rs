@@ -3,6 +3,8 @@
 //! bookkeeping, over a `Regions` the compiler can keep to the fields the
 //! frame folds read.
 
+use super::super::patch::any_live;
+use super::super::sets::REPLACE_KIND;
 use super::*;
 
 /// The six control bookkeeping kinds: frame writes and the decision record
@@ -143,12 +145,18 @@ fn emit_control_body<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
             (K::ChoiceMade, 0)
         }
         SET_DECISION => (K::SetDecision, g.regions().fold_set_decision(ev)?.1.seats),
-        FRAME_PUSH => {
-            with_rollback(&mut g.regions(), |r| r.fold_frame_push(ev, payload))?;
+        // A waiting replacement falls to `emit` in a game with copies, whose patches its frame holds.
+        FRAME_PUSH if ev.c() as u8 != REPLACE_KIND || !patches_live(g) => {
+            with_rollback(&mut g.regions(), |r| {
+                r.fold_frame_push::<false>(ev, payload)
+            })?;
             (K::FramePush, 0)
         }
-        // A frame holding set images falls to `emit`.
-        FRAME_POP if !g.regions().pop_holds_images() => {
+        // A frame holding set images falls to `emit`, and so does a waiting replacement as above.
+        FRAME_POP
+            if !g.regions().pop_holds_images()
+                && !(g.regions().top_is_replace() && patches_live(g)) =>
+        {
             with_rollback(&mut g.regions(), |r| r.fold_frame_pop::<false>(ev))?;
             (K::FramePop, 0)
         }
@@ -183,6 +191,13 @@ const _: () = assert!(
         && K::FramePush.writes() == facet::CONTROL
         && K::FramePop.writes() == facet::CONTROL
 );
+
+/// [`any_live`] of the store: a load and a compare for each word of the pool's free set, less than a call costs.
+#[inline(always)]
+fn patches_live<G: EmitStore + ?Sized>(g: &mut G) -> bool {
+    let r = g.regions();
+    any_live(r.patches_free, r.patches.len())
+}
 
 /// [`emit_control`]'s bumps and seat dirty bits for a fold that touched
 /// `seats`, as [`emit`] sets them.

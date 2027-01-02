@@ -1,0 +1,107 @@
+# While p1 has Card A (Oracle id 03bf7a90) no spell or ability of any player is countered: a spell of p2 stays though p1
+# would counter it, and so does the triggered ability of p1's creature (CR 101.2, 701.6a). Damage is dealt though p2 would
+# prevent it (CR 615.12). Its other Spider enters with riot (CR 702.136a). Once Card A is gone the same spell is countered.
+scenario no-spell-or-ability-of-any-player-can-be-countered
+cites 701.6a
+source cr-rule 701.6a
+seats 2
+format duel
+tag static counterspell ability prevention oracle
+def "Card A" oracle 03bf7a90-78c1-4e83-8553-e22d85e49876
+def "Climber" oracle e740ce2f-2134-473c-afa1-1b6d2d1e38ef
+def "Quieter" oracle 88b51e15-6630-4e14-a6b8-db0aa12e34ef
+def "Look" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Pinger" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Mender" oracle 95a0ca48-d924-47f4-86ed-42c673ee778c
+
+[setup]
+autopay
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Pinger" as @p1
+card p1 battlefield "Pinger" as @p2
+card p2 battlefield "Mender" as @m
+card p1 hand "Climber" as @web
+await-ability @ping @p1
+await-ability @pong @p2
+card p1 hand "Look" as @s1
+card p1 hand "Look" as @s2
+card p2 hand "Quieter" as @n1
+card p2 hand "Quieter" as @n2
+card p2 hand "Quieter" as @n3
+card p2 hand "Quieter" as @n4
+card p1 library "Filler Card" x 14
+card p2 library "Filler Card" x 14
+mana p1 {R}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+mana p2 {U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s1 target p2
+p1 pass
+p2 activate @m target p2
+p2 pass
+p1 pass
+p1 pass
+p2 cast @n1 target @s1
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+
+[expect]
+life p2 18
+zone @n1 graveyard
+
+[actions]
+p1 activate @p1 target p2
+p1 pass
+p2 cast @n2
+p2 choose target @ping
+p2 pass
+p1 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 17
+
+[actions]
+p1 cast @web
+p1 pass
+p2 pass
+p1 choose 0
+
+[expect]
+counter @web +1/+1 1
+not-keyword @web haste
+counter @a +1/+1 0
+
+[actions]
+p1 op DESTROY @a
+p1 activate @p2 target p2
+p1 pass
+p2 cast @n3
+p2 choose target @pong
+p2 pass
+p1 pass
+
+[expect]
+stack 0
+life p2 17
+
+[actions]
+p1 cast @s2 target p2
+p1 pass
+p2 cast @n4 target @s2
+p2 pass
+p1 pass
+
+[expect]
+stack 0
+life p2 17

@@ -1,0 +1,47 @@
+# Oracle id 523c244b-7292-40c7-8b12-27106fffe63f: the spell was cast this way; destroying the source in response changes nothing.
+scenario a-real-the-counter-stays-when-the-source-of-the-permission-is-gone
+cites 122.1h
+source cr-rule 122.1h
+seats 2
+format duel
+tag cast zones counters oracle
+def "Card A" oracle 523c244b-7292-40c7-8b12-27106fffe63f
+def "Card M" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Card D" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Card S" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card L" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 battlefield "Card L" as @p1l0
+card p1 battlefield "Card L" as @p1l1
+card p1 battlefield "Card S" as @p1s0
+card p1 battlefield "Card S" as @p1s1
+card p1 battlefield "Card S" as @p1s2
+card p1 battlefield "Card A" as @src
+card p1 graveyard "Card M" as @m
+card p1 graveyard "Card M" as @n
+card p1 hand "Card D" as @d
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m as grave-limited
+p1 cast @d target @src
+p1 pass
+p2 pass
+
+[expect]
+zone @src graveyard
+stack 1
+not-castable-as @n grave-limited
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @m battlefield
+counter @m finality 1

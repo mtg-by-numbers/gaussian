@@ -1,0 +1,64 @@
+# CR 603.3: a real {4}{U}{U} 4/3 flying Sphinx (Oracle id
+# 23b2de61-a29c-4a32-b38c-408c723727ce) triggers on entry to optionally search
+# p1's graveyard, hand, and/or library for two specific named artifacts and put
+# them onto the battlefield. Searching across graveyard and library finds one
+# named card in the graveyard and the other in the library (excluding an
+# unrelated artifact) and puts both onto the battlefield. Four seats.
+scenario real-std-etb-search-two-named-artifacts-gy-and-lib-23b2de61-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger enters search named
+def "Stand-in Sphinx" oracle 23b2de61-a29c-4a32-b38c-408c723727ce
+def "Stand-in Glass" oracle f2ce9e55-07c0-4f36-a59e-127693fc0f62
+def "Stand-in Cap" oracle a54fb3de-0581-461e-be33-dc4f4d16a33e
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7 8 9
+card p1 hand "Stand-in Sphinx" as @sph
+card p1 graveyard "Stand-in Glass" as @glass
+card p1 library "Stand-in Cap" as @cap
+card p1 library "Stand-in Ring" as @ring
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sph
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @glass
+offered choose @cap
+not-offered choose @ring
+offered choose done
+
+[actions]
+p1 choose @glass
+p1 choose @cap
+
+[expect]
+zone @glass battlefield
+zone @cap battlefield
+zone @ring library

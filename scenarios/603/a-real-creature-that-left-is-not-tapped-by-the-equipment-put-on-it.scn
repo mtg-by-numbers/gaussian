@@ -1,0 +1,55 @@
+# Four seats. While the ability of an Equipment (7818e900-2f4e-4710-87a4-5a9ac170a677) waits, the creature leaves. The ability
+# still names that creature, and taps no other.
+scenario a-real-creature-that-left-is-not-tapped-by-the-equipment-put-on-it
+cites 603.2e
+source cr-rule 603.2e
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Bounce" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Card Tap" oracle 7818e900-2f4e-4710-87a4-5a9ac170a677
+
+[setup]
+card p1 battlefield "Card Bear" as @w
+card p1 battlefield "Card Bear" as @v
+card p1 battlefield "Card Tap" as @e
+card p1 hand "Card Bounce" as @k
+mana p1 {2}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @e target @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 cast @k target @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+zone @v hand
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+untapped @w

@@ -10,7 +10,7 @@
 //! |---|---|---|---|
 //! | a target | acted on | `Announced` | its followed register `r{i}` |
 //! | a target whose controller the body changes | its controller | `Start` | `GET` at pc 0 (#6032) |
-//! | a target the body moves, or its host | information, or its copiable values | `Before` | `LOAD` copy at pc 0, the frame's target LKI (#1570) |
+//! | a target the body moves, or returns to the battlefield, or its host | information, or its copiable values | `Before` | `LOAD` copy at pc 0, the frame's target LKI (#1570) |
 //! | any other target | information | `Now` | `r{i}` as the op runs |
 //! | the object a step made (`TargetBecame`, `SourceBecame`, `Returned`, ...) | any | `After` | the register the step left |
 //! | a host as last attached, the event's object, a paid object | any | `LastKnown` | the held image |
@@ -100,17 +100,21 @@ fn decide(what: ObjRef, read: Read, (before, start): (u8, u8)) -> AsOf {
         ObjRef::Target(_) if read == Read::Act => AsOf::Announced,
         ObjRef::Target(i) if read == Read::Controller && bit(start, i) => AsOf::Start,
         ObjRef::Target(i) | ObjRef::HostOfTarget(i) if bit(before, i) => AsOf::Before,
-        ObjRef::Target(_) | ObjRef::Source | ObjRef::AttachedToSource | ObjRef::Bound(_) => {
-            AsOf::Now
-        }
+        ObjRef::Target(_)
+        | ObjRef::Source
+        | ObjRef::AttachedToSource
+        | ObjRef::RingBearer
+        | ObjRef::Bound(_) => AsOf::Now,
         ObjRef::HostOfTarget(_)
         | ObjRef::AttachedToSourceLki
         | ObjRef::HostOfSourceHost
         | ObjRef::GrantingObject
+        | ObjRef::EventOther
         | ObjRef::HostOfBound(_)
         | ObjRef::EventSubject
         | ObjRef::EventSpellSoleTarget
         | ObjRef::Paid(_) => AsOf::LastKnown,
+        ObjRef::SourceOf(_) => AsOf::Start,
         ObjRef::TargetBecame(_)
         | ObjRef::SourceBecame
         | ObjRef::SourceCard
@@ -118,6 +122,7 @@ fn decide(what: ObjRef, read: Read, (before, start): (u8, u8)) -> AsOf {
         | ObjRef::Manifested(_)
         | ObjRef::Exiled(_)
         | ObjRef::Returned(_)
+        | ObjRef::Moved(_)
         | ObjRef::Picked(_) => AsOf::After,
     }
 }
@@ -126,11 +131,22 @@ impl Plan {
     /// The plan of body `b`: one walk.
     pub fn of(b: &Body) -> Plan {
         let s = targets::walk(b);
+        // "That card's mana value", after the card came back: the card as it last was in its graveyard. The
+        // permanent it became is `TargetBecame`.
+        let of = |r: Read| {
+            let read = s.refs.iter().filter(|x| x.1 == r);
+            read.fold(0, |m, x| match x.0 {
+                ObjRef::Target(i) if i < 8 => m | 1 << i,
+                _ => m,
+            })
+        };
+        let (told, led) = (of(Read::Info), of(Read::Controller));
+        let returned = s.info_after_return & !s.moved & told & !led;
         // Wrong compile (CR 608.2h): a target the body moves is read as the op runs, so a
         // read after the move sees the card it became.
         let before = match crate::toggle::on("asof-moved-target-read-now") {
             true => 0,
-            false => s.info & s.moved,
+            false => s.info & s.moved | returned,
         };
         let start = s.ctl.controlled & s.ctl.read;
         let tags = s.refs.iter().map(|&(what, read)| Tag {
@@ -143,7 +159,7 @@ impl Plan {
             before,
             start,
             moved: s.moved,
-            after_return: s.info_after_return,
+            after_return: s.info_after_return & !returned,
             too_early: s.became_early,
             filter_start: start & s.ctl.filter,
             this_way: (s.this_way, s.this_way_lki),
@@ -168,6 +184,15 @@ impl Plan {
         self.start
     }
 
+    /// Bit mask of the targets `i` whose source, as an ability, the body names (CR 113.7a): read
+    /// as the body begins, since an ability that was countered is no more.
+    pub(super) fn sources(&self) -> u8 {
+        self.tags.iter().fold(0, |m, t| match t.what {
+            ObjRef::SourceOf(i) if i < 8 => m | 1 << i,
+            _ => m,
+        })
+    }
+
     /// The [`Plan::start`] targets whose controller a filter names: it reads the controller
     /// as it is tested, after the change.
     pub(super) fn filter_start(&self) -> u8 {
@@ -180,8 +205,9 @@ impl Plan {
         self.moved
     }
 
-    /// Bit mask of the targets `i` whose information the body reads after it returned them to
-    /// the battlefield (CR 400.7): a copy cannot follow the new object, so no op reads it.
+    /// Bit mask of the targets `i` of which the body reads, after it returned them to the battlefield,
+    /// what the permanent has and the card had not, as its controller (CR 400.7): a copy cannot follow the
+    /// new object.
     pub(super) fn after_return(&self) -> u8 {
         self.after_return
     }

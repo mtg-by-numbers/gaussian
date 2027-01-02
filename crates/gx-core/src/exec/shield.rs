@@ -4,8 +4,10 @@
 use gx_prog::op::{self as pop, Ctx, Instr, Opcode};
 use gx_state::event::emit::{SHIELD_WORDS, shield_dur, shield_flag, shield_to_words};
 use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::store::ObjRef;
 use gx_state::store::d07_replacement::Shield;
-use gx_view::derive::Source;
+use gx_view::ce::part::Program;
+use gx_view::derive::{Facts, Source};
 use gx_view::repl_index::{filter, permanent, routine};
 
 /// The operand of a row that protects no one is the seat no event names.
@@ -55,7 +57,13 @@ pub(super) fn body_form(form: u16) -> Option<(u16, u8, u8)> {
     } else {
         0
     };
-    Some((form & 0xFF, shield_flag::BODY | once, pop::body_ends(form)?))
+    let for_text = if form & pop::SHIELD_BODY_FOR_TEXT != 0 {
+        shield_flag::KEPT_FOR_TEXT
+    } else {
+        0
+    };
+    let flags = shield_flag::BODY | once | for_text;
+    Some((form & 0xFF, flags, pop::body_ends(form)?))
 }
 
 /// Whether `form` stages a chosen-source or destination-register shield row.
@@ -175,6 +183,24 @@ impl Exec<'_> {
         self.stage_shield(&*g, &sh, pc)
     }
 
+    /// What the row of `form` keeps as its source, with the flag that says so: the object that makes it, or the
+    /// damage source that was chosen (CR 609.7a); `None` where that one is no more.
+    pub(super) fn row_source<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        form: u16,
+    ) -> Option<(u32, u8)> {
+        let Some(reg) = pop::body_chosen_reg(form) else {
+            let it = self.ctx.slots.get(Ctx::Source as usize).copied();
+            return Some((it.unwrap_or(0), 0));
+        };
+        let there = self.regs.dead & (1 << reg) == 0;
+        let it = there.then(|| self.regs.r.get(usize::from(reg)).copied())??;
+        let departed = crate::control::choose::departed::named(g, it);
+        (departed.is_some() || live(g, it).is_some())
+            .then(|| (departed.unwrap_or(it), shield_flag::SOURCE_CHOSEN))
+    }
+
     /// The source properties a chosen-source row keeps (CR 615.9): `props`
     /// of the `SHIELD` form, with the creator's chosen colour as its colour
     /// bit (CR 607.2).
@@ -252,19 +278,36 @@ impl Exec<'_> {
         pc: u16,
     ) -> Result<(), ExecError> {
         let f = g.facts();
+        // CR 101.2: a second ban for the rest of the game that says the same to the same player adds
+        // nothing, from whichever object, and no row of the table ever frees again. Only a ban has such
+        // a row (`SHIELD_BODY_ENDS`), and it reads neither its source nor that one's controller.
+        let said = |x: &Shield| (x.recipient, x.rider, x.source_filter, x.flags, x.expires());
+        if sh.expires() == shield_dur::STATIC && sh.flags & shield_flag::BODY != 0 {
+            let stands = crate::marks::used_rows(f.shields_free, f.shields.len())
+                .filter_map(|k| f.shields.get(k))
+                .any(|x| said(x) == said(sh));
+            if stands {
+                return Ok(());
+            }
+        }
         let staged = self.work.staged.get(..self.staged).unwrap_or(&[]);
-        let row = (0..f.shields.len())
-            .find(|&k| {
-                let free = f
-                    .shields_free
-                    .get(k / 32)
-                    .is_some_and(|w| w & (1 << (k % 32)) != 0);
-                let used = staged
-                    .iter()
-                    .any(|e| e.event_kind() == Some(K::ShieldAdd) && e.c() as usize == k);
-                free && !used
-            })
-            .ok_or(ExecError::Staging(pc))?;
+        let row = (0..f.shields.len()).find(|&k| {
+            let free = f
+                .shields_free
+                .get(k / 32)
+                .is_some_and(|w| w & (1 << (k % 32)) != 0);
+            let used = staged.iter().any(|e| {
+                matches!(e.event_kind(), Some(K::ShieldAdd | K::ShieldEnd)) && e.c() as usize == k
+            });
+            free && !used
+        });
+        let row = match row {
+            Some(row) => row,
+            None => match self.reclaim_resolved_spell(&f, pc)? {
+                Some(row) => row,
+                None => return Ok(()),
+            },
+        };
         let at = self.payload;
         let dst = self
             .work
@@ -281,4 +324,52 @@ impl Exec<'_> {
         self.payload += SHIELD_WORDS;
         Ok(())
     }
+
+    /// When every shield row is in use, frees one that says where a spell goes as it resolves
+    /// (`body_resolves`) whose spell is no longer there (CR 400.7, 608.2n), staging `ShieldEnd`
+    /// before the caller's `ShieldAdd` of the same row. Returns `Err(ExecError::Staging(pc))` when
+    /// every row is still live, and `Ok(None)` only for the wrong engine that drops the new row.
+    #[cold]
+    #[inline(never)]
+    fn reclaim_resolved_spell(
+        &mut self,
+        f: &Facts<'_>,
+        pc: u16,
+    ) -> Result<Option<usize>, ExecError> {
+        let prog = self.work.derive.prog;
+        let staged = self.work.staged.get(..self.staged).unwrap_or(&[]);
+        let row = (0..f.shields.len())
+            .find(|&k| {
+                let used = f
+                    .shields_free
+                    .get(k / 32)
+                    .is_some_and(|w| w & (1 << (k % 32)) == 0);
+                let named = staged.iter().any(|e| {
+                    matches!(
+                        e.event_kind(),
+                        Some(K::ShieldAdd | K::ShieldEnd | K::ShieldUse)
+                    ) && e.c() as usize == k
+                });
+                used && !named && over(prog, f, k)
+            })
+            .ok_or(ExecError::Staging(pc))?;
+        // Engine point (CR 614.1a, wrong): the row of a gone spell stays, so no room is made.
+        if gx_state::mutant::on("resolved-spell-row-stays") {
+            return Ok(None);
+        }
+        self.stage(Event::new(K::ShieldEnd, 0).with_c(row as u32), pc)?;
+        Ok(Some(row))
+    }
+}
+
+/// Whether shield row `k` says where one spell goes as it resolves (`body_resolves`) and that
+/// spell no longer exists, so the row has nothing left to do (CR 400.7, 608.2n).
+#[cold]
+#[inline(never)]
+fn over(prog: &dyn Program, f: &Facts<'_>, k: usize) -> bool {
+    f.shields.get(k).is_some_and(|sh| {
+        sh.recipient >= SEAT_LIMIT
+            && gx_state::store::resolve(f.slots, ObjRef::from_u32(sh.recipient)).is_none()
+            && gx_view::repl_index::body_resolves(prog, sh)
+    })
 }

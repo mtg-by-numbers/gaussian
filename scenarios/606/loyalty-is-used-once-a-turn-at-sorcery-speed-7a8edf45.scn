@@ -32,3 +32,4 @@ p4 pass
 life p1 39
 count p1 hand 1
 counter @c1 loyalty 4
+not-offered activate @c1 0

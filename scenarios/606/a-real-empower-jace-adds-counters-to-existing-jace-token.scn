@@ -1,0 +1,44 @@
+# CR 606.3 (ruling 2026-08-21): casting a second empower-Jace instant while you already
+# control a Jace planeswalker token adds counters to the existing token rather than creating
+# a second one; activating a Jace loyalty ability once during an opponent's turn still
+# prevents activating it a second time that turn.
+scenario a-real-empower-jace-adds-counters-to-existing-jace-token
+cites 606.3
+source cr-rule 606.3
+seats 4
+format commander
+def "MachInst" oracle 89bd056d-8f5b-4d0e-b80a-58a984e21100
+def "JaceWalker" oracle 4126bab7-6a2a-43b2-ba65-77299f9bb8cf
+[setup]
+card p1 hand "MachInst" as @i1
+card p1 hand "MachInst" as @i2
+card p1 battlefield "JaceWalker" counter loyalty 4 as @jace
+mana p1 {4}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+[actions]
+p1 cast @i1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @i2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Activate @jace +1: Draw a card; afterwards @jace cannot be activated a second time this turn.
+p1 activate @jace ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+tokens p1 1 planeswalker
+counter @jace loyalty 5
+count p1 hand 1
+not-offered activate @jace 0

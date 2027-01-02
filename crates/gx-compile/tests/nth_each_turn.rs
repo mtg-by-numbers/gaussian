@@ -413,7 +413,7 @@ fn the_real_nth_event_cards_compile_and_the_refused_one_stays_refused() {
         println!("nth_each_turn: SKIP: {}", ogram::ABSENT);
         return;
     };
-    const OK: [&str; 12] = [
+    const OK: [&str; 14] = [
         "12712419-a2a9-483d-a65a-2b727ae404ae",
         "a984db23-40ea-428d-829f-e944267280f8",
         "df7abfb0-21df-4359-be81-0f3c09e1425e",
@@ -426,20 +426,17 @@ fn the_real_nth_event_cards_compile_and_the_refused_one_stays_refused() {
         "9b0abb58-4e2c-45dc-99b1-61a4cb79354b",
         "5401439c-4068-4490-8d53-8ffd0026dd7d",
         "be3dd4f6-794d-4bce-b71e-4b3477d5d388",
+        // One count for all players (CR 603.2).
+        "7b175a33-a05c-49fa-802a-36f7013c892a",
+        "d83bb32d-f409-421a-9d93-bd7ea3240b47",
     ];
-    // "The first noncreature spell of a turn" is not told from "each player's first" (CR 603.2).
-    const NO: [&str; 1] = ["7b175a33-a05c-49fa-802a-36f7013c892a"];
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let schema = Schema::new(&rel.schema).expect("schema");
     let st = Subtypes::default();
-    let (mut ok, mut no, mut compiled) = (0, 0, 0);
+    let (mut ok, mut compiled) = (0, 0);
     rel.faces(|f, _| {
         let id = f.oracle_id.as_str();
-        if NO.contains(&id) {
-            no += 1;
-            let r = lower::judge(&schema, f);
-            assert!(r.is_err(), "{id}: refused");
-        } else if OK.contains(&id) {
+        if OK.contains(&id) {
             ok += 1;
             // A prepare or a modal layout refuses by its own layout, never by
             // the count.
@@ -453,8 +450,8 @@ fn the_real_nth_event_cards_compile_and_the_refused_one_stays_refused() {
         }
     })
     .expect("faces decode");
-    assert!(ok >= OK.len() && no == 1, "every card is in the release");
-    assert!(compiled >= 9, "{compiled} of {} compile", OK.len());
+    assert!(ok >= OK.len(), "every card is in the release");
+    assert!(compiled >= 11, "{compiled} of {} compile", OK.len());
 }
 
 /// CR 119.3, 603.2: a first loss of life counts the life-lost tally of the
@@ -588,6 +585,13 @@ fn a_count_beside_whose_turn_it_is_and_a_count_from_the_second_on() {
     assert_eq!(row.members[0].tally_id(), Some(tally::watch_local(0)));
     assert_eq!(row.watches.len(), 1);
 
+    // CR 603.2: "of a turn" is the sum of every seat's row.
+    let of_turn = row_of(TriggerEvent::NthOfTurn(cast(), 2)).expect("compiles");
+    let each = row_of(TriggerEvent::NthEachTurn(cast(), 2)).expect("compiles");
+    let id = each.cond.tally_id().expect("a tally row");
+    assert_eq!(of_turn.cond.tally_id(), Some(id | gx_prog::spell::tally::EVERY_SEAT));
+    let drawn = TriggerEvent::NthOfTurn(Box::new(TriggerEvent::Draws(you)), 2);
+    assert_eq!(row_of(drawn).err().as_deref(), Some("engine:nth of a turn"));
     let later = row_of(TriggerEvent::FromNthEachTurn(cast(), 2)).expect("compiles");
     assert_eq!(later.cond.kind, cond::TALLY_NTH);
     assert_eq!((later.cond.cmp, later.cond.value), (cmp::GE, 2));
@@ -605,7 +609,7 @@ fn a_first_batch_each_turn_counts_batches() {
     let discards = TriggerEvent::Discarded {
         players: PlayerSet::One(PlayerRef::You),
         cards: Filter::Any,
-        cycled: false,
+        cycled: false, by_player: false,
     };
     let yard = |whose| TriggerEvent::ZoneChange {
         from: None,
@@ -631,4 +635,70 @@ fn a_first_batch_each_turn_counts_batches() {
         row_of(first(yard(Relation::Opponent))).err().as_deref(),
         Some("engine:first time each turn of a batch")
     );
+}
+
+/// CR 603.2, 122.6: "for the first time each turn" of counters put on a permanent asks for no earlier note of
+/// that kind of counter on it, and has no once-each-turn mark. Who puts them and other kinds are refused.
+#[test]
+fn the_first_counters_on_a_permanent_compile_to_what_is_noted_on_it() {
+    use gx_ir::effect::Counter;
+    use gx_ir::filter::Filter;
+    use gx_prog::spell::{DONE_THIS_TURN, GOT_CHARGE, GOT_COUNTER, GOT_PLUS_ONE};
+    let first = |counter, by| {
+        let ev = TriggerEvent::CountersPut {
+            objects: Filter::Any,
+            counter,
+            by,
+        };
+        row_of(TriggerEvent::NthEachTurn(Box::new(ev), 1))
+    };
+    for (counter, bit) in [
+        (None, GOT_COUNTER),
+        (Some(Counter::PlusOne), GOT_PLUS_ONE),
+        (Some(Counter::Charge), GOT_CHARGE),
+    ] {
+        let row = first(counter, None).expect("compiles");
+        assert_eq!(row.this & (this::ONCE_EACH_TURN | this::BATCH), 0, "{counter:?}");
+        assert_eq!(row.cond.link_id(), Some(DONE_THIS_TURN));
+        assert_eq!(row.cond.value, bit as i16);
+    }
+    let err = |r: Result<_, String>| r.map(|_| ()).expect_err("refused");
+    let you = Some(PlayerSet::One(PlayerRef::You));
+    assert_eq!(err(first(None, you)), "engine:first counters of a player");
+    let minus = first(Some(Counter::MinusOne), None);
+    assert_eq!(err(minus), "engine:first counters of another kind");
+}
+
+/// "You may cast the first creature spell you cast each turn as though it had flash" is the rule for creature
+/// spells while its controller has cast none this turn (CR 601.3e); the second one refuses by name.
+#[test]
+fn flash_for_the_first_spell_is_a_rule_under_a_count() {
+    use gx_ir::change::Change;
+    use gx_ir::filter::Filter;
+    use gx_ir::statics::{Scope, StaticAbility};
+    use gx_prog::player_rule::{gate, kind};
+    let face = |n: u8| {
+        let first = Filter::NthCast(Box::new(Filter::Type(CardType::Creature)), n);
+        let rule = StaticAbility {
+            scope: Scope::Players(PlayerSet::One(PlayerRef::You)),
+            changes: vec![Change::FlashFor(Box::new(first))],
+            cond: None,
+        };
+        let card = Card {
+            types: vec![CardType::Enchantment],
+            abilities: vec![Ability::Static(rule)],
+            ..Card::default()
+        };
+        layout::compile(&card, &Subtypes::default())
+    };
+    let row = face(1).expect("compiles");
+    let [r] = row.player_rules.as_slice() else {
+        panic!("one rule");
+    };
+    assert_eq!((r.what(), gate::index(r.n)), (kind::FLASH_FOR, Some(0)));
+    let (c, _) = row.repl_conds[0];
+    assert_eq!((c.kind, c.value), (cond::TURN_HISTORY, 0));
+    assert_eq!(c.tally_id(), Some(tally::watch_local(0)));
+    assert_eq!(row.cost_mods.watches.len(), 1);
+    assert_eq!(face(2).err().as_deref(), Some("engine:nth spell cast"));
 }

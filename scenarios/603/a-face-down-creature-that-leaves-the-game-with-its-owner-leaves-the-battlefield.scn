@@ -1,0 +1,28 @@
+# CR 603.6c, 800.4a, 708.9: p1 controls a face-down creature that p2 owns. As p2 leaves the game it leaves the
+# battlefield, and "whenever another creature you control leaves the battlefield" (21ad3d41) hears it.
+scenario a-face-down-creature-that-leaves-the-game-with-its-owner-leaves-the-battlefield
+cites 603.6c
+source cr-rule 603.6c
+seats 4
+format commander
+tag multiplayer oracle trigger
+def "Guard" oracle 21ad3d41-54e9-48f9-b150-be65f52ae464
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Guard" as @g
+card p2 battlefield "Bear" as @b controller p1 face-down
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 concede
+
+[expect]
+decision p3 priority main1
+count p1 stack 1

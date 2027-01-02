@@ -1,0 +1,51 @@
+# Four seats. p2's spell (4457ed35-7c10-48c8-9776-456485fdf070) targets p1, who controls a real creature (6933a7bf-10ed-46c8-a49c-ce200bce3eea) with no Aura: p1 draws one card. p1's own
+# spell that targets the creature draws none.
+scenario a-real-creature-that-is-not-enchanted-draws-one-as-its-player-is-targeted
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Rayne" oracle 6933a7bf-10ed-46c8-a49c-ce200bce3eea
+def "Card Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Card Bounce" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+
+[setup]
+card p1 battlefield "Card Rayne" as @w
+card p2 hand "Card Bolt" as @k
+card p1 hand "Card Bounce" as @o
+mana p2 {R}
+mana p1 {U}
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @k target p1
+
+[expect]
+stack 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose yes
+
+[expect]
+stack 1
+count p1 hand 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @o target @w
+
+[expect]
+stack 2
+count p1 hand 1

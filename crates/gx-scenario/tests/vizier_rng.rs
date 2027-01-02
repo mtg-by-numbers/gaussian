@@ -72,7 +72,7 @@ fn default_core_engine_still_exhausts_on_empty_tape() {
     let Refusal::Refused(msg) = err else {
         panic!("expected refusal, got {err:?}");
     };
-    assert!(msg.contains("Exhausted"), "unexpected refusal: {msg}");
+    assert!(msg.contains("no `tape shuffle` is left"), "unexpected refusal: {msg}");
 }
 
 #[test]

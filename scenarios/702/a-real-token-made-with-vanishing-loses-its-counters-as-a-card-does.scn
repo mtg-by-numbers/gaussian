@@ -1,0 +1,54 @@
+# The first chapter of a Saga (39068bf1) makes a token with vanishing 3: it enters with three time counters, and loses one in
+# its controller's upkeep (CR 702.63a). Damage that would be dealt to it is prevented.
+scenario a-real-token-made-with-vanishing-loses-its-counters-as-a-card-does
+cites 702.63a
+source cr-rule 702.63a
+seats 4
+format commander
+tag saga token vanishing prevention oracle multiplayer
+def "Stand-in Saga" oracle 39068bf1-cae4-4ac9-82ef-4e81bf59446e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Saga" as @saga
+card p2 battlefield "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p4 main2
+priority p4
+
+[actions]
+p4 op ADD_COUNTERS @saga lore 1
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+tokens p1 1 creature
+token @tok "1/1 Human"
+now-counter @tok time 3
+
+[actions]
+p4 op DEAL_DAMAGE @bear @tok 3
+
+[expect]
+zone @tok battlefield
+damage @tok 0
+
+[actions]
+p4 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+now-counter @tok time 2
+zone @tok battlefield

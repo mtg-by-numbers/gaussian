@@ -107,11 +107,81 @@ where
     }
     if watched {
         super::tally_watch_attack(g, d, pcx.prog, (ev.a, now.times > 1), pre);
+        watch_defenders(g, d, pcx.prog, ev.a, pre);
     }
     if read {
         tally(g, d, ev.a, pre);
     }
     Ok(())
+}
+
+/// Records `edge::ATTACKED_DEFENDERS` (a per-seat bitmask of defending seats whose player or
+/// planeswalker `obj` was declared against; never a battle, CR 508.1, 508.4).
+#[cold]
+#[inline(never)]
+fn watch_defenders<G: EmitStore>(
+    g: &mut G,
+    d: &G::Derived,
+    prog: &dyn gx_view::derive::Program,
+    obj: u32,
+    pre: &mut Pre<'_>,
+) where
+    G::Derived: Buffer,
+{
+    use gx_prog::spell::tally::{MAX_WATCHES, WATCH_FROM};
+    let watches = prog.history_watches();
+    if !watches
+        .iter()
+        .take(MAX_WATCHES)
+        .any(|w| w.edge == edge::ATTACKED_DEFENDERS)
+    {
+        return;
+    }
+    let Some(si) = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(obj)) else {
+        return;
+    };
+    let Some(e) = chars::get(&d.view(), usize::from(si)) else {
+        return;
+    };
+    let by = e.controller();
+    let r = g.regions();
+    let n = crate::control::combat::rows(r.combat).min(r.combatants.len());
+    let Some(target) = r
+        .combatants
+        .get(..n)
+        .and_then(|cs| {
+            cs.iter()
+                .find(|c| c.obj == obj && c.flags & combat_role::MASK == combat_role::ATTACKER)
+        })
+        .map(|c| c.declared_target)
+    else {
+        return;
+    };
+    let def = if target < crate::exec::SEAT_LIMIT {
+        Some(target as u8)
+    } else if let Some(tsi) = gx_state::store::resolve(r.slots, ObjRef::from_u32(target))
+        && let Some(te) = chars::get(&d.view(), usize::from(tsi))
+    {
+        let pw = chars::types(&te) & crate::control::combat::ty::PLANESWALKER != 0;
+        pw.then_some(te.controller())
+    } else {
+        None
+    };
+    let Some(s) = def.filter(|&s| s < 8 && s != by) else {
+        return;
+    };
+    let bit = 1u16 << s;
+    for (k, w) in watches.iter().enumerate().take(MAX_WATCHES) {
+        if w.edge == edge::ATTACKED_DEFENDERS {
+            let stored = r
+                .history
+                .get(usize::from(by))
+                .and_then(|h| h.get(usize::from(WATCH_FROM) + k))
+                .copied()
+                .unwrap_or(0);
+            pre.watched_bit(by, k, stored, bit);
+        }
+    }
 }
 
 /// The flags (`gx_prog::spell::tally::attack_flag`) of the watches the attacker `obj` passes as

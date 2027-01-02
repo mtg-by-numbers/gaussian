@@ -1,0 +1,81 @@
+# CR 301.5, 611.3a: a real {3} Equipment (Oracle id
+# e366afb3-c447-4bde-b358-41c8568142d5) with Equip {3} grants +2/+0, first
+# strike, vigilance, trample, and haste. Equip is not offered on the opponent's
+# turn beside an activatable land; on its controller's main phase equipping a
+# summoning-sick 2/2 makes it a 4/2 that attacks immediately without tapping,
+# kills a 2/2 blocker in the first-strike damage step without taking damage,
+# and tramples excess damage to the defending player.
+scenario real-equip-pump-four-keywords-e366afb3
+cites 701.3 611.3a
+source cr-rule 701.3
+seats 2
+format duel
+tag oracle equipment equip combat keywords
+def "Stand-in Blade" oracle e366afb3-c447-4bde-b358-41c8568142d5
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Blade" as @eq
+card p1 battlefield "Stand-in Bear" as @ally sick
+card p1 battlefield "Stand-in Bear" as @ally2
+card p1 battlefield "Stand-in Meadow" as @m1
+card p1 battlefield "Stand-in Meadow" as @m2
+card p1 battlefield "Stand-in Meadow" as @m3
+card p2 battlefield "Stand-in Bear" as @blocker
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {3}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @eq target @ally
+p1 pass
+p2 pass
+
+[expect]
+attached @eq @ally
+power @ally 4
+toughness @ally 2
+has-keyword @ally first-strike
+has-keyword @ally vigilance
+has-keyword @ally trample
+has-keyword @ally haste
+
+[actions]
+# Summoning-sick creature attacks via haste, stays untapped via vigilance,
+# kills blocker in first-strike step and tramples 1 excess damage to p2.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @ally p2
+p1 attack done
+
+[expect]
+attacking @ally
+untapped @ally
+
+[actions]
+p1 pass
+p2 pass
+p2 block @blocker @ally
+p1 pass
+p2 pass
+p1 choose 3
+
+[expect]
+zone @blocker graveyard
+zone @ally battlefield
+damage @ally 0
+life p2 19
+
+[actions]
+# On opponent's turn with 3 untapped Meadows, Equip {3} is sorcery-only
+# (not offered beside mana ability @m1).
+p1 pass-to p2 main1
+p2 pass
+
+[expect]
+offered activate @m1
+not-offered activate @eq

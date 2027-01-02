@@ -14,12 +14,12 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::derive::{Buffer, Source};
 
-use gx_prog::op::Opcode;
+use gx_prog::op::{Arg, Opcode};
 use gx_state::event::{Event, EventKind as K, verify};
 
 use gx_view::repl_index;
 
-use super::super::{Exec, ExecError, FLAGS_AT, LEFT_AT, derive_err, each};
+use super::super::{Exec, ExecError, FLAGS_AT, LEFT_AT, derive_err, each, live};
 use super::At;
 use crate::replace;
 
@@ -140,7 +140,7 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
-        if departed(g, x) || departed(g, y) {
+        if departed(g, x) || departed(g, y) || exchange_ignored() {
             return Ok(());
         }
         let (lx, ly) = {
@@ -157,21 +157,8 @@ impl Exec<'_> {
             Event::gain_life(0, lo, n, source),
             Event::lose_life(0, hi, n, source),
         );
-        // A view stall is a counted `Capacity::View` stall (D5, #481).
-        let pcx = &mut self.work.derive;
-        repl_index::refresh_only(&*g, d, &pcx.prog, &mut pcx.work).map_err(derive_err(pc))?;
-        let idx = repl_index::read(&*d).map_err(derive_err(pc))?;
-        let ch = d.view();
-        for ev in [&gain, &lose] {
-            let cand = replace::probe(g, pcx.prog, &idx, &ch, ev, &repl_index::EMPTY, &[]);
-            // Engine point (CR 119.7, 119.8): wrong, a half the "can't" stops
-            // leaves the other half to happen.
-            if !repl_index::is_empty(&cand)
-                && replace::narrow(&idx, &cand).1
-                && !gx_state::mutant::on("exchange-half-happens")
-            {
-                return Ok(());
-            }
+        if self.life_barred(g, d, &[gain, lose], pc)? {
+            return Ok(());
         }
         self.stage(gain, pc)?;
         // Engine point `exchange-life-higher-keeps` (CR 701.12c).
@@ -179,6 +166,88 @@ impl Exec<'_> {
             return Ok(());
         }
         self.stage(lose, pc)
+    }
+
+    /// Whether a "can't gain life" or "can't lose life" effect stops one of `evs`, the changes of life
+    /// of one exchange (CR 119.7, 119.8, 701.12a).
+    fn life_barred<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        evs: &[Event],
+        pc: u16,
+    ) -> Result<bool, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        // A view stall is a counted `Capacity::View` stall (D5, #481).
+        let pcx = &mut self.work.derive;
+        repl_index::refresh_only(&*g, d, &pcx.prog, &mut pcx.work).map_err(derive_err(pc))?;
+        let idx = repl_index::read(&*d).map_err(derive_err(pc))?;
+        let ch = d.view();
+        for ev in evs {
+            let cand = replace::probe(g, pcx.prog, &idx, &ch, ev, &repl_index::EMPTY, &[]);
+            // Engine point (CR 119.7, 119.8): wrong, a half the "can't" stops
+            // leaves the other half to happen.
+            if !repl_index::is_empty(&cand)
+                && replace::narrow(&idx, &cand).1
+                && !gx_state::mutant::on("exchange-half-happens")
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// `EXCHANGE_LIFE` of a seat and a permanent (CR 701.12g): the seat's total becomes the power or
+    /// the toughness, by a gain or a loss, and the named register says whether the exchange is made;
+    /// the routine then sets the size to the old total. Nothing where the permanent has left (CR
+    /// 701.12a) or the total can't change so.
+    pub(in crate::exec) fn exchange_life_for<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        routine: &super::Routine<'_>,
+        ins: &gx_prog::op::Instr,
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let (op, [a, b, c]) = (ins.op, ins.args);
+        let (done, toughness) = gx_prog::op::life_for::unpack(Self::imm(c));
+        let done = Arg::Reg(done);
+        self.set(done, 0);
+        let (Some(s), Some(o)) = (self.val(routine, a, pc, op)?, self.val(routine, b, pc, op)?)
+        else {
+            return Ok(());
+        };
+        let s = Self::seat(g, s, pc, op)?;
+        self.pull_chars(g, d, pc)?;
+        let bf = gx_state::zone::battlefield(g.regions().n);
+        let there = live(g, o)
+            .filter(|&si| g.regions().slots.get(si).is_some_and(|x| x.zone == bf))
+            .and_then(|si| gx_view::chars::get(&d.view(), si));
+        let Some(e) = there.filter(|_| !departed(g, s) && !exchange_ignored()) else {
+            return Ok(());
+        };
+        let to = i64::from(gx_view::chars::size_of(&e, toughness));
+        let life = (g.regions().seats.get(usize::from(s))).map_or(0, |t| i64::from(t.life));
+        let source = self.ctx_of(gx_prog::op::Ctx::Source);
+        let n = u32::try_from((to - life).unsigned_abs()).unwrap_or(u32::MAX);
+        let ev = if to > life {
+            Event::gain_life(0, s, n, source)
+        } else {
+            Event::lose_life(0, s, n, source)
+        };
+        if n != 0 && self.life_barred(g, d, &[ev], pc)? {
+            return Ok(());
+        }
+        self.set(done, 1);
+        if n != 0 {
+            self.stage(ev, pc)?;
+        }
+        Ok(())
     }
 
     /// `LOSE_GAME` (CR 104.3, 800.4a; #423): the seat's `SeatLeaves` (cause
@@ -241,16 +310,11 @@ impl Exec<'_> {
             &repl_index::EMPTY,
             &[],
         );
-        if !repl_index::is_empty(&cand) {
-            if replace::narrow(&idx, &cand).1 {
-                // CR 101.2, 614.17c: the seat can't lose; nothing happens.
-                return Ok(());
-            }
-            // An "instead" replacement of a loss would need the departure
-            // to wait for its choice; none exists today (only "can't"
-            // entries carry `qual::LOST`), so it fails loudly here rather
-            // than commit half a departure.
-            return Err(ExecError::Unsupported(Opcode::LoseGame));
+        // CR 614.6: what replaces the loss is found again when the batch is written, and a loss that never
+        // happens leaves only the bit to clear (`control::leave::leave_rest`).
+        if !repl_index::is_empty(&cand) && replace::narrow(&idx, &cand).1 {
+            // CR 101.2, 614.17c: the seat can't lose; nothing happens.
+            return Ok(());
         }
         // One `TailOwed` 1 per batch: an earlier `LOSE_GAME` of it may have
         // staged it.
@@ -309,4 +373,9 @@ fn win_mask<G: EmitStore + ?Sized>(g: &mut G, s: u8) -> u32 {
         return 0;
     }
     1 << s
+}
+
+/// Engine point (CR 701.12, 701.12c): wrong, no exchange of a life total is done.
+fn exchange_ignored() -> bool {
+    gx_state::mutant::on("exchange-life-ignored")
 }

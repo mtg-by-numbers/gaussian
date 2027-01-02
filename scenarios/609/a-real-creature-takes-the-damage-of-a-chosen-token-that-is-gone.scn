@@ -1,0 +1,46 @@
+# A token is sacrificed for its own ability and has ceased to exist. It is chosen as a source of damage, and the damage
+# that ability deals is dealt to the creature with the effect instead (CR 609.7a, 113.7a, 614.9).
+scenario a-real-creature-takes-the-damage-of-a-chosen-token-that-is-gone
+cites 609.7a
+source cr-rule 609.7a
+seats 4
+format commander
+tag choose source damage replace token oracle
+def "Card B" oracle 7efd5d62-6da2-428a-98e3-5b842f668656
+def "Card A" oracle a1ed2274-7774-4c65-a95b-28ae5e225994
+
+[setup]
+card p1 battlefield "Card B" as @bomb token
+card p2 battlefield "Card A" as @star
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @bomb target p2
+p1 pass
+p2 activate @star
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stale @bomb
+decision p2 choose
+offered choose @bomb
+offered choose @star
+
+[actions]
+p2 choose @bomb
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+life p2 40

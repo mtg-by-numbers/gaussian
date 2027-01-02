@@ -1,0 +1,71 @@
+# Four seats. CR 603.3, 613.1b (ruling 2025-06-06): a real 3/3 legendary Scout
+# (Oracle id f267fb54-1881-464c-81af-9e03c3f3b41d) triggers on entry to gain
+# control of target opponent's creature until end of turn, untapping it and
+# granting lifelink and haste, and creates a Treasure whenever an opponent
+# gains control of a permanent from its controller. Stealing p2's tapped Bear,
+# attacking p3 gains 2 life from lifelink, and at end of turn returning control
+# to p2 creates a Treasure token.
+scenario real-std-etb-steal-untap-lifelink-return-treasure-f267fb54-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger enters control lifelink haste treasure multiplayer
+def "Stand-in Scout" oracle f267fb54-1881-464c-81af-9e03c3f3b41d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Scout" as @sct
+card p1 battlefield "Stand-in Bear" as @ally tapped
+card p2 battlefield "Stand-in Bear" as @foe tapped
+mana p1 {3}{R}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sct
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered target @foe
+not-offered target @ally
+not-offered target @sct
+
+[actions]
+p1 choose target @foe
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @foe p1
+untapped @foe
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @foe p3
+p1 pass-to p1 main2
+
+[expect]
+life p1 42
+life p3 38
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+controller @foe p2
+token @tr "Treasure"

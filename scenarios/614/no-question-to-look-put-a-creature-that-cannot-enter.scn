@@ -1,0 +1,59 @@
+# A look-and-put choice (SEARCH with SEARCH_LOOK, Oracle id 06f42f49-32f0-413b-8437-b8efa4d647c2)
+# leaves out creature cards in the library while 753cb2b2-24ce-484f-a2d0-be6fd2c67ebd keeps them
+# from entering: the land card is offered and enters while the creature card goes to hand, and
+# when only a creature card is among the looked-at cards nothing is asked (CR 608.2d, 101.2,
+# 614.17).
+scenario no-question-to-look-put-a-creature-that-cannot-enter
+cites 614.17 101.2
+source cr-rule 608.2d
+seats 2
+format duel
+tag oracle
+def "Stand-in Ultimatum" oracle 06f42f49-32f0-413b-8437-b8efa4d647c2
+def "Cage" oracle 753cb2b2-24ce-484f-a2d0-be6fd2c67ebd
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+autopay
+card p1 hand "Stand-in Ultimatum" as @u1
+card p1 hand "Stand-in Ultimatum" as @u2
+card p2 battlefield "Cage"
+mana p1 {G}{G}{G}{G}{U}{U}{U}{U}{U}{U}{R}{R}{R}{R}
+card p1 library "Moss Bear" as @b1
+card p1 library "Stand-in Wood" as @w
+card p1 library "Growth" x 3
+card p1 library "Moss Bear" as @b2
+card p1 library "Growth" x 4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @u1
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @w
+not-offered choose @b1
+
+[actions]
+p1 choose @w
+
+[expect]
+zone @w battlefield
+zone @b1 hand
+decision p1 priority main1
+
+[actions]
+p1 cast @u2
+p1 pass
+p2 pass
+
+[expect]
+zone @b2 hand
+decision p1 priority main1

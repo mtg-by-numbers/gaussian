@@ -1,0 +1,60 @@
+# p1 and p3 each have a Dean (6e1aa07a) and p2's creature would die. One of the two exiles it, and p2, who controls it, says which (CR 616.1): it is
+# p3's, so p3 and not p1 is asked to pay for a token.
+scenario of-two-real-deans-the-dying-creatures-player-says-whose-exile-is-applied
+cites 616.1
+source cr-rule 616.1
+seats 4
+format commander
+tag replace exile oracle multiplayer
+def "Vein Dean" oracle 6e1aa07a-5d9b-4daf-8dc4-c1717360855f
+def "Kill Word" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Black Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+autopay
+card p1 battlefield "Vein Dean" as @d
+card p3 battlefield "Vein Dean" as @e
+card p1 battlefield "Black Land" x 5
+card p3 battlefield "Black Land" x 2
+card p1 hand "Kill Word" as @k
+card p2 battlefield "Moss Bear" as @a
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @k target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @e
+
+[expect]
+zone @a exile
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose yes
+
+[expect]
+tokens p3 1 creature
+tokens p1 0

@@ -1,0 +1,53 @@
+# CR 608.2h, 707.10: The real spell (Oracle id fe1a9af0) counters a spell if no mana was spent to cast it. The copy of a spell was not cast, so no mana was
+# spent on it; the spell it copies was paid for and resolves.
+scenario a-real-counter-counters-a-copy-that-was-not-cast
+cites 608.2h 707.10
+source cr-rule 608.2h
+seats 4
+format commander
+tag counter mana spent copy oracle multiplayer
+def "Stand-in Den" oracle b0aaa4b1-5188-43a6-997d-7a9b2ad452bc
+def "Stand-in Twin" oracle 8f878efc-850f-43d2-a6fe-5ea8d1dd5afb
+def "Stand-in Voider" oracle fe1a9af0-1774-4d54-b59f-f42dc8afcbe9
+
+[setup]
+card p1 hand "Stand-in Den" as @d
+card p1 hand "Stand-in Twin" as @t
+card p2 hand "Stand-in Voider" as @v
+await-spell-copy @copy @d
+mana p1 {G}{U}{U}
+mana p2 {U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @d
+p1 cast @t target @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @v target @copy
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @v graveyard
+count p1 stack 1
+count p2 hand 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature

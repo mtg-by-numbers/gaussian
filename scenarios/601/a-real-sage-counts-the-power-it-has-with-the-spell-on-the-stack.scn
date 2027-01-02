@@ -1,0 +1,39 @@
+# A real creature (Oracle id a9ab17ce-ba07-4ce8-99f9-9c4c633957f7) with power 1 holds a blade that
+# gives +1/+1 for each card in its controller's hand. With two cards there its power is 3; as the
+# {5} instant is cast it is 2, so the instant costs {3}. The mana cost of the instant is what it
+# was.
+scenario a-real-sage-counts-the-power-it-has-with-the-spell-on-the-stack
+cites 601.2f 208.1
+source cr-rule 601.2f
+seats 4
+format commander
+tag static oracle multiplayer
+def "Evidence Stand-in" oracle a9ab17ce-ba07-4ce8-99f9-9c4c633957f7
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Plain Banishing" oracle 5cf18398-9552-415e-a61f-2c149e35ec3d
+def "Hand Blade" oracle e95e100e-4886-4bde-825c-017e878ac825
+
+[setup]
+card p1 battlefield "Evidence Stand-in" as @sage
+card p1 battlefield "Hand Blade" attached @sage as @blade
+card p1 hand "Plain Banishing" as @spell
+card p1 hand "Plain Forest" as @land
+mana p1 {C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+stats @sage 3 4
+castable @spell
+
+[actions]
+p1 cast @spell target @blade
+
+[expect]
+stats @sage 2 3
+zone @spell stack
+pool p1 0

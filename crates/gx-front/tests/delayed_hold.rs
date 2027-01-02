@@ -481,3 +481,79 @@ fn search_put_and_zone_put_delayed_triggers_hold_what_entered() {
     };
     assert_eq!(d2.hold, Some(ObjSet::Created(0)), "{:?}", body2.effects);
 }
+
+/// The top card of the library exiled face down with result 0.
+const EXILE_TOP: &str = r#"{"kind":"Effect","args":{"result":0,"operation":{"kind":"Move","args":{
+    "destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceDown"}},
+    "objects":{"kind":"Take","args":{"count":{"kind":"Constant","args":1},"from":"Top",
+    "objects":{"kind":"Zone","args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{
+    "players":{"kind":"One","args":{"kind":"AbilityController"}},"zone":"Library"}}}}}},"qualifiers":[]}}}}"#;
+
+/// CR 603.7c, 400.7: what a move of the top card made is kept under an id of its own, and the
+/// delayed trigger holds that set. "It" of a move of two cards names no one object and refuses.
+#[test]
+fn the_kept_set_of_a_move_of_one_card_is_held() {
+    let body = |top: &str| {
+        let ins = [top.to_owned(), delayed(YOU, &[put(&result(0))])];
+        match ability::ability(&triggered(OTHER_DIES, &ins))? {
+            Ability::Triggered { body, .. } => Ok::<_, String>(body.effects),
+            other => Err(format!("{other:?}")),
+        }
+    };
+    let got = body(EXILE_TOP).expect("lowers");
+    let [Effect::Kept(id, _), Effect::DelayedTrigger(d)] = got.as_slice() else {
+        panic!("{got:?}");
+    };
+    assert_eq!(d.hold, Some(ObjSet::Moved(*id)));
+    assert!(is_held_move(&d.body.effects), "{d:?}");
+    // CR 603.4: "if it was not played, put it into the graveyard" is a condition of the trigger.
+    let unplayed = format!(
+        r#"{{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"Move","args":{{"destination":{{
+        "OwnersGraveyard":{{"counters":[],"states":[]}}}},"objects":{{"kind":"InZone","args":{{
+        "objects":{{"kind":"One","args":{}}},"zone":"Exile"}}}},"qualifiers":[]}}}}}}}}"#,
+        result(0)
+    );
+    let ins = |last: &str| [EXILE_TOP.to_owned(), delayed(ANY, &[last.to_owned()])];
+    let to_hand = unplayed.replace("OwnersGraveyard", "OwnersHand");
+    let asks = |last: &str| match ability::ability(&triggered(OTHER_DIES, &ins(last))) {
+        Ok(Ability::Triggered { body, .. }) => match body.effects.last() {
+            Some(Effect::DelayedTrigger(d)) => matches!(d.body.effects[0], Effect::Intervening(_)),
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    };
+    assert!(asks(&unplayed) && !asks(&to_hand));
+    let two = EXILE_TOP.replace(r#""kind":"Constant","args":1"#, r#""kind":"Constant","args":2"#);
+    assert_ne!(two, EXILE_TOP);
+    let refused = body(&two);
+    assert!(refused.is_err(), "{refused:?}");
+}
+
+/// CR 603.7c: "when you lose control of that permanent, unattach it": the trigger follows the
+/// target, and its body names the event's object. A body that names another target refuses.
+#[test]
+fn the_followed_target_is_the_events_object_in_the_body() {
+    let lose = |slot: u32| {
+        format!(
+            r#"{{"kind":"Effect","args":{{"result":4294967292,"operation":{{"kind":"CreateDelayedTrigger","args":{{
+            "body":{{"instructions":[{{"kind":"Effect","args":{{"result":4294967293,"operation":{{"kind":"Keyword",
+            "args":{{"action":{{"Unattach":{{"object":{{"kind":"Target","args":{{"index":0,"slot":{slot}}}}}}}}},
+            "actor":{YOU}}}}}}}}}]}},"event":{{"Player":{{"event":"LosesControl","objects":{{"kind":"SameObject",
+            "args":{{"kind":"Target","args":{{"index":0,"slot":0}}}}}},"players":{YOU}}}}},
+            "expires":null,"intervening_if":null,"start":"Immediately"}}}}}}}}"#
+        )
+    };
+    let of = |slot| match ability::ability(&spell(true, &[lose(slot)]))? {
+        Ability::Spell(body) => Ok::<_, String>(body.effects),
+        other => Err(format!("{other:?}")),
+    };
+    let got = of(0).expect("lowers");
+    let Some(Effect::DelayedTrigger(d)) = got.last() else {
+        panic!("{got:?}");
+    };
+    assert_eq!((d.subject, &d.hold), (Some(gx_ir::ability::Followed::Target(0)), &None));
+    let text = format!("{:?}", d.body.effects);
+    assert!(text.contains("Event") && !text.contains("Target("), "{text}");
+    let other = of(1);
+    assert!(other.is_err(), "{other:?}");
+}

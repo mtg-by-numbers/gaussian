@@ -1,0 +1,25 @@
+# 474f0675-4088-4f77-8081-f9ed7d492837 with one other of its name in the graveyard: two others are needed,
+# so the ability can't be activated.
+scenario a-real-card-with-one-other-of-its-name-cannot-be-exiled-for-its-cost
+cites 118.3 602.2b
+source cr-rule 118.3
+seats 4
+format duel
+tag activate cost graveyard oracle multiplayer
+def "Stand-in Call" oracle 474f0675-4088-4f77-8081-f9ed7d492837
+def "Stand-in Red" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 graveyard "Stand-in Call" as @a
+card p1 graveyard "Stand-in Call" as @b
+card p1 graveyard "Stand-in Red" as @z
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @a
+not-offered activate @b

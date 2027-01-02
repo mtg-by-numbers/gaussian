@@ -1,0 +1,107 @@
+# Four seats. CR 603.3 (ruling 2024-02-02): a real black-green enchantment
+# (Oracle id d75b2b8e-05c9-47da-b359-a867256d78ea) triggers whenever one or
+# more creature cards leave its controller's graveyard to create a 0/1 Plant
+# token and put a +1/+1 counter on each controlled Plant. Exiling two creature
+# cards at once triggers it only once (making one 1/2 Plant); then returning a
+# third creature card triggers it again, creating a second Plant and growing
+# them to 2/3 and 1/2.
+scenario real-std-creatures-leave-gy-batch-plant-d75b2b8e-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger batch leave-graveyard token counter multiplayer
+def "Stand-in Ench" oracle d75b2b8e-05c9-47da-b359-a867256d78ea
+def "Stand-in Specter" oracle caff40b1-28d1-4ef6-90d1-51a1dc06cbcd
+def "Stand-in Cleric" oracle c1111228-ef88-4b64-91e0-66ee32a1f5e4
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Ench" as @ench
+card p1 hand "Stand-in Specter" as @spec
+card p1 hand "Stand-in Cleric" as @cleric
+card p1 graveyard "Stand-in Bear" as @g1
+card p1 graveyard "Stand-in Bear" as @g2
+card p1 graveyard "Stand-in Bear" as @g3
+mana p1 {7}{B}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spec
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @g1
+p1 choose @g2
+p1 choose done
+
+[expect]
+zone @g1 exile
+zone @g2 exile
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @pl1 "1/2 Plant"
+counter @pl1 +1/+1 1
+power @pl1 1
+toughness @pl1 2
+count p1 battlefield 3
+
+[actions]
+p1 cast @cleric
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @g3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g3 battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @pl2 "1/2 Plant"
+counter @pl1 +1/+1 2
+power @pl1 2
+toughness @pl1 3
+counter @pl2 +1/+1 1
+power @pl2 1
+toughness @pl2 2

@@ -16,7 +16,7 @@ use gx_prog::filter::{Filter, MAX_WORDS, sig};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op as Instr;
 use gx_prog::spell::{On, Spell, Trigger, seat, this};
-use gx_state::event::emit::{CREATE_TOKEN, ability_group, ability_group_word_offset, pflag};
+use gx_state::event::emit::{CREATE_TOKEN, ability_group, ability_group_word_offset, pflag, trig_put};
 use gx_state::event::{
     EmitStore, Event, EventKind as K, emit, next_batch, open_mark, rollback, stack_word,
 };
@@ -41,12 +41,14 @@ const WATCH_COUNT_SUM: u16 = 20; // enchantment: batch dies -> gain count*10 + s
 const WATCH_SUM_WITH_SELF: u16 = 21; // 4/4 creature: batch dies -> gain self.power*100 + sum(power)
 const WATCH_ENTERS: u16 = 22; // enchantment: batch enters -> +1/+1 counter on each entering
 const WATCH_DAMAGE_SELF: u16 = 23; // enchantment: batch dies -> each dying member deals 2 to controller
+const WATCH_ENTERS_ASK: u16 = 24; // enchantment: batch enters -> each entering member deals 2 to controller
 const DECK: [u16; 30] = [FILL; 30];
 
 const RT_COUNT_SUM: u16 = 101;
 const RT_SUM_WITH_SELF: u16 = 102;
 const RT_ENTERS: u16 = 103;
 const RT_DAMAGE_SELF: u16 = 104;
+const RT_ENTERS_ASK: u16 = 105;
 
 struct Book {
     count_sum: [Instr; 12],
@@ -122,6 +124,12 @@ impl Book {
                 1,
             ),
             RT_DAMAGE_SELF => (On::Die, Filter::ANY, self.damage_self.as_slice(), 1),
+            RT_ENTERS_ASK => (
+                On::Enter,
+                creature_filter.with_reads(),
+                self.damage_self.as_slice(),
+                1,
+            ),
             _ => return None,
         };
         Some(Trigger {
@@ -145,7 +153,7 @@ impl Program for Book {
         let (types, power, toughness) = match card {
             VOLE => (CREATURE, 2, 2),
             STAG => (CREATURE, 3, 3),
-            WATCH_COUNT_SUM | WATCH_ENTERS | WATCH_DAMAGE_SELF => (ENCHANTMENT, 0, 0),
+            WATCH_COUNT_SUM | WATCH_ENTERS | WATCH_ENTERS_ASK | WATCH_DAMAGE_SELF => (ENCHANTMENT, 0, 0),
             WATCH_SUM_WITH_SELF => (CREATURE, 4, 4),
             _ => return Face::default(),
         };
@@ -178,6 +186,7 @@ impl Program for Book {
             WATCH_SUM_WITH_SELF => self.trig_of(RT_SUM_WITH_SELF),
             WATCH_ENTERS => self.trig_of(RT_ENTERS),
             WATCH_DAMAGE_SELF => self.trig_of(RT_DAMAGE_SELF),
+            WATCH_ENTERS_ASK => self.trig_of(RT_ENTERS_ASK),
             _ => None,
         }
     }
@@ -189,7 +198,7 @@ impl Program for Book {
     fn trigger_batch(&self, routine: u16) -> bool {
         matches!(
             routine,
-            RT_COUNT_SUM | RT_SUM_WITH_SELF | RT_ENTERS | RT_DAMAGE_SELF
+            RT_COUNT_SUM | RT_SUM_WITH_SELF | RT_ENTERS | RT_ENTERS_ASK | RT_DAMAGE_SELF
         )
     }
 }
@@ -655,7 +664,7 @@ fn a_live_batch_trigger_acts_on_entering_members() {
     assert_eq!(w.pools_empty(), (true, true, true));
 }
 
-/// Three triggers wait for the same creatures, which leave at once (CR 603.2c, 608.2h): each creature
+/// Three triggers that ask what their creatures were wait for the same ones, which leave at once (CR 603.2c, 608.2h): each creature
 /// is known once for them all, more than the 64 captured before the batch too, each trigger keeps every
 /// one of them, and undo gives back every byte. 81 that entered this turn are more than the pool of extra
 /// facts holds: a counted stall that writes nothing.
@@ -667,7 +676,7 @@ fn members_that_leave_at_once_count_once_for_all_triggers() {
         let mut w = World::<Undo, ()>::new(9, &book, ());
         let (s0, _) = w.main1();
         for _ in 0..3 {
-            w.spawn(s0, WATCH_ENTERS, bf, false);
+            w.spawn(s0, WATCH_ENTERS_ASK, bf, false);
         }
         let yard = zone::graveyard(usize::from(s0));
         let cards: Vec<ObjRef> = (0..n).map(|_| w.spawn(s0, VOLE, yard, false)).collect();
@@ -838,4 +847,42 @@ fn grouped_trigger_rollback_and_full_replay_are_byte_equal() {
     let mut rd = Box::new(Dv::ZERO);
     verify_into(&w2.log, &*w2.g, &mut *replayed, &mut *rd)
         .expect("full replay matches live store byte-for-byte");
+}
+
+/// CR 603.2c, 701.17a: the cards of a later batch of one event are added to the amount of the trigger that
+/// waits, which stays where it is. Undo and the replay of the log restore each byte.
+#[test]
+fn more_of_an_event_is_added_to_a_waiting_trigger_undone_and_replayed() {
+    let book = Book::new();
+    let bf = zone::battlefield(n4::N);
+    let mut base = Box::new(St::EMPTY);
+    base.set_rng(&Xoshiro256::from_seed(9));
+    let mut w = World::<Full, Rec>::new(9, &book, Rec::new(*base));
+    let (s0, s1) = w.main1();
+    w.spawn(s0, WATCH_COUNT_SUM, bf, false);
+    let a = w.spawn(s1, VOLE, bf, false);
+    w.destroy_all(&[a]).expect("a creature dies");
+    let (row, before) = w.first_pending();
+    let more = Event::new(K::TriggerPut, before.batch)
+        .with_cause(trig_put::MORE)
+        .with_b(81)
+        .with_c(row as u32);
+
+    let snap = *w.g;
+    let mark = open_mark::<Full, Rec, St>(&mut *w.g, &w.log).unwrap();
+    emit::<Full, Rec, St>(&mut *w.g, &mut *w.d, &mut w.log, &more, &[]).expect("more");
+    let (at, after) = w.first_pending();
+    assert_eq!((at, w.pending_count()), (row, 1), "the trigger waits on");
+    assert_eq!(after.amount, before.amount + 81);
+    let mut keeps = [Event::ZERO; 16];
+    rollback::<Full, Rec, St>(&mut *w.g, &mut *w.d, &mut w.log, mark, &mut keeps, &[]).unwrap();
+    assert!(*w.g == snap, "undo of the cards added");
+
+    emit::<Full, Rec, St>(&mut *w.g, &mut *w.d, &mut w.log, &more, &[]).expect("more again");
+    assert_eq!(w.first_pending().1.amount, before.amount + 81);
+    let dec = w.put_pending_on_stack();
+    let _ = w.drain_stack(dec);
+    let mut replayed = Box::new(St::EMPTY);
+    let mut rd = Box::new(Dv::ZERO);
+    verify_into(&w.log, &*w.g, &mut *replayed, &mut *rd).expect("replay of the cards added");
 }

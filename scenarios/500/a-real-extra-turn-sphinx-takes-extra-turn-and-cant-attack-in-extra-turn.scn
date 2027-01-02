@@ -1,0 +1,65 @@
+# CR 500.7, 508.1c: a creature that grants an extra turn on combat damage to a player and cannot attack during
+# extra turns attacks normally on turn 1, takes the extra turn, cannot attack during the extra turn, and can
+# attack again on the controller's next normal turn.
+scenario a-real-extra-turn-sphinx-takes-extra-turn-and-cant-attack-in-extra-turn
+cites 500.1
+source cr-rule 500.1
+seats 4
+format commander
+tag combat trigger turn oracle multiplayer
+def "Extra Sphinx" oracle b6b91ea7-a22c-4835-8c62-3360b0fd3a8b
+
+[setup]
+card p1 battlefield "Extra Sphinx" as @med
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+# Normal turn: @med attacks p2 and deals 4 combat damage, queuing an extra turn for p1.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @med p2
+p1 pass-to p1 main2
+
+[expect]
+life p2 36
+decision p1 priority
+
+[actions]
+# Advance to p1's extra turn begin-combat.
+p1 pass-to p1 begin-combat
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+# Pass out of begin-combat: since @med is p1's only creature and cannot attack during extra turns,
+# declare-attackers skips directly to end-combat priority (no declare-attackers decision).
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority attackers
+life p2 36
+
+[actions]
+# Advance past the extra turn and opponents' turns to p1's next normal turn: @med can attack again.
+p1 pass-to p2 main1
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @med p2
+p1 pass-to p1 main2
+
+[expect]
+life p2 32

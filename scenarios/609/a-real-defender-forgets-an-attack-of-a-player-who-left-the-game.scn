@@ -1,0 +1,58 @@
+# p2 and p3 attack p1 in their turns, and p2 leaves the game (CR 800.4a). In p1's turn a real creature with defender (Oracle
+# id 0903b941) can attack p3 alone (CR 508.6, 609.4): nobody attacks a player who has left.
+scenario a-real-defender-forgets-an-attack-of-a-player-who-left-the-game
+cites 609.4 508.6 800.4
+source cr-rule 609.4
+seats 4
+format commander
+tag combat oracle multiplayer history
+def "Stand-in Gate" oracle 0903b941-82f1-4d3e-9717-29ab7d0c8cef
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Walker" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Stand-in Gate" as @gate
+card p2 battlefield "Stand-in Bear" as @b2
+card p3 battlefield "Stand-in Bear" as @b3
+card p2 battlefield "Stand-in Walker" as @w2 counter loyalty 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @b2 p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 block done
+p2 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack @b3 p1
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p1 block done
+p3 pass-to p3 main2
+p2 concede
+p3 pass-to p1 begin-combat
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers
+offered attack @gate p3
+not-offered attack @gate p2
+not-offered attack @gate p4

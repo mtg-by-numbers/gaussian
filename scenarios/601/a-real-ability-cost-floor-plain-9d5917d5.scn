@@ -1,0 +1,38 @@
+# CR 602.2b, 601.2f: the artifact ability of {1} costs {1} less, but the floor
+# of one mana keeps it at {1}; with exactly {1} it is offered and gains 2 life.
+scenario a-real-ability-cost-floor-plain-9d5917d5
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag oracle activate cost reduce floor artifact multiplayer
+def "Stand-in 9d5917d5" oracle 9d5917d5-4fb3-4f37-9278-e08c1f73aae5
+def "Stand-in Campfire" oracle 011ff7a5-6bce-4784-a19b-e74f7b49b8f1
+
+[setup]
+card p1 battlefield "Stand-in 9d5917d5" as @forensic
+card p1 battlefield "Stand-in Campfire" as @camp
+mana p1 {1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority main1
+offered activate @camp 0
+
+[actions]
+p1 activate @camp ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42
+tapped @camp
+pool p1 0
+zone @camp battlefield

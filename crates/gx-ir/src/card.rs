@@ -46,6 +46,28 @@ pub enum Layout {
     /// A normal card with bestow (CR 702.103a): face 0 the card, face 1 the
     /// bestowed Aura (702.103b).
     Bestow = 14,
+    /// A normal card with mutate (CR 702.140a): face 0 the card, face 1 the
+    /// mutating creature spell.
+    Mutate = 15,
+}
+
+impl Layout {
+    /// Whether the faces after the first are printed on the card with names of their
+    /// own (CR 709.4a, 710.1b, 712.6, 716.1, 721.1, 723.1). A prototype, a bestowed
+    /// Aura and a mutating creature spell are the card itself, and a meld card's other face is another card's back.
+    pub const fn names_other_faces(self) -> bool {
+        matches!(
+            self,
+            Self::Split
+                | Self::Flip
+                | Self::Transforming
+                | Self::Modal
+                | Self::Adventure
+                | Self::Omen
+                | Self::Prepare
+                | Self::Room
+        )
+    }
 }
 
 /// One lowered face.
@@ -72,6 +94,24 @@ pub struct Card {
     /// records none for the abilities past it: such an ability is linked as
     /// the whole face is. Appended by owner decision 12-15 (#4923).
     pub paragraphs: Vec<u8>,
+    /// The lights of an Attraction's column that are lit, number `n` at bit `n - 1`
+    /// (CR 718.1); 0 for a card with no such column.
+    pub lights: u8,
+    /// The stickers of a sticker sheet (CR 123.2), which is no card of a deck; `None` for a card.
+    pub stickers: Option<Stickers>,
+}
+
+/// A sticker sheet (CR 123.2). Its stickers are numbered in one order: three names, three of art (which
+/// nothing about them tells apart), two abilities, two of a power and toughness. What sticker 6 or
+/// one after it does to the object it is on is the static ability `abilities[number - 6]` of its [`Card`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Stickers {
+    /// The word on each name sticker (CR 123.6).
+    pub names: [String; 3],
+    /// The ticket cost of each sticker from 6 on (CR 123.3c); names and art have none.
+    pub tickets: [u8; 4],
+    /// The power and the toughness on stickers 8 and 9 (CR 123.8), as their static abilities set them.
+    pub sizes: [[u8; 2]; 2],
 }
 
 impl Card {
@@ -109,5 +149,6 @@ mod tests {
         assert_eq!(Layout::Prepare as u8, 12);
         assert_eq!(Layout::Room as u8, 13);
         assert_eq!(Layout::Bestow as u8, 14);
+        assert_eq!(Layout::Mutate as u8, 15);
     }
 }

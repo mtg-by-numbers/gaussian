@@ -46,6 +46,19 @@ impl CopyExcepts {
         self.0.iter().any(|t| t.given[0] != Given::None)
     }
 
+    /// The ids of `t`, whose keywords the copy has under a condition, with them and, the next one, without
+    /// (`gx_prog::enter::copy::TESTED`, CR 707.9f). Never shared: the two stay side by side.
+    fn tested(&mut self, mut t: CopyExcept) -> Result<u16, String> {
+        t.flags &= !copy::flag::IF_CREATURE;
+        let bare = CopyExcept {
+            add_keywords: 0,
+            ..t
+        };
+        let id = self.id(&mut BTreeMap::new(), t)?;
+        self.id(&mut BTreeMap::new(), bare)?;
+        Ok(id)
+    }
+
     fn id(&mut self, seen: &mut BTreeMap<CopyExcept, u16>, t: CopyExcept) -> Result<u16, String> {
         if let Some(&id) = seen.get(&t) {
             return Ok(id);
@@ -106,9 +119,7 @@ fn given(card: u16, ops: impl Iterator<Item = COp>) -> Result<[Given; copy::GIVE
     for (i, op) in ops.enumerate() {
         let g = match op {
             COp::GrantTrigger(k) => super::trigger_routine(card, k).map(Given::Trigger),
-            COp::GrantActivated(k) => {
-                Some(Given::Activated(super::ABILITIES + card * 8 + u16::from(k)))
-            }
+            COp::GrantActivated(k) => super::ability_routine(card, k).map(Given::Activated),
             _ => None,
         };
         *out.get_mut(i)
@@ -122,7 +133,7 @@ fn given(card: u16, ops: impl Iterator<Item = COp>) -> Result<[Given; copy::GIVE
 /// a "when you do" part of an ability (CR 603.12) the one ability whose `REFLEX` puts it. `None` when two do.
 fn this_of_triggers(r: &gx_compile::layout::Row, card: u16) -> Vec<Option<Given>> {
     let trigger = |i: usize| super::trigger_routine(card, i as u8).map(Given::Trigger);
-    let activated = |i: usize| Some(Given::Activated(super::ABILITIES + card * 8 + i as u16));
+    let activated = |i: usize| super::ability_routine(card, i as u8).map(Given::Activated);
     let mut out: Vec<_> = (0..r.triggers.len()).map(trigger).collect();
     let mut put = vec![0usize; out.len()];
     let e = &r.effects;
@@ -252,11 +263,19 @@ pub fn link(rows: &mut [Row], backs: &mut [Row], names: &mut Names) -> Result<Co
                 ex.name = names.id(&name);
             }
             ex.given = given(card, r.enter.copy_given.drain(..))?;
-            let id = t.id(&mut seen, ex)?;
+            if let Some(COp::GrantTrigger(k)) = r.enter.copy_then.take() {
+                ex.then = super::trigger_routine(card, k)
+                    .ok_or("a copy's \"when you do\" has no routine")?;
+            }
+            let id = match ex.flags & copy::flag::IF_CREATURE {
+                0 => t.id(&mut seen, ex)?,
+                _ => t.tested(ex)?,
+            };
             if let Some(c) = &mut r.enter.copy {
                 c.value |= (id << gx_prog::enter::copy::TEMPLATE) as i16;
             }
         }
+        link_becomes(&mut r.enter, &mut t, &mut seen)?;
         let this = this_of_triggers(r, card);
         let e = &r.effects;
         patch(
@@ -273,7 +292,7 @@ pub fn link(rows: &mut [Row], backs: &mut [Row], names: &mut Names) -> Result<Co
                     &mut a.ops,
                     card,
                     e.abilities.get(i),
-                    Some(Given::Activated(super::ABILITIES + card * 8 + i as u16)),
+                    super::ability_routine(card, i as u8).map(Given::Activated),
                 ),
                 &mut a.copy_excepts,
                 &mut a.copy_names,
@@ -299,4 +318,21 @@ pub fn link(rows: &mut [Row], backs: &mut [Row], names: &mut Names) -> Result<Co
         }
     }
     Ok(t)
+}
+
+/// Links copiable entry-choice templates (`Rows::becomes` and `turned_up`; CR 614.1c, 708.11).
+fn link_becomes(
+    enter: &mut gx_compile::enter::Rows,
+    t: &mut CopyExcepts,
+    seen: &mut BTreeMap<CopyExcept, u16>,
+) -> Result<(), String> {
+    for (i, ex) in enter.becomes.drain(..).enumerate() {
+        if let Some(slot) = enter.becomes_ids.get_mut(i) {
+            *slot = t.id(seen, ex)?;
+        }
+    }
+    if let Some(up) = enter.turned_up.as_deref_mut() {
+        link_becomes(up, t, seen)?;
+    }
+    Ok(())
 }

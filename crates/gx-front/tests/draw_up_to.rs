@@ -5,7 +5,7 @@ gx_alloc::install!();
 
 use gx_front::json::parse;
 use gx_front::lower::index::Index;
-use gx_front::lower::{self};
+use gx_front::lower;
 use gx_front::ogram::{self, FaceRec, Release};
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;

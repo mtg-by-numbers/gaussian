@@ -1,7 +1,7 @@
 # Four seats. A real sorcery (Oracle id 5d03188b-fbc4-4e16-9fe6-db98dbdb7f68) looks at the top
-# five cards, here the last two of the library. Its controller picks an Aura that enchants
+# five cards, here the last two of the library. One is an Aura that enchants
 # creatures (Oracle id 5f5e0b10-c8cf-450c-bfd3-bcb0528ec330) and no creature is on the
-# battlefield, so the Aura stays in the library (CR 303.4g). It was not put onto the battlefield,
+# battlefield, so it could not enter and is no choice (CR 303.4g, 608.2d). It was not put onto the battlefield,
 # so it is one of the rest: both cards are put on the bottom in a random order (CR 608.2c), here
 # with the other card above it.
 scenario a-real-aura-looked-at-with-nothing-to-enchant-goes-under-with-the-rest
@@ -37,9 +37,9 @@ p4 pass
 [expect]
 decision p1 choose
 offered choose @b
+not-offered choose @a
 
 [actions]
-p1 choose @a
 p1 choose done
 
 [expect]

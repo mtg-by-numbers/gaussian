@@ -1,0 +1,56 @@
+# A real creature (Oracle id f1a76cca) for {1}{G} gives a Kavu -1/+1 until end of turn, a creature of every
+# type too, not another one.
+scenario a-real-creature-reshapes-a-kavu
+cites 113.3b
+source cr-rule 113.3b
+seats 4
+format commander
+tag activate target layers oracle
+def "Stand-in Source" oracle f1a76cca-829a-4576-a560-f1af34b80b87
+def "Stand-in Shifter" oracle 338f0ab6-f744-4e5a-a358-05e71b93758d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+card p2 battlefield "Stand-in Shifter" as @h
+card p2 battlefield "Stand-in Bear" as @b
+mana p1 {G}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @x 0
+
+[actions]
+p1 activate @x ability 0
+
+[expect]
+offered target @h
+offered target @x
+not-offered target @b
+
+[actions]
+p1 choose target @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @h 1 3
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+stats @h 2 2

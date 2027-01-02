@@ -1,13 +1,16 @@
 //! `gx-core::act::entering::picks`: what the pick list of a permanent that enters offers: the creatures
-//! devour may sacrifice (CR 702.82a) and the cards amplify may reveal (CR 702.38a).
+//! devour may sacrifice (CR 702.82a), or the permanents of its quality (CR 702.82c), and the cards amplify may reveal (CR 702.38a).
 //!
 //! The list itself is a frame (`control::replace::entry::devour`). A created token whose list would
 //! be empty is not asked at all ([`pass`]): each question suspends the whole batch, and many tokens
 //! with nothing to pick would do so one after the other within one answer.
 
+use gx_prog::enter::Entry;
+use gx_prog::filter::{Filter, FilterCx};
 use gx_prog::subtype_kinds::ty;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::ObjRef;
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d06_layers::ChEntry;
 use gx_state::zone::{self, status};
 use gx_view::ce::part::Program;
@@ -33,20 +36,42 @@ pub(crate) struct Offer {
     seat: u8,
     /// What a revealed card must share a creature type with (CR 614.12, 702.38a).
     mine: Option<ChEntry>,
+    /// What devour sacrifices when that isn't creatures (CR 702.82c).
+    of: Option<Filter>,
     /// The slots of the objects the batch moves already.
     moving: [u64; SLOT_WORDS / 2],
 }
 
 impl Offer {
-    /// The list of mark `link` of `seat`, for the object that enters as `mine`.
-    pub(crate) const fn new(link: u16, seat: u8, mine: Option<ChEntry>) -> Self {
-        let moving = [0; SLOT_WORDS / 2];
+    /// The list of mark `link` of `seat`, for the object that enters as `mine`; `e` is the entry of its face.
+    pub(crate) fn new(link: u16, seat: u8, mine: Option<ChEntry>, e: Option<&Entry>) -> Self {
+        // Engine point (CR 702.82c): wrong, any devour sacrifices creatures.
+        let creatures = gx_state::mutant::on("devour-quality-is-creatures");
+        let of = e.and_then(Entry::devours).filter(|_| !creatures);
         Self {
             link,
             seat,
             mine,
-            moving,
+            of: of.map(|c| c.filter),
+            moving: [0; SLOT_WORDS / 2],
         }
+    }
+
+    /// Whether devour sacrifices the permanent `s` with the characteristics `e` for what it is.
+    fn devoured(&self, prog: &dyn Program, (s, i): (&Slot, usize), e: &ChEntry) -> bool {
+        let Some(f) = &self.of else {
+            return chars::types(e) & ty::CREATURE != 0;
+        };
+        let me = ObjRef {
+            slot: i as u16,
+            incarnation: s.incarnation,
+        };
+        let cx = FilterCx {
+            controller: self.seat,
+            ..FilterCx::EMPTY
+        };
+        let c = chars::candidate(prog, e, me.to_u32(), f, Some(s));
+        gx_prog::filter::test(f, &c, &cx)
     }
 
     /// Leaves out what staged row `ev` moves: a card that enters in the same batch (CR 702.38a), or
@@ -61,7 +86,7 @@ impl Offer {
     }
 
     /// Whether the object in slot `i` may be picked.
-    pub(crate) fn takes<G: EmitStore + ?Sized>(
+    pub(crate) fn takes<G: EmitStore + Source + ?Sized>(
         &self,
         g: &mut G,
         (prog, ch): (&dyn Program, &View<'_>),
@@ -74,13 +99,14 @@ impl Offer {
         let free = (self.moving.get(i / 64)).is_some_and(|w| w >> (i % 64) & 1 == 0);
         if self.link == AMPLIFY_LINK {
             return s.zone == zone::hand(usize::from(self.seat))
+                && !zone::no_card(s, r.n)
                 && free
                 && self.mine.as_ref().is_some_and(|m| shares(prog, m, &e));
         }
         s.zone == zone::battlefield(r.n)
             && s.status & status::PHASED_OUT == 0
-            && chars::types(&e) & ty::CREATURE != 0
             && e.controller() == self.seat
+            && self.devoured(prog, (s, i), &e)
             // Engine point (CR 614.13a): wrong, a creature is chosen for two permanents.
             && (free || gx_state::mutant::on("devour-takes-a-creature-twice"))
     }
@@ -89,7 +115,7 @@ impl Offer {
 /// What the pick list of the mark at row `at` of `rows` compares a card with: the permanent the mark is for, as
 /// it would exist on the battlefield (CR 614.12, 702.38a), so with the exceptions of what it copies (CR 707.9b)
 /// and the effects it meets there.
-pub(crate) fn entering<G: EmitStore + ?Sized>(
+pub(crate) fn entering<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     (prog, ch): (&dyn Program, &View<'_>),
     rows: &[Event],
@@ -140,9 +166,10 @@ where
         };
         pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
         let ch = d.view();
-        let full = super::late::spare(pcx.prog, rows, at) == Some(0);
+        let full = super::late::spare((pcx.prog, g.regions().patches), rows, at) == Some(0);
         let mine = entering(g, (pcx.prog, &ch), rows.rows(), i - 1);
-        let mut offer = Offer::new(link, super::create_owner(&ev), mine);
+        let entry = super::own::create_entry((pcx.prog, g.regions().patches), rows.rows(), &ev);
+        let mut offer = Offer::new(link, super::own::create_ctl(&ev), mine, entry.as_ref());
         rows.rows().iter().for_each(|r| offer.staged(r));
         if full || !(0..g.regions().slots.len()).any(|s| offer.takes(g, (pcx.prog, &ch), s)) {
             settle(rows, i - 1, (0, 0));
@@ -154,7 +181,7 @@ where
 
 /// The most picks the list of the mark at row `row` takes: each is one row more, and a batch holds
 /// `crate::replace::MAX_ROWS`.
-pub(crate) fn most(prog: &dyn Program, rows: &Rows<'_>, row: usize) -> u8 {
+pub(crate) fn most(prog: super::copying::Texts<'_>, rows: &Rows<'_>, row: usize) -> u8 {
     let left = super::late::spare(prog, rows, row).unwrap_or(0);
     left.min(usize::from(MAX_PICKS)) as u8
 }
@@ -187,7 +214,7 @@ pub(crate) fn plus_row(rows: &Rows<'_>, (mark_at, me): (usize, u32)) -> Option<u
 /// Sets the entering permanent's +1/+1 counter row after mark row `mark_at` (the one the staging held,
 /// merged with its other +1/+1 counters) to `earned` in place of that one counter; a row left
 /// with none is dropped.
-fn set_counters(rows: &mut Rows<'_>, (mark_at, me): (usize, u32), earned: u32) {
+pub(crate) fn set_counters(rows: &mut Rows<'_>, (mark_at, me): (usize, u32), earned: u32) {
     let plus = u32::from(gx_view::sba_cand::counter::PLUS_ONE);
     let found = plus_row(rows, (mark_at, me));
     let Some((i, c)) = found.and_then(|i| Some((i, rows.rows().get(i).copied()?))) else {

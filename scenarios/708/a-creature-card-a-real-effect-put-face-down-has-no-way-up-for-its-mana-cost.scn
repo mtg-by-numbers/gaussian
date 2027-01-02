@@ -1,0 +1,34 @@
+# A creature card without morph comes back face down as what the effect says it is. It was not manifested or cloaked, so
+# its controller, who has the mana, can't turn it face up (CR 708.3, 708.7, 701.40b, 701.58b).
+scenario a-creature-card-a-real-effect-put-face-down-has-no-way-up-for-its-mana-cost
+cites 708.3
+source cr-rule 708.3
+seats 4
+format commander
+tag face-down oracle multiplayer
+def "Green Lord" oracle 1fa20b05-cc06-4fb7-ae76-677a29e2185a
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Green Lord" as @r
+card p1 battlefield "Bear" as @a
+mana p1 {1}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+decision p1 priority main1
+face-down @a
+not-playable @a up

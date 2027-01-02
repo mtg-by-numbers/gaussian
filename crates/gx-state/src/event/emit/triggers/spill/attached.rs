@@ -15,8 +15,13 @@ use crate::store::d10_combat::{BlockPair, Combatant};
 /// (`lki_spill_kind::ATTACHED`, three object words each). A host with more
 /// is kept cut short ([`CUT`]); only a reader of the record stalls.
 pub const MAX_ATTACHED: usize = 6;
-/// Most blocked attackers one departure keeps (same cap as [`MAX_ATTACHED`]).
+/// Most blocked attackers one departed blocker keeps (same cap as [`MAX_ATTACHED`]). Of a departed
+/// attacker's blockers there is no such cap: as many as the pool has entries for, and a full pool is
+/// the capacity stall `Pool`.
 pub const MAX_BLOCKING: usize = MAX_ATTACHED;
+
+/// The status bits of a creature that fights: one that leaves with neither pays one test.
+pub const FIGHTS: u16 = zone::status::BLOCKING | zone::status::ATTACKING;
 
 /// Object words one `ATTACHED` entry holds.
 const ATT_PER_ENTRY: usize = 3;
@@ -38,11 +43,35 @@ pub fn lki_row_attached(l: &Lki, spill: &[LkiSpill]) -> ([u32; MAX_ATTACHED], us
     read_words(l, spill, lki_spill_kind::ATTACHED)
 }
 
-pub(super) fn read_words(
+/// The object words of the entries of `kind` LKI row `l` holds, in order, however many.
+pub(super) fn row_objs<'a>(
     l: &Lki,
-    spill: &[LkiSpill],
+    spill: &'a [LkiSpill],
     kind: u8,
-) -> ([u32; MAX_ATTACHED], usize, bool) {
+) -> impl Iterator<Item = u32> + use<'a> {
+    let (mut at, mut steps) = (chain_head(l), 0usize);
+    core::iter::from_fn(move || {
+        let e = spill
+            .get(usize::from(at))
+            .filter(|_| steps <= spill.len())?;
+        at = e.next;
+        steps += 1;
+        let n = usize::from(e.count & !CUT) * usize::from(e.kind == kind);
+        Some(e.items.as_chunks::<2>().0.iter().take(n))
+    })
+    .flatten()
+    .map(|p| u32::from(p[0]) | u32::from(p[1]) << 16)
+}
+
+/// Most object words one departure keeps in entries of `kind`.
+pub(super) fn most(kind: u8) -> usize {
+    match kind {
+        lki_spill_kind::BLOCKED_BY => usize::MAX,
+        _ => MAX_BLOCKING,
+    }
+}
+
+fn read_words(l: &Lki, spill: &[LkiSpill], kind: u8) -> ([u32; MAX_ATTACHED], usize, bool) {
     let mut cut = false;
     let mut out = [0u32; MAX_ATTACHED];
     let mut n = 0usize;
@@ -99,6 +128,16 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok(())
     }
 
+    /// Whether LKI row `row` keeps for `obj` the objects that are attached to it now.
+    #[cold]
+    pub(in crate::event::emit) fn keeps_its_attached(&self, row: usize, obj: u32) -> bool {
+        let (now, n) = self.attached_of(obj);
+        self.lki_used(row).is_some_and(|l| {
+            let was = row_objs(l, self.lki_spill, lki_spill_kind::ATTACHED);
+            was.eq(now.iter().take(n).copied())
+        })
+    }
+
     /// The objects attached to `obj`, as `ObjRef` words, and how many.
     fn attached_of(&self, obj: u32) -> ([u32; MAX_ATTACHED], usize) {
         let mut out = [0u32; MAX_ATTACHED];
@@ -132,97 +171,67 @@ impl<B: MarkOps> Regions<'_, B> {
         let (words, total) = self.attached_of(s.host);
         let cut = s.natt > MAX_ATTACHED as u8;
         s.natt = 0;
-        self.take_obj_entries(
-            s,
-            head,
-            lki_spill_kind::ATTACHED,
-            words.get(..total).unwrap_or(&[]),
-            cut,
-        )
+        let mut kept = words.iter().take(total).copied();
+        self.take_objs(s, head, lki_spill_kind::ATTACHED, |_| kept.next(), cut)
     }
 
-    /// Chains `kind` entries holding `kept` (3 `ObjRef` words each) after `head`.
-    pub(super) fn take_obj_entries(
+    /// Chains `kind` entries of the object words `next` gives after `head`, the last marked when the
+    /// record is `cut` short; returns the chain's head.
+    pub(super) fn take_objs(
         &mut self,
         s: &mut Spills,
         head: u16,
         kind: u8,
-        kept: &[u32],
+        next: impl FnMut(&Self) -> Option<u32>,
         cut: bool,
     ) -> u16 {
-        let (mut first, mut prev, mut steps) = (head, head, 0usize);
-        while let Some(e) = self
-            .lki_spill
-            .get(usize::from(prev))
-            .filter(|e| prev != END && e.next != END && steps < self.lki_spill.len())
-        {
-            prev = e.next;
-            steps += 1;
-        }
-        for (i, chunk) in kept.chunks(ATT_PER_ENTRY).enumerate() {
-            let id = self.spill_pop(s);
-            let mut items = [0u16; 6];
-            for (pair, w) in items.as_chunks_mut::<2>().0.iter_mut().zip(chunk) {
-                *pair = [*w as u16, (*w >> 16) as u16];
-            }
-            let last = cut && (i + 1) * ATT_PER_ENTRY >= kept.len();
-            if let Some(e) = self.lki_spill.get_mut(usize::from(id)) {
-                *e = LkiSpill {
-                    next: END,
-                    kind,
-                    count: chunk.len() as u8 | if last { CUT } else { 0 },
-                    items,
-                };
-            }
-            if prev == END {
-                first = id;
-            } else if let Some(e) = self.lki_spill.get_mut(usize::from(prev)) {
-                e.next = id;
-            }
-            prev = id;
+        let first = self.chain_words(s, head, kind, next);
+        let last = self.spill_last(first);
+        if cut && let Some(e) = self.lki_spill.get_mut(usize::from(last)) {
+            e.count |= CUT;
         }
         first
     }
 
-    /// Plans `BLOCKING` spill entries for departing blocker `obj` (CR 509.1h, 608.2h).
+    /// Plans the entries of a creature that departs from a combat: a blocker's `BLOCKING` ones, and
+    /// an attacker's `BLOCKED_BY` ones only when some ability of the game `asks` (CR 509.1h, 608.2h,
+    /// 603.10a). Without one an attacker pays the one test every creature does.
     #[inline]
-    pub(in crate::event::emit) fn spills_blocking(&mut self, s: &mut Spills, obj: u32) {
-        let blk = crate::store::resolve(self.slots, ObjRef::from_u32(obj))
+    pub(in crate::event::emit) fn spills_blocking(&mut self, s: &mut Spills, obj: u32, asks: bool) {
+        let fights = if asks { FIGHTS } else { zone::status::BLOCKING };
+        let fights = crate::store::resolve(self.slots, ObjRef::from_u32(obj))
             .and_then(|i| self.slots.get(usize::from(i)))
-            .is_some_and(|x| x.stack_source == 0 && x.status & zone::status::BLOCKING != 0);
-        if blk {
-            let n = self.blocking_of(obj).1;
-            if n != 0 {
-                (s.blocker, s.nblk) = (obj, n.min(MAX_BLOCKING + 1) as u8);
-            }
+            .is_some_and(|x| x.stack_source == 0 && x.status & fights != 0);
+        if fights && let Some((kind, fought)) = self.fought(obj) {
+            let n = fought.take(most(kind)).count();
+            (s.fighter, s.nblk) = (obj, n as u16);
         }
     }
 
-    fn blocking_of(&self, obj: u32) -> ([u32; MAX_BLOCKING], usize) {
-        let (mut out, mut n) = ([0u32; MAX_BLOCKING], 0usize);
+    /// The creatures departing `obj` fights now, and the kind of entry that holds them: a blocker's
+    /// attackers, or an attacker's blockers. `None` for a creature in no combat.
+    pub(super) fn fought(&self, obj: u32) -> Option<(u8, impl Iterator<Item = u32>)> {
         let (rs, ps) = live_combat(self.combat, self.combatants, self.block_pairs);
-        let Some(brow) = rs
-            .iter()
-            .position(|c| c.obj == obj && c.flags & combat_role::MASK == combat_role::BLOCKER)
-        else {
-            return (out, 0);
+        let role = |c: &Combatant| c.flags & combat_role::MASK;
+        let (row, c) = rs.iter().enumerate().find(|(_, c)| c.obj == obj)?;
+        let blocks = role(c) == combat_role::BLOCKER;
+        let (kind, other) = if blocks {
+            (lki_spill_kind::BLOCKING, combat_role::ATTACKER)
+        } else {
+            (lki_spill_kind::BLOCKED_BY, combat_role::BLOCKER)
         };
-        let is_a =
-            |a: &&Combatant| a.obj != 0 && a.flags & combat_role::MASK == combat_role::ATTACKER;
-        for a in ps
-            .iter()
-            .filter(|p| usize::from(p.blocker) == brow)
-            .filter_map(|p| rs.get(usize::from(p.attacker)).filter(is_a))
-        {
-            if let Some(dst) = out.get_mut(n) {
-                *dst = a.obj;
-            }
-            n += 1;
-            if n > MAX_BLOCKING {
-                break;
-            }
+        // Engine point (wrong): nothing is kept of what blocked an attacker that left.
+        if !blocks && crate::mutant::on("departed-attacker-keeps-no-blockers") {
+            return None;
         }
-        (out, n)
+        let fought = ps.iter().filter_map(move |p| {
+            let (b, a) = (usize::from(p.blocker), usize::from(p.attacker));
+            let (own, at) = if blocks { (b, a) } else { (a, b) };
+            rs.get(at)
+                .filter(|x| own == row && x.obj != 0 && role(x) == other)
+                .map(|x| x.obj)
+        });
+        Some((kind, fought))
     }
 
     #[cold]
@@ -232,11 +241,77 @@ impl<B: MarkOps> Regions<'_, B> {
         s: &mut Spills,
         h: u16,
     ) -> u16 {
-        let ((words, n), cut) = (self.blocking_of(s.blocker), s.nblk > MAX_BLOCKING as u8);
+        let (obj, n) = (s.fighter, usize::from(s.nblk));
         s.nblk = 0;
-        let kept = words.get(..n.min(MAX_BLOCKING)).unwrap_or(&[]);
-        self.take_obj_entries(s, h, lki_spill_kind::BLOCKING, kept, cut)
+        let Some((kind, fought)) = self.fought(obj) else {
+            return h;
+        };
+        let cut = fought.count() > n;
+        let mut at = 0..n;
+        let next = |r: &Self| at.next().and_then(|i| r.fought(obj)?.1.nth(i));
+        self.take_objs(s, h, kind, next, cut)
     }
+}
+
+impl<B: MarkOps> Regions<'_, B> {
+    /// The stickers on `obj` now, each the card id of its sheet and its number above it, ascending: which row each
+    /// has says nothing (D8).
+    fn stickers_of(&self, obj: u32) -> impl Iterator<Item = u32> {
+        use crate::event::emit::sticker::{operand, rows};
+        let mut last = None;
+        core::iter::from_fn(move || {
+            last = rows(self.stickers, self.stickers_free)
+                .filter(|(_, r)| r.obj == obj)
+                .map(|(i, r)| Some((operand(r.sticker, r.sticker_kind), i)))
+                .filter(|x| *x > last)
+                .min()?;
+            last.map(|x| x.0)
+        })
+    }
+
+    /// Plans the `STICKERS` entries of departing object `obj` when some ability of the game `asks` (CR 123.4,
+    /// 608.2h): one status bit for an object without a sticker.
+    #[inline]
+    pub(in crate::event::emit) fn spills_stickers(&mut self, s: &mut Spills, obj: u32, asks: bool) {
+        let worn = |x: &Slot| x.status & zone::status::STICKERED != 0;
+        let there = asks
+            && crate::store::resolve(self.slots, ObjRef::from_u32(obj))
+                .and_then(|i| self.slots.get(usize::from(i)))
+                .is_some_and(worn);
+        // Engine point (CR 608.2h): wrong, an object that left had no sticker.
+        if there && !crate::mutant::on("departed-object-keeps-no-stickers") {
+            (s.worn, s.nstickers) = (obj, self.stickers_of(obj).count() as u8);
+        }
+    }
+
+    /// Whether LKI row `row` keeps the stickers that are on `obj` now, or keeps none at all.
+    pub(in crate::event::emit) fn keeps_its_stickers(&self, row: usize, obj: u32) -> bool {
+        self.lki_used(row).is_some_and(|l| {
+            let mut was = lki_row_stickers(l, self.lki_spill).peekable();
+            was.peek().is_none() || was.eq(self.stickers_of(obj))
+        })
+    }
+
+    /// Takes the planned `STICKERS` entries into the chain that starts at `head`; returns its head.
+    #[cold]
+    #[inline(never)]
+    pub(in crate::event::emit) fn lki_spill_take_stickers(
+        &mut self,
+        s: &mut Spills,
+        head: u16,
+    ) -> u16 {
+        let obj = s.worn;
+        let mut at = 0..usize::from(s.nstickers);
+        s.nstickers = 0;
+        let next = |r: &Self| at.next().and_then(|i| r.stickers_of(obj).nth(i));
+        self.chain_words(s, head, lki_spill_kind::STICKERS, next)
+    }
+}
+
+/// The stickers the object of LKI row `l` had as it left, each the card id of its sheet and the sticker's number
+/// above it (CR 123.4, 608.2h).
+pub fn lki_row_stickers<'a>(l: &Lki, spill: &'a [LkiSpill]) -> impl Iterator<Item = u32> + use<'a> {
+    row_objs(l, spill, lki_spill_kind::STICKERS)
 }
 
 /// Attackers the departed blocker of LKI row `l` was blocking as it left (CR 509.1h, 608.2h).
@@ -244,12 +319,24 @@ pub fn lki_row_blocking(l: &Lki, spill: &[LkiSpill]) -> ([u32; MAX_BLOCKING], us
     read_words(l, spill, lki_spill_kind::BLOCKING)
 }
 
-/// Rewrites with `f` each object word the `ATTACHED` and `BLOCKING` entries of row `l`
+/// Blockers of the departed attacker of LKI row `l` as it left, all of them (CR 509.1g, 608.2h,
+/// 603.10a).
+pub fn lki_row_blocked_by<'a>(
+    l: &Lki,
+    spill: &'a [LkiSpill],
+) -> impl Iterator<Item = u32> + use<'a> {
+    row_objs(l, spill, lki_spill_kind::BLOCKED_BY)
+}
+
+/// Rewrites with `f` each object word the `ATTACHED`, `BLOCKING` and `BLOCKED_BY` entries of row `l`
 /// hold, in place: the canonical form renumbers object references (`gx-blob`).
 pub fn lki_row_objects_retarget(l: &Lki, spill: &mut [LkiSpill], f: impl Fn(u32) -> u32) {
     let (mut at, mut steps, len) = (chain_head(l), 0usize, spill.len());
     while let Some(e) = spill.get_mut(usize::from(at)).filter(|_| steps <= len) {
-        if matches!(e.kind, lki_spill_kind::ATTACHED | lki_spill_kind::BLOCKING) {
+        if matches!(
+            e.kind,
+            lki_spill_kind::ATTACHED | lki_spill_kind::BLOCKING | lki_spill_kind::BLOCKED_BY
+        ) {
             let n = usize::from(e.count & !CUT);
             for pair in e.items.as_chunks_mut::<2>().0.iter_mut().take(n) {
                 let v = f(u32::from(pair[0]) | u32::from(pair[1]) << 16);

@@ -6,7 +6,7 @@ player's counters live in its seat record. Every change is an `AddCounters` or
 `RemoveCounters` event with write-set `COUNTERS`, so `chars` (layer 7c and keyword
 counters), `sba_cand` (122.3, 704.5q) and `repl_index` (shield, stun, finality)
 refresh only for the slot written. A zone move resets the cells (CR 122.2).
-Stickers (CR 123) are `deferred` to the store's reserved sticker pool ([15](../hld/15-everything-in.md)). Mechanisms:
+Stickers (CR 123) are rows of the sticker pool ([15](../hld/15-everything-in.md#stickers-and-tickets-31-ids)). Mechanisms:
 [store, identity and zones](../hld/01-store-identity-zones.md), [layers](../hld/06-layers.md),
 [replacement](../hld/07-replacement.md), [state-based actions](../hld/09-sba.md).
 Terms: [glossary](../glossary.md).
@@ -60,7 +60,14 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 122.7 | "When the Nth counter is put on" triggers | `gx-core::trigger::cond::counter_nth`: a counters row (`On::Counter`, condition `COUNTER_NTH`) holds when the put takes the number of that kind on the object from below N to N or more, so counters put at once pass N one time; lowered by `gx-front::lower::counter::heard` (`NthCounterHeardFromNOn`, `PutPastTheNthUnheard`) | `index` | follows: `scenarios/122/a-real-tenth-counter-is-heard-when-a-doubled-put-goes-past-it.scn`, `scenarios/122/a-real-tenth-counter-is-heard-once-until-counters-are-taken-off.scn`; gx follows |
 | 122.8 | A trigger puts a departed object's counters on another: uses LKI | `gx-core::exec` counter read from the LKI record | `op` | unknown: not reached; gx not-impl: no "put its counters on" effect is lowered (`Operation::PutCounters` puts new counters only) |
 | 122.9 | An activated ability puts its source's counters on another: uses LKI | `gx-core::exec` counter read from the LKI record | `op` | unknown: not reached; gx not-impl: no "put its counters on" activated effect is lowered |
-| 123-123.9 | Stickers | `gx-state::store` the reserved sticker pool; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a: no sticker mechanic |
+| 123, 123.1, 123.4 | Stickers; "stickered" | a row of the sticker pool, `gx-state::event::emit::sticker`; the filter atom `STICKERED` with the kinds asked for | `filter` | n/a: no sticker mechanic; gx partial: 123 no scenario; `scenarios/123/a-real-copy-of-a-stickered-bear-has-no-sticker.scn` |
+| 123.2, 123.2a, 123.2b, 123.2c | Sticker sheets | `gx-prog::format::deck` (ten different ones, or up to three); `gx-core::control::game::setup::part_stickers` | `event` | n/a; gx partial: 123.2, 123.2b no scenario; `scenarios/123/a-real-game-starts-with-three-sheets-of-its-player.scn` |
+| 123.3, 123.3a, 123.3b, 123.3c, 123.3d | Putting a sticker, tickets | `gx-core::exec::sticker`: `CHOOSE_STICKER`, `PUT_STICKER`. No effect moves a sticker (123.3d) | `op` | n/a; gx partial: 123.3d no scenario; `scenarios/123/a-real-wall-offers-a-sticker-only-with-the-tickets-for-it.scn` |
+| 123.5, 123.5a, 123.5b | Stickers go with the object to a public zone | `gx-state::event::emit::sticker` | `event` | n/a; gx partial: 123.5b no scenario; `scenarios/123/a-real-stickered-bear-keeps-its-stickers-in-the-graveyard-and-back.scn` |
+| 123.5c | The owner chooses which card keeps the stickers | the first card keeps them | `event` | n/a; gx not-impl: no choice is asked |
+| 123.6, 123.6a, 123.6b, 123.6c | Name stickers | `gx-view::ce::sticker` (layer 3), `gx-prog::sticker::joined` | `view` | n/a; gx partial: 123.6a no scenario; `scenarios/123/a-real-word-goes-where-its-place-says.scn` |
+| 123.6d, 123.6e, 123.8a | Letters, vowels and sizes of stickers | `gx-core::exec::sticker`: `COUNT_STICKERS`; a static by `gx-prog::count::stickers_arg` | `op` | n/a; gx tested; `scenarios/123/a-real-blaze-counts-the-letter-in-its-stickers.scn` |
+| 123.7, 123.7a, 123.8, 123.9 | Ability, size and art stickers | `gx-view::ce::sticker` (layers 6 and 7b) | `view` | n/a; gx partial: 123.7a no scenario; `scenarios/123/a-real-sticker-gives-persist-and-stays-on-the-creature.scn` |
 
 ## How the reference engines do it
 

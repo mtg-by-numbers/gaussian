@@ -1,0 +1,36 @@
+# No Soldier card is in the hand, so nothing is asked; with a Soldier on the battlefield it enters untapped, without one the next
+# one enters tapped (CR 614.12a, 118.3).
+scenario a-real-land-that-asks-for-a-soldier-with-none-in-hand-asks-nothing
+cites 614.12a 118.3
+source cr-rule 614.12a
+seats 4
+format commander
+tag entry choice pay oracle multiplayer
+def "Soldier Camp" oracle 387fe395-e4a0-4fb2-8d6c-88a1a21d2ed8
+def "Knight" oracle a97f3131-586b-440f-a646-50d65e12e13f
+
+[setup]
+card p1 hand "Soldier Camp" as @v
+card p1 hand "Soldier Camp" as @w
+card p1 battlefield "Knight" as @k
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @v
+
+[expect]
+decision p1 priority main1
+untapped @v
+
+[actions]
+p1 op EXILE @k
+p1 op MOVE @w battlefield
+
+[expect]
+decision p1 priority main1
+tapped @w

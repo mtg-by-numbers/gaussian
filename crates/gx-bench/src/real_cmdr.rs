@@ -4,7 +4,8 @@
 //!
 //! The pool is every Commander-legal lowered pool card that
 //! `gx_compile::layout::compile` accepts and that has a card type (CR 100.2a:
-//! a sticker sheet has none and is no card of a deck). Decks are chosen by
+//! a sticker sheet has none and is no card of a deck), less the Attractions
+//! (CR 718.2: they do not count toward the size of a deck). Decks are chosen by
 //! shape and order, never by name:
 //!
 //! - the four colours are picked as [`crate::real`] picks them (most
@@ -314,9 +315,10 @@ pub fn build(excluded: &[&str]) -> Result<RealCmdr, Missing> {
     let pool: Vec<PoolCard<'_>> = all
         .iter()
         .filter(|l| legality::is_commander_legal(legal.get(&l.oracle_id)))
-        // CR 712.1, 701.42a: a melded card is no card of a deck.
-        .filter(|l| !l.is_meld_result())
+        // CR 712.1, 701.42a, 718.2: a melded card is no card of a deck, and an Attraction counts for none.
+        .filter(|l| l.fills_a_deck())
         .filter_map(|l| {
+            st.next_judged();
             let row = compile(&l.card, &st).ok()?;
             // CR 100.2a: a deck holds cards, and a face with no card type (a sticker sheet) is none.
             if row.types == 0 {

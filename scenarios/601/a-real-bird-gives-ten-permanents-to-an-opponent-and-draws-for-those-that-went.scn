@@ -1,0 +1,81 @@
+# Oracle id 4c495e94-3194-47c7-8129-dd0a0f915daa: turned face up, a target opponent gains control of any number of target permanents of its
+# controller, who draws a card for each one that player gained control of this way (CR 601.2c, 608.2b, 613.1b,
+# 708.8). Nine creatures and itself are named; one dies and one goes to another player first.
+scenario a-real-bird-gives-ten-permanents-to-an-opponent-and-draws-for-those-that-went
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag trigger target control oracle multiplayer
+def "Stand-in 4c495e94" oracle 4c495e94-3194-47c7-8129-dd0a0f915daa
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in 4c495e94" as @bird face-down
+mana p1 {U}{U}
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 battlefield "Stand-in Bear" as @b2
+card p1 battlefield "Stand-in Bear" as @b3
+card p1 battlefield "Stand-in Bear" as @b4
+card p1 battlefield "Stand-in Bear" as @b5
+card p1 battlefield "Stand-in Bear" as @b6
+card p1 battlefield "Stand-in Bear" as @b7
+card p1 battlefield "Stand-in Bear" as @b8
+card p1 battlefield "Stand-in Bear" as @b9
+card p2 battlefield "Stand-in Bear" as @theirs
+card p3 battlefield "Stand-in Bear" as @x
+card p1 library "Filler Card" x 14
+card p2 library "Filler Card" x 14
+card p3 library "Filler Card" x 14
+card p4 library "Filler Card" x 14
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @bird up
+
+[expect]
+# The opponent first, then the word.
+decision p1 choose
+offered choose p2
+not-offered choose p1
+not-offered target @b1
+
+[actions]
+p1 choose target p2
+
+[expect]
+decision p1 choose
+offered target @b1
+offered target @bird
+offered choose done
+not-offered target @theirs
+not-offered target @x
+
+[actions]
+p1 choose target @b1
+p1 choose target @b2
+p1 choose target @b3
+p1 choose target @b4
+p1 choose target @b5
+p1 choose target @b6
+p1 choose target @b7
+p1 choose target @b8
+p1 choose target @b9
+p1 choose target @bird
+p1 op DESTROY @b1
+p1 op EXCHANGE_CONTROL @b2 @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @b3 p2
+controller @b9 p2
+controller @bird p2
+controller @b2 p3
+controller @x p1
+# Seven creatures and the bird itself.
+count p1 hand 8
+count p2 hand 0

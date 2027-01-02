@@ -207,6 +207,18 @@ pub fn start_life(facts: &[SeatFacts], seat: usize) -> Option<i32> {
     facts.get(seat).map(|f| i32::from(f.start_life))
 }
 
+/// The unspent mana of seat `seat`, of every type and whatever it may be spent on (CR 106.4).
+pub fn unspent(f: &Facts<'_>, seat: usize) -> u32 {
+    use gx_state::event::mana;
+    // Engine point (CR 106.4): wrong, only plain mana counts.
+    let plain = gx_state::mutant::on("unspent-mana-counts-plain-only");
+    f.seats.get(seat).map_or(0, |s| {
+        let cells = (0..mana::CELLS).map(|i| mana::cell(&s.mana_pool, i));
+        let counts = cells.filter(|&c| !plain || mana::class(mana::key_of(c)) == 0);
+        counts.map(|c| u32::from(mana::count(c))).sum()
+    })
+}
+
 /// The store fields the built views read, borrowed from one store.
 pub struct Facts<'a> {
     /// Seat count N of the layout (zone ids are sized by it).
@@ -229,6 +241,8 @@ pub struct Facts<'a> {
     pub left: u8,
     /// The active seat (13-seat-header byte 2).
     pub active: u8,
+    /// The current step id of the turn plan (CR 500.1).
+    pub step: u8,
     /// The format row (13-seat-header byte 6, `gx-prog::format`), set by
     /// `GameSetup` before any check reads it.
     pub format: u8,
@@ -273,17 +287,26 @@ pub struct Facts<'a> {
     /// The LKI records (01, D17): a stack ability reads its departed
     /// source's here (CR 113.7a, 608.2h).
     pub lki: &'a [gx_state::store::d01_store_identity_zones::Lki],
-    /// The combat of the store (10), asked by what a combat status or a combat filter reads: one
-    /// reference, as every refresh builds these facts and few read it.
+    /// The combat of the store (10), asked by what a combat status or a combat filter reads, and its stickers
+    /// ([`Self::stickers`]): one reference, as every refresh builds these facts and few read it.
     pub fight: &'a dyn crate::chars::Fight,
     /// The copy-exception patch pool (11): layer 0 and sublayer 1a walk a
     /// `CopyVal`'s patch chain here (CR 707.9b).
     pub patches: &'a [Patch],
     /// The pile pool: melded and merged permanents (11, CR 713, 731).
     pub piles: &'a [gx_state::store::d11_copy_faces::Pile],
+    /// The patch pool free mask (set = free), and whether some patch adds a card's abilities
+    /// ([`Facts::any_part`]).
+    pub patches_free: &'a [u32],
 }
 
 impl Facts<'_> {
+    /// Whether some object has the abilities of more than one card (CR 702.140e, 707.2).
+    #[inline(always)]
+    pub fn any_part(&self) -> bool {
+        gx_state::event::emit::patch::any_part(self.patches_free)
+    }
+
     /// The slot an ObjRef names, if it still resolves (CR 400.7).
     pub fn resolve(&self, r: u32) -> Option<usize> {
         gx_state::store::resolve(self.slots, ObjRef::from_u32(r)).map(usize::from)
@@ -306,6 +329,12 @@ pub trait Source {
     #[inline]
     fn active_seat(&self) -> u8 {
         self.facts().active
+    }
+
+    /// The step of the turn (the plan's cursor, CR 500.1), without building [`Facts`].
+    #[inline]
+    fn step(&self) -> u8 {
+        self.facts().step
     }
 }
 
@@ -461,12 +490,11 @@ impl<'a> PullCx<'a> {
 
 pub(crate) mod dynamic;
 mod layouts;
+pub mod links_seen;
 mod quiet;
 pub use dynamic::{DYN, fresh_by_mask, fresh_or_answered};
-pub use quiet::{CE_RECORDS, CE_SEEN, REPL_SEEN, TRIG_SEEN};
-pub(crate) use quiet::{
-    any_dirty, any_dirty_mask, any_owed, has, members, owed_within, put, seen_sum,
-};
+pub use quiet::{CE_RECORDS, CE_SEEN, REPL_SEEN, TRIG_SEEN, has};
+pub(crate) use quiet::{any_dirty, any_dirty_mask, any_owed, members, owed_within, put, seen_sum};
 
 // ---------------------------------------------------------------- stamps
 

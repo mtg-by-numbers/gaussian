@@ -1,64 +1,155 @@
-//! `gx-front::lower::enter::price`: an optional life payment as a permanent enters, or else tapped
-//! (CR 614.1c, 614.12a, 119.4).
+//! `gx-front::lower::enter::price`: what its controller may pay as a permanent enters, and what hangs on it
+//! (CR 614.1c, 614.12a, 118.12, 119.4): one part of a cost, then an `If` of whether it was paid.
+//!
+//! "Sacrifice a land instead. If you do, put this onto the battlefield. If you don't, put it into its owner's
+//! graveyard" has no "may": whoever can pay does ([`Price::must`]).
 //!
 //! Design: [07-replacement.md](../../../../../docs/hld/07-replacement.md).
 
-use super::{Refusal, args, body, kind, shape};
+use super::{Refusal, args, flow, kind, shape};
 use crate::json::Value;
-use gx_ir::enter::{Choose, Entry};
+use crate::lower::ability;
+use gx_ir::cost::CostPart;
+use gx_ir::enter::{Entry, Price, Priced};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::flow::Cond;
+use gx_ir::value::{Cmp, Value as Num};
 
-/// The entry of `ins` when it is an optional payment of life by the controller, then "if it was not
-/// made, tapped"; `None` when the payment is of something else.
-pub(super) fn life(ins: &[Value]) -> Option<Result<Entry, Refusal>> {
+/// The entry of `ins` when it is a payment and what hangs on it; `None` when it is anything else.
+pub(super) fn read(ins: &[Value]) -> Option<Result<Entry, Refusal>> {
     let [pay, test] = ins else { return None };
     let p = args(pay)
         .get("operation")
         .filter(|o| kind(pay) == Some("Effect") && kind(o) == Some("PayCost"))?;
-    let [part] = args(p).get("cost")?.get("parts")?.arr()? else {
-        return None;
-    };
-    let n = part.get("Life")?;
-    Some(read(args(p), n, test))
+    Some(price(args(p), test).map(|p| Entry {
+        price: Some(p),
+        ..Entry::default()
+    }))
 }
 
-fn read(p: &Value, n: &Value, test: &Value) -> Result<Entry, Refusal> {
+fn price(p: &Value, test: &Value) -> Result<Price, Refusal> {
     let refuse = || shape("enter payment");
     let by_you = p
         .get("player")
         .is_some_and(|x| kind(x) == Some("AbilityController"));
-    let optional = matches!(p.get("optional"), Some(Value::Bool(true)));
-    let n = args(n)
-        .int()
-        .filter(|_| kind(n) == Some("Constant"))
-        .and_then(|n| u8::try_from(n).ok())
-        .filter(|&n| n > 0);
+    let parts = p.get("cost").and_then(|c| c.get("parts")?.arr());
+    let (true, Some([part])) = (by_you && kind(test) == Some("If"), parts) else {
+        return Err(refuse());
+    };
+    let part = match part.get("Reveal") {
+        Some(r) => match ability::reveal(r) {
+            // One card, or any number: `each` counts them.
+            Ok(
+                one @ CostPart::RevealCards {
+                    count: None | Some(1),
+                    ..
+                },
+            ) => one,
+            _ => return Err(refuse()),
+        },
+        None => ability::cost_part(part)?,
+    };
+    let shown = match &part {
+        CostPart::RevealCards { filter, .. } => Some(filter),
+        _ => None,
+    };
+    if part == CostPart::PayLife(Num::Fixed(0)) {
+        return Err(refuse());
+    }
     let a = args(test);
-    let list = |k: &str| {
-        a.get(k)
-            .and_then(|b| b.get("instructions"))
-            .and_then(Value::arr)
-            .unwrap_or(&[])
+    let c = a.get("condition").unwrap_or(&Value::Null);
+    let (c, made, none) = if kind(c) == Some("Not") {
+        (args(c), "otherwise", "then")
+    } else {
+        (c, "then", "otherwise")
     };
-    let not_paid = a
-        .get("condition")
-        .is_some_and(|c| kind(c) == Some("Not") && kind(args(c)) == Some("PaymentChosen"));
-    let mut then = Entry::default();
-    if kind(test) == Some("If") {
-        body(list("then"), &mut then)?;
+    let or_control = paid(c, shown)?;
+    let then = match (branch(a, made)?, branch(a, none)?) {
+        (None, Some(t @ (Priced::Tapped | Priced::Buried)))
+        | (Some(t @ (Priced::Counters(_) | Priced::Each(_))), None) => t,
+        _ => return Err(refuse()),
+    };
+    let must = p.get("optional") != Some(&Value::Bool(true));
+    if must && then != Priced::Buried {
+        return Err(refuse());
     }
-    let tapped = Entry {
-        tapped: true,
-        ..Entry::default()
-    };
-    match n {
-        Some(n)
-            if by_you && optional && not_paid && list("otherwise").is_empty() && then == tapped =>
-        {
-            Ok(Entry {
-                choose: Some(Choose::PayLife(n)),
-                ..Entry::default()
-            })
+    Ok(Price {
+        part,
+        then,
+        or_control,
+        must,
+    })
+}
+
+/// Whether `c`, "it was paid", also holds when you control a permanent like the one card `shown`.
+fn paid(c: &Value, shown: Option<&Filter>) -> Result<bool, Refusal> {
+    let first = |c: &Value| kind(c) == Some("PaymentChosen") && args(c).int() == Some(0);
+    if first(c) {
+        return Ok(false);
+    }
+    if let (Some("AnyOf"), Some([p, control]), Some(shown)) = (kind(c), args(c).arr(), shown)
+        && first(p)
+        && let Cond::Compare(Num::Count(set), Cmp::Ge, Num::Fixed(1)) = flow::condition(control)?
+        && let ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: players @ (None | Some(PlayerSet::One(PlayerRef::You))),
+            filter: Filter::AllOf(mut all),
+        } = *set
+        && let mine = Filter::Controller(Relation::You)
+        && (players.is_some() || all.contains(&mine))
+    {
+        all.retain(|f| *f != mine && *f != Filter::Permanent);
+        if all.iter().ne([shown]) {
+            return Err(shape("enter payment"));
         }
-        _ => Err(refuse()),
+        return Ok(true);
     }
+    Err(shape("enter payment"))
+}
+
+/// What the branch `k` of the `If` `a` does to the entry: nothing, or one thing a price decides.
+fn branch(a: &Value, k: &str) -> Result<Option<Priced>, Refusal> {
+    let refuse = || shape("enter payment");
+    let list = a.get(k).and_then(|b| b.get("instructions")?.arr());
+    let i = match list.unwrap_or(&[]) {
+        [] => return Ok(None),
+        [i] => i,
+        _ => return Err(refuse()),
+    };
+    let change = args(i)
+        .get("operation")
+        .filter(|o| kind(i) == Some("Effect") && kind(o) == Some("ModifyEvent"))
+        .and_then(|o| args(o).get("change"))
+        .ok_or_else(refuse)?;
+    if change.get("SetTapped") == Some(&Value::Bool(true)) {
+        return Ok(Some(Priced::Tapped));
+    }
+    let to = change.get("SetDestination").and_then(Value::str);
+    if to == Some("OwnersGraveyard") {
+        return Ok(Some(Priced::Buried));
+    }
+    let put = change.get("AddCounters").ok_or_else(refuse)?;
+    let plus = put
+        .get("kind")
+        .and_then(|k| k.get("PowerToughness")?.arr())
+        .is_some_and(|p| p.iter().all(|n| n.int() == Some(1)));
+    let n = put.get("amount").filter(|_| plus).ok_or_else(refuse)?;
+    let small = |n: i64| u8::try_from(n).ok().filter(|&n| n > 0);
+    match kind(n) {
+        Some("Constant") => args(n).int().and_then(small).map(Priced::Counters),
+        // "For each card revealed this way".
+        Some("CountObjects") => {
+            let o = args(args(n));
+            let first = |c: &[Value]| matches!(c, [i] if i.int() == Some(0));
+            (kind(args(n)) == Some("CostObjects")
+                && o.get("component").and_then(Value::arr).is_some_and(first)
+                && o.get("payment").and_then(|p| p.get("Resolution")).is_some()
+                && o.get("phase").and_then(Value::str) == Some("Before")
+                && o.get("view").and_then(Value::str) == Some("Inputs"))
+            .then_some(Priced::Each(1))
+        }
+        _ => None,
+    }
+    .map(Some)
+    .ok_or_else(refuse)
 }

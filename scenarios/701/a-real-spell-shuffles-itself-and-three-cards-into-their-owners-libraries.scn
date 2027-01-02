@@ -1,0 +1,54 @@
+# Four seats. The real sorcery (Oracle id f980c8b4-4cd7-42d2-82d5-96e3275b2647), cast by the second
+# player, shuffles itself into its owner's library and three cards of the third player's graveyard
+# into theirs (CR 701.24a). The first target ties the others to one graveyard.
+scenario a-real-spell-shuffles-itself-and-three-cards-into-their-owners-libraries
+cites 701.24a
+source cr-rule 701.24a
+seats 4
+format commander
+tag graveyard library targets oracle multiplayer
+def "Calm Thought" oracle f980c8b4-4cd7-42d2-82d5-96e3275b2647
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 hand "Calm Thought" as @x
+card p3 graveyard "Moss Bear" as @a
+card p3 graveyard "Moss Bear" as @b
+card p3 graveyard "Moss Bear" as @c
+card p3 graveyard "Moss Bear" as @d
+card p4 graveyard "Moss Bear" as @four
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p2 {G}
+tape shuffle p2 6 5 4 3 2 1
+tape shuffle p3 8 7 6 5 4 3 2 1
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @x
+p2 choose @a
+
+[expect]
+offered target @b
+not-offered target @four
+
+[actions]
+p2 choose @b
+p2 choose @d
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p2 library 6
+count p2 graveyard 0
+count p3 library 8
+count p3 graveyard 1
+zone @c graveyard
+zone @four graveyard
+count p1 library 5
+count p4 library 5

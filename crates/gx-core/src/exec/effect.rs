@@ -46,24 +46,25 @@ use gx_view::derive::{Buffer, Source, ViewId};
 use super::{Exec, ExecError, Routine, SEAT_LIMIT, live, live_existing};
 
 pub(crate) mod arrival;
-mod copied;
+pub(in crate::exec) mod copied;
 mod designated;
 mod full_records;
 mod full_sets;
 mod guard;
+mod left_out;
 
 /// u32 words of the largest locked set (S/32 at eight seats).
-const LOCKED_WORDS_MAX: usize = gx_state::store::n8::SET_WORDS;
+pub(crate) const LOCKED_WORDS_MAX: usize = gx_state::store::n8::SET_WORDS;
 
 /// `a`'s bits naming the set register (plus one).
-const SET_SHIFT: u16 = 8;
+pub(in crate::exec) const SET_SHIFT: u16 = 8;
 
 /// `a`'s bit for a live scope (`gx_compile::effects::LIVE_SCOPE`): the record
 /// has no locked scope and its part's filter is read at each walk (CR 611.2c).
-const LIVE_SCOPE: u16 = 1 << 12;
+pub(in crate::exec) const LIVE_SCOPE: u16 = 1 << 12;
 
 /// Whether bit `i` of a free mask is set (free).
-fn free(words: &[u32], i: usize) -> bool {
+pub(in crate::exec) fn free(words: &[u32], i: usize) -> bool {
     words.get(i / 32).is_some_and(|w| w & (1 << (i % 32)) != 0)
 }
 
@@ -201,6 +202,9 @@ impl Exec<'_> {
         match ins.op {
             Opcode::Shield => self.shield_step(g, routine, ins, pc),
             Opcode::Regenerate => self.regenerate_step(g, routine, ins, pc),
+            Opcode::KeywordsOf => {
+                self.keywords_of_step(g, d, &super::route::At { routine, ins, pc })
+            }
             _ => self.add_effect_step(g, d, routine, ins, pc),
         }
     }
@@ -246,21 +250,25 @@ impl Exec<'_> {
         if remaining == 0 && (plain || counted) {
             return Ok(());
         }
+        // CR 609.7a: an ability on the stack stands for its source that is gone, which was chosen.
+        let chosen = !plain && Self::imm(c) & gx_prog::op::SHIELD_BODY_CHOSEN != 0;
+        let departed = chosen
+            .then(|| crate::control::choose::departed::named(g, recipient))
+            .flatten();
         // A recipient ObjRef that no longer resolves makes nothing (CR 608.2b, 400.7).
-        if recipient >= SEAT_LIMIT && live(g, recipient).is_none() {
+        if recipient >= SEAT_LIMIT && departed.is_none() && live(g, recipient).is_none() {
             return Ok(());
         }
+        let recipient = departed.unwrap_or(recipient);
+        let Some((source, chosen_flag)) = self.row_source(g, Self::imm(c)) else {
+            return Ok(());
+        };
         if !plain && form > 0 && gx_state::mutant::on("body-shield-index-ignored") {
             return Ok(());
         }
         let mut sh = Shield {
             recipient,
-            source: self
-                .ctx
-                .slots
-                .get(Ctx::Source as usize)
-                .copied()
-                .unwrap_or(0),
+            source,
             remaining,
             source_filter: if plain { 0 } else { form },
             rider: if plain {
@@ -273,13 +281,22 @@ impl Exec<'_> {
                 .slots
                 .get(Ctx::Controller as usize)
                 .map_or(0, |&s| s as u8),
-            flags,
+            flags: flags | chosen_flag,
         };
+        self.shield_maker(g, &mut sh);
         // Engine point (CR 611.2a, wrong): it ends with the turn.
         if !gx_state::mutant::on("made-row-ends-with-turn") {
             sh.set_expires(ends);
         }
         self.stage_shield(&*g, &sh, pc)
+    }
+
+    /// The body row `sh` keeps the last-known row of the object that made it when that has left already and the text
+    /// that follows the row reads it (CR 608.2h, 615.5; `emit::shield_lki`).
+    fn shield_maker<G: EmitStore + Source + ?Sized>(&self, g: &mut G, sh: &mut Shield) {
+        let text = crate::act::delayed_source::text_of(self.work.derive.prog, sh);
+        let row = text.and_then(|t| self.source_row(g, t, sh.source).checked_add(1));
+        sh.source = row.map_or(sh.source, u32::from);
     }
 
     /// Runs `REGENERATE obj` (CR 701.19a, 614.8): stages a `ShieldAdd` for a
@@ -405,31 +422,15 @@ impl Exec<'_> {
     }
 
     /// Whether `v` names the object an open batch's staged move onto the
-    /// battlefield makes: the slot's next incarnation, with the move of its
-    /// current one staged (CR 400.7, 611.2e). Outside a batch no object is
-    /// pending, so the move has been applied and `v` is live or stale.
+    /// battlefield makes, a card's or a token's ([`crate::act::entering::made`], CR 111.1, 400.7,
+    /// 611.2e). Outside a batch no object is pending, so the move has been
+    /// applied and `v` is live or stale.
     fn entering_in_batch<G: EmitStore + ?Sized>(&self, g: &mut G, v: u32) -> bool {
         if !self.open || v < SEAT_LIMIT || gx_state::mutant::on("entry-effect-after-entry") {
             return false;
         }
-        let new = ObjRef::from_u32(v);
-        let r = g.regions();
-        let bf = zone::battlefield(r.n);
-        let Some(s) = r.slots.get(usize::from(new.slot)) else {
-            return false;
-        };
-        if zone::next_incarnation(s.incarnation) != new.incarnation {
-            return false;
-        }
-        let old = ObjRef {
-            slot: new.slot,
-            incarnation: s.incarnation,
-        };
-        self.work.staged.iter().take(self.staged).any(|ev| {
-            ev.event_kind() == Some(K::ZoneMove)
-                && ev.a == old.to_u32()
-                && zone::unpack_dest(ev.c()).0 == bf
-        })
+        let staged = self.work.staged.get(..self.staged).unwrap_or(&[]);
+        crate::act::entering::made(g, staged, staged.len(), v)
     }
 
     /// The scope of an effect on the object `v` names: the live object, or the
@@ -463,6 +464,100 @@ impl Exec<'_> {
         Ok(!self.replace_ring_bearer(g, ctl, scope, pc)?)
     }
 
+    /// The duration kind and the object that ends an effect of duration `dur_kind` on its source `src`, `on`
+    /// being whether it is on one object, which, and a kind of counter ([`Self::lone_counter`]); `None` when it does not begin (CR 611.2b).
+    fn lasts<G: EmitStore + Source + ?Sized>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        (src, dur_kind): (u32, u8),
+        on: (bool, u32, u8),
+        pc: u16,
+    ) -> Result<Option<(u8, u32)>, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        if dur_kind == dur::DURING_NEXT_TURN_OF && u32::from(on.2) == dur::OF_ITS_CONTROLLER {
+            // CR 611.2a, 109.4: whose turn is found as a turn begins.
+            let Some(si) = live_existing(g, on.1).filter(|_| on.0) else {
+                return Ok(None);
+            };
+            let now = g
+                .regions_ref()
+                .slots
+                .get(si)
+                .map_or(0, |s| u32::from(s.controller()));
+            if taken_for_next(g.regions_ref().turn_plan.active, now) {
+                return Ok(Some((dur::END_OF_TURN, 0)));
+            }
+            // Engine point (CR 109.4): wrong, the turn of the player who controls it now.
+            let stays = gx_state::mutant::on("next-turn-effect-stays-with-its-first-player");
+            return Ok(Some((
+                dur_kind,
+                if stays { now } else { dur::OF_ITS_CONTROLLER },
+            )));
+        }
+        if dur_kind == dur::DURING_NEXT_TURN_OF {
+            // CR 611.2c: whose turn is found as it is made; the register holds a player still in the game.
+            let seat = (self.regs.dead & 1u8.checked_shl(u32::from(on.2)).unwrap_or(0) == 0)
+                .then(|| self.regs.r.get(usize::from(on.2)).copied())
+                .flatten()
+                .filter(|&s| s < super::seats(g) as u32);
+            let active = g.regions().turn_plan.active;
+            if seat.is_some_and(|s| taken_for_next(active, s)) {
+                return Ok(Some((dur::END_OF_TURN, 0)));
+            }
+            return Ok(seat.map(|s| (dur_kind, s)));
+        }
+        if dur_kind == dur::DURING_ADDED_COMBAT {
+            // CR 500.8: the phase was added just before, in this batch or an earlier one of the resolution.
+            let staged = (self.work.staged.iter().take(self.staged))
+                .filter(|e| crate::control::turn::adds_combat(e))
+                .count() as u32;
+            let n = staged + crate::control::turn::combats_waiting(g);
+            return Ok((n != 0).then_some((dur_kind, n)));
+        }
+        if dur_kind == dur::DURING_EXTRA_TURN {
+            // CR 500.7, 611.2a: the extra turn was added just before, in this batch or an earlier
+            // one of the resolution; its tag (1..=15) names that turn alone.
+            let tag = (self.work.staged.iter().take(self.staged))
+                .rev()
+                .find(|e| e.event_kind() == Some(K::AddTurn))
+                .map(|e| e.flags())
+                .or_else(|| {
+                    let p = &g.regions_ref().turn_plan;
+                    (p.n_extra() > 0).then(|| p.extra_turns.get(1).copied().unwrap_or(0))
+                })
+                .unwrap_or(0);
+            return Ok((tag != 0).then_some((dur_kind, u32::from(tag))));
+        }
+        if dur_kind == dur::END_OF_COMBAT_OF {
+            // CR 611.2a, 109.4: whose phase is found as one goes on; the one that goes on now is not the next.
+            let Some(si) = live_existing(g, on.1).filter(|_| on.0) else {
+                return Ok(None);
+            };
+            if gx_view::ce::combat_settled() {
+                let now = g.regions_ref().slots.get(si).map_or(0, |s| s.controller());
+                return Ok(Some((dur_kind, crate::control::step::combat_of(g, now))));
+            }
+            let seat = crate::control::step::active(g);
+            let phase = crate::control::step::combat_of(g, seat);
+            let made_in = match phase == u32::from(seat) {
+                true => dur::OF_ITS_CONTROLLER,
+                false => phase,
+            };
+            return Ok(Some((dur_kind, made_in)));
+        }
+        if !guard::ends_by_state(dur_kind) {
+            return Ok(guard::in_exile(g, dur_kind, (src, on.2)));
+        }
+        let lone = self.lone_counter(g, dur_kind, on);
+        let begins = self.begins(g, d, (src, dur_kind), pc)?;
+        Ok(begins
+            .then(|| guard::while_until(dur_kind, (src, lone), on_battlefield(g, src)))
+            .flatten())
+    }
+
     /// Whether an effect of duration `dur_kind` on its source `src` begins (CR 611.2b): the duration did not
     /// end before now, and "for as long as you control" it has the ability's controller control it now.
     fn begins<G: EmitStore + Source + ?Sized>(
@@ -479,7 +574,7 @@ impl Exec<'_> {
             return Ok(false);
         }
         // Engine point (CR 611.2b): wrong, nobody asks who controls the source, so the effect begins and ends.
-        if dur_kind != dur::WHILE_CONTROLLED
+        if !dur::needs_control(dur_kind)
             || gx_state::mutant::on("while-controlled-begins-for-anyone")
         {
             return Ok(true);
@@ -494,6 +589,25 @@ impl Exec<'_> {
         let you = self.ctx.slots.get(Ctx::Controller as usize).copied();
         let has = gx_view::chars::controller_at(&d.view(), si);
         Ok(has.map(u32::from) == you)
+    }
+
+    /// The kind `id` of counter that an effect of duration `dur_kind` on the `one` object `scope` lasts with:
+    /// a counter staged beside the effect counts, as it is put on together with it.
+    fn lone_counter<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        dur_kind: u8,
+        (one, scope, id): (bool, u32, u8),
+    ) -> Option<u8> {
+        if dur_kind == dur::WHILE_AFFECTED_TAPPED {
+            let there = one
+                && (guard::affected_tapped(g, dur_kind, scope) || self.staged_for(K::Tap, scope));
+            return there.then_some(0);
+        }
+        let there = one
+            && (guard::has_counter(g, dur_kind, (scope, id))
+                || self.staged_for(K::AddCounters, scope));
+        there.then_some(id)
     }
 
     /// Runs `ADD_EFFECT` (CR 611.2).
@@ -533,7 +647,7 @@ impl Exec<'_> {
         let Some(regs) = guard::resolve_regs(
             &first,
             (a, b, live_scope),
-            super::seats(g),
+            (super::seats(g), bad),
             |x| self.val(routine, x, pc, op),
             || self.part_regs(prog, rid, part, bad),
         )?
@@ -558,7 +672,7 @@ impl Exec<'_> {
         let suspect = crate::control::combat::require::is_suspect(&first);
         let ring = crate::control::combat::require::is_ring_bearer(&first);
         let until = if suspect {
-            if set != 0 || on_battlefield(g, scope).is_none() || self.already_suspected(g, scope) {
+            if set != 0 || on_battlefield(g, scope).is_none() || self.stays_as_it_is(g, d, scope) {
                 return Ok(());
             }
             dur_kind = designated::suspect_dur(dur_kind);
@@ -568,26 +682,11 @@ impl Exec<'_> {
                 return Ok(());
             }
             scope
-        } else if matches!(
-            dur_kind,
-            dur::WHILE_ON_BATTLEFIELD
-                | dur::WHILE_CONTROLLED
-                | dur::WHILE_TAPPED
-                | dur::WHILE_COUNTER
-                | dur::WHILE_PHASED_IN
-        ) {
-            let lone = (set == 0 && !live_scope).then_some(ctr);
-            let Some((dk, u)) = self
-                .begins(g, d, (src, dur_kind), pc)?
-                .then(|| guard::while_until(dur_kind, (src, lone), on_battlefield(g, src)))
-                .flatten()
-            else {
+        } else {
+            let on = (set == 0 && !live_scope, scope, ctr);
+            let Some((dk, u)) = self.lasts(g, d, (src, dur_kind), on, pc)? else {
                 return Ok(());
             };
-            dur_kind = dk;
-            u
-        } else {
-            let (dk, u) = guard::until_cast(g, dur_kind, src);
             dur_kind = dk;
             u
         };
@@ -605,10 +704,10 @@ impl Exec<'_> {
         if set == 0 && !live_scope && !suspect && !ring && dur_kind == dur::INDEFINITE {
             self.end_superseded(g, &rec, pc)?;
         }
-        self.stage_record(g, rec, set, pc)?;
+        self.stage_less(g, d, (rec, set), pc)?;
         self.end_older_copies(g, &rec, pc)?;
         if suspect {
-            self.flag_designation(g, scope, gx_state::facts::id::SUSPECTED, true, pc)?;
+            self.flag_designation(g, scope, (gx_state::facts::id::SUSPECTED, 0), true, pc)?;
         }
         self.drop_arrival_triggers(g, (rid, part, set), pc)
     }
@@ -710,7 +809,7 @@ impl Exec<'_> {
         &mut self,
         g: &mut G,
         mut rec: CeRecord,
-        set: usize,
+        (set, only): (usize, left_out::Only<'_>),
         pc: u16,
     ) -> Result<(), ExecError> {
         let (recs, sets) = self.claimed();
@@ -723,7 +822,11 @@ impl Exec<'_> {
             let mut probe = [0u16; 2 * LOCKED_WORDS_MAX];
             let t = probe.get_mut(..words).ok_or(stall)?;
             self.set_words(g, set - 1, t, pc)?;
-            if t.iter().all(|&w| w == 0) {
+            left_out::keep(t, only);
+            // CR 508.1c: "only these can attack" of none keeps every creature home.
+            if t.iter().all(|&w| w == 0)
+                && !crate::control::combat::only_these(self.work.derive.prog, &rec)
+            {
                 return Ok(());
             }
         }
@@ -773,6 +876,7 @@ impl Exec<'_> {
         let tail = locked_words.get_mut(..words).ok_or(stall)?;
         if set != 0 {
             self.set_words(g, set - 1, tail, pc)?;
+            left_out::keep(tail, only);
         }
         let dst = self.work.payload.get_mut(at..at + n).ok_or(stall)?;
         let (head, rest) = dst.split_at_mut(gx_state::event::emit::RECORD_WORDS);
@@ -794,4 +898,10 @@ impl Exec<'_> {
         self.payload += n;
         Ok(())
     }
+}
+
+/// Engine point (CR 611.2a): wrong, the turn of `active` that goes on is the next turn of `seat`. Never so in play.
+#[inline(always)]
+fn taken_for_next(active: u8, seat: u32) -> bool {
+    seat == u32::from(active) && gx_state::mutant::on("next-turn-effect-is-this-turns")
 }

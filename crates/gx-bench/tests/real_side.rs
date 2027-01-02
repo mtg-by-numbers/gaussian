@@ -9,10 +9,13 @@ use gx_bench::real::RealBook;
 use gx_bench::real::side::SideTable;
 use gx_bench::real::side::permit::By;
 use gx_front::ir::ability::{Ability, Limits, TriggerEvent};
+use gx_front::ir::change::Change;
 use gx_front::ir::card::{Card, Layout};
 use gx_front::ir::cost::Cost;
 use gx_front::ir::effect::{Body, Effect};
-use gx_front::ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation, Zone};
+use gx_front::ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_front::ir::keyword::Keyword;
+use gx_front::ir::statics::{Scope, StaticAbility};
 use gx_front::lower::Lowered;
 use gx_prog::side::{self, Permit};
 use gx_view::ce::part::Program;
@@ -21,9 +24,8 @@ const PERMIT: Permit = Permit {
     until: side::until::END_OF_TURN,
     cast_only: false,
     price: side::price::OWN,
-    spells: None,
     cond: gx_prog::spell::Cond::NONE,
-    into_exile: false,
+    ..Permit::PLAIN
 };
 
 #[test]
@@ -38,7 +40,7 @@ fn a_row_is_found_by_its_key_and_two_rows_of_one_key_are_refused() {
 
 #[test]
 fn every_table_has_its_own_flag() {
-    let all = [side::PART, side::SHIELD_ROW, side::TRIGGER_OTHER, side::CAST_EXTRA, side::PICK_RULES, side::PERMIT];
+    let all = [side::PART, side::SHIELD_ROW, side::TRIGGER_OTHER, side::CAST_EXTRA, side::PICK_RULES, side::PERMIT, side::PLAYER_AURA, side::EXILE_OWN, side::LAST_ATTACKS, side::ZONE_SCOPE, side::WORN_KEPT, side::ACTS_ON, side::HAS_DEALT, side::DONE_THIS_TURN, side::COMBAT_HISTORY, side::WORDS];
     let word = all.iter().fold(0, |w, t| w | side::flag(*t));
     assert_eq!(word.count_ones() as usize, all.len());
 }
@@ -88,6 +90,31 @@ fn a_made_filter_is_served_by_the_routine_that_makes_it() {
         assert!(book.side_filter(side::SHIELD_ROW, side::key(r, 0, 1)).is_none());
         assert!(book.side_filter(side::PART, side::key(r, 0, 0)).is_none());
     }
+}
+
+/// CR 611.3a: a static over a graveyard sets the flag, one over the battlefield does not.
+#[test]
+fn a_static_whose_scope_names_a_zone_is_told() {
+    let lord = |zone: Zone| {
+        let creatures = ObjSet::Zone {
+            zone,
+            players: (zone == Zone::Graveyard).then_some(PlayerSet::One(PlayerRef::You)),
+            filter: Filter::Type(CardType::Creature),
+        };
+        let given = StaticAbility {
+            scope: Scope::Objects(creatures),
+            changes: vec![Change::GrantKeyword(Keyword::Flying)],
+            cond: None,
+        };
+        card(vec![CardType::Enchantment], vec![Ability::Static(given)])
+    };
+    let flagged = |cards: &[&Lowered]| {
+        let book = RealBook::of(cards).expect("links");
+        book.side_flags() & side::flag(side::ZONE_SCOPE) != 0
+    };
+    let (field, yard) = (lord(Zone::Battlefield), lord(Zone::Graveyard));
+    assert!(!flagged(&[&field]));
+    assert!(flagged(&[&field, &yard]));
 }
 
 /// A spell's routine id is its card row: what card 2 prints and what routine 2 makes

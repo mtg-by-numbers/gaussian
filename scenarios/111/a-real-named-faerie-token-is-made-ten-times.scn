@@ -1,0 +1,36 @@
+# CR 111.11: a token made by a card's name alone has that card's characteristics (Oracle ids
+# 15084803, a1f20695).
+scenario a-real-named-faerie-token-is-made-ten-times
+cites 111.11
+source cr-rule 111.11
+seats 4
+format commander
+tag token oracle multiplayer
+def "Walker" oracle 15084803-8470-469b-8cd9-154c2341b96d
+def "Sprite" oracle a1f20695-6f08-4d5c-9fba-b0018bee298e
+
+[setup]
+card p1 battlefield "Walker" as @w counter loyalty 8
+card p1 hand "Sprite" as @s
+await @t "Sprite"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 10 creature
+stats @t 1 1
+colour @t G
+mana-value @t 1
+has-keyword @t flying
+same-name @t @s

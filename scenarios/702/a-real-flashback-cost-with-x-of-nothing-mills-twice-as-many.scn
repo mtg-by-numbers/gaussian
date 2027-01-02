@@ -1,0 +1,41 @@
+# p1 casts a sorcery (Oracle id 11293f96) from the graveyard for its flashback cost of {X}{U} with X = 0.
+# The X of its text is the X announced for that cost, and the spell came from a graveyard: p2 mills 0
+# cards, and the spell is exiled (CR 702.34a, 107.3a).
+scenario a-real-flashback-cost-with-x-of-nothing-mills-twice-as-many
+cites 702.34a
+source cr-rule 702.34a
+seats 4
+format commander
+tag oracle cost multiplayer
+def "Deep Call" oracle 11293f96-3263-45e5-89fc-850df6b25a63
+
+[setup]
+card p1 graveyard "Deep Call" as @s
+mana p1 {U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @s as flashback
+
+[actions]
+p1 cast @s as flashback x 0 target p2
+
+[expect]
+zone @s stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p2 graveyard 0
+count p2 library 8
+zone @s exile

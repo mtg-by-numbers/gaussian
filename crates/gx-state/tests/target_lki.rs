@@ -8,13 +8,15 @@
 gx_alloc::install!();
 
 use gx_state::event::emit::{
-    NO_BODY, RESOLVE_KIND, RESOLVE_OBJ, TRIG_LKI_WORDS, bytes_to_words, frame_bytes, frame_set,
-    lki_to_bytes, set_tail,
+    CREATE_PATCH, CREATE_TOKEN, NO_BODY, PATCH_WORDS, RESOLVE_KIND, RESOLVE_OBJ, TRIG_LKI_WORDS,
+    bytes_to_words, copy_val, frame_bytes, frame_set, lki_to_bytes, patch_to_words, set_tail,
 };
-use gx_state::event::{EmitError, Event, EventKind as K, emit, open_mark, rollback};
+use gx_state::event::verify::PatchRefs;
+use gx_state::event::{EmitError, Event, EventKind as K, emit, emit_batch, open_mark, rollback};
 use gx_state::journal::{Journal, NoJournal};
 use gx_state::store::d01_store_identity_zones::Lki;
 use gx_state::store::d04_control_stack::FrameResolve;
+use gx_state::store::d06_layers::ChEntry;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 
@@ -80,6 +82,8 @@ fn image(words: &mut [u16; TRIG_LKI_WORDS]) -> [u8; Lki::SIZE] {
     };
     l.refs = 3;
     l.chars_copy.fill(0xAB);
+    // No patch: the fold would hold it for the frame.
+    l.chars_copy[core::mem::offset_of!(ChEntry, copy) + 3] = 0;
     let b = lki_to_bytes(&l);
     assert!(bytes_to_words(&b, words));
     b
@@ -212,6 +216,56 @@ fn the_entry_sits_after_the_set_register_and_the_sweep_still_works() {
     rollback::<NoJournal, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
     assert_eq!(armed.disarm(), 0);
     assert!(*g == snap, "byte-equal after rollback");
+}
+
+/// The frame holds the patch its image names (CR 608.2h, 707.2): one reference more until the frame is popped, and a
+/// rollback of either step gives the count back. A row the pool does not have is refused.
+#[test]
+fn the_frame_holds_the_patch_of_its_image_until_it_is_popped() {
+    let (mut g, mut d, _at, spell) = game(0, 1);
+    let mut w = [0u16; PATCH_WORDS];
+    assert!(patch_to_words(0, 33, &mut w));
+    let bf = pack_dest(zone::battlefield(n4::N), Pos::Top);
+    let mut rows = [
+        Event::new(K::PatchAdd, 1).with_c(1).with_a(0),
+        Event::zone_move(1, 1 | (55 << 16), bf, Cause::Create)
+            .with_b(copy_val::pack(55, 0, 1))
+            .with_seat(0)
+            .with_flags(CREATE_TOKEN | CREATE_PATCH),
+    ];
+    let mut out = [ObjRef::NONE; 2];
+    emit_batch::<NoJournal, (), St>(&mut g, &mut d, &mut (), &mut rows, &w, &mut out).unwrap();
+    let mut l = Lki {
+        old: out[1].to_u32(),
+        ..Lki::ZERO
+    };
+    let at = core::mem::offset_of!(ChEntry, copy) + 3;
+    let mut words = [0u16; TRIG_LKI_WORDS];
+    let capture = Event::new(K::TargetLki, 1)
+        .with_a(0)
+        .with_b(spell)
+        .with_c(0);
+    l.chars_copy[at] = 2;
+    assert!(bytes_to_words(&lki_to_bytes(&l), &mut words));
+    let before = *g;
+    assert!(emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &capture, &words).is_err());
+    assert!(*g == before, "a free row is no patch");
+
+    l.chars_copy[at] = 1;
+    assert!(bytes_to_words(&lki_to_bytes(&l), &mut words));
+    let m = open_mark::<NoJournal, (), St>(&mut g, &()).unwrap();
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &capture, &words).unwrap();
+    assert_eq!(g.patches[0].refs, 2, "the token and the image");
+    assert_eq!(g.check_patches(), Ok(()));
+    let held = *g;
+    let pop = open_mark::<NoJournal, (), St>(&mut g, &()).unwrap();
+    em::<NoJournal>(&mut g, &mut d, Event::new(K::FramePop, 1)).unwrap();
+    assert_eq!(g.patches[0].refs, 1, "the token alone");
+    assert_eq!(g.check_patches(), Ok(()));
+    rollback::<NoJournal, (), St>(&mut g, &mut d, &mut (), pop, &mut [], &[]).unwrap();
+    assert!(*g == held, "the pop is undone");
+    rollback::<NoJournal, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
+    assert!(*g == before, "the capture is undone");
 }
 
 /// (e) A staged image whose `old` is zero names no object: a capture is the

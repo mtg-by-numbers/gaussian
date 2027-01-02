@@ -67,6 +67,9 @@ pub(super) fn row(
             cause,
             when: None,
             seat: None,
+            word: None,
+            never: false,
+            granted: false,
         });
     }
     Ok(())

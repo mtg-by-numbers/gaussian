@@ -1,0 +1,53 @@
+# Oracle id 835c195a-8c35-4076-896d-8d2972cac270: the permanent is another player's card under its controller's control; the zones searched are its
+# controller's as it left (CR 608.2h), and one card is drawn for the one taken from the hand.
+scenario a-real-spell-exiles-a-permanent-and-its-namesakes-and-its-controller-draws-for-the-hand
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle search exile hand
+def "Card A" oracle 835c195a-8c35-4076-896d-8d2972cac270
+def "Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @s
+card p3 battlefield "Ox" as @x controller p2
+card p3 hand "Ox" as @other
+card p2 hand "Ox" as @h0
+card p2 graveyard "Ox" as @g0
+card p2 library "Ox" as @d0
+card p2 library "Filler Card" x 6
+mana p1 {2}{B}{B}
+tape shuffle p2 1 2 3 4 5 6
+card p1 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x exile
+offered choose @h0
+offered choose @g0
+offered choose @d0
+not-offered choose @other
+
+[actions]
+p1 choose @h0
+p1 choose @g0
+p1 choose @d0
+
+[expect]
+decision p1 priority main1
+zone @h0 exile
+zone @other hand
+count p2 hand 1
+count p2 library 5
+count p3 hand 1

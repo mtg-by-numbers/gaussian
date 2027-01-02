@@ -1,0 +1,35 @@
+# The upkeep ability of c12b8e31 (ruling of 2013-10-17): p1 exiles nothing and keeps the enchantment.
+scenario a-real-enchantment-stays-when-nothing-is-exiled
+cites 113.3c
+source cr-rule 113.3c
+seats 4
+format commander
+tag control players oracle multiplayer
+def "Card A" oracle c12b8e31-5702-4d3c-80c9-56c87e50679d
+def "Card B" oracle 07ff619a-21ee-44b6-b666-ceab4a78096a
+
+[setup]
+card p1 battlefield "Card A" as @e
+card p2 battlefield "Card B" as @t
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+zone @t battlefield
+controller @e p1

@@ -1,0 +1,30 @@
+# A creature enters under the control of its caster's only opponent, which is no choice to make. A creature of the caster has
+# the creatures of opponents enter tapped, and this one is an opponent's as it would exist on the battlefield (CR 614.12,
+# 616.1b): it enters tapped.
+scenario a-creature-that-enters-under-an-opponent-meets-the-effects-on-that-players-creatures
+cites 614.12 616.1b
+source cr-rule 614.12
+seats 2
+format duel
+tag replace entry counter oracle
+def "Sleeper" oracle 0f0f3712-8d13-41a5-b332-2ab34e48d79d
+def "Noble" oracle 4bba3663-7f3c-4589-88aa-cf0bfe36b171
+
+[setup]
+card p1 battlefield "Noble" as @n
+card p1 hand "Sleeper" as @s
+mana p1 {B}{R}{1}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+
+[expect]
+zone @s battlefield
+controller @s p2
+tapped @s

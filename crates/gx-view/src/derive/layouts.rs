@@ -7,6 +7,7 @@ use gx_state::event::{DerivedRegions, Event};
 use gx_state::scratch::REPL_SET_WORDS;
 use gx_state::store::d06_layers::{CeEntry, ChEntry};
 use gx_state::store::d10_combat::{BlockPair, Combatant};
+use gx_state::store::d15_everything_in::Sticker;
 
 /// Walk-only `Scratch` regions passed into view refresh (no `repl` slot).
 pub struct WalkParts<'a> {
@@ -88,6 +89,9 @@ macro_rules! layout {
             fn unpaid(&self) -> Option<unpaid::Unpaid> {
                 unpaid::of(&self.control, &self.frames)
             }
+            fn stickers(&self) -> (&[Sticker], &[u32]) {
+                (&self.stickers, &self.stickers_free)
+            }
         }
 
         impl Source for gx_state::store::$m::Store {
@@ -98,6 +102,10 @@ macro_rules! layout {
             #[inline]
             fn active_seat(&self) -> u8 {
                 self.header.seat_fields[ACTIVE_AT]
+            }
+            #[inline]
+            fn step(&self) -> u8 {
+                self.turn_plan.cursor
             }
             fn facts(&self) -> Facts<'_> {
                 Facts {
@@ -112,6 +120,7 @@ macro_rules! layout {
                     cmd_damage: self.cmd_damage.as_flattened(),
                     left: self.header.seat_fields[LEFT_AT],
                     active: self.header.seat_fields[ACTIVE_AT],
+                    step: self.turn_plan.cursor,
                     format: self.header.seat_fields[FORMAT_AT],
                     slots: &self.slots,
                     slot_high: usize::from(self.header.slot_high).min(gx_state::store::$m::S),
@@ -135,6 +144,7 @@ macro_rules! layout {
                     fight: self,
                     patches: &self.patches,
                     piles: &self.piles,
+                    patches_free: &self.patches_free,
                 }
             }
         }

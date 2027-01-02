@@ -24,6 +24,9 @@ pub(super) fn compile(site: Site) -> Result<(), Refusal> {
         | Site::SpellCost
         | Site::Cost
         | Site::CastWatch
+        | Site::Entering
+        | Site::EventGroup
+        | Site::AbilityTarget
         | Site::Other => Ok(()),
         Site::Static | Site::TriggerSubject | Site::TriggerTarget | Site::Combat => {
             Err(NUMBER.into())

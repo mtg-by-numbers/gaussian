@@ -1,0 +1,51 @@
+# Two players have the rule. The first creature attacks one of them, and the second then has to attack the other, since both rules can be
+# obeyed. A creature that is tapped does not count.
+scenario two-real-enchantments-are-obeyed-by-one-attack-on-each-of-their-controllers
+cites 802.3a
+source cr-rule 802.3a
+seats 4
+format commander
+tag oracle multiplayer combat static
+def "Rich Lure" oracle f624c0f1-1c09-4b7a-b140-11329f27e3c7
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Rich Lure" as @t
+card p3 battlefield "Rich Lure" as @u
+card p2 battlefield "Plain Bear" as @a
+card p2 battlefield "Plain Bear" as @b
+card p2 battlefield "Plain Bear" as @c tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat number 3
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+offered attack @a p1
+offered attack @a p3
+not-offered attack @a p4
+not-offered attack @b p4
+not-offered attack @c p1
+
+[actions]
+p2 attack @a p3
+
+[expect]
+offered attack @b p1
+not-offered attack @b p3
+not-offered choose done
+
+[actions]
+p2 attack @b p1
+
+[expect]
+attacking @a
+attacking @b

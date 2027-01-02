@@ -1,0 +1,53 @@
+# As card A (Oracle id a5d02339) enters its controller chooses a nonland card name; spells with that
+# name can't be cast (CR 607.2d). Nobody casts one, its controller included, while a spell with
+# another name is castable. Once the permanent is gone the spell is castable again.
+scenario a-real-ban-on-a-chosen-name-binds-every-player
+cites 601.3 101.2 607.2
+source cr-rule 601.3
+seats 4
+format commander
+tag cast prohibition oracle multiplayer
+def "Stand-in Mage" oracle a5d02339-9f6d-486e-87d8-5ec2274cf680
+def "Stand-in Cleric" oracle f3fad295-1af2-4ecc-8546-b121ad6be27b
+def "Stand-in Witch" oracle b7ad11dc-c962-4034-b15a-a080c6fff75f
+def "Stand-in Wrath" oracle d057289d-5e28-43d5-8ff3-4a1bc723477d
+
+[setup]
+card p1 hand "Stand-in Mage" as @mage
+card p1 hand "Stand-in Cleric" as @own
+card p1 hand "Stand-in Witch" as @other
+card p1 hand "Stand-in Wrath" as @shot
+mana p1 {W}{W}{W}{W}{B}{U}{2}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+castable @own
+
+[actions]
+p1 cast @mage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose "Stand-in Cleric"
+
+[expect]
+zone @mage battlefield
+not-castable @own
+castable @other
+
+[actions]
+p1 cast @shot
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mage graveyard
+castable @own

@@ -14,8 +14,9 @@ pub const TOKEN: u16 = 1 << 4;
 pub const COPY: u16 = 1 << 5;
 /// Summoning sick (CR 302.6).
 pub const SICK: u16 = 1 << 6;
-/// Transformed (CR 701.27h), in a status word a view gives. No slot holds it: `gx_view::chars::is_transformed`
-/// works it out from the face that is up.
+/// Transformed (CR 701.27h), in a status word a view gives: `gx_view::chars::is_transformed` works it out
+/// from the face that is up. Only the slot of a token both of whose faces are the same copied values
+/// (`gx_prog::copy::SAME_FACES`, `SAME_FACES_BACK`; CR 707.8a) holds it, for its face says nothing.
 pub const TRANSFORMED: u16 = 1 << 7;
 /// Attacking.
 pub const ATTACKING: u16 = 1 << 8;
@@ -28,6 +29,9 @@ pub const PILE_DOWN: u16 = 1 << 11;
 /// Dealt damage by a source with deathtouch since damage was last cleared
 /// (CR 704.5h; facet `DEATHTOUCHED`, written by `MarkDamage` and `ClearDamage`).
 pub const DEATHTOUCHED: u16 = 1 << 12;
+/// A sticker is on it (CR 123.4; facet `STICKERS`): written by `StickerPut` and, as the sticker rows themselves
+/// are, by the move that takes the object to another zone (CR 123.5).
+pub const STICKERED: u16 = 1 << 13;
 /// The bits a zone move keeps: what the object is, not what happened to
 /// it. A token stays a token until it ceases to exist (CR 111.7, 111.8),
 /// and a spell copy stays a copy (CR 707.10a).

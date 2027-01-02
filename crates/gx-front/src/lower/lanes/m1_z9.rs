@@ -19,10 +19,9 @@
 //! dealt 0 damage was not dealt damage, so there is no event). Any other
 //! instruction under the `If` keeps the shared refusal.
 //!
-//! The census kinds of the shape (`PaymentRef::Resolution`,
-//! `CostObjectView::Performed`) are exempted only inside an ability this lane
-//! lowers ([`exempt`]); a `CostObjects` read anywhere else keeps its refusal.
+//! A `CostObjects` read anywhere else keeps its refusal.
 
+use crate::lower::{field, replace_nodes};
 use super::super::filter::cost_objects;
 use super::super::{args, kind, shape};
 use super::m1_thisway::lowered_trigger_copy;
@@ -31,14 +30,10 @@ use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[];
-
 /// This lane's hooks: a triggered ability that taps any number as it
-/// resolves, and the census exemption for that one shape.
+/// resolves.
 pub const HOOKS: Hooks = Hooks {
     triggered: Some(triggered),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -51,10 +46,6 @@ struct Plan<'a> {
     result: &'a Value,
     bind: u8,
     rest: Vec<Value>,
-}
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
 }
 
 fn instructions(b: &Value) -> &[Value] {
@@ -143,18 +134,16 @@ fn bound_count(i: &Value, result: &Value) -> Option<u8> {
 
 /// Replaces every [`is_tapped_count`] in `v` with `BoundValue(bind)`, counting hits.
 fn swap_tapped_count(v: &Value, result: &Value, bind: u8, hits: &mut usize) -> Value {
-    if is_tapped_count(v, result) {
-        *hits += 1;
-        return Value::Obj(vec![
-            ("kind".into(), Value::Str("BoundValue".into())),
-            ("args".into(), Value::Int(i64::from(bind))),
-        ]);
-    }
-    match v {
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| swap_tapped_count(x, result, bind, hits)).collect()),
-        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), swap_tapped_count(x, result, bind, hits))).collect()),
-        _ => v.clone(),
-    }
+    replace_nodes(v, &mut |v| {
+        if is_tapped_count(v, result) {
+            *hits += 1;
+            return Some(Value::Obj(vec![
+                ("kind".into(), Value::Str("BoundValue".into())),
+                ("args".into(), Value::Int(i64::from(bind))),
+            ]));
+        }
+        None
+    })
 }
 
 /// First register `0..=255` not named by any `BoundValue` or `BindValue` in `v`.
@@ -227,23 +216,6 @@ fn plan(b: &Value) -> Option<Plan<'_>> {
         bind,
         rest,
     })
-}
-
-/// The arguments of triggered ability `a` (a presentation wrapper aside).
-fn trigger_args(a: &Value) -> Option<&Value> {
-    match kind(a) {
-        Some("WithPresentation") => trigger_args(field(args(a), "ability")),
-        Some("Triggered") => Some(args(a)),
-        _ => None,
-    }
-}
-
-/// Exempt the shape's own kinds inside the one ability that carries it.
-fn exempt(a: &Value, k: &str) -> bool {
-    matches!(
-        k,
-        "PaymentRef::Resolution" | "CostObjectView::Performed"
-    ) && trigger_args(a).is_some_and(|x| plan(field(x, "body")).is_some())
 }
 
 /// The ability `x` with the shape's instructions read as a plain tap of the

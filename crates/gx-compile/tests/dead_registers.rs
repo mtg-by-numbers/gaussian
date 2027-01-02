@@ -61,6 +61,8 @@ fn sacrifice_greatest() -> Effect {
 
 fn card(effects: Vec<Effect>) -> Card {
     Card {
+        lights: 0,
+        stickers: None,
         paragraphs: Vec::new(),
         types: vec![CardType::Instant],
         supertypes: Vec::new(),
@@ -151,7 +153,7 @@ fn compile_ok(targets: Vec<Target>, effects: Vec<Effect>) -> Vec<Instr> {
             Opcode::ChooseObj | Opcode::ChooseHand | Opcode::ChooseObjs
         );
         for (idx, (slot, arg)) in instr.op.info().slots.iter().zip(instr.args).enumerate() {
-            if (idx == 0 && skip_a) || *slot == Slot::Set {
+            if (idx == 0 && skip_a) || matches!(slot, Slot::Set | Slot::Other) {
                 continue;
             }
             if let Arg::Reg(r) = arg {

@@ -9,12 +9,12 @@
 //! for it (CR 601.2g). Gated on `Program::has_mana_trigger`, so a game with
 //! no such card pays one test.
 
-use super::branch::counted_type;
+use super::branch::{counted_type, counted_yield};
 use super::slot::lost_ab;
-use super::{
-    Ctx, GameStore, SkipSlots, StepError, ability_of, each, free, mana_mask, try_ready, yield_of,
-};
+use super::word::{chosen_ty, fixed, settled, word_of};
+use super::{Ctx, GameStore, SkipSlots, StepError, ability_of, each, free, mana_mask, try_ready};
 use crate::control::activate::SLOT_WORDS;
+use crate::control::activate::question::after;
 use crate::mana::{self, Supply};
 use gx_prog::spell::On;
 use gx_state::event::EventKind as K;
@@ -41,6 +41,50 @@ pub(in crate::control::activate) struct ForMana {
     pub(in crate::control::activate) snow: bool,
     /// Its entry.
     pub(in crate::control::activate) entry: TrigEntry,
+    /// What its source chose as it entered (CR 607.2d; [`chosen_ty`]).
+    chosen: u16,
+    /// The mana that it adds in an amount counted on the board now ([`counted_yield`]); `None` where that is
+    /// not told.
+    pub(in crate::control::activate) counted: Option<u32>,
+}
+
+impl ForMana {
+    /// Calls `f` with each mana word that its routine adds: those of a constant amount, with the colour that the
+    /// source chose (CR 607.2d) and none where it chose none (CR 106.5), and the counted one.
+    pub(in crate::control::activate) fn words(
+        &self,
+        prog: &dyn gx_view::derive::Program,
+        mut f: impl FnMut(u32),
+    ) {
+        let Some(t) = prog.trigger_by_routine(self.entry.ability) else {
+            return;
+        };
+        for &op in t.effect.ops {
+            let w = word_of(op, t.effect.consts);
+            if let Some(w) = w.and_then(|w| settled(w, (self.chosen, self.snow))) {
+                f(w);
+            }
+        }
+        // Engine point (CR 605.4a, 601.2g): wrong, a counted amount is taken for none.
+        let counted = self.counted.filter(|&w| unit::count(w) != 0);
+        if let Some(w) = counted.filter(|_| !gx_state::mutant::on("for-mana-count-uncounted")) {
+            f(w);
+        }
+    }
+
+    /// Whether it adds an amount that is counted on the board.
+    pub(in crate::control::activate) fn counts(
+        prog: &dyn gx_view::derive::Program,
+        routine: u16,
+    ) -> bool {
+        let t = prog.trigger_by_routine(routine);
+        t.is_some_and(|t| {
+            t.effect
+                .ops
+                .iter()
+                .any(|o| o.is(gx_prog::op::Opcode::Count))
+        })
+    }
 }
 
 /// One unit of the mana type `ty`, unrestricted and able to pay generic pips
@@ -115,6 +159,8 @@ fn for_mana_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         ty: 0,
         snow: false,
         entry: TrigEntry::ZERO,
+        chosen: u16::from(unit::NO_TYPE),
+        counted: Some(0),
     }; MAX_FOR_MANA];
     let mut n = 0;
     let prog = cx.env.derive.prog;
@@ -150,9 +196,27 @@ fn for_mana_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
                 ty: e.qualifier,
                 snow: mana::slot_is_snow(d, ObjRef::from_u32(e.source).slot),
                 entry: e,
+                chosen: u16::from(unit::NO_TYPE),
+                counted: Some(0),
             };
             n += 1;
         }
+    }
+    let prog = cx.env.derive.prog;
+    for r in rows.iter_mut().take(n) {
+        let slot = ObjRef::from_u32(r.entry.source).slot;
+        r.chosen = chosen_ty(cx, slot);
+        let Some(t) = prog
+            .trigger_by_routine(r.entry.ability)
+            .filter(|_| ForMana::counts(prog, r.entry.ability))
+        else {
+            continue;
+        };
+        let (ops, consts) = (t.effect.ops, t.effect.consts);
+        let at = ops.iter().rposition(|o| o.is(gx_prog::op::Opcode::AddMana));
+        // It counts permanents whoever controls them, so any seat will do.
+        let w = at.and_then(|at| counted_yield(cx, ops, consts, 0, Some(slot), at));
+        r.counted = w.map(|w| mana::with_snow(w, r.snow));
     }
     Ok((rows, n))
 }
@@ -166,7 +230,7 @@ fn heard<G: gx_state::event::EmitStore, D: gx_view::derive::Buffer + ?Sized>(
     prog: &dyn gx_view::derive::Program,
     rows: &[ForMana],
     (seat, src): (u8, ObjRef),
-    (tap, (self_sac, leaves), made): (bool, (bool, bool), u16),
+    (tap, (self_sac, leaves), (made, tied)): (bool, (bool, bool), (u16, bool)),
     gain: &mut Supply,
 ) {
     let tapped = (seat, src, leaves);
@@ -178,7 +242,7 @@ fn heard<G: gx_state::event::EmitStore, D: gx_view::derive::Buffer + ?Sized>(
         } else if row.ty == gx_prog::spell::this::MANA_ANY {
             // CR 106.12a: a row that hears any type adds its routine's own units.
             if tap && made != 0 && hears(g, d, prog, &row.entry, tapped, made as u8).is_some() {
-                any_units(prog, row, gain);
+                any_units(prog, row, (made as u8, tied), gain);
             }
         } else if tap
             && made & (1 << row.ty) != 0
@@ -195,8 +259,14 @@ fn heard<G: gx_state::event::EmitStore, D: gx_view::derive::Buffer + ?Sized>(
 /// Adds to `gain` what a row that hears any type adds (CR 106.12a, 605.4a): the
 /// units of its routine, or, when it chooses the type of its mana as it runs
 /// (CR 106.1b), flexible units that pay as any type it offers. A choice the
-/// walk cannot read adds nothing, so the listing under-counts, never over-.
-fn any_units(prog: &dyn gx_view::derive::Program, row: &ForMana, gain: &mut Supply) {
+/// walk cannot read adds nothing, so the listing under-counts, never over-. One of a type that the tap made
+/// (CR 106.12a) pays as any of `made`, unless it is `tied` to the one that the source is tapped for.
+fn any_units(
+    prog: &dyn gx_view::derive::Program,
+    row: &ForMana,
+    (made, tied): (u8, bool),
+    gain: &mut Supply,
+) {
     let Some(t) = prog.trigger_by_routine(row.entry.ability) else {
         return;
     };
@@ -209,6 +279,20 @@ fn any_units(prog: &dyn gx_view::derive::Program, row: &ForMana, gain: &mut Supp
         return sac_units(prog, row, &mut gain.cells);
     }
     if gx_state::mutant::on("for-mana-choice-uncounted") {
+        return;
+    }
+    if gx_prog::op::adds_of_tap(t.effect.ops) {
+        let w = mana::with_snow(unit_word(made.trailing_zeros() as u8), row.snow);
+        if tied {
+            return;
+        }
+        if made.is_power_of_two() {
+            mana::merge(&mut gain.cells, w);
+        } else {
+            let k = unit::key_of(w);
+            let k = unit::key(unit::class(k), unit::NO_TYPE, unit::attr(k));
+            gain.flex.push_counted(k, made);
+        }
         return;
     }
     let Some(e) = super::each::shape_of(t.effect.ops, t.effect.consts, row.snow) else {
@@ -258,14 +342,7 @@ pub(in crate::control::activate) fn sacrifice_units<
 /// `ADD_MANA` of a constant word. A routine with an amount the walk cannot
 /// read adds nothing here, so the listing under-counts and never over-counts.
 fn sac_units(prog: &dyn gx_view::derive::Program, row: &ForMana, gain: &mut [u32; unit::CELLS]) {
-    let Some(t) = prog.trigger_by_routine(row.entry.ability) else {
-        return;
-    };
-    for &op in t.effect.ops {
-        if let Some(w) = yield_of(op, t.effect.consts) {
-            mana::merge(gain, mana::with_snow(w, row.snow));
-        }
-    }
+    row.words(prog, |w| mana::merge(gain, w));
 }
 
 /// Whether the `Tap` (or, for `sac`, `Sacrifice`) entry `e` is a program row
@@ -340,6 +417,10 @@ pub(super) fn bonus<
     if n == 0 {
         return Ok(None);
     }
+    let of_tap = rows.iter().take(n).any(|r| {
+        let t = cx.env.derive.prog.trigger_by_routine(r.entry.ability);
+        t.is_some_and(|t| gx_prog::op::adds_of_tap(t.effect.ops))
+    });
     let mut gain = Supply::of([0; unit::CELLS]);
     // CR 118.10, 107.14: the energy an ability's own cost takes is not there
     // for a mana ability to pay here either.
@@ -365,28 +446,29 @@ pub(super) fn bonus<
             // CR 106.12a: a `{T}` in the cost is the tap the row hears.
             let life = super::spend(&ab);
             let pooled = super::legs::has_pool_leg(&ab);
-            let self_sac = crate::control::activate::costs::sacrifices_self(&ab);
+            let self_sac = after::sacrifices(cx, slot, &ab);
+            // What a trigger adds to one that costs mana is not counted here; the payment's rows have it.
+            if ab.tap && !free(&ab) {
+                cx.env.left_out.note(slot);
+            }
             // CR 605.1b: the tap, or the source sacrificing itself, is what a
             // row hears; any other sacrifice is a choice the walk does not make.
             if !free(&ab)
                 || !(ab.tap || self_sac)
-                || lost_ab(lost, slot, &ab)
+                || lost_ab(cx, lost, slot, &ab)
                 || !try_ready(cx, seat, slot, &ab, true)?
                 || !budget.tap_fits(cx, (seat, slot), (&ab, life, pooled, self_sac), lost)?
             {
                 continue;
             }
             budget.commit_single(cx, (seat, slot), (&ab, life, pooled, self_sac), lost)?;
-            let mut made = 0u16;
-            for (pc, &op) in ab.effect.ops.iter().enumerate() {
-                if let Some(w) = yield_of(op, ab.effect.consts) {
-                    made |= 1 << unit::ty(unit::key_of(w));
-                } else if op.is(gx_prog::op::Opcode::AddMana)
-                    && let Some(ty) = counted_type(cx, &ab, seat, slot, pc)
-                {
-                    // CR 106.12a: a counted amount is mana made as well.
-                    made |= 1 << ty;
-                }
+            let made = made_by(cx, &ab, seat, slot);
+            // Engine point (CR 106.12a): wrong, that mana is of any type that the source could make.
+            let untied = gx_state::mutant::on("tapped-type-untied");
+            let tied =
+                of_tap && !untied && ab.tap && chosen_with(cx, (&ab, made), (seat, slot), want);
+            if tied {
+                cx.env.left_out.note(slot);
             }
             let Some(src) = cx.g.regions().slots.get(usize::from(slot)).map(|s| ObjRef {
                 slot,
@@ -395,8 +477,8 @@ pub(super) fn bonus<
                 break;
             };
             let prog = cx.env.derive.prog;
-            let leaves = crate::control::activate::costs::removes_self(&ab);
-            let cause = (ab.tap, (self_sac, leaves), made);
+            let leaves = after::uses_up(cx, slot, &ab);
+            let cause = (ab.tap, (self_sac, leaves), (made, tied));
             let (g, d) = (&mut *cx.g, &*cx.d);
             heard(
                 g,
@@ -413,6 +495,54 @@ pub(super) fn bonus<
     })?;
     fold(gain, supply);
     Ok(Some(budget.seen()))
+}
+
+/// Whether the types of mana that `slot` makes for `{T}` hang on a choice: on what `ab` picks, which can make the
+/// types `made`, or on which of its abilities is taken, `ab` or one of `rest`. The mana of a trigger that adds a
+/// type that the tap made is tied to that choice (CR 106.12a), so that this walk leaves it out and the rows of
+/// the payment tell it ([`super::super::rows::heard`]).
+fn chosen_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (ab, made): (&gx_prog::spell::Ability<'_>, u16),
+    (seat, slot): (u8, u16),
+    mut rest: u64,
+) -> bool {
+    let picks =
+        |o: &gx_prog::op::d02_ir_program_filters::Op| o.is(gx_prog::op::Opcode::ChooseValue);
+    if !made.is_power_of_two() && ab.effect.ops.iter().any(picks) {
+        return true;
+    }
+    while rest != 0 {
+        let i = rest.trailing_zeros() as u8;
+        rest &= rest - 1;
+        let prog = cx.env.derive.prog;
+        let other = ability_of(cx.g, &*cx.d, prog, slot, i).filter(|ab| ab.tap);
+        if other.is_some_and(|ab| made_by(cx, &ab, seat, slot) != made) {
+            return true;
+        }
+    }
+    false
+}
+
+/// The types of mana that `ab`, a mana ability of `slot`, adds for `seat`, a bit for each.
+fn made_by<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ab: &gx_prog::spell::Ability<'_>,
+    seat: u8,
+    slot: u16,
+) -> u16 {
+    let mut made = 0u16;
+    for (pc, &op) in ab.effect.ops.iter().enumerate() {
+        if let Some(w) = fixed(op, ab.effect.consts) {
+            made |= 1 << unit::ty(unit::key_of(w));
+        } else if op.is(gx_prog::op::Opcode::AddMana)
+            && let Some(ty) = counted_type(cx, ab, seat, slot, pc)
+        {
+            // CR 106.12a: a counted amount is mana made as well.
+            made |= 1 << ty;
+        }
+    }
+    made
 }
 
 /// Merges what the rows added (`gain`) into the potential `supply`.
@@ -438,7 +568,7 @@ fn fold(gain: Supply, supply: &mut Supply) {
 
 /// What the "tapped for mana" rows of `seat` add for the permanent in `slot`
 /// alone (CR 106.12a): [`bonus`] with every other slot left out. Empty when it
-/// is no source or no row hears it.
+/// is no source or no row hears it; `None` where a row picks the type of what it adds.
 pub(in crate::control::activate) fn alone<
     J: Journal,
     L: FullLog + ?Sized,
@@ -448,12 +578,12 @@ pub(in crate::control::activate) fn alone<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
-) -> Result<[u32; unit::CELLS], StepError> {
+) -> Result<Option<[u32; unit::CELLS]>, StepError> {
     let mut skip = [u32::MAX; SLOT_WORDS];
     if let Some(w) = skip.get_mut(usize::from(slot) / 32) {
         *w &= !(1 << (slot % 32));
     }
     let mut gain = Supply::of([0; unit::CELLS]);
     bonus(cx, seat, skip, (None, None), (0, 0), &mut gain)?;
-    Ok(gain.cells)
+    Ok((gain.flex.len == 0).then_some(gain.cells))
 }

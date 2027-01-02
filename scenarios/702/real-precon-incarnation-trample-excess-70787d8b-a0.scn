@@ -1,0 +1,51 @@
+# CR 702.19b: a real 6/6 Elemental Incarnation with trample (Oracle id
+# 70787d8b-0a40-43ea-837a-9617dc13e7e5) attacks p2 and is blocked by a 2/2. p1
+# is offered combat damage amounts 2 through 6 for the blocker; assigning 3 to
+# the blocker tramples 3 excess damage to p2. Four seats.
+scenario real-precon-incarnation-trample-excess-70787d8b-a0
+cites 702.19b
+source cr-rule 702.19b
+seats 4
+format commander
+tag oracle multiplayer combat trample
+def "Stand-in Incarnation" oracle 70787d8b-0a40-43ea-837a-9617dc13e7e5
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Stand-in Incarnation" as @inc
+card p2 battlefield "Stand-in Bear" as @blocker
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @inc p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @blocker @inc
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered amount 2..6
+
+[actions]
+p1 choose 3
+
+[expect]
+zone @blocker graveyard
+zone @inc battlefield
+damage @inc 2
+life p2 37

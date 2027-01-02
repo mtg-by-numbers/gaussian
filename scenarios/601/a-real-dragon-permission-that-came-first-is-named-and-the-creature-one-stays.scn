@@ -1,0 +1,57 @@
+# Two once-a-turn permissions cover one dragon in a graveyard: one for any creature (304c194f) and one for a
+# dragon alone (ecff46b9). The dragon source came first. The player names the dragon one, and the other still casts a second creature (CR 601.2a).
+scenario a-real-dragon-permission-that-came-first-is-named-and-the-creature-one-stays
+cites 601.3
+source cr-rule 601.3
+seats 4
+format commander
+tag oracle
+def "C cfdaembjep" oracle 304c194f-fa0b-42e5-93ca-8c587181d33c
+def "Claw Keeper" oracle ecff46b9-fcc9-4895-8b6f-c697fd15d01a
+def "Old Drake" oracle 711eea87-0fa3-46e0-a42b-fa5a86455f04
+def "C grizzlybears" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 battlefield "Claw Keeper" as @e
+card p1 battlefield "C cfdaembjep" as @d
+card p1 graveyard "Old Drake" as @x
+card p1 graveyard "C grizzlybears" as @y
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x as grave-limited
+
+# The player names the permission before the card moves (CR 601.2a).
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @e
+
+[expect]
+zone @x stack
+not-castable-as @y grave-limited
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable-as @y grave-limited
+zone @x battlefield
+decision p1 priority

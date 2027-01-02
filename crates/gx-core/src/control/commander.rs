@@ -49,6 +49,20 @@ pub fn from_command<G: EmitStore>(g: &mut G, seat: u8, slot: u16) -> bool {
     })
 }
 
+/// How often its owner cast the commander in `slot` from the command zone this game (CR 903.8, 601.2i); 0 for any
+/// other slot.
+pub fn casts_of<G: EmitStore + ?Sized>(g: &mut G, slot: u16) -> u16 {
+    let r = g.regions();
+    let of = r.slots.get(usize::from(slot));
+    of.and_then(|s| {
+        Some((
+            cmdr::index_of(s.cmdr)?,
+            r.seats.get(usize::from(s.owner()))?,
+        ))
+    })
+    .map_or(0, |(k, x)| u16::from(cmdr::casts(x, k)))
+}
+
 /// The commander tax of the commander in `slot` (CR 903.8): 2 generic for
 /// each time its owner cast it from the command zone; 0 for any other slot.
 pub fn tax<G: EmitStore>(g: &mut G, slot: u16) -> u8 {

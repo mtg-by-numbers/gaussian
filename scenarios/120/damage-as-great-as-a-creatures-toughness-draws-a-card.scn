@@ -1,0 +1,62 @@
+# Card A (Oracle id 17327d50) of p1 draws when a source of p1 deals noncombat damage to a creature equal to its toughness. The toughness is
+# the one from before the damage did anything (CR 120.4b), and damage marked before counts for nothing (CR 603.2). So 2 damage to a
+# 2/2 and 3 with wither to a 3/3 draw. 1 and then 1 to a 2/2 doesn't, nor does 1 with wither and then 1 to two 3/3 creatures, though each
+# is a 1/1 after that. More than the toughness, damage to a player and damage of p2 don't.
+scenario damage-as-great-as-a-creatures-toughness-draws-a-card
+cites 120.4b
+source cr-rule 120.4b
+seats 2
+format duel
+tag trigger damage draw oracle
+def "Card A" oracle 17327d50-be12-423d-9d37-d6bae519f50c
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Elephant" oracle 4c9f5359-249e-488b-9a7e-db1a43c2b1f4
+def "Blight Stand-in" oracle d097b223-c558-4592-abb9-44dc8eb52a61
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Bear" as @src
+card p1 battlefield "Blight Stand-in" as @blight
+card p2 battlefield "Bear" as @theirs
+card p2 battlefield "Bear" as @s1
+card p2 battlefield "Bear" as @s2
+card p2 battlefield "Elephant" as @l1
+card p2 battlefield "Elephant" as @l2
+card p2 battlefield "Elephant" as @l3
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @src @s1 2
+p1 op DEAL_DAMAGE @src @s2 1
+p1 op DEAL_DAMAGE @src @s2 1
+p1 op DEAL_DAMAGE @blight @l1 1
+p1 op DEAL_DAMAGE @blight @l1 1
+p1 op DEAL_DAMAGE @blight @l2 1
+p1 op DEAL_DAMAGE @blight @l2 1
+p1 op DEAL_DAMAGE @blight @l3 3
+p1 op DEAL_DAMAGE @src @theirs 3
+p1 op DEAL_DAMAGE @src p2 2
+p1 op DEAL_DAMAGE @theirs @src 2
+p1 order 0
+
+[expect]
+stack 2
+zone @s1 graveyard
+zone @s2 graveyard
+counter @l1 -1/-1 2
+counter @l2 -1/-1 2
+zone @l3 graveyard
+life p2 18
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+stack 0
+count p1 hand 2

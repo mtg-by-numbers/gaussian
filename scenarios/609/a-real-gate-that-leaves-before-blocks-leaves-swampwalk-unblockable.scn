@@ -1,0 +1,58 @@
+# The enchantment (Oracle id 0fb54ed7) leaves the battlefield after attackers are declared. What it
+# said is no longer so as blockers are declared (CR 611.3a): the creature with swampwalk can't be
+# blocked by p1, who has a Swamp. p4, who has none, may block the other one.
+scenario a-real-gate-that-leaves-before-blocks-leaves-swampwalk-unblockable
+cites 609.4 611.3a
+source cr-rule 609.4
+seats 4
+format commander
+tag combat evasion oracle multiplayer
+def "Stand-in Gate" oracle 0fb54ed7-4c64-4029-b52d-2bf5343e7426
+def "Stand-in Marsher" oracle 411484ac-a87d-49e8-a7ef-0cd055a872b6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p3 battlefield "Stand-in Gate" as @gate
+card p1 battlefield "Stand-in Swamp" as @swamp
+card p1 battlefield "Stand-in Bear" as @blocker
+card p4 battlefield "Stand-in Bear" as @free
+card p2 battlefield "Stand-in Marsher" as @walker
+card p2 battlefield "Stand-in Marsher" as @second
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @walker p1
+p2 attack @second p4
+p1 op MOVE @gate graveyard
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p4 blockers
+offered block @free @second
+
+[actions]
+p4 block @free @second
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p2 end-combat
+
+[expect]
+life p1 38
+life p4 40

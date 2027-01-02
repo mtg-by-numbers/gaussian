@@ -206,24 +206,30 @@ pub fn filter_count(pool: &[CounterCell], s: &Slot, kind: u8) -> i16 {
 /// CR 704.5r: the counter kind of the permanent in slot `si` that is over the
 /// limit its card states on itself, and by how many. `held` reads how many of a
 /// kind the caller counts. Nothing when it has lost its abilities (CR 613.1f).
-/// A copy states the copied face's limit (CR 707.2).
+/// A copy states the copied face's limit (CR 707.2), a merged permanent every component's (CR 702.140e).
 #[cold]
 #[inline(never)]
 pub fn over_limit(
     prog: &dyn crate::derive::Program,
-    v: &crate::derive::View<'_>,
+    (v, patches): (
+        &crate::derive::View<'_>,
+        &[gx_state::store::d11_copy_faces::Patch],
+    ),
     (s, si): (&Slot, usize),
     e: &gx_state::store::d06_layers::ChEntry,
-    held: impl FnOnce(u8) -> u32,
+    held: impl Fn(u8) -> u32,
 ) -> Option<(u8, u32)> {
     if e.flags & crate::chars::ch_flag::LOST_ALL != 0 {
         return None;
     }
-    let (card, face) =
-        crate::chars::ability_face(prog, crate::chars::copies(v.ce_orders), s, v.chars, si)?;
-    let (kind, max) = prog.counter_limit(card, face)?;
-    let held = held(kind);
-    let over = held.checked_sub(u32::from(max)).filter(|&n| n > 0)?;
+    let copies = crate::chars::copies(v.ce_orders);
+    let mut faces = crate::chars::ability_faces(prog, (copies, patches), s, v.chars, si);
+    let (kind, held, over) = faces.find_map(|(card, face)| {
+        let (kind, max) = prog.counter_limit(card, face)?;
+        let held = held(kind);
+        let over = held.checked_sub(u32::from(max)).filter(|&n| n > 0)?;
+        Some((kind, held, over))
+    })?;
     // Engine point (CR 704.5r): only the excess goes, not every counter of the kind.
     let over = if gx_state::mutant::on("counter-limit-removes-all") {
         held

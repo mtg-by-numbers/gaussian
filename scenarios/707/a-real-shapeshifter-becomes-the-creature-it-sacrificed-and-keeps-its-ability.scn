@@ -1,0 +1,64 @@
+# Four seats. Oracle id bda0468f-1c72-4d3d-ad94-15d446c75313 becomes a copy of the creature given up, not of the counter on that one, and
+# keeps its own counter and this ability (CR 707.2, 707.9a, 608.2h). The copy has that ability: it
+# makes it a copy of a token, which lasts into the next turn.
+scenario a-real-shapeshifter-becomes-the-creature-it-sacrificed-and-keeps-its-ability
+cites 707.9a 707.2
+source cr-rule 707.9a
+seats 4
+format commander
+tag activated cost sacrifice lki copy oracle multiplayer
+def "Many Shapes" oracle bda0468f-1c72-4d3d-ad94-15d446c75313
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Tame Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Many Shapes" as @dane counter +1/+1 1
+card p1 battlefield "Tame Bear" as @bear counter +1/+1 3
+card p1 battlefield "Hill Brute" as @brute token
+mana p1 {C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @dane ability 0 sacrifice @bear
+
+[expect]
+zone @bear graveyard
+stats @dane 4 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @dane 3 3
+subtype @dane Bear
+not-subtype @dane Shapeshifter
+colour @dane G
+offered activate @dane 0
+
+[actions]
+p1 activate @dane ability 0 sacrifice @brute
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+stats @dane 4 4
+subtype @dane Giant
+not-subtype @dane Bear
+colour @dane R

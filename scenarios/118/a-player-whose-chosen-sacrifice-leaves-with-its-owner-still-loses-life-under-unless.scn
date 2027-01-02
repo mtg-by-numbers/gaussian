@@ -1,0 +1,54 @@
+# CR 118.12a, 118.3, 701.21a, 800.4a: fa0a4765 makes each player lose 4 life unless they sacrifice a nontoken
+# creature. p2 chooses @x (owned by p4, controlled by p2). While p3 chooses, p4 concedes and @x leaves the
+# game with p4: p2 did not sacrifice a creature, so p2 loses 4 life (40 -> 36).
+scenario a-player-whose-chosen-sacrifice-leaves-with-its-owner-still-loses-life-under-unless
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag multiplayer leave choice oracle
+def "Stand-in Relic" oracle fa0a4765-5799-4464-88b6-6d1b15889eb5
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+card p1 battlefield "Stand-in Relic" as @relic
+card p1 battlefield "Stand-in Bear" as @a
+card p4 battlefield "Stand-in Bear" as @x controller p2
+card p2 battlefield "Stand-in Bear" as @y
+card p3 battlefield "Stand-in Bear" as @c
+card p4 battlefield "Stand-in Bear" x 2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p2 choose @x
+
+[expect]
+decision p3 choose
+
+[actions]
+p4 concede
+p3 choose @c
+
+[expect]
+decision p1 priority
+zone @y battlefield
+zone @a graveyard
+zone @c graveyard
+life p1 40
+life p2 36
+life p3 40

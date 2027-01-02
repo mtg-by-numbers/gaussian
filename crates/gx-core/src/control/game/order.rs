@@ -14,8 +14,8 @@
 //! `LibraryOrder` row (a reorder, no zone change) that puts the picked card
 //! first among them, so the rest stay the bottom `left - 1`.
 //!
-//! The seat looked at the cards in its hand, so before the first pick it
-//! knows them again (`LookAt`, as a scry's cards); no other seat does.
+//! The seat still knows the cards that come from its hand (`gx_state::zone`);
+//! no other seat does.
 //!
 //! Cost: at most six decisions, one `LibraryOrder` row each.
 
@@ -23,7 +23,6 @@ use gx_state::event::emit::library_order::order_head;
 use gx_state::event::{Event, EventKind, emit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
-use gx_state::store::ObjRef;
 use gx_state::zone;
 
 use super::pc;
@@ -51,7 +50,6 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         return Ok(Flow::Continue);
     }
     let cards = cards.get(..n).unwrap_or(&[]);
-    look(cx, seat, cards)?;
     cx.set_pc(f.at, pc::ORDER | u16::from(seat) | (n as u16 - 1) << 3)?;
     let spec = choose::Spec {
         kind: kind::LIBRARY,
@@ -125,37 +123,4 @@ fn bottom<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         *o = c;
     }
     (out, n)
-}
-
-/// One `LookAt` row for `seat` per card it does not know (CR 103.5: they
-/// came from its hand), in one batch.
-fn look<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    cards: &[u16],
-) -> Result<(), StepError> {
-    let bit = 1u32 << seat;
-    let mut b = None;
-    for &c in cards {
-        let Some(sl) = cx.g.regions().slots.get(usize::from(c)).copied() else {
-            continue;
-        };
-        if u32::from(sl.known) & bit != 0 {
-            continue;
-        }
-        let batch = match b {
-            Some(x) => x,
-            None => *b.insert(cx.batch()?),
-        };
-        let o = ObjRef {
-            slot: c,
-            incarnation: sl.incarnation,
-        };
-        cx.emit(
-            &Event::new(EventKind::LookAt, batch)
-                .with_a(o.to_u32())
-                .with_b(bit),
-        )?;
-    }
-    Ok(())
 }

@@ -1,0 +1,53 @@
+# p2's instant (Oracle id 5733c3fb) is for creatures from exile. p1's creature was cast from hand, so it
+# enters. p1 exiles it and returns it (Oracle id 1aa1cf50), and now it is shuffled away (CR 614.1a).
+scenario a-real-creature-cast-from-a-hand-is-not-shuffled-away
+cites 614.1a
+source cr-rule 614.1a
+seats 4
+format commander
+tag oracle replace enter multiplayer
+def "Deep Turn" oracle 5733c3fb-c533-456c-b30e-5d2b9e206b6b
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Knight" oracle 24db950b-e4fe-42d0-977b-4957eb8229d9
+def "Short Leave" oracle 1aa1cf50-ee79-4bef-826b-5f1a9e1aa1a5
+
+[setup]
+card p1 hand "Hill Knight" as @k
+card p2 hand "Deep Turn" as @q
+card p1 hand "Short Leave" as @f
+mana p1 {1}{R}{2}{W}
+mana p2 {1}{U}
+tape shuffle p1 9 8 7 6 5 4 3 2 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k
+p1 pass
+p2 cast @q
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @k battlefield
+count p1 library 8
+
+[actions]
+p1 cast @f target @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @k library

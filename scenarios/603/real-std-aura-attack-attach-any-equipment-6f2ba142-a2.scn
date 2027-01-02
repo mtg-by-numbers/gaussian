@@ -1,0 +1,66 @@
+# Four seats. CR 603.3: a real {1}{W} creature Aura (Oracle id
+# 6f2ba142-5e7c-4709-ae03-e028cb2a9872) gives enchanted creature +2/+2, first
+# strike, and vigilance, and triggers whenever enchanted creature attacks or
+# blocks to attach any number of target Equipment its controller controls to
+# it. When the enchanted 2/2 attacks, both of p1's Equipment are offered (not
+# p2's Equipment) and attach before blockers, raising the attacker to 5/4 and
+# dealing 5 combat damage.
+scenario real-std-aura-attack-attach-any-equipment-6f2ba142-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger aura attack equipment multiplayer
+def "Stand-in Mantle" oracle 6f2ba142-5e7c-4709-ae03-e028cb2a9872
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Boots" oracle 63bfb9ca-d9d5-4c17-be39-82eb115bc20c
+def "Stand-in Throne" oracle 5cdb69e5-9395-4ef6-be18-71e3dd70df66
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Mantle" as @aura attached @bear
+card p1 battlefield "Stand-in Boots" as @eq1
+card p1 battlefield "Stand-in Throne" as @eq2
+card p2 battlefield "Stand-in Boots" as @foe_eq
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+
+[expect]
+decision p1 choose
+offered target @eq1
+offered target @eq2
+not-offered target @foe_eq
+
+[actions]
+p1 choose target @eq1
+p1 choose target @eq2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @eq1 @bear
+attached @eq2 @bear
+power @bear 5
+toughness @bear 4
+has-keyword @bear reach
+has-keyword @bear ward
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 35
+untapped @bear

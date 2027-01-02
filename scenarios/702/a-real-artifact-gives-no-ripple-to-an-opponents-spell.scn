@@ -1,0 +1,42 @@
+# Four seats. A real artifact (b2bd40a1-1857-4f4c-aed6-d4e224ac0ef7) gives ripple 4 to the spells its controller casts. A real
+# creature (008290c2-499d-425b-9a6c-c4aeb47c33ff) that p2 casts has none, and no card is revealed (CR 702.60a, 109.5).
+scenario a-real-artifact-gives-no-ripple-to-an-opponents-spell
+cites 702.60a
+source cr-rule 702.60a
+seats 4
+format commander
+tag keyword trigger cast static oracle multiplayer
+def "Card H" oracle b2bd40a1-1857-4f4c-aed6-d4e224ac0ef7
+def "Card L" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card X" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 battlefield "Card H" as @h
+card p2 hand "Card X" as @b
+mana p2 {1}{B}
+card p1 library "Card X" as @c1
+card p1 library "Card L" as @l
+card p1 library "Card X" as @c2
+card p1 library "Card X" as @x
+card p1 library "Card X" as @deep
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @b
+
+[expect]
+stack 1
+events Reveal 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @b battlefield

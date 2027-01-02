@@ -1,0 +1,49 @@
+scenario a-real-two-copies-of-one-permission-are-each-named
+cites 601.3
+source cr-rule 601.3
+seats 4
+format commander
+tag oracle
+def "C babialkjea" oracle 180ba940-2b11-4953-b7ce-74847e1aebfd
+def "C alphamyr" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 battlefield "C babialkjea" as @e
+card p1 battlefield "C babialkjea" as @d
+card p1 library "C alphamyr" as @l10
+card p1 library "C alphamyr" as @l11
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @l10 as top-limited
+
+# Either may leave and the other stay, so the player says whose use is spent (CR 601.2a).
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @e
+
+[expect]
+zone @l10 stack
+not-castable-as @l11 top-limited
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable-as @l11 top-limited
+zone @l10 battlefield
+decision p1 priority

@@ -21,12 +21,13 @@ use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::Value;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::op::{self, Arg, Instr, OpGroup, Opcode};
+use gx_prog::op::{self, Arg, Ctx, Instr, OpGroup, Opcode};
 
 /// Cards that are right as they are, each with why.
 const RIGHT: &[(&str, &str)] = &[
     ("07799012", "each player faces a villainous choice in turn and does it at once (CR 701.55d)"),
     ("25c0bbc8", "each opponent who lost 3 life faces a villainous choice in turn and does it at once (CR 701.55d)"),
+    ("905610cd", "each opponent faces a villainous choice in turn and does it at once (CR 701.55d)"),
     ("fb68c1ae", "each player faces a villainous choice in turn and does it at once (CR 701.55d)"),
     ("2274c7ae", "the controller alone chooses, from each library in turn"),
 ];
@@ -40,18 +41,22 @@ fn asks(op: Opcode) -> bool {
 
 /// Whether `op` changes something another player sees. A payment is made as it is chosen (CR 118.12),
 /// a scry or surveil is each player's own look at cards all of them have looked at (701.22c), and
-/// what an owner does to the order of their library nobody sees (401.4).
+/// what an owner does to the order of their library nobody sees (401.4). An answer put out of sight is part of
+/// the choice (101.4), and a test of a set's members changes nothing.
 fn acts(i: &Instr) -> bool {
     use Opcode as O;
     let op = i.op;
-    // The library's zone operand: 0 its top, 256 its bottom.
-    if op == O::MoveSet && matches!(i.args[1], Arg::Imm(0 | 256)) {
+    // The zone operand's low byte is the zone, 0 the library; the place in it stands above (0 its top, 1 its
+    // bottom, 0x80 and more a place counted from the top, CR 401.7). In such a loop the cards are there
+    // already: a set of several owners' cards moves at once before it, and each owner arranges their own.
+    if op == O::MoveSet && matches!(i.args[1], Arg::Imm(z) if z & 0xFF == 0) {
         return false;
     }
     let quiet = matches!(
         op.info().group,
         OpGroup::Control | OpGroup::Register | OpGroup::Query | OpGroup::Choice
     );
+    let quiet = quiet || matches!(op, O::HideAnswer | O::InSet);
     !quiet && !matches!(op, O::PayCost | O::Search | O::Scry | O::Surveil | O::LookAt | O::TakeTop)
 }
 
@@ -62,7 +67,10 @@ fn mixed(ops: &[Op]) -> Vec<(usize, Vec<Opcode>)> {
     for (at, i) in ins.iter().enumerate() {
         let (Opcode::ForEachSeat, Arg::Imm(end)) = (i.op, i.args[2]) else { continue };
         let body = &ins[at + 1..usize::from(end)];
-        if body.iter().any(|i| asks(i.op)) && body.iter().any(acts) {
+        // The controller alone chooses, for one player after another: what they say aloud tells no one who still chooses.
+        let mine = body.iter().filter(|i| asks(i.op)).all(|i| i.args[2] == Arg::Ctx(Ctx::Controller));
+        let acts = |i: &&Instr| acts(i) && !(mine && i.op == Opcode::RevealAnswers);
+        if body.iter().any(|i| asks(i.op)) && body.iter().any(|i| acts(&i)) {
             let both = body.iter().filter(|i| asks(i.op) || acts(i));
             out.push((at, both.map(|i| i.op).collect()));
         }
@@ -84,6 +92,7 @@ fn every_player_chooses_before_the_first_one_acts() {
     // The rooms of a dungeon are programs too (CR 309.4c).
     let dungeons = lower::dungeon::cards(&rel).expect("the dungeons lower");
     for l in cards.iter().chain(dungeons.cards.iter()) {
+        st.next_judged();
         let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
         let levels: Vec<ClassBar> = (l.levels.iter())
             .map(|lv| ClassBar { cost: lv.cost, first: lv.first })

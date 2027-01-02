@@ -12,16 +12,16 @@
 //! it last existed in the graveyard (CR 608.2h, 707.2); a countered ability
 //! makes no token.
 //!
-//! Only a mana cost without `{X}`, and with no `filter` or `amount`, lowers;
-//! any other shape (an embalm cost with a non-mana part, or the cost of the
-//! card itself) refuses `engine:mechanic <name>`. Each wrong-compile branch sits
+//! Only a mana cost without `{X}`, or the cost of the card itself (which an
+//! effect gives), with no `filter` or `amount`, lowers; any other shape (an
+//! embalm cost with a non-mana part) refuses `engine:mechanic <name>`. Each wrong-compile branch sits
 //! behind `gx_front::toggle` for the scenario mutants (`cr_compile_kw2b`).
 
 use super::super::{Refusal, cost, mana_only, null};
 use crate::json::Value;
 use crate::toggle;
 use gx_ir::ability::{Ability, Limits};
-use gx_ir::cost::{Cost, CostPart, ManaCost};
+use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::{Body, Destination, Effect};
 use gx_ir::filter::{Colour, ObjRef, ObjSet, PlayerRef};
 use gx_ir::scoped::{ScopeZone, Scoped};
@@ -38,8 +38,13 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         return None;
     }
     let plain = null(x.get("filter")) && null(x.get("amount"));
-    let mana = x.get("cost").map(cost).and_then(Result::ok);
-    Some(match mana.as_ref().and_then(mana_only) {
+    let written = x.get("cost").map(cost).and_then(Result::ok);
+    // CR 118.9, 702.128a: a cost that is the card's own mana cost, as an effect gives it.
+    let part = written.as_ref().and_then(|c| match c.parts.as_slice() {
+        [own @ CostPart::ManaCostOf(ObjRef::Source)] => Some(own.clone()),
+        _ => mana_only(c).map(CostPart::Mana),
+    });
+    Some(match part {
         Some(m) if plain => Ok(graveyard_copy(m, name == "Eternalize")),
         _ => Err(format!("engine:mechanic {name}")),
     })
@@ -77,13 +82,14 @@ fn exceptions(eternalize: bool) -> CopyExcept {
         set_pt,
         // Mutant: the token keeps the card's mana cost.
         no_mana_cost: !toggle::on("embalm-cost-kept"),
+        embalmed: !eternalize,
         ..CopyExcept::default()
     }
 }
 
-/// The graveyard-scoped ability for mana cost `m` (CR 702.128a, 702.129a).
-fn graveyard_copy(m: ManaCost, eternalize: bool) -> Ability {
-    let mut parts = vec![CostPart::Mana(m)];
+/// The graveyard-scoped ability for the mana part `mana` of its cost (CR 702.128a, 702.129a).
+fn graveyard_copy(mana: CostPart, eternalize: bool) -> Ability {
+    let mut parts = vec![mana];
     // Mutant: the card stays in the graveyard (it is no cost).
     if !toggle::on("embalm-no-exile") {
         parts.push(CostPart::Move {

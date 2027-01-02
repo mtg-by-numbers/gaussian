@@ -1,0 +1,52 @@
+# A real ability (Oracle id b3998d9c) that removed three counters is copied (Oracle id 0bf299da): the copy has the same
+# number, though its source has no counter now (CR 707.10, 608.2h).
+scenario a-real-ability-that-removes-all-counters-is-copied-with-their-number
+cites 707.10 608.2h
+source cr-rule 707.10
+seats 4
+format commander
+tag cost counter x oracle multiplayer
+def "Stand-in Device A" oracle b3998d9c-56b1-486c-818c-a6882e999d54
+def "Stand-in Copier" oracle 0bf299da-1854-4153-baea-3cee2eb01ee8
+def "Stand-in Brute" oracle 9cda6cb8-c254-413a-babd-0e24e7b89cc4
+
+[setup]
+card p1 battlefield "Stand-in Device A" as @s counter charge 3
+card p1 battlefield "Stand-in Copier" as @k
+card p2 battlefield "Stand-in Brute" as @t counter +1/+1 5
+card p3 battlefield "Stand-in Brute" as @u counter +1/+1 5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+await-ability @w @s
+mana p1 {1}{1}{1}{1}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s target @t
+p1 activate @k
+p1 choose target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @u
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @u 3
+damage @t 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @t 3

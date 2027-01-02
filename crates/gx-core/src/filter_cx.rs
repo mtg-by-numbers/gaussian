@@ -20,11 +20,12 @@ use gx_view::derive::Buffer;
 use crate::control::{Ctx, GameStore, StepError};
 
 mod common_colour;
-mod event_ref;
+pub(crate) mod event_ref;
 mod host;
 pub(crate) mod read;
 pub(crate) mod regs;
-mod source_ref;
+pub(crate) mod shared;
+pub(crate) mod source_ref;
 pub(crate) mod targets;
 
 /// The name id of the meld partner of the card whose abilities `source` has, the
@@ -72,8 +73,7 @@ pub(crate) fn source_name<G: gx_state::event::EmitStore + ?Sized>(
     if !f.reads_source_name() || source == 0 {
         return 0;
     }
-    if let Some(si) = resolve(g.regions().slots, ObjRef::from_u32(source)) {
-        let si = usize::from(si);
+    if let Some(si) = crate::act::lki::source_here(g, (None, q), source) {
         let name = gx_view::chars::get(v, si).map_or(0, |e| e.name);
         if name != 0 {
             return name;
@@ -110,6 +110,77 @@ pub(crate) fn fill_names<G: gx_state::event::EmitStore + ?Sized>(
     cx.event_ref = event_ref::fill(g, v, prog, f, q);
     cx.source_ref = source_ref::fill(g, v, prog, f, cx.source, q);
     cx.common_colours = common_colour::fill(g, v, f, cx.controller);
+    cx.origin = asked_by(g, f, (q, cx.source));
+}
+
+/// `FilterCx::origin` for `f`, asked by the ability on the stack as `q` or, for `q` 0, by one that `source` has
+/// now: a condition, a trigger's subject, a replacement effect. An ability gained or copied with the one it is
+/// linked to reads the cards that one exiled, and no others (CR 607.5). 0 for a filter that names no such cards.
+#[inline]
+pub(crate) fn asked_by<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    f: &Filter,
+    (q, source): (u32, u32),
+) -> u32 {
+    let of_set = f.reads_attached() && f.shares_with_linked();
+    if of_set || f.reads_seat_history() && f.exiled_with().is_some() {
+        return crate::exec::origin(crate::chosen::choices(&g.regions()), (q, source));
+    }
+    0
+}
+
+/// The seat whose cards "own" means in `f`, for a spell or ability of seat `by`: `by` (CR 109.5),
+/// but for the target of a mutating creature spell, which has the spell's own owner (702.140a), the
+/// spell's or, before it is cast, the card's.
+#[inline(always)]
+fn owner_asked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: &Filter,
+    by: u8,
+    me: u32,
+) -> u8 {
+    use gx_prog::filter::patch::OWNER_EQ;
+    if f.clauses.first().is_none_or(|c| c.patch != OWNER_EQ) {
+        return by;
+    }
+    mutating_owner(cx, me).unwrap_or(by)
+}
+
+#[cold]
+#[inline(never)]
+fn mutating_owner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    me: u32,
+) -> Option<u8> {
+    let prog = cx.env.derive.prog;
+    let r = cx.g.regions();
+    let si = gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(me))?;
+    let s = r.slots.get(usize::from(si))?;
+    // A permanent asks for an ability of its own; a creature card's spell has no other target.
+    let spell = s.zone != gx_state::zone::battlefield(r.n) && s.stack_source == 0;
+    // Engine point (CR 702.140a): wrong, the creature is one the spell's controller owns.
+    (spell
+        && prog.layout(s.card) == gx_view::ce::part::layout::MUTATE
+        && !gx_state::mutant::on("mutate-target-of-the-caster"))
+    .then(|| s.owner())
+}
+
+/// [`prepare`] for the filter of the target `spec`, with what its zones say of it.
+pub(crate) fn prepare_target<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spec: &gx_prog::spell::Target,
+    by: u8,
+    source: u32,
+    q: u32,
+) -> Result<FilterCx, StepError> {
+    prepare_with(
+        cx,
+        &spec.filter,
+        by,
+        source,
+        q,
+        spec.zones & (1 << crate::exec::zone_code::BATTLEFIELD) != 0,
+    )
 }
 
 /// The filter context for testing `f` for a spell or ability controlled by
@@ -125,6 +196,17 @@ pub(crate) fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     source: u32,
     q: u32,
 ) -> Result<FilterCx, StepError> {
+    prepare_with(cx, f, by, source, q, false)
+}
+
+fn prepare_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: &Filter,
+    by: u8,
+    source: u32,
+    q: u32,
+    target_battlefield: bool,
+) -> Result<FilterCx, StepError> {
     if f.is_any() {
         return Ok(FilterCx::default());
     }
@@ -132,12 +214,13 @@ pub(crate) fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     let event_object = if f.reads_event_became() {
         crate::act::lki::event_became(cx.g, q)
     } else if f.reads_event_object() {
-        regs::event_object(cx.g, q)
+        regs::event_object(cx.g, q, f.combat_history().is_some())
     } else {
         0
     };
     let mut fx = FilterCx {
-        controller: by,
+        target_battlefield,
+        controller: owner_asked(cx, f, by, if source == 0 { q } else { source }),
         event_object,
         seats: cx.seats() as u8,
         source,
@@ -180,14 +263,17 @@ pub(crate) fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     fill_names(cx.g, &cx.d.view(), cx.env.derive.prog, f, &mut fx, q);
     // CR 607.2: the ability's source's own choice, read only for an atom that
     // asks for it.
-    if f.reads_chosen() {
+    let asker = cx.env.asker;
+    if asker != 0 {
+        fx.origin = asker;
+    } else if f.reads_chosen() {
         crate::chosen::fill_ability(cx.g, &mut fx, q);
     }
     // CR 107.3a, 601.2b: X is announced before targets are chosen, and kept
     // on the stack object `q` through resolution (608.2b).
     if f.reads_x() {
         let n = cx.layout_seats();
-        fx.x = crate::target::stack_x(cx.g.regions().slots, n, q);
+        fx.x = crate::target::stack_x(cx.env.derive.prog, cx.g.regions().slots, n, q);
         // CR 608.2h: the X a spell that left the stack had, for a copy of it.
         if q != 0
             && gx_state::store::resolve(cx.g.regions().slots, gx_state::store::ObjRef::from_u32(q))

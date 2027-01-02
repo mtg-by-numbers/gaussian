@@ -10,7 +10,7 @@ use gx_state::rng::ChanceSource;
 use gx_view::derive::{Buffer, ViewId};
 
 use super::super::super::{Ctx, GameStore};
-use super::cant_give;
+use super::{Whose, cant_give};
 
 /// Whether a cost of `ab` takes its own source away as it is paid: sacrificed
 /// as "this" (CR 701.21a) or moved to its owner's hand or to exile (CR 118.3,
@@ -83,9 +83,12 @@ fn taps_first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Whether a cost of `ab` needs its source to be there until it is paid: it takes it away
-/// ([`removes_self`]), or puts counters on it or removes some (CR 118.3, 602.2b).
+/// ([`removes_self`]), puts counters on it or removes some, or takes an Equipment off it (CR 118.3, 602.2b, 701.3d).
 pub(crate) fn needs_self(ab: &Ability<'_>) -> bool {
-    let counters = |p: Part| p.takes == Takes::Source && matches!(p.does, Does::Put | Does::Take);
+    let counters = |p: Part| {
+        p.takes == Takes::Source && matches!(p.does, Does::Put | Does::Take)
+            || p.does == Does::Unattach
+    };
     // Engine point (wrong): a source whose counter the cost removes can be sacrificed for its mana.
     let forgets = gx_state::mutant::on("counter-cost-source-given-up");
     removes_self(ab) || !forgets && ab.costs.iter().any(|l| counters(l.part()))
@@ -100,6 +103,7 @@ pub(super) fn sacrifice_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
+    whose: Whose,
 ) -> bool {
     if cx.pull(ViewId::Chars).is_err() {
         return true;
@@ -111,5 +115,5 @@ pub(super) fn sacrifice_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     if taken && !gx_state::mutant::on("payment-sacrifices-taken-source") {
         return false;
     }
-    !cant_give(cx, (leg::SACRIFICE, 1), usize::from(slot), seat)
+    !cant_give(cx, (leg::SACRIFICE, 1), usize::from(slot), (seat, whose))
 }

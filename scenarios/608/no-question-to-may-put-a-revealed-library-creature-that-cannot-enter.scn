@@ -1,0 +1,47 @@
+# A CHOOSE_MAY guarding a FOR_EACH_IN put onto the battlefield (Oracle id
+# a03ab63a-83f3-4dd6-926d-08d09ce2e696) asks nothing when the revealed top card is a creature
+# card barred by 753cb2b2-24ce-484f-a2d0-be6fd2c67ebd, and still asks when the next player's
+# revealed top card is a land card that can enter (CR 608.2d, 101.2, 614.17).
+scenario no-question-to-may-put-a-revealed-library-creature-that-cannot-enter
+cites 608.2d 101.2 614.17
+source cr-rule 608.2d
+seats 2
+format duel
+tag oracle
+def "Stand-in Portal" oracle a03ab63a-83f3-4dd6-926d-08d09ce2e696
+def "Cage" oracle 753cb2b2-24ce-484f-a2d0-be6fd2c67ebd
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Portal"
+card p2 battlefield "Cage"
+card p1 library "Moss Bear" as @b
+card p1 library "Filler Card" x 6
+card p2 library "Stand-in Wood" as @w
+card p2 library "Filler Card" x 6
+turn p1 untap
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @b library
+decision p1 priority upkeep
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose yes
+
+[actions]
+p2 choose yes
+
+[expect]
+zone @w battlefield
+decision p2 priority upkeep

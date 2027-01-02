@@ -1,0 +1,90 @@
+# Two such sorceries in the first main phase: four main phases, and the ability triggers in the second alone.
+scenario a-real-second-main-phase-trigger-comes-once-in-a-turn-of-four-main-phases
+cites 505.1b
+source cr-rule 505.1b
+seats 4
+format commander
+tag turn trigger oracle multiplayer
+def "Stand-in Baker" oracle 58c615f3-8c3b-47bf-8032-809fc4232ccb
+def "Stand-in Charge" oracle dc1c0e8c-d0c1-445c-968f-7dec91e5d5fc
+
+[setup]
+card p1 battlefield "Stand-in Baker" as @b
+card p1 hand "Stand-in Charge" as @s
+card p1 hand "Stand-in Charge" as @t
+mana p1 {R}{R}{R}{R}{4}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+decision p1 priority begin-combat
+stack 0
+tokens p1 0
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+decision p1 priority main2
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+tokens p1 1
+
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+decision p1 priority begin-combat
+stack 0
+tokens p1 1
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+decision p1 priority main2
+stack 0
+tokens p1 1
+
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+decision p1 priority begin-combat
+stack 0
+tokens p1 1
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+decision p1 priority main2
+stack 0
+tokens p1 1

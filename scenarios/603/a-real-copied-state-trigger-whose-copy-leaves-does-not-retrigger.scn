@@ -1,0 +1,87 @@
+# The state trigger is copied by a real ability-copying artifact (CR 707.10).
+# The copy is countered and leaves the stack first while the original is
+# still on the stack: a copy is not the ability that triggered, so the state
+# trigger does not trigger again (CR 603.8, 603.2d).
+scenario a-real-copied-state-trigger-whose-copy-leaves-does-not-retrigger
+cites 603.8
+source cr-rule 603.8
+seats 4
+format commander
+tag trigger state copy stack oracle
+def "Old Fox" oracle 710f1f8a-e5f7-4889-9f12-2611f42d5c73
+def "Film Box" oracle 10777360-c046-43e3-ab44-9d0b926fbbf8
+def "Stand-in Quieter" oracle b3b00911-ece7-4484-bc36-f211ce72b6cc
+
+[setup]
+life p1 29
+card p1 battlefield "Old Fox" as @fox
+card p1 hand "Film Box" as @box
+card p2 hand "Stand-in Quieter" as @hush
+mana p1 {3}
+mana p2 {U}
+await-ability @state @fox
+await-ability @copy @fox
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @box
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @box film 3
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 op GAIN_LIFE p1 1
+
+[expect]
+events TriggerPend 1
+count p1 stack 0
+decision p2 priority main1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1
+count p1 stack 1
+decision p1 priority main1
+
+[actions]
+p1 activate @box ability 0
+p1 choose target @state
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @box film 2
+tapped @box
+events CopyStack 1
+count p1 stack 2
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 cast @hush target @copy
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+events TriggerPend 1
+count p1 stack 1
+decision p1 priority main1

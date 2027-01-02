@@ -7,8 +7,15 @@ the store. Layer 1 of the `chars` walk turns the two into copiable values: a
 4-byte **copy value** that a copy effect can snapshot by value. No frame has its
 own code path through `chars`.
 
-Merged permanents (CR 731) are not playable yet: the store and the view handle
-`SetFace{MERGE}`, but no op or program emits it (#2377).
+A merged permanent (CR 731) is made by a resolving mutating creature spell
+(`gx_core::control::resolve::mutate`, CR 702.140): `SetFace{MERGE}` and the `Cease` of the spell.
+A copy of one enters with what each of its cards says of how it enters (CR 614.12, 707.2):
+`gx_core::act::entering::own::value_entry`, the one reader of an entry by copy value. Two cards that
+both say so are a counted stall; no card with mutate has such a text, so at most one does.
+A creature that a copy effect makes another card for a time merges twice (CR 613.2a): as its own cards make it, and in
+the record of the effect, whose copy value has the new card too (`pile::MERGE_COPIES`). As the effect ends the first is left.
+An effect that replaces where "a card" is put applies to a merged token for its cards alone (CR 731.3e): the move
+keeps a second destination for them (`pile::ORIG_DEST`).
 
 Every face change is one event, `SetFace` with a face-change code (D5); a spell
 copy is a new object created through `act`. Mechanism: the layer walk in
@@ -69,7 +76,7 @@ main face (716.4), and a designation keeps the later cast permission. A later
 | Face changes | one event kind, `SetFace` with a face-change code (transform, convert, flip, meld, merge, unlock, day and night), plus `TurnFaceUp` and `TurnFaceDown` (D5); same incarnation unless the object changes zone | one event kind per frame; swap the object (incarnation bump) | 712.15, 708.8 and 731.2c: the permanent stays the same object; one kind keeps the catalogue under 64 kinds |
 | Spell and ability copies | a new object through `act(ZoneMove{cause Create})`, whose fold copies the stack fields and target records | `memcpy` of the stack record into a free slot | `emit` is the single mutation door: a copy must journal, bump the incarnation, set dirty and be seen by triggers ("whenever you copy") like any other creation (707.10, 707.12) |
 | Patch lifetime | a reference count in the patch, changed only by event folds; the fold that drops it to zero frees it | free by scan; keep forever | 707.9b exceptions live as long as something copies through them; a count in the store survives fork, undo and blob export |
-| Merged permanents | one object plus a pile record listing its components | one object per component with links | 731.2: one permanent, one ObjRef; components matter only for characteristics and leaving the battlefield |
+| Merged permanents | one object plus a pile record listing its components | one object per component with links | 731.2: one permanent, one ObjRef; components matter only for characteristics and leaving the battlefield. The pile holds what each part is as a card, for turning and leaving; the copiable values, the cards under the top among them, are one value in `slot.base` with one patch for each lower card, so a copy of it has them with no reader of its own (707.2, 702.140e) |
 | Day and night | a header designation with a turn-based check in the untap step | a game-wide effect | 732.1: a designation of the game; 732.2 is a turn-based action |
 
 </details>
@@ -123,7 +130,8 @@ nothing staged could free it, a live row of the same content: the pool holds
 sizes, not tokens, and a full pool is the counted capacity stall.
 
 **Patch lifetime.** A patch's `refs` counts its holders: `CeRecord`s whose copy
-value names it, slot `base` values that name it, LKI records, and child patches.
+value names it, slot `base` values that name it, LKI records, the target images a `Resolve` frame keeps (from their
+`TargetLki` to its `FramePop`), and child patches.
 Only event folds in `gx-state::emit` change it: `CeAdd` and a `ZoneMove{cause
 Create}` whose base names it add one; so does the `ZoneMove` fold that writes an
 LKI record whose copied `chars` entry has a copy value naming the patch, since
@@ -150,12 +158,13 @@ its triggers are pended: a patch an image held stays, any other is freed by the 
 frame beyond this table, tested top to bottom.
 
 <details>
-<summary>Full numbers: algorithms, 8 rows</summary>
+<summary>Full numbers: algorithms, 9 rows</summary>
 
 | Object | Layer-0 values | CR |
 |---|---|---|
 | token or spell copy | its `base` CopyVal | 111.4, 707.10 |
-| merged permanent | the top component's face; abilities of every component | 731.2a |
+| copy of a flip card | the half its own `FLIPPED` status names: a status is not copied | 110.5b, 707.2, 710.2 |
+| merged permanent | the top component's face; abilities of every component, the top's first and then the last to join (`gx_view::chars` `pile_faces` over the patch chain; a face-down component gives none), and the colours that an ability of a lower one defines (604.3a) | 731.2a, 702.140e, 604.3a |
 | on the stack, cast as a half | that half | 709.3b |
 | on the stack, fused | both halves combined | 709.4d |
 | on the stack or battlefield, cast as inset or prototype | the inset or prototype row | 716.3b, 719.3b, 721.3b |
@@ -223,7 +232,7 @@ event emits nothing.
 | `SetFace{transform}`, `SetFace{convert}` | the face it would turn to is an instant or sorcery face | 701.27e, 701.28e |
 | `TurnFaceDown` | the permanent is double-faced or melded | 712.13, 713.7, 731.2j |
 | `TurnFaceUp` of a merged permanent | a component is an instant or sorcery card: it stays face down and is revealed | 731.2g |
-| `SetFace{flip}` | the permanent is already flipped (flipping is one way) | 710.4 |
+| `SetFace{flip}` | the permanent is already flipped (flipping is one way), or neither its card nor what it copies is a flip card | 710.4 |
 | `SetFace{unlock}` | the door is already unlocked | 709.5 |
 
 </details>
@@ -237,7 +246,9 @@ event emits nothing.
   `face` physical; D20 decides. `Shuffle` still permutes it, always 0 there.
 - **Face-down is the `FACE_DOWN` status bit**; `down` names the profile and
   0 is the plain 2/2 of 708.2a (`Program::face_down`, default the plain
-  profile). Sublayer 1b is applied while layer 0 is read (one bit test on
+  profile); the others are what an effect lists (708.2): a card type, a size, and a
+  subtype (`Program::face_down_subtype`), which goes into the object's own subtype
+  cells, so that a face-down Forest has its mana ability (305.6). Sublayer 1b is applied while layer 0 is read (one bit test on
   the status word already loaded), and a 1a copy entry leaves a face-down
   member's characteristics alone (708.10), so 1b still ends up last. A
   face-down object's copy value is its profile (`CopyVal` face high bit).
@@ -308,8 +319,8 @@ event emits nothing.
   Class level (`1..=4`) is stored as `level - 1` in bits 4–5 of `Slot.ctl_base`
   (`0` reads as level 1 per 717.2d), updated by `SetFace{CLASS_LEVEL}` without
   changing the permanent's timestamp (613.7a). Statics (`ce`), triggers
-  (`trig_index`), and activated abilities (`activate::class`) gate on the
-  level; level bars activate only at `level == N - 1` at sorcery speed and
+  (`trig_index`), activated abilities (`activate::class`), and the lists of
+  `level_src` (player rules, replacements, cost changes) gate on the level; level bars activate only at `level == N - 1` at sorcery speed and
   emit `SetFace{CLASS_LEVEL, N}` on resolution. Any zone move clears `ctl_base`
   (400.7), and copy values exclude it (717.2b).
 - **Case solved designation** (720.3a, 720.3b, 720.3c): a permanent's solved
@@ -319,9 +330,14 @@ event emits nothing.
   on resolution (intervening-if checked via `trigger_cond`, 603.4); `"Solved —"`
   statics, triggers, and activated abilities function only while solved. Any
   zone move clears `ctl_base` (400.7), and copy values exclude it (720.3b).
-- **An Adventure resolves into exile** (716.3d): `destination` sends an
-  `INSET` spell to exile, and the `ZoneMove` fold (cause `Resolve`) marks
-  it `cast_as = ON_ADVENTURE`, which any later move clears. The permission
+- **An Adventure resolves into exile** (716.3d): the spell's move to the
+  graveyard has a rules entry of the replacement index
+  (`gx_view::repl_index::rebound`), so its controller orders it with any
+  other effect on that move (616.1). When it is applied the move says so in
+  `b` (`enter_face::ON_ADVENTURE`), and the `ZoneMove` fold marks the card
+  `cast_as = ON_ADVENTURE`, which any later move clears; a card that another
+  effect exiled is not marked. An Omen's shuffle (721.3d) is the same entry
+  with another routine. The permission
   is the spell's controller as it resolved, not its owner: the fold keeps
   that seat as the slot's controller in exile, where a move would reset it
   to the owner. That seat's `adventures` count (01-seat, the last reserve
@@ -329,7 +345,17 @@ event emits nothing.
   listing reads exile only when the count is not 0.
 - **Face state through resolution**: a face-down spell resolves face down
   with its profile (708.4), and a face-down object leaving the stack or
-  battlefield any other way is known to every seat (708.9).
+  battlefield any other way is known to every seat (708.9). So is every one
+  that is still there when the game ends (`GameOver`), and every foretold card
+  in exile (702.143f); another card face down in exile stays hidden (406.3).
+- **What happens as a permanent is turned face up** (CR 708.11): the counters
+  of a card's face stand in its turn entry (`Program::turn_entry`, `Entry::up`),
+  the record a transforming face uses too. `gx-core::act::entering::turn` adds
+  them to the batch that turns the permanent, so nothing sees it face up
+  without them. It reads the permanent as it is face up: one that has lost its
+  abilities puts none, and a copy puts what it copies says. A number of
+  "other" permanents leaves the permanent itself out. A permanent that enters
+  face up is not turned. A spell cast face down asks for no X (CR 708.4).
 
 - **A move onto the battlefield may name its face.** A `ZoneMove` that is
   not a `Create` carries in `b` the face the permanent enters with (low 4
@@ -356,7 +382,7 @@ event emits nothing.
 | `TurnFaceUp`, `TurnFaceDown` | `CHARS_BASE`, pile components | `CHARS_BASE`, `TIMESTAMP` |
 | `SetFace{flip}` | `CHARS_BASE` | `CHARS_BASE`, `TIMESTAMP` |
 | `ZoneMove{cause Meld}` and `SetFace{meld}` in one batch | `ZONE` of both cards | `ZONE`, `INCARNATION`, `CHARS_BASE`, `PILE`, `TIMESTAMP` |
-| `SetFace{merge}` (mutate) and `ZoneMove{cause Cease}` of the spell | `ZONE` | `PILE`, `CHARS_BASE`; no `TIMESTAMP` (731.2c) |
+| `SetFace{merge}` (mutate) and `ZoneMove{cause Cease}` of the spell | `ZONE` | `PILE`, `CHARS_BASE`, `TIMESTAMP` (731.2a, 613.7a: the merge gives the abilities anew) |
 | `SetFace{unlock}` | `DESIGNATION` | `DESIGNATION`, `CHARS_BASE` |
 | `Designate` (class level, solved, prepared) | none | `DESIGNATION` |
 | `SetFace{day-night}` | header spell counts of the previous turn | `DESIGNATION` |
@@ -403,7 +429,7 @@ patch's `refs` equals the count of its holders (LKI records included) found by a
 | Copy effect from a static ability | 707.2c | snapshot taken each walk as the entry applies, not stored |
 | Face-down permanent becomes a copy | 708.10 | 1a replaces the value, 1b reapplies the profile |
 | Patch or pile pool full | none | capacity stall, named and counted |
-| Copy of a melded or transformed permanent | 707.8, 707.8a | snapshot names the face up; a token copy of a double-faced card keeps the card, so it can transform; one of a double-faced permanent that copies a back face has the patch mark `COPIED_BACK`, for its mana value is 0 (202.3b) |
+| Copy of a melded or transformed permanent | 707.8, 707.8a | snapshot names the face up; a token copy of a double-faced card keeps the card, so it can transform; one of a double-faced permanent that is itself a copy carries the patch mark `SAME_FACES` or `SAME_FACES_BACK`, keeps both faces as the copied values (mana value of the copied face, 202.3b), and tracks which face is up in `status::TRANSFORMED` |
 | Merged permanent leaves | 731.3, 713.8 | `ZoneMove` of the object moves every component; the owner's order is a decision recorded in the blob (D15) |
 | Effect looks for the object a melded or merged permanent became | 713.8c, 731.3c | the move returns every new ObjRef, and the routine's follow register holds all of them |
 | Room copies | 709.5b | half existence is part of `CopyVal` (face rows), door designations are not |

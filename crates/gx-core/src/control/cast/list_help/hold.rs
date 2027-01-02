@@ -49,17 +49,18 @@
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::zone;
-use gx_view::derive::Buffer;
 
 use super::super::super::activate::{
     Afford, HandFor, Met, PlainMemo, SLOT_WORDS, SkipSlots, bits, held, pays_again,
     potential_cells_only, try_potential_into_without_life,
 };
+use super::super::super::question::offered::With;
 use super::super::super::{
     Ctx, GameStore, StepError, commander,
     question::{ask, offered},
 };
-use super::super::{Listing, SlotWalk, Way, castable_card, faces, on_stack, operand};
+use super::super::candidates::feasible::x;
+use super::super::{Listing, RecAt, SlotWalk, Way, castable_card, faces, on_stack, operand, twice};
 use super::Shared;
 use crate::legal::{Held, Sink, class, code};
 use crate::mana;
@@ -159,13 +160,13 @@ fn hand_differs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let r = cx.g.regions();
     let hand = zone::segment(r.order, r.zones, r.index, zone::hand(usize::from(seat)));
     // A failed read is answered by the move, which reads it again.
-    let differs =
-        hand.iter().any(|&slot| met.took_slot(slot)) || moved_differs(cx, &met).unwrap_or(true);
+    let differs = hand.iter().any(|&slot| met.took_slot(slot))
+        || moved_differs(cx, seat, &met).unwrap_or(true);
     af.put_pot(pot, met, exact);
     differs
 }
 
-/// Whether the move of a card from a hand to the stack may change what the
+/// Whether the move of a card from the hand of `seat` to the stack may change what the
 /// walk `met` read (CR 601.2a, 602.5b): something the move changes whatever
 /// the board reads ([`Met::always`]: a count of a hand or of exile, a graveyard
 /// total, a counted mana amount or branch, a sorcery-speed timing), or, on a board that reads a hand or
@@ -184,18 +185,15 @@ pub(in crate::control::cast) fn moved_differs<
     C: ChanceSource,
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
     met: &Met,
 ) -> Result<bool, StepError> {
     use gx_state::event::chars_field::CHARS_PT;
     if met.always {
         return Ok(true);
     }
-    if !on_stack::board_reads(cx)? {
-        return Ok(false);
-    }
-    let prog = cx.env.derive.prog;
-    let w = gx_view::chars::hand_stack_writes(prog, &cx.d.view(), &mut |_| {});
-    Ok(w & !CHARS_PT != 0 || met.reads_unnoted() || met.fields & w != 0)
+    let w = on_stack::writes(cx, seat)?;
+    Ok(w & !CHARS_PT != 0 || w != 0 && met.reads_unnoted() || met.fields & w != 0)
 }
 
 /// `list_with`, or with `MOVED` [`list_moved`]: what the cast dispatch
@@ -276,7 +274,7 @@ fn moved_slots<
     memo: &mut Listing<MODS, FLEX>,
 ) -> bool {
     let faced = cx.env.derive.prog.features().faces;
-    let wide = memo.moved_differs(cx);
+    let wide = memo.moved_differs(cx, seat);
     let mut walk = SlotWalk::empty();
     walk_of(cx, seat, faced, &mut walk);
     while let Some(slot) = walk.pop() {
@@ -456,8 +454,9 @@ fn has(s: &[u32; SLOT_WORDS], slot: u16) -> bool {
 }
 
 /// What [`Listing::ask_for`] gives back to [`Listing::asked_for`]: what the
-/// mana was for before, and whether a walk without held cards stood in then.
-pub(in crate::control::cast) type Asked = (HandFor, bool);
+/// mana was for before, whether a walk without held cards stood in then, and whether an effect
+/// reaches the card in its zone, so that its answer is its own.
+pub(in crate::control::cast) type Asked = (HandFor, bool, bool);
 
 /// The board on which the payment judge reads the mana abilities for a cast that has not begun
 /// ([`Listing::reads`], which alone makes one, so that nobody asks without that test).
@@ -493,13 +492,18 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
     ) -> Result<Asked, StepError> {
         let was = core::mem::replace(&mut cx.env.hand_for, HandFor::Cast { slot, face });
         let stands = self.shared.is_some();
+        // CR 613.1: where an effect reaches the card, what another copy's test kept is not its answer.
+        let own = super::super::costmods::as_spell(cx, seat, (slot, face), None).is_some();
+        if own {
+            self.clear_paid();
+        }
         if self.legs_looked()
             && let Err(e) = self.hold_hand(cx, seat)
         {
-            self.asked_for(cx, (was, stands));
+            self.asked_for(cx, (was, stands, own));
             return Err(e);
         }
-        Ok((was, stands))
+        Ok((was, stands, own))
     }
 
     /// Whether a leg of the listing's own full walk looked at anything.
@@ -518,9 +522,12 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
     >(
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
-        (was, stands): Asked,
+        (was, stands, own): Asked,
     ) {
         cx.env.hand_for = was;
+        if own {
+            self.clear_paid();
+        }
         if !stands && self.shared.is_some() {
             self.release();
             self.clear_paid();
@@ -565,7 +572,12 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         self.release();
         (self.shared, self.yard) = (outer, yard);
         self.clear_paid();
-        ok
+        let ok = ok?;
+        // CR 601.2a: a walk that `test` was the first to make still counts the card that is cast.
+        if !ok {
+            self.hold_hand(cx, seat)?;
+        }
+        Ok(ok)
     }
 
     /// Puts a walk that keeps the hand cards the cast asked about needs in place
@@ -641,10 +653,11 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
     >(
         &self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
     ) -> bool {
         self.met
             .as_ref()
-            .is_none_or(|m| moved_differs(cx, m).unwrap_or(true))
+            .is_none_or(|m| moved_differs(cx, seat, m).unwrap_or(true))
     }
 
     /// Which board the payment judge reads for the cast of the card in `slot` that has not begun
@@ -664,7 +677,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
     ) -> Option<Reads> {
         let own = self.shared.as_ref().map(|(_, m, _)| m);
         let met = own.or(self.met.as_ref());
-        let differs = met.is_some_and(|m| m.cond && moved_differs(cx, m).unwrap_or(true));
+        let differs = met.is_some_and(|m| m.cond && moved_differs(cx, seat, m).unwrap_or(true));
         let held = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.zone);
         let in_hand = held == Some(zone::hand(usize::from(seat)));
         let again = own.is_none() && differs && in_hand;
@@ -677,7 +690,8 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
     }
 
     /// Whether the judge says that face `face` of the card in `slot` can be cast, `at` the total of
-    /// one with `{X}` or a cheaper target (`question::ask::cast`). Not asked twice at one price: two
+    /// one with `{X}`, a mode or a cheaper target (`question::ask::cast`), and whether it is not the printed
+    /// one with the least X. Not asked twice at one price: two
     /// tests of one cast ask, of its required cost and of its mana, and two targets can cost the same.
     #[cold]
     pub(in crate::control::cast) fn asks<
@@ -689,7 +703,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         (seat, slot, face): (u8, u16, u8),
-        at: Option<&Pips>,
+        at: Option<(&Pips, bool)>,
     ) -> bool {
         // The listing's own walk says whether the card is tested again ([`Self::reads`]).
         if self.met.is_none() {
@@ -702,12 +716,28 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         let Some(board) = self.reads(cx, (seat, slot)) else {
             return false;
         };
-        // The search is asked at the printed price, and with no X.
+        // CR 601.2a, 601.2f: at the price its test has, where that is not one the search finds itself.
+        if let Some(said) = twice::placed(cx, self, (seat, slot, face)) {
+            return said;
+        }
+        let own = matches!(self.way, None | Some(Way::Yard(..)));
+        let with = With {
+            // CR 107.3b: with another cost paid X is 0.
+            x: if own {
+                least_x(cx, (seat, slot, face))
+            } else {
+                0
+            },
+            total: at.and_then(|(t, told)| told.then_some(*t)),
+        };
+        let at = at.map(|(t, _)| t);
         let said = match self.way {
-            _ if at.is_some() => None,
-            None => offered::cast(cx, seat, (slot, face, 0)),
-            Some(Way::Yard(f, mode)) => offered::cast(cx, seat, (slot, f, mode)),
-            Some(Way::Alternative) => offered::alternative(cx, seat, (slot, face)),
+            // Engine point (wrong): the older judge alone lists a spell with X.
+            _ if at.is_some() && gx_state::mutant::on("listed-x-not-searched") => None,
+            None => offered::cast(cx, seat, (slot, face, 0), with),
+            Some(Way::Yard(f, mode)) => offered::cast(cx, seat, (slot, f, mode), with),
+            Some(Way::Alternative) => offered::alternative(cx, seat, (slot, face), 0, with),
+            Some(Way::Given(at, n)) => given(cx, seat, (slot, face), (at, n), with),
         };
         if let Some(said) = said {
             return said;
@@ -719,11 +749,13 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             Some(Way::Alternative) => {
                 !board.moved() && ask::alternative(cx, seat, (slot, face), at)
             }
+            // The walk's own answer stands.
+            Some(Way::Given(..)) => false,
         }
     }
 
-    /// Whether the judge surely says that the graveyard card in `slot` cannot be cast the way
-    /// [`Self::way`] names (`question::ask::yard_lost`).
+    /// Whether the judge surely says that the card in `slot` cannot be cast the way [`Self::way`] names, from the
+    /// graveyard (`question::ask::yard_lost`) or, as `face`, for its alternative cost or one that a rule gives.
     #[cold]
     #[inline(never)]
     pub(in crate::control::cast) fn denied<
@@ -734,13 +766,21 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
     >(
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
-        (seat, slot): (u8, u16),
+        (seat, slot, face): (u8, u16, u8),
     ) -> bool {
-        let Some(Way::Yard(face, mode)) = self.way else {
-            return false;
-        };
-        let said = offered::cast(cx, seat, (slot, face, mode));
-        said.map_or_else(|| ask::yard_lost(cx, seat, (slot, face, mode)), |ok| !ok)
+        match self.way {
+            Some(Way::Yard(f, mode)) => {
+                let said = offered::cast(cx, seat, (slot, f, mode), With::default());
+                said.map_or_else(|| ask::yard_lost(cx, seat, (slot, f, mode)), |ok| !ok)
+            }
+            Some(Way::Alternative) => {
+                offered::alternative(cx, seat, (slot, face), 0, With::default()) == Some(false)
+            }
+            Some(Way::Given(at, n)) => {
+                given(cx, seat, (slot, face), (at, n), With::default()) == Some(false)
+            }
+            _ => false,
+        }
     }
 
     /// Puts a walk of `seat`'s potential with the card in `slot` (in a hand,
@@ -899,7 +939,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             },
         };
         if let Some((h, _)) = mark {
-            crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
+            crate::control::real::taken_back(cx, h)?;
         }
         walked
     }
@@ -947,4 +987,37 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             (self.full, self.met, self.exact) = (Some(pot), Some(met), exact);
         }
     }
+}
+
+/// Whether the cast of face `face` of the card in `slot` for the cost at `at` can be paid for: the `n`-th of those that
+/// the rules for every spell give, or with 0 that of a permission or of an effect, the one way while it is asked about.
+fn given<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, face): (u16, u8),
+    (at, n): (RecAt, u8),
+    with: With,
+) -> Option<bool> {
+    if n != 0 {
+        return offered::alternative(cx, seat, (slot, face), n, with);
+    }
+    let was = cx.env.cost_for.replace((slot, at));
+    let said = offered::alternative(cx, seat, (slot, face), 1, with);
+    cx.env.cost_for = was;
+    said
+}
+
+/// The least X that the targets and the rules leave a cast of face `face` of the card in `slot`, 0 for one with no `{X}`
+/// (CR 107.3a, 601.2c, 601.3a). The listing found one before it asks what the cast costs.
+fn least_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, face): (u8, u16, u8),
+) -> u8 {
+    let card = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.card);
+    let spell = card.and_then(|card| cx.env.derive.prog.spell(card, face));
+    let least = spell.filter(|s| s.x != 0).map(|s| {
+        let least = x::first(cx, &s, (slot, seat, 0), (false, false));
+        least.ok().flatten().unwrap_or(0)
+    });
+    least.unwrap_or(0)
 }

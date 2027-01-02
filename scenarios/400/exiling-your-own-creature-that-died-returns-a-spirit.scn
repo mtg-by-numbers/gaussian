@@ -1,0 +1,50 @@
+# Four seats. p1's own creature (865e569b) dies. p1 is asked once, exiles it and returns the Spirit card targeted to
+# the battlefield (CR 400.7e, 608.2c).
+scenario exiling-your-own-creature-that-died-returns-a-spirit
+cites 400.7e
+source cr-rule 400.7e
+seats 4
+format commander
+tag oracle trigger optional
+def "Card A" oracle 865e569b-6999-4a03-ad02-4bfd595d5820
+def "Card K" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Card S" oracle 575d08b2-3150-47d2-8f83-e8bb1f184c0f
+
+[setup]
+card p1 battlefield "Card A" as @x
+card p1 hand "Card K" as @m
+mana p1 {1}{B}{B}
+card p1 graveyard "Card S" as @i
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @i
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x graveyard
+decision p1 choose
+offered choose yes
+offered choose no
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @x exile
+zone @i battlefield
+stack 0
+decision p1 priority main1

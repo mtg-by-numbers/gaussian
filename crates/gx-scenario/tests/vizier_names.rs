@@ -272,3 +272,157 @@ fn an_emblem_has_a_name_and_a_controller() {
         assert!(out.contains(&format!("{f};\n")), "{f} missing from\n{out}");
     }
 }
+
+/// Both players of two pass.
+const RESOLVE: &str = "A pass priority;\nB pass priority;\n";
+const BEAR: &str = "14c8f55d-d177-4c25-a931-ebeb9e6062a0";
+
+fn card(alias: &str, id: &str, seat: &str, zone: &str) -> String {
+    format!("card oracle \"{id}\" as ${alias} {{ owner = {seat}; controller = {seat}; zone = {zone}; }}\n")
+}
+
+fn library(cards: &[(&str, &str)]) -> String {
+    let cards: Vec<String> = (cards.iter())
+        .map(|(alias, id)| format!("card oracle \"{id}\" as ${alias};"))
+        .collect();
+    format!("zone A.library bottom_to_top {{ {} }}\n", cards.join(" "))
+}
+
+/// CR 702.140c, 731.2c: 1 puts a mutating creature spell on top and 2 under, and the merged permanent keeps the name
+/// of the one that was there. CR 731.3: apart, that name goes with the top card, and the other has a name made for it.
+#[test]
+fn a_merged_permanent_keeps_its_name() {
+    let state = "mana A = { blue: 3, colorless: 1 };\n".to_string()
+        + &card("m", "0b718d21-6873-4613-ad15-660d30527fcd", "A", "hand")
+        + &card("host", "448da389-81db-4931-9cf7-3fde0ce9392f", "A", "battlefield")
+        + &card("b", "837182db-1bf3-4a2c-bd01-1af9d9873561", "A", "hand");
+    for (n, top, other) in [(1, 2, 3), (2, 3, 2)] {
+        let cast = format!(
+            "A cast $m choosing {{ mode_group 1 = [mode 2]; target_group 1 = [$host]; }};\n\
+             A choose for $m choice 0 = {n};\n"
+        );
+        let (top, other) = (
+            format!("$host.toughness = {top}"),
+            format!("$materialized_component_1.toughness = {other}"),
+        );
+        legal(&state, &cast, &["battlefield.objects = [$host]", &top]);
+        let hand = "A.hand.objects = [$host, $materialized_component_1]";
+        legal(&state, &(cast + "A cast $b targeting $host;"), &[hand, &top, &other]);
+    }
+}
+
+/// CR 709.3a, 716.3: a face of a card that a rule has its player cast is that rule's number with the face's place
+/// behind it.
+#[test]
+fn a_face_is_named_by_its_place() {
+    let state = "mana A = { red: 1, colorless: 4 };\n".to_string()
+        + &card("p", "a0e85762-e433-4a23-bbee-69daeebb5898", "A", "battlefield")
+        + &card("t", "d6ffdaf0-ac08-4de9-bbce-2eab2f86bcca", "B", "battlefield")
+        + &library(&[("u", "b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6"), ("g", "d6d72f5f-8f5d-4180-b514-f22ff5482902")]);
+    let find = "A activate $p ability printed 2;\nA choose for $p choice 0 = $g;\nA choose for $g choice 0 = ";
+    let creature = format!("{find}264001;\n{RESOLVE}");
+    legal(&state, &creature, &["$g.zone = battlefield", "$t.zone = battlefield"]);
+    let adventure = format!("{find}264002;\nA choose for $g choice 0 = $t;\n{RESOLVE}");
+    legal(&state, &adventure, &["$g.zone = exile", "$t.zone = B.graveyard"]);
+    illegal(&state, &format!("{find}264003;"));
+}
+
+/// CR 701.38d: the number of a vote also says yes to one more vote. CR 700.3: 1 is the pile chosen, 2 the other.
+#[test]
+fn a_number_answers_one_more_vote_and_a_choice_of_piles() {
+    let voter = "mana A = { white: 1, blue: 1, black: 1, colorless: 3 };\n".to_string()
+        + &card("t", "f4e0b557-4f80-4b7c-bfcc-6d4c468faf2e", "A", "hand");
+    let votes = "A cast $t;\nA choose for $t choice 0 = 1;\nA choose for $t choice 0 = 2;\nB choose for $t choice 0 = 2;";
+    let three = "battlefield.objects = [$created_token_1, $created_token_2, $created_token_3, $t]";
+    legal(&voter, votes, &[three]);
+    let forest = "b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6";
+    let piles = "mana A = { blue: 2, colorless: 4 };\n".to_string()
+        + &card("u", "7492ea06-24d5-4a1f-a6ac-c33743e91aa7", "A", "hand")
+        + &library(&[("c5", forest), ("c4", forest), ("c3", forest), ("c2", forest), ("c1", forest)]);
+    for (n, hand) in [(1, "[$c1]"), (2, "[$c2, $c3, $c4]")] {
+        let acts = format!(
+            "A cast $u;\nA choose for $u choice 0 = B;\nB choose for $u choice 0 = [$c1];\nA choose for $u choice 0 = {n};"
+        );
+        legal(&piles, &acts, &[&format!("A.hand.objects = {hand}")]);
+    }
+}
+
+/// CR 601.3, 702.180a: a card given a way to be cast from its graveyard is cast that way when it is the only one.
+#[test]
+fn a_card_is_cast_the_one_way_it_can_be() {
+    let state = "mana A = { blue: 1, red: 2, green: 1, white: 1, colorless: 3 };\n".to_string()
+        + &card("mage", "13f0863f-ae54-4bea-8f01-7f3891797577", "A", "hand")
+        + &card("s", "a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d", "A", "graveyard");
+    let acts = format!("A cast $mage;\nA choose for $mage choice 0 = $s;\n{RESOLVE}A cast $s targeting B;");
+    legal(&state, &acts, &["B.life = 18", "$s.zone = exile"]);
+    illegal(&state, "A cast $s targeting B;");
+}
+
+/// CR 708.4: a card whose only way to be cast is face down is not cast so unless the case says it.
+#[test]
+fn a_card_is_not_cast_face_down_unsaid() {
+    let state = "mana A = { colorless: 3 };\n".to_string() + &card("m", "bf84a598-12d3-406d-8eeb-40592e782b87", "A", "hand");
+    illegal(&state, "A cast $m;");
+}
+
+/// CR 603.3c, 603.3d, 708.8: the mode and the target said with turning a creature up are its trigger's.
+#[test]
+fn turning_a_creature_up_says_what_its_trigger_does() {
+    let state = "mana A = { blue: 2, white: 1, colorless: 6 };\n".to_string()
+        + &card("card", "efa3e524-1591-4036-81ec-74199cee25aa", "A", "hand")
+        + &format!(
+            "card oracle \"{BEAR}\" as $b {{ owner = B; controller = B; zone = battlefield; counters = {{\"time\": 1}}; }}\n"
+        )
+        + &card("plain", BEAR, "B", "battlefield");
+    let up = |of: &str| {
+        format!(
+            "A activate $card ability printed 1;\nA activate $card ability printed 1 hold choosing \
+             {{ mode_group 1 = [mode 2]; target_group 1 = [${of}]; }};\n{RESOLVE}"
+        )
+    };
+    legal(&state, &up("b"), &["$b.counter[\"time\"] = 3", "$card.face_down = false"]);
+    illegal(&state, &up("plain"));
+}
+
+/// CR 113.10a: a slot counts the abilities one object gives another. CR 116.2c: a special action ends the one effect
+/// that lasts until its cost is paid.
+#[test]
+fn a_given_ability_and_a_special_action_are_found() {
+    let knight = card("g", "ca411184-3413-492c-ab87-08c9fa1d4806", "A", "battlefield")
+        + &card("l", "bfe06fb5-83b5-4212-86f8-947dfba15b26", "A", "battlefield");
+    let equip = |slot: u8| format!("A activate $l ability granted $g slot {slot} targeting $g hold;\n");
+    legal(&knight, &(equip(1) + RESOLVE), &["$g.power = 7"]);
+    illegal(&knight, &equip(9));
+    let licid = "mana A = { black: 2 };\n".to_string()
+        + &card("l", "503ddd47-4b0c-4a2a-b77a-fb321044b438", "A", "battlefield")
+        + &card("h", BEAR, "A", "battlefield");
+    let attach = "A activate $l ability printed 1 targeting $h;\n";
+    legal(&licid, attach, &["$l.card_types = [\"Enchantment\"]"]);
+    let ended = format!("{attach}A take special_action;");
+    legal(&licid, &ended, &["$l.card_types = [\"Creature\"]"]);
+    illegal(&licid, "A take special_action;");
+}
+
+/// CR 722.2: the ability a station card has from its first charge on is a line of its own. CR 701.40b: a
+/// manifested card is turned up by its own cost. CR 707.12: a card's copies in exile have names.
+#[test]
+fn printed_lines_and_copies_are_counted_as_the_suite_does() {
+    let ship = "mana A = { colorless: 1, red: 1 };\ncard oracle \"db0894e1-2644-48d4-8de4-8cc43e940bc1\" as $s { owner = A; controller = A; \
+         zone = battlefield; counters = {\"charge\": 6}; }\n"
+        .to_string()
+        + &card("p", BEAR, "A", "battlefield");
+    let station = "A activate $s ability printed 2 choosing { sacrifice = $p; };\nA activate $s ability printed 4;";
+    legal(&ship, station, &["$s.counter[\"charge\"] = 8", "$s.power = 3"]);
+    let form = "mana A = { blue: 2, green: 1, colorless: 2 };\n".to_string()
+        + &card("f", "2b9384a0-db2d-49e2-b121-6b81a0d77722", "A", "hand")
+        + &library(&[("m", BEAR)]);
+    legal(&form, "A cast $f;\nA activate $m ability printed 1;", &["$m.face_down = false"]);
+    let deluge = "mana A = { blue: 3, colorless: 6 };\n".to_string()
+        + &card("b", "4457ed35-7c10-48c8-9776-456485fdf070", "B", "graveyard")
+        + &card("d", "56de4cdc-4db0-48ec-8a16-f66086507233", "A", "hand");
+    let copies = format!(
+        "A cast $d hold targeting $b;\n{RESOLVE}A choose for $d choice 0 = $created_copy_1;\n\
+         A choose for $created_copy_1 choice 0 = B;\nA choose for $d choice 0 = [];\n{RESOLVE}"
+    );
+    legal(&deluge, &copies, &["B.life = 17"]);
+}

@@ -1,0 +1,44 @@
+# Four seats. A real sorcery (Oracle id 31a331a0-3065-4ecb-9e6a-ab11e241833b) puts a card from p1's graveyard on
+# top of the library. Every player saw its face there (CR 400.2) and where it went, so each knows the top card;
+# the card under it is known to nobody.
+scenario a-real-card-put-from-a-graveyard-on-top-of-a-library-is-known-to-all
+cites 400.2
+source cr-rule 400.2
+seats 4
+format commander
+tag library visibility oracle multiplayer
+def "Stand-in S" oracle 31a331a0-3065-4ecb-9e6a-ab11e241833b
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in S" as @s
+card p1 graveyard "Moss Bear" as @c
+card p1 library "Moss Bear" as @d
+card p2 hand "Moss Bear" as @held
+mana p1 {G}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+known-to @s p2
+hidden-from @held p1
+library p1 @c @d
+known @c p1
+known @c p2
+known @c p3
+known @c p4
+not-known @d p1
+not-known @d p2
+not-known @d p3
+not-known @d p4

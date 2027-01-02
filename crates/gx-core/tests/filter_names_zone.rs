@@ -50,7 +50,7 @@ impl Program for Book {
     }
     fn subtypes(&self, _: u16, _: u8) -> [u16; SUBTYPE_CELLS] {
         self.asked.set(self.asked.get() + 1);
-        [DRUID, 0, 0, 0]
+        [DRUID, 0, 0, 0, 0, 0]
     }
     fn features(&self) -> Features {
         Features { triggers: true, ..Features::NONE }

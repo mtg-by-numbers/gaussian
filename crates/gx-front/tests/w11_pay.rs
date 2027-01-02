@@ -9,7 +9,7 @@
 gx_alloc::install!();
 
 use gx_front::json::{Value, parse};
-use gx_front::lower::{ability, families, flow, pay};
+use gx_front::lower::{ability, flow};
 use gx_ir::cost::{CostPart, ManaCost};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjRef, PlayerRef};
@@ -27,19 +27,6 @@ fn op(player: &str, optional: bool, parts: &str) -> Value {
 
 const YOU: &str = r#"{"kind":"AbilityController"}"#;
 const TWO: &str = r#"[{"Mana":[{"Generic":2}]}]"#;
-
-#[test]
-fn pay_registers_its_kinds() {
-    for k in ["Operation::PayCost", "Condition::PaymentChosen"] {
-        assert!(pay::KINDS.contains(&k), "{k}");
-    }
-    let f = families::ALL
-        .iter()
-        .find(|f| f.name == "pay")
-        .expect("the family is registered");
-    assert_eq!(f.version, pay::VERSION);
-    assert!(f.kinds.contains(&"Operation::PayCost"));
-}
 
 /// CR 118.12: "you may pay {2}" lowers to a payment of the cost.
 #[test]
@@ -151,7 +138,7 @@ fn payment_chosen_lowers_to_paid() {
 }
 
 /// CR 701.4a: "you may behold a Dragon" (`71cb48e2`) is a payment whose one
-/// part is `CostPart::Behold` with the type as its quality; a count past one
+/// part is `CostPart::Behold` with the type as its quality and the count; none
 /// keeps a refusal by name.
 #[test]
 fn a_behold_is_a_part() {
@@ -160,13 +147,18 @@ fn a_behold_is_a_part() {
     let Effect::Pay(p) = e else { panic!("{e:?}") };
     assert_eq!(
         p.cost.parts,
-        vec![CostPart::Behold(gx_ir::filter::Filter::Subtype(
-            "Dragon".into()
-        ))]
+        vec![CostPart::Behold(
+            gx_ir::filter::Filter::Subtype("Dragon".into()),
+            1
+        )]
     );
     let two = parts.replace(r#""args":1,"kind""#, r#""args":2,"kind""#);
+    let e = ability::effect(&op(YOU, true, &two)).expect("lowers");
+    let Effect::Pay(p) = e else { panic!("{e:?}") };
+    assert!(matches!(p.cost.parts[..], [CostPart::Behold(_, 2)]));
+    let none = parts.replace(r#""args":1,"kind""#, r#""args":0,"kind""#);
     assert_eq!(
-        ability::effect(&op(YOU, true, &two)).err().as_deref(),
+        ability::effect(&op(YOU, true, &none)).err().as_deref(),
         Some("shape:behold count")
     );
 }

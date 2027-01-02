@@ -1,0 +1,67 @@
+# Four seats. CR 603.3 (ruling 2023-11-10): a real {4}{B}{B} 6/6 Horror (Oracle
+# id 465cda20-c8f3-4a7c-a250-875877bce21d) triggers on entry so each player
+# sacrifices two creatures of their choice in APNAP order. With only one other
+# creature, p1 must sacrifice both it and the Horror itself; p2 with three
+# creatures keeps one; p3 with one creature sacrifices it; p4 with none is
+# skipped.
+scenario real-std-etb-each-player-sacs-two-465cda20-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger etb sacrifice apnap multiplayer
+def "Stand-in Horror" oracle 465cda20-c8f3-4a7c-a250-875877bce21d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Horror" as @hor
+card p1 battlefield "Stand-in Bear" as @p1a
+card p2 battlefield "Stand-in Bear" as @p2a
+card p2 battlefield "Stand-in Bear" as @p2b
+card p2 battlefield "Stand-in Bear" as @p2c
+card p3 battlefield "Stand-in Bear" as @p3a
+mana p1 {4}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @hor
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @hor
+p1 choose @p1a
+p2 choose @p2a
+p2 choose @p2b
+p3 choose @p3a
+
+[expect]
+zone @hor graveyard
+zone @p1a graveyard
+zone @p2a graveyard
+zone @p2b graveyard
+zone @p2c battlefield
+zone @p3a graveyard
+count p1 battlefield 0
+count p2 battlefield 1
+count p3 battlefield 0
+count p4 battlefield 0

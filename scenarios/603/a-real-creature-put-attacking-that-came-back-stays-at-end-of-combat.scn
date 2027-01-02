@@ -1,0 +1,50 @@
+# The creature card a creature (Oracle id 8d6ce07f-b21b-42eb-a3d6-df810664e2be) puts attacking leaves and
+# comes back during combat. The delayed trigger at end of combat holds the object that was put, so the new one
+# stays (CR 603.7c, 400.7).
+scenario a-real-creature-put-attacking-that-came-back-stays-at-end-of-combat
+cites 603.7c 400.7
+source cr-rule 603.7c
+seats 3
+format commander
+tag delayed attack library oracle multiplayer
+def "Card A" oracle 8d6ce07f-b21b-42eb-a3d6-df810664e2be
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Five Bear" oracle a13b02c2-7ec1-4032-99cc-c76fe512914e
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p1 battlefield "Bear" as @o
+card p1 library "Five Bear" as @a
+tape pick 5 0
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p1 attack @s p2
+p1 attack @o p2
+p1 pass
+p2 pass
+p3 pass
+p1 choose @a
+p1 choose p3
+p1 op MOVE @a exile
+p1 op MOVE @a battlefield
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @a battlefield
+count p1 hand 0
+life p3 40

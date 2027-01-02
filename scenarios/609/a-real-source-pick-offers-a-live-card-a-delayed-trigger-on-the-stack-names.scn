@@ -1,0 +1,86 @@
+# Four seats. Positive control on the same question form: a3b3e02f is cast on cd4cadb4, which
+# blocks nothing and stays on the battlefield. At end of combat the delayed trigger is on the
+# stack and 265204a9 asks for a source of damage: the live creature, attacker and artifact are
+# offered, while unreferenced graveyard and hidden hand cards are not (CR 609.7a).
+scenario a-real-source-pick-offers-a-live-card-a-delayed-trigger-on-the-stack-names
+cites 609.7a
+source cr-rule 609.7a
+seats 4
+format commander
+tag choose source damage delayed stack oracle multiplayer
+def "Delay Spell" oracle a3b3e02f-c75d-4cd6-8c57-d85ce00975fb
+def "Stone Defender" oracle cd4cadb4-3156-49bd-b36e-12ba5c85938b
+def "Source Picker" oracle 265204a9-0ce2-4a0a-a9ea-8537cd94b079
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "White Land" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Plain Bear" as @atk
+card p1 battlefield "Source Picker" as @picker
+card p1 battlefield "White Land" as @l0
+card p1 battlefield "White Land" as @l1
+card p1 battlefield "White Land" as @l2
+card p1 battlefield "White Land" as @l3
+card p2 battlefield "Stone Defender" as @wall
+card p2 hand "Delay Spell" as @delay
+card p2 hand "Plain Bear" as @hidden
+card p2 graveyard "Plain Bear" as @no
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p2 {B}
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 cast @delay target @wall
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @atk p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block done
+p1 pass-to p1 end-combat
+
+[expect]
+stack 1
+zone @wall battlefield
+
+[actions]
+p1 activate @l0
+p1 activate @l1
+p1 activate @l2
+p1 activate @l3
+p1 activate @picker
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @wall
+offered choose @atk
+offered choose @picker
+not-offered choose @no
+not-offered choose @hidden
+
+[actions]
+p1 choose @wall
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0

@@ -1,0 +1,49 @@
+# Four seats. Real creature fbf9f8c5 divides 4 as 3 to a planeswalker and 1 to a creature. The
+# planeswalker loses 3 loyalty counters (CR 120.3c), the creature has 1 damage marked, and the
+# lifelink gains 4 life once (CR 608.2f).
+scenario a-real-divided-damage-to-a-planeswalker-and-a-creature-is-one-event
+cites 601.2d
+source cr-rule 608.2f
+seats 4
+format commander
+tag trigger target divide planeswalker lifelink oracle multiplayer
+def "Stand-in Ember" oracle fbf9f8c5-849f-45d5-8129-5fc683c21a04
+def "Stand-in Light" oracle 9ad730b5-8950-4215-9319-387e2970dd22
+def "Stand-in Turtle" oracle 51a886f2-9b0a-4964-9d59-99dc1a68a97c
+def "Stand-in Pyre" oracle 882619f7-69b4-4ce0-be4e-1e34e608f925
+
+[setup]
+card p1 hand "Stand-in Ember" as @ember
+card p1 battlefield "Stand-in Light" as @light
+card p2 battlefield "Stand-in Pyre" as @pw counter loyalty 5
+card p3 battlefield "Stand-in Turtle" as @b
+mana p1 {3}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ember
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @pw
+p1 choose target @b
+p1 choose done
+p1 choose 3
+p1 choose 1
+p1 op ADD_COUNTERS @ember lifelink 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @pw loyalty 2
+damage @b 1
+life p1 44
+events TriggerPend 2

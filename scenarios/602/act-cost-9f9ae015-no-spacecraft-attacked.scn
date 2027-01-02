@@ -1,0 +1,52 @@
+# CR 602.2b, 601.2f: attacking with a non-Spacecraft creature does not reduce 9f9ae015, so it costs {6}.
+scenario act-cost-9f9ae015-no-spacecraft-attacked
+cites 602.2b 601.2f
+source cr-rule 602.2b
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle 9f9ae015-dc59-4ecb-a2bb-668496b48a48
+def "Plain Scorpion" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Iron Mill" oracle 68e1f7e0-a9b3-437f-8086-0c0cb85f2880
+
+[setup]
+card p1 battlefield "Cost Subject" as @src
+card p1 battlefield "Plain Scorpion" as @bear
+card p1 battlefield "White Field" as @l1
+card p1 battlefield "White Field" as @l2
+card p1 battlefield "White Field" as @l3
+card p1 battlefield "White Field" as @l4
+card p1 battlefield "White Field" as @l5
+card p1 battlefield "White Field" as @l6
+card p2 battlefield "Iron Mill" as @tgt
+turn p1 begin-combat
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+p1 pass-to p1 main2
+p1 activate @l1
+p1 activate @l2
+p1 activate @l3
+p1 activate @l4
+p1 activate @l5
+p1 activate @l6
+p1 activate @src target @tgt
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+zone @src graveyard
+zone @tgt graveyard

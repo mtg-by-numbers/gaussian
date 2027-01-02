@@ -39,7 +39,7 @@ fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(());
     }
     let mut b = a.less().map_or(*a, |(b, _)| b);
-    let Some(gone) = yard::gone(cx, &b)? else {
+    let Some(gone) = yard::gone(cx, seat, &b)? else {
         return Ok(());
     };
     if b.blind || b.left != left::AMOUNT || b.yards().iter().any(|&s| marked(&gone, s)) {

@@ -1,0 +1,46 @@
+# Four seats. A creature card that prints sneak {W} (Oracle id 933fe6e5-8d00-4411-aa54-7780382c1ea6)
+# lies in its owner's graveyard with no class giving it a way to cast it from there
+# (CR 702.190a): even with white mana and an unblocked attacker, the declare blockers step
+# offers no cast of it.
+scenario a-real-printed-sneak-card-in-the-graveyard-without-the-class-is-not-castable
+cites 702.190a
+source cr-rule 702.190a
+seats 4
+format commander
+tag keyword combat cost oracle multiplayer
+def "Stand-in Scout" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Sneak" oracle 933fe6e5-8d00-4411-aa54-7780382c1ea6
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Scout" as @scout
+card p1 graveyard "Stand-in Sneak" as @yard
+card p1 battlefield "Stand-in Plains" as @w1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @scout p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority blockers
+
+[actions]
+p1 activate @w1 ability 0
+
+[expect]
+decision p1 priority blockers
+not-offered cast @yard face 8 cast-as 15

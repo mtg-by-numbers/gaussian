@@ -1,0 +1,53 @@
+# Four seats; p2 and p3 leave, so p1 has one opponent, p4, who holds one card. p1 casts a real
+# creature (Oracle id 28d500ea). There is one hand to look at, so p1 is not asked whose: p1 knows
+# p4's card as the card type is chosen (CR 402.3, 701.20e), before the creature is there (614.12a).
+scenario a-real-entry-look-at-the-only-opponent-left-asks-not-whose-hand
+cites 402.3
+source cr-rule 402.3
+seats 4
+format commander
+tag entry look hand oracle multiplayer
+def "Stand-in 28d500ea" oracle 28d500ea-720f-4332-891e-404fb03acb5c
+def "Stand-in 14c8f55d" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in bc71ebf6" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Stand-in 28d500ea" as @weaver
+card p1 battlefield "Stand-in bc71ebf6" as @w1
+card p1 battlefield "Stand-in bc71ebf6" as @w2
+card p1 battlefield "Stand-in bc71ebf6" as @w3
+card p4 hand "Stand-in 14c8f55d" as @held
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p2 concede
+p3 concede
+p1 cast @weaver pay @w1 pay @w2 pay @w3
+p1 pass
+
+[expect]
+not-known @held p1
+
+[actions]
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose 6
+not-offered choose 3
+zone @weaver stack
+known @held p1
+known @held p4
+
+[actions]
+p1 choose 6
+
+[expect]
+decision p1 priority main1
+zone @weaver battlefield
+known @held p1

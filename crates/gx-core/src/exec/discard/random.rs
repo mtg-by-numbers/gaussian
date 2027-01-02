@@ -81,9 +81,16 @@ impl Exec<'_> {
         n: usize,
         pc: u16,
     ) -> Result<(), ExecError> {
-        let h = hand(g, seat).len();
+        let h = {
+            let r = g.regions();
+            let z = zone::hand(usize::from(seat));
+            zone::cards_in(r.order, r.zones, r.index, r.slots, z, r.n)
+        };
+        if h == 0 {
+            return Ok(());
+        }
         if n >= h {
-            return self.discard_hand(g, seat, h, pc);
+            return self.discard_hand(g, seat, pc);
         }
         let to = pack_dest(zone::graveyard(usize::from(seat)), Pos::Top);
         let mut taken: SlotSet = [0; SLOT_WORDS];
@@ -101,13 +108,23 @@ impl Exec<'_> {
             };
             // Engine point (CR 701.9b): wrong, a card already taken can be drawn again.
             let again = gx_state::mutant::on("random-discard-repeats-a-card");
-            let slot = (hand(g, seat).iter().copied())
-                .filter(|&s| again || !holds(&taken, s))
-                .nth(x as usize)
-                .ok_or(ExecError::Operand {
-                    pc,
-                    op: Opcode::Discard,
-                })?;
+            let slot = {
+                let r = g.regions();
+                let seg = zone::segment(r.order, r.zones, r.index, zone::hand(usize::from(seat)));
+                seg.iter()
+                    .copied()
+                    .filter(|&s| {
+                        r.slots
+                            .get(usize::from(s))
+                            .is_some_and(|sl| !zone::no_card(sl, r.n))
+                            && (again || !holds(&taken, s))
+                    })
+                    .nth(x as usize)
+            }
+            .ok_or(ExecError::Operand {
+                pc,
+                op: Opcode::Discard,
+            })?;
             if again && holds(&taken, slot) {
                 continue;
             }
@@ -121,12 +138,6 @@ impl Exec<'_> {
         }
         Ok(())
     }
-}
-
-/// The cards in the hand of `seat`, in zone order.
-fn hand<G: EmitStore + ?Sized>(g: &mut G, seat: u8) -> &[u16] {
-    let r = g.regions();
-    zone::segment(r.order, r.zones, r.index, zone::hand(usize::from(seat)))
 }
 
 /// Whether `set` holds slot `s`.

@@ -1,0 +1,60 @@
+# When an artifact or creature of an opponent enters untapped, that player may tap it, or the controller of
+# this creature (Oracle id 3dcc35f3) makes a 1/1 (CR 118.12). An artifact tapped for mana in response can't be
+# tapped (CR 118.3), so nobody is asked and the token is made. Of two creatures after it one is tapped and
+# one is not: one token more.
+scenario a-real-permanent-tapped-in-response-cannot-be-tapped-for-the-price
+cites 118.12 118.3
+source cr-rule 118.12
+seats 2
+format duel
+tag choice trigger oracle
+def "Stand-in Guard" oracle 3dcc35f3-74dc-46a8-8aa9-3411189f0547
+def "Two Stone" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Free Kobold" oracle 61023b48-0433-4993-9534-308c08cef07e
+
+[setup]
+card p1 battlefield "Stand-in Guard" as @guard
+card p2 hand "Two Stone" as @stone
+card p2 hand "Free Kobold" as @first
+card p2 hand "Free Kobold" as @second
+mana p2 {C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @stone
+p2 pass
+p1 pass
+p2 activate @stone
+p2 pass
+p1 pass
+
+[expect]
+decision p2 priority main1
+count p1 battlefield 2
+
+[actions]
+p2 cast @first
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 choose yes
+
+[expect]
+tapped @first
+count p1 battlefield 2
+
+[actions]
+p2 cast @second
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 choose no
+
+[expect]
+untapped @second
+count p1 battlefield 3

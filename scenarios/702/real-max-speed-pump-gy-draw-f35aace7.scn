@@ -1,0 +1,73 @@
+# CR 702.179a, 702.178b, 602.2: a real 2/3 creature (Oracle id
+# f35aace7-57b5-44b8-91d2-4710eb7d5548) starts engines, pumps itself +1/+1
+# for {2}, and gains a graveyard draw activation at max speed (4).
+scenario real-max-speed-pump-gy-draw-f35aace7
+cites 702.179a 702.178b
+source cr-rule 702.178b
+seats 2
+format duel
+tag oracle keyword activated graveyard combat
+def "Stand-in Scout" oracle f35aace7-57b5-44b8-91d2-4710eb7d5548
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Scout" as @live
+card p1 graveyard "Stand-in Scout" as @gy
+card p1 battlefield "Stand-in Swamp" as @l1
+card p1 battlefield "Stand-in Swamp" as @l2
+card p1 battlefield "Stand-in Swamp" as @l3
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+mana p1 {2}
+turn p1 main1
+priority p1
+
+[actions]
+# Activate {2}: +1/+1 until end of turn.
+p1 activate @live ability 0
+[expect]
+decision p1 priority main1
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+power @live 3
+toughness @live 4
+
+[actions]
+# Turn 1 combat: speed 1 -> 2.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @live p2
+p1 pass-to p1 begin-combat
+# Turn 2 combat: speed 2 -> 3.
+p1 pass
+p2 pass
+p1 attack @live p2
+p1 pass-to p1 main1
+
+[expect]
+not-offered activate @gy 1
+
+[actions]
+# Turn 3 combat: speed 3 -> 4.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @live p2
+p1 pass-to p1 main1
+
+[expect]
+offered activate @gy 1
+count p1 hand 3
+
+[actions]
+p1 activate @gy ability 1 pay @l1 pay @l2 pay @l3
+p1 pass
+p2 pass
+
+[expect]
+zone @gy exile
+count p1 hand 4

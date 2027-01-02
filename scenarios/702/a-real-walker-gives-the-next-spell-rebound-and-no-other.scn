@@ -1,0 +1,61 @@
+# The next spell its player casts from their hand this turn gains rebound (CR 702.88a, 603.7b): it is exiled as it resolves, and the one after it is not.
+scenario a-real-walker-gives-the-next-spell-rebound-and-no-other
+cites 702.88a 603.7b
+source cr-rule 702.88a
+seats 4
+format commander
+tag faces oracle
+def "Far Seer" oracle e1de0c94-0ecc-425a-9b92-27c2745d07e7
+def "Small Spark" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield "Far Seer" as @t counter loyalty 6
+card p1 hand "Small Spark" as @a
+card p1 hand "Small Spark" as @b
+mana p1 {R}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @t ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @a target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+
+[actions]
+p1 cast @b target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b graveyard
+
+[actions]
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a

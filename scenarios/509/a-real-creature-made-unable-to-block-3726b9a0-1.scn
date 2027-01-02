@@ -1,0 +1,51 @@
+# CR 509.1b: the effect stops one creature blocking this turn.
+# Another creature still blocks.
+scenario a-real-creature-made-unable-to-block-3726b9a0-1
+cites 509.1b
+source cr-rule 509.1b
+seats 2
+format duel
+tag combat oracle
+def "Card A" oracle 3726b9a0-67cb-4f45-ab50-62db50f93568
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle e740ce2f-2134-473c-afa1-1b6d2d1e38ef
+def "Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Card A" as @c
+card p1 battlefield "Card B" as @ally
+card p1 battlefield "Card B" as @ally2
+card p2 battlefield "Card C" as @foe
+card p2 battlefield "Card C" as @foe2
+card p1 battlefield "Land" as @mtn
+mana p1 {W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @c p2
+p1 attack done
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 activate @mtn
+p1 choose target @foe
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+not-offered block @foe @c
+offered block @foe2 @c
+decision p2 blockers

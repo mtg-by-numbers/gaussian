@@ -36,7 +36,7 @@ p1 choose 320
 [expect]
 decision p1 choose
 [actions]
-p1 choose 1
+p1 choose done
 [expect]
 decision p1 priority
 untapped @copy

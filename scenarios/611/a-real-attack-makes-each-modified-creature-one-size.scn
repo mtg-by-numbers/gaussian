@@ -1,0 +1,49 @@
+# A real creature (Oracle id ca9ab230) attacks and its player puts a counter on a creature: until end of turn each modified creature
+# they control has base power and toughness 7/5, and no other has.
+scenario a-real-attack-makes-each-modified-creature-one-size
+cites 611.1 700.9
+source cr-rule 611.1
+seats 4
+format commander
+tag counters oracle multiplayer
+def "Cell Bearer" oracle ca9ab230-51e2-4ef2-a7b9-4e325d9f9657
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Club" oracle 07fdc0b0-7131-411d-b0a8-f667165a64b8
+
+[setup]
+card p1 battlefield "Cell Bearer" as @s
+card p1 battlefield "Ash Bear" as @a
+card p1 battlefield "Ash Bear" as @b
+card p1 battlefield "Ash Bear" as @c
+card p1 battlefield "Plain Club" as @y attached @c
+card p2 battlefield "Ash Bear" as @d counter +1/+1 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s p2
+p1 attack done
+p1 choose target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+counter @a cell 1
+power @a 7
+toughness @a 5
+power @c 9
+toughness @c 5
+power @b 2
+power @d 3

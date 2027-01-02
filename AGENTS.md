@@ -33,7 +33,7 @@ on fork PRs): `tools/gate.sh --group static|lint|test|bench [--shard I/K] [--bas
 Add, check or remove a CI worker box with `ops/runner/worker.sh` ([`ops/runner/README.md`](ops/runner/README.md)).
 The gate also runs the static checks in `tools/static/`; each step prints its tier:
 
-- **hard** (must pass): `shell`, `python`, `no-alloc`, `deny`, `no-std`, `doctests`,
+- **hard** (must pass): `shell`, `python`, `one-source`, `no-alloc`, `deny`, `no-std`, `doctests`,
   `bazel-test-data`, `census-data`, `static-fixtures` and `bench-regress` (full-mode runs only).
 - **ratchet** (new violations fail): `ratchet` (`tools/static/ratchet.py`) and `python`'s unused
   imports. Baselines in `tools/static/baseline/` are keyed by crate, file and item. Fix new

@@ -1,0 +1,88 @@
+# Whenever a real creature (Oracle id a01746f3-8e6f-47ce-a95b-e44556d1f73e) attacks, its controller
+# picks a counter on a permanent they control and the target gets one of that kind if it has none
+# (CR 122.6, 608.2d). Permanents with no counter and those of other players are not offered. The
+# next attack picks the same kind, and nothing is put.
+scenario a-real-attack-puts-a-picked-kind-of-counter-on-a-permanent-without-it
+cites 122.6
+source cr-rule 122.6
+seats 4
+format commander
+tag counters combat choice oracle multiplayer
+def "Card A" oracle a01746f3-8e6f-47ce-a95b-e44556d1f73e
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @bird
+card p1 battlefield "Stand-in Bear" as @a counter +1/+1 3 counter charge 2
+card p1 battlefield "Stand-in Bear" as @b counter charge 4
+card p1 battlefield "Stand-in Bear" as @bare
+card p2 battlefield "Stand-in Forest" as @theirs counter fate 2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bird p2
+p1 attack done
+p1 choose target @bare
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+not-offered choose @bare
+not-offered choose @theirs
+
+[actions]
+p1 choose @a
+
+[expect]
+decision p1 choose
+offered choose +1/+1
+offered choose charge
+not-offered choose fate
+
+[actions]
+p1 choose charge
+
+[expect]
+counter @bare charge 1
+counter @bare +1/+1 0
+counter @a charge 2
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bird p2
+p1 attack done
+p1 choose target @bare
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b
+
+[expect]
+decision p1 priority
+counter @bare charge 1
+counter @b charge 4

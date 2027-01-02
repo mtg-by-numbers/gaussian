@@ -39,6 +39,16 @@ impl CoreEngine {
         }
     }
 
+    /// Whether ability `index` of `handle` has an X that is no part of a mana cost of it: how many objects it takes.
+    pub fn cost_counts_x(&mut self, handle: &str, index: u8) -> bool {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.cost_counts_x(handle, index),
+            Some(Either::N4(g)) => g.cost_counts_x(handle, index),
+            Some(Either::N8(g)) => g.cost_counts_x(handle, index),
+            None => false,
+        }
+    }
+
     pub fn pending_flex(&mut self) -> Option<Result<Option<PendingFlex>, Refusal>> {
         match &mut self.game {
             Some(Either::N2(g)) => Some(g.pending_flex()),
@@ -101,6 +111,18 @@ impl<G: Layout> Game<G> {
         super::snapshot::unique_normal_pips(&spell, 0, None, x).map(|(_, pips)| pips)
     }
 
+    fn cost_counts_x(&mut self, handle: &str, index: u8) -> bool {
+        let Some((slot, at)) =
+            (self.live_slot(handle)).and_then(|slot| Some((slot, self.ability_face(slot)?)))
+        else {
+            return false;
+        };
+        let v = gx_view::derive::Buffer::view(&*self.d);
+        gx_view::act_sets::ability_at(&self.prog, &v, Some(at), slot, index).is_some_and(|ab| {
+            ab.effect.x != 0 || ab.costs.iter().any(|l| gx_prog::spell_legs::pays_x(l.kind))
+        })
+    }
+
     fn printed_ability_pips(&mut self, handle: &str, index: u8) -> Option<Pips> {
         use gx_prog::spell::{GENERIC, SNOW, leg};
         let slot = self.live_slot(handle)?;
@@ -125,7 +147,7 @@ impl<G: Layout> Game<G> {
         let Some(dec) = self.pending()?.filter(|d| d.kind == DecisionKind::Choose) else {
             return Ok(None);
         };
-        let Some((card, face, idx, choices)) = ({
+        let Some((card, face, idx, choices, instead)) = ({
             let r = self.g.regions();
             frame_at(r.frames, r.control.used, dec.frame)
                 .filter(|f| f.kind == FrameKind::Cast && f.pc == cast::stage::ANNOUNCE)
@@ -142,12 +164,14 @@ impl<G: Layout> Game<G> {
                         s.face,
                         usize::from(ch[2]),
                         u16::from_le_bytes([ch[0], ch[1]]),
+                        s.cast_as != gx_state::event::emit::cast_as::NORMAL
+                            || r.frames.get(at + off!(CF, flags))? & cast::flag::ALT != 0,
                     ))
                 })
         }) else {
             return Ok(None);
         };
-        let flex = self.prog.flex_pips(card, face);
+        let flex = self.flex_symbols((card, face), instead);
         let Some(&pip) = flex.get(idx) else {
             return Ok(None);
         };

@@ -1,0 +1,36 @@
+# CR 701.12c, 608.2h: no player can gain life (Oracle id 3e5ca524), so nothing is exchanged. The token of a real sorcery
+# (Oracle id 2eaee808) still takes the difference there is, 15.
+scenario a-real-token-is-made-when-no-life-can-be-exchanged
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag token life exchange oracle multiplayer
+def "Stand-in Transfusion" oracle 2eaee808-b72a-4950-ab4f-ab8e8d12f838
+def "Stand-in Dinosaur" oracle 3e5ca524-8dd1-4f7f-a467-5210d768b8a1
+
+[setup]
+card p1 hand "Stand-in Transfusion" as @a
+card p4 battlefield "Stand-in Dinosaur"
+await @t "Horror"
+life p2 10
+life p3 25
+mana p1 {6}{B}{B}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a target p2 target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 10
+life p3 25
+power @t 15

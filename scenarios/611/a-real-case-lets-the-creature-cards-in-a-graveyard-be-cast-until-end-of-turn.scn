@@ -1,0 +1,102 @@
+# The creature cards in the graveyard are each given a permission to be cast from there for their own cost (CR
+# 601.3, 113.10): such a card as itself, as the inset it has too, and not exiled. A card put there later and one that is no creature have none (CR 611.2c),
+# and in the next turn it is gone.
+scenario a-real-case-lets-the-creature-cards-in-a-graveyard-be-cast-until-end-of-turn
+cites 611.2c
+source cr-rule 611.2c
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Case of the Cold Plate" oracle 0d8730b5-f7ba-48b0-928d-d8b7685347d3
+def "Kind Word" oracle 195837b4-e5e4-479d-8dab-6ac77f9fcd83
+def "Fern Hollow" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Glade Aunt" oracle 04fbb7aa-0dd4-4ac6-837d-822227fb6356
+def "Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Pale Flame" oracle 3479a4e6-c67d-4958-8a47-43d3a2f69bb1
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Gate Page" oracle 508fdfb1-87d6-4342-a05a-01158f253896
+def "Tide Flat" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+card p1 battlefield "Case of the Cold Plate" as @case
+card p1 battlefield "White Field" x 4
+card p1 battlefield "Fern Hollow" x 2
+card p1 battlefield "Tide Flat" x 1
+card p1 hand "Kind Word" as @bless
+card p1 graveyard "Glade Aunt" as @adv
+card p1 graveyard "Glade Aunt" as @adv2
+card p1 graveyard "Moss Cub" as @cub
+card p1 graveyard "Gate Page" as @page
+card p1 graveyard "Kind Word" as @no
+card p1 hand "Glade Aunt" as @late
+card p2 graveyard "Moss Cub" as @theirs
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bless
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+life p1 45
+not-castable-as @cub yard
+
+[actions]
+p1 activate @case ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @case graveyard
+castable-as @cub yard
+castable-as @adv yard
+castable-as @page yard
+not-castable-as @no yard
+not-castable-as @theirs yard
+
+[actions]
+p1 cast @cub as yard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @adv face 1 as inset target @cub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cub battlefield
+stats @cub 4 3
+zone @adv exile
+castable-as @adv2 yard
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-castable-as @page yard

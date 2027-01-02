@@ -3,6 +3,7 @@
 use gx_ir::ability::{ActCond, Step};
 use gx_ir::effect::{Body, Players, Target as IrTarget, TargetBase, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Zone};
+use gx_ir::modal::PickBy;
 use gx_prog::spell::{self, On, seat, this};
 
 use super::{MAX_TARGETS, Row, types};
@@ -14,16 +15,15 @@ mod could;
 mod craft_leg;
 mod legs;
 mod xtarget;
-pub(super) use legs::{
-    announced, check_announced, check_untap, exert_leg, tap_host_leg, untap_leg,
-};
 pub(crate) use legs::{
-    is_half_life, leg, leg_x, move_leg, move_set_reason, part_reason, random_discard,
-    self_leaving_last, yard_leg,
+    ability_helpers, helpers, is_half_life, leg, leg_among, leg_x, mana_changes, part_reason,
+    self_leaving_last, with_helpers, x_of,
 };
-pub(super) use xtarget::{
-    ability_modal_targets, announces_x, modal_check, records_x, trigger_targets,
+pub(super) use legs::{
+    announced, check_announced, check_counter_pick, check_group, check_untap, least_x,
 };
+pub(crate) use legs::{is_forage, sole};
+pub(super) use xtarget::{ability_modal_targets, announces_x, has_x, records_x, trigger_targets};
 
 pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::Target, Refusal> {
     use types::{BATTLE, CREATURE, PLANESWALKER};
@@ -106,6 +106,7 @@ fn base(b: TargetBase) -> TargetKind {
         TargetBase::Player => TargetKind::Player,
         TargetBase::Object(z) => TargetKind::Object(z),
         TargetBase::Any => TargetKind::Any,
+        TargetBase::Either(a, b) => TargetKind::Either(a, b),
     }
 }
 
@@ -138,14 +139,14 @@ impl TargetOrder {
         }
         if x.gift_only {
             self.gift = true;
-        } else if self.gift && !x.kicked_only && !x.unkicked_only {
+        } else if self.gift && !x.kicked_only {
             return Err("compile:gift target order".into());
         }
         Ok(())
     }
 
     fn finish(&self) -> Result<(), Refusal> {
-        if self.gift && (self.kicked || self.unkicked) {
+        if self.gift && self.kicked {
             return Err("compile:kicked target with gift".into());
         }
         if self.alt && (self.gift || self.kicked || self.unkicked) {
@@ -157,8 +158,8 @@ impl TargetOrder {
 
 /// Compiles a target list, refusing a gift-only target before a plain one
 /// (CR 702.174m, 601.2c), a kicked-only or unkicked-only target out of
-/// `plain* -> unkicked_only* -> kicked_only*` order or outside a spell, and a
-/// body mixing conditional kinds (CR 702.33d, 702.33g). Returns the compiled
+/// `plain* -> unkicked_only* -> kicked_only*` order (a gift's for `kicked_only`) or outside a spell,
+/// and a body mixing conditional kinds (CR 702.33d, 702.33g). Returns the compiled
 /// targets and any extra continuation bits promoted from required
 /// pairwise-distinct words (`upto::promote_fixed_distinct`).
 pub(super) fn targets(
@@ -246,8 +247,8 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
         // CR 702.193a, 702.193b: less by the source's own mana cost while it entered this turn;
         // paired with `spell_legs::ONCE_EVER` from `limits.once`.
         ActCond::PowerUp => Ok(spell::Leg {
-            kind: spell::leg::REDUCE_IF,
-            n: spell::leg::BY_OWN_COST,
+            kind: spell::leg::LESS_BY_OWN_COST,
+            n: 0,
             filter: gx_prog::filter::Filter::ANY,
         }),
         ActCond::LifeAtLeastAboveStart(n) => Ok(spell::Leg {
@@ -256,8 +257,7 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
             filter: gx_prog::filter::Filter::ANY,
         }),
         // CR 602.5b, 102.1, 404.1, 402.1, 702.178a: turn, card-count, history and max-speed modes.
-        // CR 602.5b, 208.1, 404.1: a total or distinct power of the activator's
-        // permanents, or a count of cards in their graveyard.
+        // CR 602.5b, 208.1, 404.1: the powers of the activator's permanents, or cards in their graveyard.
         ActCond::TotalPower { n, filter: f } => Ok(spell::Leg {
             kind: gx_prog::spell_legs::REQUIRES_POWER_SUM,
             n: *n,
@@ -271,15 +271,11 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
         ActCond::YardWhere { n, filter: f } => Ok(spell::Leg {
             kind: gx_prog::spell_legs::REQUIRES_YARD,
             n: u16::from(*n),
-            filter: filter::compile(f, Site::Other, st)?,
+            filter: yard_where_filter(f, st)?,
         }),
-        // CR 602.5b, 205.2a: delirium, the card types among every card of the
-        // activator's graveyard.
-        ActCond::YardTypes(n) => Ok(spell::Leg {
-            kind: gx_prog::spell_legs::REQUIRES_YARD,
-            n: gx_prog::spell_legs::YARD_TYPES | u16::from(*n),
-            filter: gx_prog::filter::Filter::ANY,
-        }),
+        // CR 602.5b, 205.2a, 110.4: delirium, the card or permanent types among every card of
+        // the activator's graveyard.
+        ActCond::YardTypes { prop, n } => yard_types(*prop, *n),
         // CR 602.5, 602.5b: "activate no more than `n` times each turn".
         ActCond::MaxPerTurn(n)
             if (1..=gx_prog::spell_legs::MAX_PER_TURN_N).contains(&u16::from(*n)) =>
@@ -293,8 +289,8 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
         ActCond::MaxPerTurn(_) => Err("engine:max-per-turn count".into()),
         // CR 602.5b, 102.2: the test read for each opponent.
         ActCond::Opponent(c) => act_mode::opponent(c, st),
-        // CR 106.7: the leg needs the body's type; `could_produce` makes it.
-        ActCond::CouldProduce(_) => Err("engine:could-produce body".into()),
+        // CR 106.7: the leg needs the type the body adds: [`condition`].
+        ActCond::CouldProduce(_) | ActCond::ColourAmong { .. } => act_mode::leg(cond),
         c @ (ActCond::YourTurn
         | ActCond::YourUpkeep
         | ActCond::CombatWindow(_)
@@ -302,10 +298,24 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
         | ActCond::TurnHistory { .. }
         | ActCond::Watched { .. }
         | ActCond::MaxSpeed
-        | ActCond::CitysBlessing) => act_mode::leg(c),
+        | ActCond::CitysBlessing
+        | ActCond::DungeonCompleted
+        | ActCond::ByAnOpponent) => act_mode::leg(c),
         // CR 602.5b: names or colours, both zones, "fewer than", a life
         // total, two conditions; anything else refuses by name.
         c => act_mode::more(c, st),
+    }
+}
+
+/// Compiles an `ActCond::YardWhere` filter, granting `needs::MARK` for `ExiledWith` (CR 607.2a).
+fn yard_where_filter(
+    f: &gx_ir::filter::Filter,
+    st: &Subtypes,
+) -> Result<gx_prog::filter::Filter, Refusal> {
+    if matches!(f, gx_ir::filter::Filter::ExiledWith { .. }) {
+        filter::compile_with(f, Site::Other, st, gx_prog::filter::needs::MARK)
+    } else {
+        filter::compile(f, Site::Other, st)
     }
 }
 
@@ -329,7 +339,7 @@ pub(super) fn check_mana_limits(
         return Err("engine:max-per-turn mana ability".into());
     }
     // CR 702.193a: the mana potential reads a cost as it is written.
-    if mana && legs.iter().any(spell::leg::by_own_cost) {
+    if mana && legs.iter().any(|l| l.kind == spell::leg::LESS_BY_OWN_COST) {
         return Err("engine:power up mana ability".into());
     }
     Ok(())
@@ -366,14 +376,20 @@ pub(super) fn check_mana_counts(mana: bool, c: &routine::Compiled) -> Result<(),
     Ok(())
 }
 
-/// The activation leg of `ActCond::CouldProduce(f)` on an ability whose body
-/// adds one mana of one type (CR 106.7).
-pub(super) fn could_produce(
-    f: &gx_ir::filter::Filter,
+/// Pushes the legs of the activation condition `cond` onto `legs`. Where it is what a choice of types depends
+/// on (CR 106.1, 106.7), the leg asks for the type that `body` adds, one of those the choice was split into.
+pub(super) fn condition(
+    cond: &ActCond,
     body: &gx_ir::effect::Body,
+    legs: &mut Vec<spell::Leg>,
     st: &Subtypes,
-) -> Result<spell::Leg, Refusal> {
-    could::leg(f, body, st)
+) -> Result<(), Refusal> {
+    legs.push(match cond {
+        ActCond::CouldProduce(f) => could::leg(f, body, st)?,
+        ActCond::ColourAmong { zone, filter } => could::among((*zone, filter), body, st)?,
+        _ => return act_mode::push(cond, legs, st),
+    });
+    Ok(())
 }
 
 /// Whether `effects` (or any nested effect) holds an [`gx_ir::effect::Effect::ModalPick`].
@@ -392,13 +408,14 @@ pub(super) fn spell_modes(
     st: &Subtypes,
 ) -> Result<(), Refusal> {
     use gx_ir::effect::Effect;
+    let modal = modal_part(&b.effects);
     if b.modes_by_other {
-        if !matches!(b.effects.as_slice(), [Effect::Modal(_)]) {
+        if !matches!(modal, [Effect::Modal(_)]) {
             return Err("engine:modes chooser".into());
         }
         row.mode_chooser = spell::mode_chooser::ANOTHER;
     }
-    match b.effects.as_slice() {
+    match modal {
         [Effect::Modal(m)] => {
             if m.modes.iter().any(|(_, v)| has_modal_pick(v)) {
                 return Err("engine:modes pick".into());
@@ -407,9 +424,30 @@ pub(super) fn spell_modes(
             row.mode_targets = m.modes.iter().map(|(first, _)| *first).collect();
             row.mode_targets.push(row.targets.len() as u8);
         }
+        [Effect::ModalPick(p)] if p.by == PickBy::AsCast => {
+            // The answer is the one word of the spell's choices.
+            if row.divide > 0 {
+                return Err("engine:modes pick".into());
+            }
+            row.mode_when = Some(as_cast(p, st)?);
+        }
         [Effect::ModalPick(p)] => {
             pick_modes(row, p, 0)?;
             row.mode_when = pick_when(p, st)?;
+            // The cast is listed before a cost is declared: for the count of a spell without it. A paid "any
+            // number" can choose none, so that cast is asked about too (`gx-core`'s `kick::easier`).
+            if let Some(w) = row.mode_when.filter(|w| w.cond.kind == spell::cond::KICKED) {
+                row.mode_pick.min = w.otherwise.min;
+            }
+            // Only a triggered ability's modes are drawn or declined.
+            let named = |k: &spell::ModePick| k.by == spell::PickBy::Choice;
+            if !row
+                .mode_when
+                .iter()
+                .all(|w| named(&w.then) && named(&w.otherwise))
+            {
+                return Err("engine:modes pick".into());
+            }
         }
         [Effect::ModalWeighted(w)] => {
             pick_modes(row, &w.pick, w.budget)?;
@@ -424,6 +462,8 @@ pub(super) fn spell_modes(
             );
         }
         _ if has_modal_pick(&b.effects) => return Err("engine:modes pick".into()),
+        // Modes that are not the first thing the spell says would never be chosen as it is cast.
+        e if super::kicked::has_modes(e) => return Err("engine:modes".into()),
         _ => {}
     }
     Ok(())
@@ -436,6 +476,10 @@ fn pick_modes(
     budget: u8,
 ) -> Result<(), Refusal> {
     if p.modal.modes.iter().any(|(_, v)| has_modal_pick(v)) {
+        return Err("engine:modes pick".into());
+    }
+    // Only a triggered ability's modes are drawn or declined (`gx-core::control::trigger::modes`).
+    if p.by != PickBy::Choice {
         return Err("engine:modes pick".into());
     }
     if p.surcharge.x > 0 || !p.surcharge.flex.is_empty() {
@@ -460,8 +504,27 @@ fn pick_modes(
         max: p.max,
         surcharge,
         budget,
+        by: spell::PickBy::Choice,
     };
     Ok(())
+}
+
+/// The condition that names what a spell does as it is cast (CR 601.2i; [`PickBy::AsCast`]),
+/// refusing `engine:modes pick` unless `p` is the two ways that take the spell's own targets.
+fn as_cast(p: &gx_ir::modal::ModalPick, st: &Subtypes) -> Result<spell::ModeWhen, Refusal> {
+    let two = matches!(p.modal.modes.as_slice(), [(0, _), (0, _)]);
+    let Some(w) = p
+        .when
+        .as_deref()
+        .filter(|_| two && (p.min, p.max) == (1, 1))
+    else {
+        return Err("engine:modes pick".into());
+    };
+    Ok(spell::ModeWhen {
+        cond: crate::routine::flow::row::cond_of_ir(&w.cond, st)?,
+        then: spell::ModePick::ONE,
+        otherwise: spell::ModePick::ONE,
+    })
 }
 
 /// The counts `p` takes by a condition (CR 700.2), refusing one beside a surcharge or
@@ -477,16 +540,50 @@ fn pick_when(
     if !fits(w.then) || !fits(w.otherwise) || p.surcharge != Default::default() {
         return Err("engine:modes pick".into());
     }
-    let of = |(min, max)| spell::ModePick {
-        min,
-        max,
-        ..spell::ModePick::ONE
+    let of = |(min, max), by| -> Result<spell::ModePick, Refusal> {
+        Ok(spell::ModePick {
+            min,
+            max,
+            by: decider(by, (min, max))?,
+            ..spell::ModePick::ONE
+        })
     };
     Ok(Some(spell::ModeWhen {
         cond: crate::routine::flow::row::cond_of_ir(&w.cond, st)?,
-        then: of(w.then),
-        otherwise: of(w.otherwise),
+        then: of(w.then, w.by.0)?,
+        otherwise: of(w.otherwise, w.by.1)?,
     }))
+}
+
+/// Lists in `watches` the count of the turn's events that the condition of the modes of `b` reads
+/// ("if you discarded a card this turn"), and names it in the row's `when`.
+pub(super) fn mode_watch(
+    b: &Body,
+    when: Option<&mut spell::ModeWhen>,
+    watches: &mut Vec<spell::tally::Watch>,
+    st: &Subtypes,
+) -> Result<(), Refusal> {
+    if let ([gx_ir::effect::Effect::ModalPick(p)], Some(row)) = (b.effects.as_slice(), when)
+        && let Some(w) = &p.when
+    {
+        crate::routine::flow::row::compound::name_watch(&w.cond, &mut row.cond, watches, st)?;
+    }
+    Ok(())
+}
+
+/// Who decides `count` modes of a trigger (CR 700.2b): chance draws one alone.
+fn decider(by: PickBy, count: (u8, u8)) -> Result<spell::PickBy, Refusal> {
+    Ok(match by {
+        // Scoped wrong compiles (CR 700.2b): the controller names the mode chance should, and may
+        // not decline.
+        PickBy::Random if count != (1, 1) => return Err("engine:modes pick".into()),
+        PickBy::Random if !crate::toggle::on("random-mode-is-named") => spell::PickBy::Random,
+        PickBy::MayDecline if !crate::toggle::on("modes-may-not-be-declined") => {
+            spell::PickBy::MayDecline
+        }
+        PickBy::AsCast => return Err("engine:modes pick".into()),
+        PickBy::Choice | PickBy::Random | PickBy::MayDecline => spell::PickBy::Choice,
+    })
 }
 
 /// The modes, their target offsets and how many are chosen of a triggered ability's
@@ -506,12 +603,14 @@ pub(super) fn trigger_modes(
         [Effect::ModalPick(p)] | [Effect::Intervening(_), Effect::ModalPick(p)]
             if p.min <= p.max
                 && usize::from(p.max) <= p.modal.modes.len()
-                && p.surcharge == Default::default() =>
+                && p.surcharge == Default::default()
+                && (p.by == PickBy::Choice || p.when.is_none()) =>
         {
             let (min, max) = (p.min, p.max);
             let pick = spell::ModePick {
                 min,
                 max,
+                by: decider(p.by, (min, max))?,
                 ..spell::ModePick::ONE
             };
             (&p.modal, (pick, pick_when(p, st)?))
@@ -544,8 +643,10 @@ pub(crate) const fn step_id(s: Step) -> u8 {
         Step::DeclareAttackers => 5,
         Step::DeclareBlockers => 6,
         Step::EndCombat => 8,
+        Step::Cleanup => 11,
         // `StepBegin`'s qualifier is the id plus 1.
         Step::NextMain => gx_prog::delayed::EITHER_MAIN - 1,
+        Step::SecondMain => gx_prog::delayed::SECOND_MAIN - 1,
     }
 }
 
@@ -572,13 +673,35 @@ pub(super) fn step_seat_of(p: &PlayerSet) -> Result<u8, Refusal> {
 }
 
 /// The player relation of a step, draw or life-change row: [`seat_of`]'s, or
-/// "enchanted player" (CR 303.4, 701.3a), which only these rows read
+/// "enchanted player" (CR 303.4, 701.3a) or "the chosen player" (CR 607.2d), which only these rows read
 /// (`gx-core::trigger::program`).
 pub(super) fn player_event_seat_of(p: &PlayerSet) -> Result<u8, Refusal> {
     match p {
         PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source)) => Ok(seat::HOST_PLAYER),
+        PlayerSet::One(PlayerRef::Chosen) => Ok(seat::CHOSEN_PLAYER),
         _ => seat_of(p),
     }
+}
+
+/// The player relation of a row about a player who loses the game: [`seat_of`]'s, or "enchanted
+/// player" (CR 303.4, 603.10f).
+pub(super) fn lost_seat_of(p: &PlayerSet) -> Result<u8, Refusal> {
+    match p {
+        PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source)) => Ok(seat::HOST_PLAYER),
+        _ => seat_of(p),
+    }
+}
+
+/// The seat byte `seat` of a row about a player, checked: a step, draw or life row holds a whole
+/// relation and none of the bits other rows put above it, so [`seat::CHOSEN_PLAYER`] can use bit 3.
+pub(super) fn player_row(on: &On, seat: u8) -> Result<u8, Refusal> {
+    let player = matches!(on, On::Step(_) | On::Draw | On::GainLife | On::LoseLife);
+    let whole =
+        seat <= seat::HOST_CONTROLLER || matches!(seat, seat::HOST_PLAYER | seat::CHOSEN_PLAYER);
+    if player && !whole {
+        return Err("engine:trigger seat byte".into());
+    }
+    Ok(seat)
 }
 
 /// Splits "this" (`SameObject(Source)`) or "another" (its negation) off
@@ -618,7 +741,7 @@ pub(super) fn zone_change(
     to: Zone,
     objects: &gx_ir::filter::Filter,
 ) -> Result<On, Refusal> {
-    use Zone::{Battlefield, Exile, Graveyard, Hand, Library};
+    use Zone::{Battlefield, Command, Exile, Graveyard, Hand, Library};
     // CR 508.4: "enters attacking" is the attack row that follows the entry.
     let attacking = super::library::attacking(objects);
     Ok(match (from, to) {
@@ -628,11 +751,15 @@ pub(super) fn zone_change(
         (Some(Graveyard | Exile | Hand), Battlefield) => On::Enter,
         (Some(Battlefield), Graveyard) => On::Die,
         (Some(Battlefield), Hand) => On::LeaveToHand,
-        (_, Exile) => super::library::exiled(from, objects)?,
+        (Some(Battlefield), Command) => On::LeaveToCommand,
+        (Some(Graveyard), Hand) | (None, Library) | (_, Exile) => {
+            super::library::into_zone(from, to, objects)?
+        }
         (None, Graveyard) => On::ToGraveyard,
         // CR 701.17a: a milled card is put into a graveyard from a library; the
         // row hears the graveyard bucket and `trigger_row` adds the zone test.
-        (Some(Library), Graveyard) => On::ToGraveyard,
+        // CR 702.55a: a haunt instant/sorcery put into a graveyard from the stack during resolution.
+        (Some(Library | Zone::Stack), Graveyard) => On::ToGraveyard,
         // The program's `On` has no event for a move into a library or out of
         // one to anywhere but a graveyard.
         (_, Library) => return Err("engine:zone change trigger to library".into()),
@@ -773,17 +900,36 @@ pub(super) fn check_gift_targets(b: &Body) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// The modal choice alone of a spell that says more after its modes, followed whichever was chosen (CR 608.2c);
+/// else all of `effects`.
+fn modal_part(effects: &[gx_ir::effect::Effect]) -> &[gx_ir::effect::Effect] {
+    match effects.split_first() {
+        Some((first, more))
+            if super::kicked::has_modes(core::slice::from_ref(first))
+                && !super::kicked::has_modes(more) =>
+        {
+            core::slice::from_ref(first)
+        }
+        _ => effects,
+    }
+}
+
+/// Whether the targets of spell body `b` are its modes'.
+fn in_modes(b: &Body) -> bool {
+    use gx_ir::effect::Effect as E;
+    match modal_part(&b.effects) {
+        [E::Modal(_) | E::ModalWeighted(_)] => true,
+        [E::ModalPick(p)] => p.by != PickBy::AsCast,
+        _ => false,
+    }
+}
+
 /// Fills `row`'s targets and spell routine from the spell ability `b`.
 pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<(), Refusal> {
     if b.targets.len() > MAX_TARGETS {
         return Err("compile:targets".into());
     }
-    let in_modal = matches!(
-        b.effects.as_slice(),
-        [gx_ir::effect::Effect::Modal(_)]
-            | [gx_ir::effect::Effect::ModalPick(_)]
-            | [gx_ir::effect::Effect::ModalWeighted(_)]
-    );
+    let in_modal = in_modes(b);
     let promoted = super::kicked::promote(b).or_else(|| promote_gift(b));
     let tgts = promoted.as_deref().unwrap_or(&b.targets);
     // The wrong lowering (`cr_keywords_4`) leaves the slot plain, so an unbargained cast asks for it.
@@ -795,10 +941,13 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     let (ts, extra) = xtarget::spell_targets(built, in_modal, st)?;
     // CR 700.2c: the targets of a mode are the controller's to choose.
     row.picks = super::upto::picks(b, &ts, (u8::from(in_modal), false))?;
+    if (row.picks).is_some_and(|p| p.chooser == gx_prog::side::chooser::AT_RANDOM) {
+        return Err("engine:target chooser".into());
+    }
     row.targets = ts;
     // Read `up_to` from `&b.targets` before `kicked::promote` turned kicked-only
     // `UpTo` slots into `KickedOnly`, so kicked optional words keep their mask.
-    row.up_to = super::upto::mask(&b.targets) | extra;
+    row.up_to = super::upto::mask(&b.targets) & !super::upto::needed(b) | extra;
     row.counts = super::upto::counts(b)?;
     row.run_word = crate::routine::run_index(b);
     row.totals = super::upto::totals(b)?;
@@ -807,29 +956,47 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     if row.counts != 0 && row.x == 0 && !lx {
         return Err("compile:target count without {X}".into());
     }
-    super::kicked::check(b, tgts)?;
+    super::kicked::check(row, b, tgts)?;
     super::alt_targets::apply(row, b)?;
     row.divide = super::upto::divide(b)?;
     let paid = super::paid::mark_spell(row, b, st)?;
-    let r = routine::compile_spell(b, st)?;
+    check_gift_targets(b)?;
+    let x = own_routine(row, b, st)?;
+    if x && row.x == 0 && !paid && !lx && row.madness_x == 0 {
+        return Err("compile:X without {X}".into());
+    }
+    spell_modes(row, b, st)?;
+    mode_watch(b, row.mode_when.as_mut(), &mut row.watches, st)
+}
+
+/// Fills `row`'s own routine from the spell ability `b`, and behind its end the numbers its cost asks
+/// for (CR 601.2f); whether the routine reads X.
+pub(super) fn own_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<bool, Refusal> {
+    let numbers: Vec<_> = row.casting.numbers.iter().map(|n| n.1.clone()).collect();
+    let reveal_power =
+        u16::from(gx_prog::part::REVEAL) << 8 | u16::from(gx_prog::filter::prop::POWER);
+    let shown_hand = row.casting.records.iter().any(|c| {
+        c.flags == 0 && c.alt.kind == gx_prog::spell_legs::RECORD_PAID && c.alt.n == reveal_power
+    });
+    let r = routine::compile_spell(
+        b,
+        &numbers,
+        shown_hand.then_some(gx_ir::filter::Zone::Hand),
+        st,
+    )?;
     if usize::from(r.targets) > row.targets.len() {
         return Err("compile:target register".into());
-    }
-    if r.x && row.x == 0 && !paid && !lx && row.madness_x == 0 {
-        return Err("compile:X without {X}".into());
     }
     if r.reads_group {
         return Err("engine:event group outside batch trigger".into());
     }
-    check_gift_targets(b)?;
+    row.casting.reads = r.numbers;
     row.count_read = r.count_read;
     row.tally = r.tally;
     row.ops = r.ops;
     row.adds = r.adds;
     row.words = r.words;
     row.regs = r.regs.max(row.targets.len() as u8).max(1);
-    spell_modes(row, b, st)?;
-    modal_check(row.modes, &row.targets)?;
     row.created = r.created;
     row.created_filters = r.created_filters;
     row.created_bodies = r.created_bodies;
@@ -854,13 +1021,20 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
         all.append(&mut row.watches);
         row.watches = all;
     }
-    Ok(())
+    Ok(r.x)
 }
 
-/// Whether `cost` is a loyalty ability's (CR 605.1a: never a mana ability).
-pub(super) fn loyalty(cost: &gx_ir::cost::Cost) -> bool {
-    use gx_ir::cost::CostPart;
-    cost.parts
-        .iter()
-        .any(|p| matches!(p, CostPart::Loyalty(_) | CostPart::LoyaltyX))
+/// The delirium leg: `n` card types (`CardTypes`, CR 205.2a) or permanent types
+/// (`PermanentTypes`, CR 110.4) among every card of the activator's graveyard.
+fn yard_types(prop: gx_ir::arith::DistinctProp, n: u8) -> Result<spell::Leg, Refusal> {
+    let permanent = match prop {
+        gx_ir::arith::DistinctProp::CardTypes => 0,
+        gx_ir::arith::DistinctProp::PermanentTypes => gx_prog::spell_legs::YARD_PERMANENT_TYPES,
+        _ => return Err("compile:activation yard types".into()),
+    };
+    Ok(spell::Leg {
+        kind: gx_prog::spell_legs::REQUIRES_YARD,
+        n: gx_prog::spell_legs::YARD_TYPES | permanent | u16::from(n),
+        filter: gx_prog::filter::Filter::ANY,
+    })
 }

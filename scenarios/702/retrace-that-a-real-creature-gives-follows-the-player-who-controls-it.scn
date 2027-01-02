@@ -1,0 +1,55 @@
+# The cards of the player who controls the creature have retrace (CR 702.81a, 109.5): as another player takes it for
+# a turn that player's own graveyard has it, and the first player's has not.
+scenario retrace-that-a-real-creature-gives-follows-the-player-who-controls-it
+cites 702.81a
+source cr-rule 702.81a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Shoal Keeper" oracle 4b8d82fe-571d-4fd6-8d0c-77b7e5ef3e23
+def "Reed Diver" oracle 4b4dcdb1-0017-494f-8d83-6706b188e575
+def "Brief Loan" oracle 060e7187-0c7d-4022-9a1f-36a6f75314ca
+def "Tide Flat" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p2 battlefield "Shoal Keeper" as @giver
+card p1 graveyard "Reed Diver" as @mine
+card p2 graveyard "Reed Diver" as @theirs
+card p1 hand "Brief Loan" as @take
+card p1 hand "Tide Flat" as @l1
+card p2 hand "Tide Flat" as @l2
+autopay
+card p1 battlefield "White Field" x 2
+mana p1 {R}{R}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @mine retrace
+
+[actions]
+p1 cast @take target @giver
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable-as @mine retrace
+not-castable-as @theirs retrace
+
+[actions]
+p1 cast @mine as retrace
+p1 choose @l1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mine battlefield

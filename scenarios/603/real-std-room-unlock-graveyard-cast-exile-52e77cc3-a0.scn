@@ -1,0 +1,76 @@
+# Four seats. CR 603.3, 709.5e (ruling 2024-09-20): a real green Room
+# enchantment (Oracle id 52e77cc3-f8e9-4a20-811b-fe1e46a96ad7) triggers when
+# its {3}{G}{G} right door is unlocked, letting its controller cast spells from
+# their graveyard this turn and exiling cards that would go to their graveyard
+# from anywhere this turn. Casting the {2}{G} left door does not unlock the
+# right door; unlocking the right door lets p1 cast a burn instant from their
+# graveyard (which is exiled on resolution) and also exiles a creature of p1's
+# that dies the same turn.
+scenario real-std-room-unlock-graveyard-cast-exile-52e77cc3-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger room unlock graveyard exile multiplayer
+def "Stand-in Room" oracle 52e77cc3-f8e9-4a20-811b-fe1e46a96ad7
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Doom" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 hand "Stand-in Room" as @room
+card p1 graveyard "Stand-in Bolt" as @bolt
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 hand "Stand-in Doom" as @doom
+mana p1 {5}{G}{G}{G}{R}
+mana p2 {1}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @room face 1 as half
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @room battlefield
+not-castable-turn @bolt
+playable @room unlock-right
+
+[actions]
+p1 play @room unlock-right
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable-turn @bolt
+
+[actions]
+p1 cast @bolt cast-as 10 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+zone @bolt exile
+
+[actions]
+p1 pass
+p2 cast @doom target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @bear exile

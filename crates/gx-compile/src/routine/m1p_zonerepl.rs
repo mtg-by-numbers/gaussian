@@ -3,12 +3,6 @@
 //! replacement and the face's definitions so far; each of the three IR shapes
 //! compiles to one `ZoneMove` row:
 //!
-//! - [`Repl::EntersTapped`] of exactly "a creature an opponent controls": the
-//!   entering move ([`ENTER`]) with affected filter
-//!   [`filter::ENTERING_OPPONENT_CREATURE`] and the routine
-//!   [`routine::ZONE_REPL`] argument [`TAPPED`]; over any other filter that reads
-//!   only types, colours, subtypes, controller and owner, the row is a program
-//!   filter tested on the object as it would enter (issue 2726, CR 614.12);
 //! - [`Repl::ToGraveyardInstead`] of exactly "an instant or sorcery card, not a
 //!   token" to exile: every move to a graveyard ([`GRAVEYARD`]) of an object
 //!   passing [`filter::SPELL_CARD`], by `REDIRECT` to exile;
@@ -32,7 +26,7 @@
 
 use crate::filter::Refusal;
 use crate::replace::{ProgFilters, ReplDef, class, filter, kind, qual, routine};
-use gx_ir::ability::Repl;
+use gx_ir::ability::{Repl, ResolvesTo};
 use gx_ir::effect::Destination;
 use gx_ir::filter::{CardType, Filter, ObjRef, Relation, Zone};
 
@@ -43,33 +37,15 @@ pub const ENTER: u16 = 1 << 0;
 /// graveyard (`ZoneClass::ToGraveyard`: discard, mill, countered, resolved).
 pub const TO_GRAVEYARD: u16 = 1 << 7;
 
+/// The zone-move class bit of any zone other than the battlefield to exile (`ZoneClass::ToExile`).
+const TO_EXILE: u16 = 1 << 8;
+
 /// The zone-move class bits of every move to a graveyard: from the battlefield
 /// (`ZoneClass::Die`) or from any other zone (`ZoneClass::ToGraveyard`).
 pub const GRAVEYARD: u16 = 1 << 1 | TO_GRAVEYARD;
 
-/// Refuses a filter that reads what an object about to enter does not have yet
-/// (a token's status, counters, tapped or combat state, history); the engine
-/// builds only its types, colours, subtypes, controller and owner (CR 614.12).
-fn entering_reads(f: &Filter) -> Result<(), Refusal> {
-    match f {
-        Filter::Any
-        | Filter::Type(_)
-        | Filter::Subtype(_)
-        | Filter::Supertype(_)
-        | Filter::Colour(_)
-        | Filter::Colourless
-        | Filter::Multicoloured
-        | Filter::Controller(_)
-        | Filter::Owner(_)
-        | Filter::SameObject(_) => Ok(()),
-        Filter::AllOf(ps) | Filter::AnyOf(ps) => ps.iter().try_for_each(entering_reads),
-        Filter::Not(p) => entering_reads(p),
-        _ => Err("engine:zonerepl entering filter reads".into()),
-    }
-}
-
 /// "A creature an opponent controls", as the front lowers it.
-fn opponent_creature(f: &Filter) -> bool {
+pub(crate) fn opponent_creature(f: &Filter) -> bool {
     *f == Filter::AllOf(vec![
         Filter::Type(CardType::Creature),
         Filter::Controller(Relation::Opponent),
@@ -109,7 +85,7 @@ fn opponent_owned_off_battlefield_creature(f: &Filter) -> bool {
 
 /// [`Repl::DiesInstead`] (sb-run16; CR 614.1a, 700.4): each move of the
 /// affected object from the battlefield to a graveyard (`ZoneClass::Die`)
-/// goes to exile by `REDIRECT`: the source itself (`SELF`), any permanent
+/// goes to exile, or to its owner's hand, by `REDIRECT`: the source itself (`SELF`), any permanent
 /// (`ANY`), a creature an opponent controls ([`filter::OPPONENT_CREATURE`]),
 /// or a nontoken creature an opponent owns
 /// ([`filter::OPPONENT_OWNED_NONTOKEN_CREATURE`]).
@@ -118,10 +94,80 @@ fn dies_instead(
     to: &Destination,
     pf: &mut ProgFilters<'_>,
 ) -> Result<(u16, u16, u16), Refusal> {
-    if *to != Destination::Exile {
-        return Err("engine:zonerepl dies destination".into());
+    let to = match to {
+        // CR 401.4: their owner orders those that go there at one time.
+        Destination::LibraryTop | Destination::LibraryBottom => {
+            crate::routine::linked::refuse_unlinked("a replacement")?;
+            return Ok((
+                crate::replace::DIE,
+                to_library(to, false)?,
+                dying(objects, pf)?,
+            ));
+        }
+        Destination::Exile => routine::ZONE_EXILE,
+        // Wrong compile (scenario mutant `DiesToHandExiled`): it is exiled, as others say.
+        Destination::Hand if crate::toggle::on("dies-to-hand-exiled") => routine::ZONE_EXILE,
+        Destination::Hand => routine::ZONE_HAND,
+        _ => return Err("engine:zonerepl dies destination".into()),
+    };
+    let affected = dying(objects, pf)?;
+    Ok((
+        crate::replace::DIE,
+        routine::code(routine::REDIRECT, to),
+        affected,
+    ))
+}
+
+/// The routine that puts a card on an end of its owner's library in place of a graveyard (CR 401.4, 614.1a).
+fn to_library(to: &Destination, reveal: bool) -> Result<u16, Refusal> {
+    let end = match (to, reveal) {
+        (Destination::LibraryTop, false) => routine::LIBRARY_TOP,
+        (Destination::LibraryBottom, false) => routine::LIBRARY_BOTTOM,
+        (Destination::LibraryBottom, true) => routine::REVEALED_BOTTOM,
+        _ => return Err("engine:zonerepl graveyard destination".into()),
+    };
+    Ok(routine::code(routine::ZONE_REPL, end))
+}
+
+/// The move of a permanent that leaves the battlefield, wherever it goes.
+fn leaving() -> u16 {
+    // Wrong compile (scenario mutant `LeavesExiledAsItDies`): only its death is changed.
+    if crate::toggle::on("leaves-exiled-as-it-dies") {
+        crate::replace::DIE
+    } else {
+        crate::replace::LEAVES
     }
+}
+
+/// The qualifier and the filter of the spells sent elsewhere as they resolve (CR 608.2n).
+fn resolving(spells: &Filter, pf: &mut ProgFilters<'_>) -> Result<(u8, u16), Refusal> {
     crate::routine::linked::refuse_unlinked("a replacement")?;
+    let affected = match spells {
+        Filter::SameObject(ObjRef::Source) => filter::SELF,
+        f => pf.going(f)?,
+    };
+    // Wrong compile (scenario mutant `CounteredExiledToo`): a countered spell goes there too.
+    let any = crate::toggle::on("as-resolves-however-it-leaves");
+    Ok((if any { qual::ANY } else { qual::RESOLVED }, affected))
+}
+
+/// The routine that sends a spell elsewhere than to a graveyard as it resolves (CR 608.2n, 614.1a).
+fn resolves(to: ResolvesTo) -> u16 {
+    match to {
+        ResolvesTo::Exile => routine::code(routine::REDIRECT, routine::ZONE_EXILE),
+        ResolvesTo::Rebound => routine::code(routine::MADNESS, gx_prog::repl::rebound::ARG),
+    }
+}
+
+impl crate::replace::ReplDef {
+    /// Whether it exiles a spell with rebound's delayed trigger (CR 702.88a).
+    pub fn gives_rebound(&self) -> bool {
+        self.routine == resolves(ResolvesTo::Rebound)
+    }
+}
+
+/// The filter of what dies.
+fn dying(objects: &Filter, pf: &mut ProgFilters<'_>) -> Result<u16, Refusal> {
     let affected = match objects {
         Filter::SameObject(ObjRef::Source) => filter::SELF,
         Filter::Any => filter::ANY,
@@ -131,52 +177,25 @@ fn dies_instead(
         // the object as it dies (CR 614.1a, 700.4).
         f => pf.code(f)?,
     };
-    let affected = if crate::toggle::on("dies-instead-any-object") {
+    Ok(if crate::toggle::on("dies-instead-any-object") {
         filter::ANY
     } else {
         affected
-    };
-    Ok((
-        crate::replace::DIE,
-        routine::code(routine::REDIRECT, routine::ZONE_EXILE),
-        affected,
-    ))
+    })
 }
 
 /// The row of `r`: one `ZoneMove` definition.
 fn def(r: &Repl, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
+    let mut qualifier = qual::ANY;
     let (zq, routine, affected) = match r {
-        Repl::EntersTapped(f) if opponent_creature(f) => (
-            ENTER,
-            routine::code(routine::ZONE_REPL, routine::TAPPED),
-            filter::ENTERING_OPPONENT_CREATURE,
-        ),
-        Repl::EntersTapped(Filter::Any) => (
-            ENTER,
-            routine::code(routine::ZONE_REPL, routine::TAPPED),
-            filter::ANY,
-        ),
-        // Any other filter is a row of the card's filters, tested on the object
-        // as it would exist on the battlefield (CR 614.12).
-        Repl::EntersTapped(f) => {
-            entering_reads(f)?;
-            (
-                ENTER,
-                routine::code(routine::ZONE_REPL, routine::TAPPED),
-                pf.code(f)?,
-            )
-        }
-        // "Lands you control enter untapped": a row of the card's filters, as
-        // for the tapped rows over a filter (CR 614.12).
-        Repl::EntersUntapped(f) => {
-            entering_reads(f)?;
-            (
-                ENTER,
-                routine::code(routine::ZONE_REPL, routine::UNTAPPED),
-                pf.code(f)?,
-            )
-        }
-        Repl::ToGraveyardInstead { objects, to } => {
+        Repl::ToGraveyardInstead {
+            objects,
+            to,
+            uncycled,
+        } => {
+            if *uncycled {
+                qualifier = qual::UNCYCLED;
+            }
             // sb-run16: every card or token (CR 614.1a).
             let (zq, affected) = match objects {
                 Filter::Any => (GRAVEYARD, filter::ANY),
@@ -188,12 +207,11 @@ fn def(r: &Repl, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
                 }
                 // Any other card/token filter is a row of the card's filters,
                 // read on the moving object from any zone (CR 614.1a).
-                f => (GRAVEYARD, pf.code(f)?),
+                f => (GRAVEYARD, pf.going(f)?),
             };
             if *to != Destination::Exile {
                 return Err("engine:zonerepl graveyard destination".into());
             }
-            crate::routine::linked::refuse_unlinked("a replacement")?;
             (
                 zq,
                 routine::code(routine::REDIRECT, routine::ZONE_EXILE),
@@ -201,6 +219,32 @@ fn def(r: &Repl, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
             )
         }
         Repl::DiesInstead { objects, to } => dies_instead(objects, to, pf)?,
+        // CR 614.1a, 701.20a: from anywhere, revealed as it goes.
+        Repl::Revealed(moved) => {
+            let Repl::ToGraveyardInstead {
+                objects,
+                to,
+                uncycled,
+            } = &**moved
+            else {
+                return Err("engine:zonerepl revealed shape".into());
+            };
+            if *uncycled {
+                qualifier = qual::UNCYCLED;
+            }
+            crate::routine::linked::refuse_unlinked("a replacement")?;
+            (GRAVEYARD, to_library(to, true)?, pf.going(objects)?)
+        }
+        Repl::AsResolves(spells, to) => {
+            let affected;
+            (qualifier, affected) = resolving(spells, pf)?;
+            (TO_GRAVEYARD, resolves(*to), affected)
+        }
+        Repl::LeavesExiled => (
+            leaving(),
+            routine::code(routine::REDIRECT, routine::ZONE_EXILE),
+            filter::SELF,
+        ),
         Repl::SelfToLibraryShuffled { reveal } => (
             GRAVEYARD,
             routine::code(
@@ -218,7 +262,7 @@ fn def(r: &Repl, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
     Ok(ReplDef {
         kind: kind::ZONE_MOVE,
         zq,
-        qualifier: qual::ANY,
+        qualifier,
         class: class::OTHER,
         flags: 0,
         routine,
@@ -259,7 +303,7 @@ fn cant_enter(
     let affected = if *cards == Filter::Any {
         filter::ANY
     } else {
-        entering_reads(cards)?;
+        crate::replace::entering::reads(cards)?;
         pf.code(cards)?
     };
     Ok(ReplDef {
@@ -308,6 +352,28 @@ pub(crate) fn row(
         });
         return Ok(());
     }
+    // CR 614.1a, 701.9a, 701.20a: it may go on top, wherever another effect has sent it by then.
+    if let Repl::MayDiscardOnTop { by } = r {
+        if *by != Relation::Opponent {
+            return Err("engine:discard on top causer".into());
+        }
+        out.push(ReplDef {
+            kind: kind::ZONE_MOVE,
+            // Wrong compile (scenario mutant `AnywhereElseIsTheGraveyard`): not once it goes to exile.
+            zq: if crate::toggle::on("anywhere-else-is-the-graveyard") {
+                TO_GRAVEYARD
+            } else {
+                TO_GRAVEYARD | TO_EXILE
+            },
+            qualifier: qual::DISCARDED,
+            class: class::OTHER,
+            flags: crate::replace::flags::OPTIONAL,
+            routine: routine::code(routine::ZONE_REPL, routine::REVEALED_TOP),
+            affected: pf.code(&Filter::Owner(Relation::You))?,
+            source: filter::OPPONENT,
+        });
+        return Ok(());
+    }
     out.push(def(r, pf)?);
     Ok(())
 }
@@ -351,49 +417,5 @@ mod tests {
             row(&r, &mut out, &mut pf).is_err(),
             "a hand is no named source"
         );
-    }
-
-    #[test]
-    fn enters_tapped_any_compiles() {
-        let (mut out, mut rows) = (Vec::new(), Vec::new());
-        let st = crate::filter::Subtypes::default();
-        let mut pf = ProgFilters::new(&st, &mut rows);
-        row(&Repl::EntersTapped(Filter::Any), &mut out, &mut pf).expect("compiles");
-        let [d] = out.as_slice() else {
-            panic!("one row")
-        };
-        assert_eq!(
-            (d.kind, d.zq, d.affected, d.source),
-            (kind::ZONE_MOVE, ENTER, filter::ANY, filter::ANY)
-        );
-        assert_eq!(
-            d.routine,
-            routine::code(routine::ZONE_REPL, routine::TAPPED)
-        );
-    }
-
-    #[test]
-    fn enters_untapped_over_a_filter_is_a_program_row() {
-        let (mut out, mut rows) = (Vec::new(), Vec::new());
-        let st = crate::filter::Subtypes::default();
-        let mut pf = ProgFilters::new(&st, &mut rows);
-        let lands = Filter::AllOf(vec![
-            Filter::Type(CardType::Land),
-            Filter::Controller(Relation::You),
-        ]);
-        row(&Repl::EntersUntapped(lands), &mut out, &mut pf).expect("compiles");
-        let [d] = out.as_slice() else {
-            panic!("one row")
-        };
-        assert_eq!(
-            d.routine,
-            routine::code(routine::ZONE_REPL, routine::UNTAPPED)
-        );
-        assert_ne!(
-            d.routine,
-            routine::code(routine::ZONE_REPL, routine::TAPPED)
-        );
-        // A row of the card's filters (bit 15 of the code), never a fixed relation.
-        assert_ne!(d.affected & 0x8000, 0);
     }
 }

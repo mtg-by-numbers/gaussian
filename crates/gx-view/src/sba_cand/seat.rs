@@ -248,14 +248,18 @@ pub(super) fn start_engines_bit(
     {
         return 0;
     }
-    let Some((card, face)) = chars::ability_face(prog, chars::copies(v.ce_orders), s, v.chars, si)
-    else {
-        return 0;
+    let copies = chars::copies(v.ce_orders);
+    let gives = |(card, face): (u16, u8)| {
+        let n = prog.statics(card, face).len().min(usize::from(u8::MAX));
+        (0..n).any(|i| {
+            prog.static_cond(card, face, i as u8)
+                == crate::ce::part::static_cond::START_YOUR_ENGINES
+        })
     };
-    let n = prog.statics(card, face).len().min(usize::from(u8::MAX));
-    let has = (0..n).any(|i| {
-        prog.static_cond(card, face, i as u8) == crate::ce::part::static_cond::START_YOUR_ENGINES
-    });
+    // CR 702.140e: a merged permanent has it of any component.
+    let has = chars::ability_face(prog, copies, s, v.chars, si).is_some_and(gives)
+        || f.any_part()
+            && chars::lower_ability_faces(prog, (copies, f.patches), s, v.chars, si).any(gives);
     u32::from(has) << obj::START_ENGINES
 }
 

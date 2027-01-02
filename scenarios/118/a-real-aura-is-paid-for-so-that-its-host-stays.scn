@@ -1,0 +1,45 @@
+# CR 118.12: the real Aura (Oracle id
+# 151388a4) of p2 asks p1, whose creature it enchants, for {2} at p1's upkeep. p1 pays and keeps it.
+scenario a-real-aura-is-paid-for-so-that-its-host-stays
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag sacrifice attach trigger cost oracle multiplayer
+def "Stand-in Drag" oracle 151388a4-a24b-4089-a323-e7c1d5e6490a
+def "Stand-in Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Waste" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+
+[setup]
+card p1 battlefield "Stand-in Cub" as @c
+card p2 battlefield "Stand-in Drag" as @a attached @c
+card p1 battlefield "Stand-in Waste" as @w0
+card p1 battlefield "Stand-in Waste" as @w1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 main2
+priority p4
+
+[actions]
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 activate @w0
+p1 activate @w1
+p1 choose yes
+
+[expect]
+stack 0
+zone @c battlefield
+zone @a battlefield
+tapped @w0
+tapped @w1

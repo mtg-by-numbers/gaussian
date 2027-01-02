@@ -1,0 +1,169 @@
+# Four seats. Three cards that a player is the target of, all on one creature. Each copy has a
+# target of its own, and that player makes the choices the card asks for.
+scenario a-real-creature-with-three-cipher-cards-copies-each-with-its-own-target
+cites 702.99a
+source cr-rule 702.99a
+seats 4
+format commander
+tag keyword cipher target mill discard sacrifice oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Blade" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Mill" oracle 129cec2c-fc1b-4ce6-98f2-2123e4dbd1ae
+def "Stand-in Plague" oracle aa997e63-be19-4b1a-8972-eebc8a720ded
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Vapors" oracle e0151f37-790b-47f4-9928-cd8f32f68e4c
+
+[setup]
+card p1 hand "Stand-in Mill" as @m
+card p1 hand "Stand-in Vapors" as @v
+card p1 hand "Stand-in Plague" as @g
+card p1 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Bear" as @x
+card p2 battlefield "Stand-in Blade" as @k
+card p2 hand "Stand-in Island" as @i
+card p2 hand "Stand-in Swamp" as @w
+card p3 hand "Stand-in Island" as @j
+card p4 hand "Stand-in Island" as @l
+card p4 battlefield "Stand-in Bear" as @z
+await-copy @cm @m
+await-copy @cv @v
+await-copy @cg @g
+mana p1 {8}{U}{B}{B}{B}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p2 graveyard 3
+
+[actions]
+p1 choose @b
+p1 cast @v target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @i
+
+[expect]
+zone @i graveyard
+
+[actions]
+p1 choose @b
+p1 cast @g target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+zone @w graveyard
+
+[actions]
+p2 choose @k
+
+[expect]
+zone @k graveyard
+zone @x battlefield
+
+[actions]
+p1 choose @b
+
+[expect]
+count p1 exile 3
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 order 1
+
+[expect]
+stack 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @cg
+p1 choose target p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l graveyard
+
+[actions]
+p4 choose @z
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @cv
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @cm
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+life p4 39
+zone @l graveyard
+zone @z graveyard
+zone @j graveyard
+count p3 graveyard 4
+count p1 exile 3

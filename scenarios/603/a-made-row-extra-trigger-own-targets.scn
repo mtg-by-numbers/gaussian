@@ -1,0 +1,68 @@
+# CR 603.2d: each extra trigger of a targeted ability chooses its own target.
+scenario a-made-row-extra-trigger-own-targets
+cites 603.2d
+source cr-rule 603.2d
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Stand-in e56472ec" oracle e56472ec-6ae8-48b2-a4ce-0ed154161c06
+def "Stand-in 00605b83" oracle 00605b83-faf6-4779-be9d-6a2c8f0ea722
+def "Stand-in 000d5588" oracle 000d5588-5a4c-434e-988d-396632ade42c
+def "Stand-in 4457ed35" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in e56472ec" as @maker
+card p1 battlefield "Stand-in 00605b83" as @dino
+card p2 battlefield "Stand-in 000d5588" as @bird1
+card p3 battlefield "Stand-in 000d5588" as @bird2
+card p1 hand "Stand-in 4457ed35" as @bolt
+mana p1 {2}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @maker ability 0 target @dino
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @maker
+
+[actions]
+p1 cast @bolt target @dino
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @bird1
+p1 choose @bird2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bird1 exile
+zone @bird2 exile

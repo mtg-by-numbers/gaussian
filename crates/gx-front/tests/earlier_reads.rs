@@ -1,5 +1,5 @@
 //! A later instruction that reads what an earlier one of the same body moved
-//! (`lanes::m1_earlier`, CR 608.2c). Real cards, cited by Oracle id. Skips, saying so,
+//! (`lower::results`, CR 608.2c). Real cards, cited by Oracle id. Skips, saying so,
 //! when the release is absent.
 
 gx_alloc::install!();
@@ -126,6 +126,19 @@ const READS: &[(&str, &[&str])] = &[
         "5c780dda-ee76-482a-a610-53c321c4fdec",
         &["MovedWhere(0, Zone(Graveyard))"],
     ),
+    // Of what was destroyed, the creature cards now in one player's graveyard: its owner's (CR 400.3).
+    (
+        "7024532b-f99b-43a7-b0ed-5b3e7ec7592b",
+        &["MovedWhere(128, AllOf([Zone(Graveyard), Owner(You), Type(Creature), Not(Token)]))"],
+    ),
+    // The cards milled before the read in the "if they don't" of what an opponent may let you do:
+    // the question and its answer are one effect.
+    ("3494a575-f68e-4e78-9f6b-142cd8a0edea", &["Expr(Sum(ManaValue, Moved(0)))"]),
+    // The one revealed card's own numbers (CR 608.2h).
+    (
+        "0c1e2bb8-0629-466c-b435-c4c71cdc755d",
+        &["Expr(Sum(Toughness, Moved(0)))", "Expr(Sum(Power, Moved(0)))"],
+    ),
     // The lands among what each player sacrificed, by who controlled them (CR 608.2h): who may
     // search, and for how many. The compiler refuses the count.
     (
@@ -134,6 +147,52 @@ const READS: &[(&str, &[&str])] = &[
             "Compare(Count(MovedBefore(0, AllOf([Controller(Bound(0)), Type(Land)]))), Gt, Fixed(0))",
             "max: Count(MovedBefore(0, AllOf([Type(Land), Controller(Bound(0))])))",
         ],
+    ),
+    // The cards the same arm moved are found in the public zone they went to (CR 400.7j, 608.2c).
+    (
+        "658bccf8-fe73-4d6a-b37b-7a58034e5e5d",
+        &["from: Set(MovedWhere(0, AllOf([Zone(Graveyard), Owner(You)])))"],
+    ),
+    // An exile of one arm that lasts until the source leaves (CR 610.3a).
+    (
+        "0f35cf85-6783-4d69-b5e6-a81f7c1f21e7",
+        &["Move(One(Target(0)), Exile), ReturnAfter { objects: Moved(0), until: Source }"],
+    ),
+    // The total power of permanents sacrificed, each as it last was (CR 608.2h).
+    ("37f6bbb8-2136-4f03-966c-85d72180e71f", &["n: Expr(Sum(Power, Moved(0)))"]),
+    // The total power of the cards chosen among those milled, in exile.
+    (
+        "da394a25-79c9-4b75-9ce6-741f64ae6913",
+        &["Sum(Power, MovedWhere(1, Zone(Exile)))"],
+    ),
+    // The controller of each object exiled does the steps for it (CR 608.2h).
+    (
+        "1a240953-26e0-429f-9663-dcfe5bc2c1c7",
+        &["set: Moved(0)", "player: ControllerOf(Bound(0))"],
+    ),
+    ("f08e835a-7827-4fdc-8dcf-ae74507da052", &["set: Moved(0)"]),
+    // A delayed trigger keeps how many were exiled as its number (CR 603.7c).
+    (
+        "640a7d2c-42c4-4ea7-bd5b-72f12a65785e",
+        &["number: Some(Count(Moved(128)))", "count: Expr(EventAmount)"],
+    ),
+    // Every card of a graveyard but the ones moved, and those moved that a player controls.
+    (
+        "0fb9a8a2-4331-4259-9460-a37397554962",
+        &["Without(Zone { zone: Graveyard, players: Some(One(Bound(0)))", ", Moved(1))"],
+    ),
+    (
+        "a5866d5e-ee03-4bca-9964-0d391eae9011",
+        &["Without(Zone { zone: Graveyard, players: Some(One(You))", ", Moved(0))"],
+    ),
+    (
+        "a5b0f351-5536-41ec-aa09-1e5344a0effb",
+        &["Count(MovedWhere(0, AllOf([Zone(Battlefield), Controller(Bound(0))])))"],
+    ),
+    // Whether the spell was countered (CR 701.6a).
+    (
+        "bc2f807b-555d-4a62-ab14-75fe62c64b97",
+        &["Kept(128, Counter(One(Target(0)), Graveyard))", "Count(Moved(128)), Gt, Fixed(0)"],
     ),
 ];
 
@@ -151,12 +210,8 @@ fn a_later_instruction_reads_what_an_earlier_one_moved() {
 /// Reads that name no one instruction, or that the typed form writes as another text would
 /// be written, refuse by name.
 const REFUSED: &[(&str, &str)] = &[
-    // Of what was moved, only the cards now in one player's graveyard.
-    ("658bccf8-fe73-4d6a-b37b-7a58034e5e5d", "shape:this way source"),
-    // Every card but the ones moved.
-    ("0fb9a8a2-4331-4259-9460-a37397554962", "shape:earlier read"),
-    // Two instructions do the action the word names.
-    ("9567d963-4815-466b-a319-6d138b6a0cd2", "shape:earlier ambiguous"),
+    // Those destroyed, on the battlefield they were taken from: no object is there now (CR 400.7).
+    ("21c77cdb-9ba1-4621-b096-7eb94c076cef", "shape:earlier zone"),
 ];
 
 #[test]

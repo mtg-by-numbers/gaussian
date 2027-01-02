@@ -24,6 +24,7 @@ pub(super) struct Aside<'e> {
     judge: (bool, bool),
     hand_for: HandFor,
     hand_kept: Option<Held>,
+    option_for: Option<(u16, u16)>,
     read: (bool, bool, gx_state::event::chars_field::FieldMask, bool),
     left_out: Left,
     helpers: u32,
@@ -35,9 +36,9 @@ pub(super) struct Aside<'e> {
     could: Option<activate::could_board::Board>,
     asked: Option<activate::could_board::Asked>,
     cost_x: i16,
+    cost_giver: u32,
     x_value: u8,
     ban_for: Option<crate::control::cast::ban::Asked>,
-    face_for: u8,
 }
 
 impl<'e> Aside<'e> {
@@ -54,6 +55,7 @@ impl<'e> Aside<'e> {
             judge: env.judge.aside(),
             hand_for: replace(&mut env.hand_for, HandFor::Frame),
             hand_kept: env.hand_kept.take(),
+            option_for: env.option_for.take(),
             read: (
                 take(&mut env.cond_read),
                 take(&mut env.cond_always),
@@ -70,9 +72,10 @@ impl<'e> Aside<'e> {
             could: cx.could.take(),
             asked: cx.asked.take(),
             cost_x: replace(&mut cx.cost_x, gx_prog::filter::X_UNANNOUNCED),
+            // The trial is a step of the payment that takes it, so it goes on reading it.
+            cost_giver: cx.cost_giver,
             x_value: take(&mut cx.x_value),
             ban_for: cx.ban_for.take(),
-            face_for: take(&mut cx.face_for),
         }
     }
 
@@ -89,6 +92,7 @@ impl<'e> Aside<'e> {
         env.judge.back(self.judge);
         env.hand_for = self.hand_for;
         env.hand_kept = self.hand_kept.take();
+        env.option_for = self.option_for;
         (
             env.cond_read,
             env.cond_always,
@@ -107,9 +111,9 @@ impl<'e> Aside<'e> {
         cx.could = self.could.take();
         cx.asked = self.asked.take();
         cx.cost_x = self.cost_x;
+        cx.cost_giver = self.cost_giver;
         cx.x_value = self.x_value;
         cx.ban_for = self.ban_for.take();
-        cx.face_for = self.face_for;
     }
 }
 

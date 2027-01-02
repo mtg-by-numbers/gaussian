@@ -1,0 +1,85 @@
+# CR 707.10, 700.2, 113.7a. The equipment with Oracle id 1d1d78af copies an activated ability of the creature it is
+# attached to. The ability's mode was chosen as it was activated: the copy has that mode, tapping a creature, and
+# may take another target.
+scenario a-real-equipment-copies-an-ability-with-the-mode-chosen-for-it
+cites 603.2 707.10
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger activate copy oracle multiplayer
+def "Card A" oracle 1d1d78af-7982-419d-b9be-2bf4c149d97d
+def "Card G" oracle f06209e6-475e-47e0-b84c-3ec1215633a9
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Card C" oracle b8fe20ee-d52d-4494-acf4-202808a2a22d
+def "Card X" oracle c7c7bffa-442d-4ba5-b778-ad394c192f27
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card G" as @g
+card p2 battlefield "Stand-in Bear" as @b1
+card p2 battlefield "Stand-in Bear" as @b2
+card p2 battlefield "Card X" as @x
+card p1 graveyard "Card C" as @i
+mana p1 {4}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @a target @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 0
+attached @a @g
+
+[actions]
+p1 activate @g
+p1 choose 2
+p1 choose target @b1
+p1 choose @i
+[expect]
+events TriggerPend 1
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+offered target @b2
+not-offered target @x
+
+[actions]
+p1 choose target @b2
+[expect]
+events TriggerPend 1
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+tapped @b2
+untapped @b1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+tapped @b1
+tapped @b2
+stack 0

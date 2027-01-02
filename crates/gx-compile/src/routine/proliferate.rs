@@ -24,7 +24,7 @@ use super::{Compiled, Text, emit_choose_objs_word, filter_ref, player};
 use crate::filter::Refusal;
 use gx_ir::filter::{Filter, PlayerRef};
 use gx_prog::filter::seats;
-use gx_prog::op::{REGS, choose_objs};
+use gx_prog::op::choose_objs;
 
 /// A line whose jump target is patched once the routine's length is known.
 /// `t.pc()` is the index of the line added next, so a placeholder records the
@@ -45,8 +45,8 @@ fn fill(t: &mut Text<'_>, at: Hole, line: String) {
     }
 }
 
-/// Adds `2 ^ rSeat` into `dst`, clobbering `tmp` (the scenario's `push_pow2`).
-fn pow2(t: &mut Text<'_>, dst: u8, seat: u8, tmp: u8) {
+/// Puts `2 ^ rSeat` into `dst`, clobbering `tmp` (the scenario's `push_pow2`).
+pub(super) fn pow2(t: &mut Text<'_>, dst: u8, seat: u8, tmp: u8) {
     t.lines.push(format!("LOAD r{dst}, #1"));
     t.lines.push(format!("LOAD r{tmp}, r{seat}"));
     let head = t.pc();
@@ -90,7 +90,7 @@ pub(super) fn line(p: &PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     let mask = t.reg()?;
     let p2 = t.reg()?;
     let tmp = t.reg()?;
-    debug_assert!(t.next <= REGS as u8, "proliferate registers");
+    debug_assert!(t.next <= t.limit, "proliferate registers");
 
     // Phase 1: one choice of the permanents and seats with counters; the
     // permanents go into `s0`, the seats into the `2^seat` mask.
@@ -126,6 +126,11 @@ pub(super) fn line(p: &PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         format!("FOR_EACH_SEAT r{o}, #{}, #{end}", seats::ALL),
     );
     t.lines.push("BATCH_CLOSE".into());
+    // CR 701.34a: they proliferated, whatever they chose. Scoped wrong compile: no event.
+    if !crate::toggle::on("proliferate-not-heard") {
+        let id = gx_prog::enter::DESIGNATE_PROLIFERATED;
+        t.lines.push(format!("DESIGNATE {who}, #{id}, #0"));
+    }
     c.regs = c.regs.max(t.next);
     t.next = mark;
     Ok(())

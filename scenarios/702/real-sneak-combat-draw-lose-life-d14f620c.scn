@@ -1,0 +1,71 @@
+# CR 702.190a, 702.190b, 603.3: a real {2}{B} 3/1 legendary creature with
+# Sneak {1}{B} (Oracle id d14f620c-0fbd-485c-9fe4-34949e742147) draws a card
+# and loses 1 life whenever it deals combat damage to a player. Cast for Sneak
+# during the declare blockers step returning an unblocked attacker to hand (a
+# blocked attacker is not offered), it enters tapped and attacking p2 and deals
+# 3 combat damage, triggering the draw and 1 life loss.
+scenario real-sneak-combat-draw-lose-life-d14f620c
+cites 702.190a 702.190b 603.3
+source cr-rule 702.190a
+seats 2
+format duel
+tag oracle sneak combat trigger draw life
+def "Stand-in Ninja" oracle d14f620c-0fbd-485c-9fe4-34949e742147
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 hand "Stand-in Ninja" as @ninja
+card p1 battlefield "Stand-in Bear" as @unblocked
+card p1 battlefield "Stand-in Bear" as @blocked
+card p2 battlefield "Stand-in Bear" as @blocker
+card p1 battlefield "Stand-in Bog" as @b1
+card p1 battlefield "Stand-in Bog" as @b2
+card p1 library "Stand-in Bear" as @drawn
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @unblocked p2
+p1 attack @blocked p2
+p1 pass
+p2 pass
+p2 block @blocker @blocked
+# Declare blockers priority: tap 2 Bogs and cast @ninja via Sneak {1}{B}.
+p1 activate @b1
+p1 activate @b2
+p1 cast @ninja
+
+[expect]
+decision p1 choose
+offered choose @unblocked
+not-offered choose @blocked
+
+[actions]
+p1 choose @unblocked
+p1 pass
+p2 pass
+
+[expect]
+zone @unblocked hand
+zone @ninja battlefield
+tapped @ninja
+attacking @ninja
+
+[actions]
+# Combat damage: @ninja deals 3 to p2 -> draws @drawn and p1 loses 1 life.
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p2 17
+life p1 19
+zone @drawn hand
+zone @blocked graveyard
+zone @blocker graveyard

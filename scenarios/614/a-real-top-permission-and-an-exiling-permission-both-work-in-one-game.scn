@@ -1,0 +1,62 @@
+# A top-of-library permission gives a creature spell cast from the top an additional
+# +1/+1 counter (CR 614.1c), and a permission from another spell exiles a spell cast
+# from the graveyard afterwards instead of putting it into a graveyard (CR 614.1a).
+# Both permissions are used in the same game: the top creature enters with its counter
+# and the graveyard spell ends in exile.
+scenario a-real-top-permission-and-an-exiling-permission-both-work-in-one-game
+cites 614.1a 614.1c
+source cr-rule 614.1a
+seats 2
+format duel
+tag cast library graveyard permission exile counters oracle
+def "Stand-in Host" oracle 529178e8-425e-4d59-948c-ca7d0663f6ff
+def "Stand-in Briefing" oracle c3a68018-9eff-47e6-a612-182886d28fe3
+def "Stand-in Mutant" oracle 315ddc7a-c39c-43d9-b134-23acbd865e3e
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+autopay
+mana p1 {B}{U}{U}{R}
+card p1 battlefield "Stand-in Host" as @host
+card p1 hand "Stand-in Briefing" as @brief
+card p1 graveyard "Stand-in Bolt" as @bolt
+card p1 library "Stand-in Mutant" as @m
+card p1 library "Stand-in Bear" as @f1
+card p1 library "Stand-in Bear" as @f2
+card p1 library "Stand-in Bear" as @f3
+card p1 library "Stand-in Bear" as @f4
+card p1 library "Stand-in Bear" x 6
+card p2 library "Stand-in Bear" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @m top
+
+[actions]
+p1 cast @m as top
+p1 pass
+p2 pass
+
+[expect]
+zone @m battlefield
+counter @m +1/+1 1
+
+[actions]
+p1 cast @brief
+p1 pass
+p2 pass
+p1 choose @f1
+p1 choose done
+p1 choose @bolt
+p1 cast @bolt as impulse target p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 17
+zone @bolt exile
+zone @brief graveyard
+zone @m battlefield
+counter @m +1/+1 1

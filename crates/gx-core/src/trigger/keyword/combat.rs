@@ -70,11 +70,18 @@ fn exalted_at<G: EmitStore + Source + ?Sized>(
 where
     G::Derived: Buffer,
 {
-    let r = g.regions();
+    let facts = g.facts();
     let v = d.view();
-    let si =
-        usize::from(*zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n)).get(pos)?);
-    let Some(s) = r.slots.get(si) else {
+    let si = usize::from(
+        *zone::segment(
+            facts.order,
+            facts.zones,
+            facts.index,
+            zone::battlefield(facts.n),
+        )
+        .get(pos)?,
+    );
+    let Some(s) = facts.slots.get(si) else {
         return Some((0, 0));
     };
     let obj = ObjRef {
@@ -90,16 +97,7 @@ where
     {
         return Some((obj.to_u32(), 0));
     }
-    let rd = WardRead {
-        slots: r.slots,
-        spill: r.counter_spill,
-        choices: crate::chosen::choices(&r),
-        ce_recs: r.ce,
-        locked: r.locked,
-        v: &v,
-        prog,
-        seats: r.seats,
-    };
+    let rd = WardRead::new(facts, &v, prog);
     Some((
         obj.to_u32(),
         u16::from(instances(&rd, si, &e, kw::EXALTED).max(1)),

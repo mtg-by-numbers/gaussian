@@ -1,0 +1,55 @@
+# CR 700.2a, 701.8a: a real {2}{B} modal instant (Oracle id
+# e277ed07-2113-4465-a45c-a64490814c1d) lets its caster choose between
+# destroying target creature while its controller creates two 1/1 red Officer
+# tokens, or drawing two cards while each player loses 2 life. Both modes are
+# played and verified with token counts, zones, and life totals.
+scenario real-modal-destroy-officers-or-draw-lose-e277ed07
+cites 700.2a
+source cr-rule 700.2a
+seats 2
+format duel
+tag oracle modal instant destroy token draw
+def "Stand-in Split" oracle e277ed07-2113-4465-a45c-a64490814c1d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Split" as @s1
+card p1 hand "Stand-in Split" as @s2
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Stand-in Bear" as @d2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {2}{B}{2}{B}
+turn p1 main1
+priority p1
+
+[actions]
+# Mode 0: destroy @foe; its controller (p2) creates two 1/1 red Officer tokens.
+p1 cast @s1 mode 0 target @foe
+p1 pass
+p2 pass
+
+[expect]
+zone @s1 graveyard
+zone @foe graveyard
+tokens p2 2
+tokens p1 0
+token @off "1/1 Officer"
+colour @off R
+subtype @off Officer
+life p1 20
+life p2 20
+
+[actions]
+# Mode 1: p1 draws @d1 and @d2; each player loses 2 life.
+p1 cast @s2 mode 1
+p1 pass
+p2 pass
+
+[expect]
+zone @s2 graveyard
+zone @d1 hand
+zone @d2 hand
+life p1 18
+life p2 18

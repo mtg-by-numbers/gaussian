@@ -1,0 +1,94 @@
+# CR 603.3, 608.2b: a real {2}{G} enchantment (Oracle id
+# 31cae00a-3a74-4a59-80b0-a656f524e878) creates a Food on entry and triggers
+# whenever p1 gains life to put a +1/+1 counter on each of up to that many
+# target creatures p1 controls. Sacrificing its Food gains 3 life; choosing 2
+# of 3 controlled creatures (stopping with done) and losing one target to
+# removal in response still puts a counter on the surviving chosen target while
+# leaving the unchosen ally untouched. Four seats.
+scenario real-std-lifegain-up-to-x-targets-partial-resolution-31cae00a-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger lifegain targets partial-resolution counters
+def "Stand-in Ench" oracle 31cae00a-3a74-4a59-80b0-a656f524e878
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 hand "Stand-in Ench" as @ench
+card p1 battlefield "Stand-in Bear" as @bear1 sick
+card p1 battlefield "Stand-in Bear" as @bear2 sick
+card p1 battlefield "Stand-in Elf" as @elf sick
+card p2 hand "Stand-in Doom" as @kill
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{G}
+mana p2 {1}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ench
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ench battlefield
+token @food "Food"
+
+[actions]
+p1 activate @food ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 43
+decision p1 choose
+offered choose @bear1
+offered choose @bear2
+offered choose @elf
+offered choose done
+
+[actions]
+p1 choose @bear1
+p1 choose @bear2
+p1 choose done
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 cast @kill target @bear1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @bear1 graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @bear2 3
+toughness @bear2 3
+power @elf 1
+toughness @elf 1

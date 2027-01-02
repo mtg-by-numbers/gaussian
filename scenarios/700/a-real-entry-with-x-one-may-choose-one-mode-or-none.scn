@@ -1,0 +1,72 @@
+# "Choose up to X" with X 1 is one mode (CR 700.2), or none, and then the ability leaves the stack
+# (CR 603.3c). With X 0 there is no mode to choose, and nothing is asked.
+scenario a-real-entry-with-x-one-may-choose-one-mode-or-none
+cites 700.2
+source cr-rule 700.2
+seats 4
+format commander
+tag trigger modes oracle
+def "Stand-in Crew" oracle 0ff9c0cc-4fb3-4117-9a8e-5b51f62306c4
+def "Stand-in Wurm" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p1 hand "Stand-in Crew" as @w
+card p1 hand "Stand-in Crew" as @v
+card p1 hand "Stand-in Wurm" as @u
+mana p1 {W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w x 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+offered choose done
+
+[actions]
+p1 choose 0
+
+[expect]
+stack 1
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @u
+
+[expect]
+zone @u graveyard
+count p1 hand 2
+
+[actions]
+p1 op EXILE @w
+p1 cast @v x 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @v battlefield
+stack 0
+decision p1 priority
+count p1 hand 1

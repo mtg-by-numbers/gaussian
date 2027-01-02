@@ -1,0 +1,105 @@
+# Four seats. CR 603.3 (rulings 2024-04-12): a real {3}{R} 3/4 Human Mercenary
+# (Oracle id 82debe1c-31cb-411f-a353-98a952180666) triggers whenever its
+# controller casts their first spell each turn to add {R}{R}; this is not a
+# mana ability and uses the stack, and it does not trigger on the turn it was
+# itself cast as the first spell. Casting it and then a second spell on p1's
+# turn produces no trigger; on p2's turn, p1's first instant puts the trigger
+# on the stack with {0} in pool until all four seats pass, adding {R}{R}, and a
+# second instant cast by p1 that same turn does not trigger it again.
+scenario real-std-first-spell-each-turn-red-mana-82debe1c-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger first-spell mana stack
+def "Stand-in Merc" oracle 82debe1c-31cb-411f-a353-98a952180666
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Cantrip" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Stand-in Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Stand-in Merc" as @merc
+card p1 hand "Stand-in Cantrip" as @s_own_2
+card p1 hand "Stand-in Cantrip" as @s_p2_1
+card p1 hand "Stand-in Bolt" as @s_p2_2
+card p1 battlefield "Stand-in Shore" as @p1_u
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}{R}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @merc
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @merc battlefield
+pool p1 1
+
+[actions]
+p1 cast @s_own_2
+
+[expect]
+stack 1
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+p1 activate @p1_u
+p1 cast @s_p2_1
+
+[expect]
+stack 2
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 2
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @s_p2_2 target p3
+
+[expect]
+stack 2
+pool p1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p3 37
+pool p1 1

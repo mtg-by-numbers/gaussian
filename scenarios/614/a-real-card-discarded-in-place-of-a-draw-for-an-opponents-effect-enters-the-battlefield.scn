@@ -1,0 +1,55 @@
+# Four seats. p2's real enchantment (Oracle id eae87919-6322-4bd2-ae9c-b1ce25d686da) has a player discard a card
+# in place of a draw. p1 draws two with their own spell (273b339c-964b-4a18-8eb5-ceb8abcdfd9e) and discards a
+# real card (ee2ab1ab-be1e-4e56-99f2-7784f7350b41) that enters the battlefield when an opponent's ability causes
+# its discard. Our reading, no ruling: the enchantment causes it, and p2 controls that (CR 109.5, 614.6).
+scenario a-real-card-discarded-in-place-of-a-draw-for-an-opponents-effect-enters-the-battlefield
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag draw replace choose oracle multiplayer
+def "Card A" oracle eae87919-6322-4bd2-ae9c-b1ce25d686da
+def "Card B" oracle ee2ab1ab-be1e-4e56-99f2-7784f7350b41
+def "Card C" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+
+[setup]
+card p2 battlefield "Card A" as @a
+card p1 hand "Card B" as @b
+card p1 hand "Card C" as @c
+mana p1 {U}{U}{U}{U}
+card p1 library "Filler Card" as @l1
+card p1 library "Filler Card" as @l2
+card p1 library "Filler Card" as @l3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b
+
+[expect]
+zone @b battlefield
+zone @l1 hand
+decision p1 choose
+
+[actions]
+p1 choose @l1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l1 graveyard
+zone @l2 hand
+count p1 hand 1
+life p1 44
+decision p1 priority main1

@@ -9,7 +9,7 @@ gx_alloc::install!();
 use gx_front::ir::change::Change;
 use gx_front::ir::rule::Rule;
 use gx_front::json;
-use gx_front::lower::{families, rule};
+use gx_front::lower::{rule};
 
 fn change(text: &str) -> Option<Result<Change, String>> {
     let v = json::parse(text.as_bytes()).expect("valid json");
@@ -39,7 +39,7 @@ fn attacks_each_combat_if_able_lowers_to_must_attack() {
 fn other_require_combat_shapes_keep_kind_refusal() {
     for args in [
         r#"{"RequireCombat":{"action":{"Block":{"kind":"Subtype","args":"Wall"}},"amount":{"AtLeast":{"kind":"Constant","args":1}}}}"#,
-        r#"{"RequireCombat":{"action":{"BeBlocked":{"kind":"Any"}},"amount":{"AtLeast":{"kind":"Constant","args":2}}}}"#,
+        r#"{"RequireCombat":{"action":{"BeBlocked":{"kind":"Any"}},"amount":{"AtLeast":{"kind":"Constant","args":3}}}}"#,
         r#"{"RequireCombat":{"action":{"Attack":{"Players":{"kind":"One","args":{"kind":"ControllerOf","args":{"kind":"Source"}}}}},"amount":{"AtLeast":{"kind":"Constant","args":1}}}}"#,
         r#"{"RequireCombat":{"action":{"Attack":"Any"},"amount":{"AtLeast":{"kind":"Constant","args":2}}}}"#,
         r#"{"RequireCombat":{"action":{"Attack":"Any"},"amount":"Each"}}"#,
@@ -47,15 +47,5 @@ fn other_require_combat_shapes_keep_kind_refusal() {
         r#"{"RequireCombat":{"action":{"Attack":"Any"},"amount":{"AtLeast":{"kind":"Constant","args":1}},"extra":true}}"#,
     ] {
         assert_eq!(refused(args), "RuleChange::RequireCombat", "{args}");
-    }
-}
-
-/// The family registers `RuleChange::RequireCombat` and
-/// `RequirementAmount::AtLeast` at `rule/6`.
-#[test]
-fn the_family_registers_must_attack_kinds() {
-    for k in ["RuleChange::RequireCombat", "RequirementAmount::AtLeast"] {
-        assert!(rule::KINDS.contains(&k), "{k}");
-        assert!(families::lowered(k), "{k}");
     }
 }

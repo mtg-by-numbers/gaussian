@@ -84,11 +84,13 @@ fn a_may_exile_then_its_permission_lowers_inside_the_choice() {
     assert!(format!("{got:?}").contains("ExilePlayable"), "{got:?}");
 }
 
-/// Another player's choice, or a later instruction that reads the result, is
-/// not this shape.
+/// Another player's choice is not this shape: the permission reads the kept set of the move, empty
+/// when that player declined (CR 608.2c).
 #[test]
-fn another_decider_or_a_later_reader_refuses() {
-    assert!(effects(&[optional("EventSubject"), permit()]).is_err());
-    let got = effects(&[optional("AbilityController"), permit(), permit()]);
-    assert!(got.is_err(), "{got:?}");
+fn another_deciders_exile_is_kept() {
+    let got = effects(&[optional("EventSubject"), permit()]).expect("lowers");
+    let s = format!("{got:?}");
+    assert!(s.contains("MayBy(EventSubject, "), "{s}");
+    assert!(s.contains("Kept(128, "), "{s}");
+    assert!(s.contains("cards: Moved(128)"), "{s}");
 }

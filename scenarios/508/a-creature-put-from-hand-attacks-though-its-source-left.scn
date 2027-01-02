@@ -35,7 +35,7 @@ zone @h battlefield
 decision p1 choose
 
 [actions]
-p1 choose 2
+p1 choose p4
 p1 pass-to p1 main2
 
 [expect]

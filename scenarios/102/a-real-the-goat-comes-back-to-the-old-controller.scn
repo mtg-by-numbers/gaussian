@@ -1,0 +1,41 @@
+# Oracle id 63193ad4-bbd2-4cc3-98e2-9f6b985e8ae7: after an opponent takes it, its owner is an opponent of its controller.
+scenario a-real-the-goat-comes-back-to-the-old-controller
+cites 102.3
+source cr-rule 102.3
+seats 2
+format duel
+tag activate oracle
+def "Card G" oracle 63193ad4-bbd2-4cc3-98e2-9f6b985e8ae7
+def "Card S" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+autopay
+card p1 battlefield "Card S" as @p1s0
+card p1 battlefield "Card S" as @p1s1
+card p2 battlefield "Card S" as @p2s0
+card p2 battlefield "Card S" as @p2s1
+card p1 battlefield "Card G" as @g
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 activate @g ability 0
+p2 pass
+p1 pass
+p2 pass-to p1 main1
+
+[expect]
+offered activate @g 0
+
+[actions]
+p1 activate @g ability 0
+p1 pass
+p2 pass
+
+[expect]
+controller @g p1
+zone @g battlefield
+not-offered activate @g 0
+

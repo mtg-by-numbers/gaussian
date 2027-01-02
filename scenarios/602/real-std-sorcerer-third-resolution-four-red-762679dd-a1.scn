@@ -1,0 +1,102 @@
+# Four seats. CR 602.1c, 605.1a: a real {R} 2/1 Elemental Sorcerer (Oracle id
+# 762679dd-4345-43c3-929b-15959443aeb0) pays {R} to grant a target creature its
+# controller controls trample and, on the third resolution that turn only, add
+# {R}{R}{R}{R} (ruling 2025-11-17). Because it targets, it uses the stack; the
+# third resolution adds four red mana while the fourth adds none.
+scenario real-std-sorcerer-third-resolution-four-red-762679dd-a1
+cites 602.1c
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle activated target trample third-time mana multiplayer
+def "Stand-in Sorcerer" oracle 762679dd-4345-43c3-929b-15959443aeb0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Construct" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+
+[setup]
+card p1 battlefield "Stand-in Sorcerer" as @src
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Construct" as @blk
+mana p1 {R}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @src 0
+
+[actions]
+p1 activate @src ability 0 target @bear
+
+[expect]
+stack 1
+pool p1 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 3
+
+[actions]
+p1 activate @src ability 0 target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 2
+
+[actions]
+p1 activate @src ability 0 target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 5
+
+[actions]
+p1 activate @src ability 0 target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 4
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @blk @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @blk graveyard
+life p2 39

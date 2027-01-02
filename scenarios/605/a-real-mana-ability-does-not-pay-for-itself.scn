@@ -1,0 +1,34 @@
+# An ability that costs {1} is being paid for: the land is offered for that and the same ability is not (CR 605.3c).
+scenario a-real-mana-ability-does-not-pay-for-itself
+cites 605.3c
+source cr-rule 605.3c
+seats 4
+format commander
+tag mana oracle multiplayer
+def "Prism Sage" oracle 23f93411-f83c-4ed2-abed-99cf905f7d7f
+def "Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Prism Sage" as @a
+card p1 battlefield "Mire" as @l
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 0
+
+[expect]
+offered activate @l 0
+not-offered activate @a 0
+decision p1 choose
+
+[actions]
+p1 activate @l ability 0
+
+[expect]
+pool p1 1
+decision p1 priority

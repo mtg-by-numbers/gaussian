@@ -1,0 +1,75 @@
+# Four seats. p1 picks p4 for the creature as its ability resolves. In p4's upkeep each
+# opponent of p4 makes a token. When p4 leaves, p1 has the creature back.
+scenario a-real-horse-goes-to-an-opponent-whose-upkeep-arms-the-others
+cites 102.3 613.1b
+source cr-rule 102.3
+seats 4
+format commander
+tag trigger control choice token leave oracle
+def "Stand-in Horse" oracle 8d0213d7-9e25-49d2-93fa-1d346cb2e869
+
+[setup]
+card p1 hand "Stand-in Horse" as @h
+mana p1 {4}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose p2
+offered choose p3
+offered choose p4
+not-offered choose p1
+
+[actions]
+p1 choose p4
+
+[expect]
+controller @h p4
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+
+[expect]
+count p1 battlefield 0
+
+[actions]
+p3 pass-to p4 upkeep
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+count p1 battlefield 1
+count p2 battlefield 1
+count p3 battlefield 1
+count p4 battlefield 1
+
+[actions]
+p4 concede
+
+[expect]
+decision p1 priority upkeep
+
+[actions]
+p1 pass-to p1 upkeep
+
+[expect]
+controller @h p1
+count p1 battlefield 2

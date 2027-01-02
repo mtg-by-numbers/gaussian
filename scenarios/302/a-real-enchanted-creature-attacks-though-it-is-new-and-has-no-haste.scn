@@ -1,0 +1,29 @@
+# A creature under its controller's control only since this turn attacks, as the Aura on it (Oracle id 8695c3c1) lets it
+# attack as though it had haste (CR 302.6, 609.4). It has no haste, and a new creature without the Aura stays home.
+scenario a-real-enchanted-creature-attacks-though-it-is-new-and-has-no-haste
+cites 302.6 609.4
+source cr-rule 302.6
+seats 2
+format duel
+tag combat oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Spark" oracle 8695c3c1-fb4b-4429-ae33-ec186f68796b
+
+[setup]
+card p1 battlefield "Stand-in Bear" sick as @new
+card p1 battlefield "Stand-in Spark" attached @new as @spark
+card p1 battlefield "Stand-in Bear" sick as @plain
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers
+offered attack @new p2
+not-offered attack @plain p2
+not-keyword @new haste

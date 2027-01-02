@@ -1,0 +1,64 @@
+# Four seats. In response to the ability of an Aura (0d3e843e) p2's creature, which did not attack, is destroyed: p2 is
+# dealt the 2 damage, for the creature as it last existed did not attack.
+scenario a-real-aura-deals-its-damage-after-the-creature-died
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Insub" oracle 0d3e843e-eeb4-421e-b55d-ceb21f51a080
+def "Card Kill" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Card Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+autopay
+card p2 battlefield "Card Bear" as @b2
+card p1 battlefield "Card Insub" attached @b2 as @a
+card p1 hand "Card Kill" as @k
+card p1 battlefield "Card Swamp" as @s1
+card p1 battlefield "Card Swamp" as @s2
+card p1 battlefield "Card Swamp" as @s3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p2 end
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @k target @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b2 graveyard
+zone @a graveyard
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+life p2 38

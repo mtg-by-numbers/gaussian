@@ -1,0 +1,48 @@
+# Four seats. A creature (3e6f51ae-7239-4fcc-919f-aa2437e8ef15) crews a 3/2 Vehicle, which gets +1/+1 before it becomes a
+# creature: a 4/3.
+scenario a-real-creature-that-crews-makes-the-vehicle-larger
+cites 702.122b
+source cr-rule 702.122b
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Motor" oracle 3e6f51ae-7239-4fcc-919f-aa2437e8ef15
+def "Card Wagon" oracle 0f1ada92-538b-40cb-9bf3-5c415f5325e6
+
+[setup]
+card p1 battlefield "Card Motor" as @c
+card p1 battlefield "Card Wagon" as @x
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x
+p1 choose @c
+
+[expect]
+tapped @c
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+power @x 4
+toughness @x 3

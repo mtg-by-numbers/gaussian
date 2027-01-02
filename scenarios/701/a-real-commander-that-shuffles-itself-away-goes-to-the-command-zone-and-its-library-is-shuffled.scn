@@ -1,0 +1,46 @@
+# CR 701.24c, 614.6, 903.9b. A commander (2d7e00b6) that would be put into a graveyard is shuffled into its owner's
+# library instead, and p2, who owns it, puts it into the command zone instead of that. The library is shuffled all the
+# same: the card that was on the bottom is on top, and p2 draws it.
+scenario a-real-commander-that-shuffles-itself-away-goes-to-the-command-zone-and-its-library-is-shuffled
+cites 701.24c
+source cr-rule 701.24c
+seats 4
+format commander
+tag commander library shuffle replacement oracle multiplayer
+def "Stand-in Hydra" oracle 2d7e00b6-12f0-4b03-82a6-50e3d1b5395e
+def "Hill Ogre" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+commander p2 "Stand-in Hydra" battlefield as @c
+card p1 library "Filler Card" x 5
+card p2 library "Hill Ogre" as @low
+card p2 library "Filler Card" x 3
+card p2 library "Hill Ogre" as @high
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+tape shuffle p2 5 4 3 2 1
+p1 op DESTROY @c
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @c
+
+[expect]
+zone @c command
+count p2 library 5
+count p2 graveyard 0
+events Shuffle 1
+tape-empty
+
+[actions]
+p2 op DRAW p2 1
+
+[expect]
+zone @high library
+zone @low hand

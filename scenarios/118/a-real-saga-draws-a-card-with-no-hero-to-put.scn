@@ -1,0 +1,36 @@
+# The second chapter of a Saga finds no Hero card in its controller's hand: nobody is asked, and a card is drawn
+# (CR 118.12).
+scenario a-real-saga-draws-a-card-with-no-hero-to-put
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag move choice oracle multiplayer
+def "Hero Tale" oracle d7f3178d-7b7c-4346-af50-a7b0206bee22
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Hero Tale" as @saga counter lore 1
+card p1 hand "Bear" as @no
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 draw
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+zone @no hand
+count p1 hand 3

@@ -1,0 +1,58 @@
+# CR 107.1c, 601.2b, 700.2a: the {2}{B} sorcery with kicker {2}{B}{B} (Oracle id 760e8561) chooses one mode, or any
+# number of them once kicked. p2 has hexproof (Oracle id 492e0e6c) and there is no creature anywhere, so no mode
+# can be chosen: p1 may still cast it kicked with none of them, and may not decline the kicker. With mana for
+# the sorcery but not for its kicker there is no such cast.
+scenario a-real-kicked-sorcery-is-castable-with-no-mode-and-its-kicker-can-not-be-declined
+cites 107.1c
+source cr-rule 107.1c
+seats 2
+format duel
+tag cast kicker modes hexproof oracle
+def "Stand-in Rite" oracle 760e8561-4ec6-4594-ba5d-f79cb9f25fd0
+def "Stand-in Line" oracle 492e0e6c-8c27-4376-938b-f8a8b6205810
+
+[setup]
+card p1 hand "Stand-in Rite" as @k
+card p1 hand "Stand-in Rite" as @n
+card p2 battlefield "Stand-in Line" as @l
+card p2 hand "Filler Card" x 2
+mana p1 {B}{B}{B}{B}{B}{B}{B}{B}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @k
+
+[actions]
+p1 cast @k
+
+[expect]
+not-offered choose no
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+not-offered mode 0
+not-offered mode 1
+not-offered mode 2
+offered mode done
+
+[actions]
+p1 choose done
+
+[expect]
+pool p1 6
+zone @k stack
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @k graveyard
+count p2 hand 2
+not-offered cast @n

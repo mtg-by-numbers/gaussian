@@ -1,0 +1,68 @@
+# 28c7c816-07e7-42fb-923c-bf149ba28b38 returns a creature that died. The middle card of the merged permanent is a
+# commander, and its owner puts it into the command zone first: the other two return, it does not (CR 731.3c, 400.7).
+scenario a-real-return-leaves-the-commander-of-a-merged-permanent-that-went-to-the-command-zone
+cites 731.3c 731.3
+source cr-rule 731.3c
+seats 4
+format commander
+tag faces oracle
+def "Tide Lurker" oracle 0b718d21-6873-4613-ad15-660d30527fcd
+def "Web Strider" oracle b2b76070-f103-4f83-ad21-119e6352f2cd
+def "Moss Boar" oracle 2bdd82e7-cbbf-4f12-bcb7-b276df021351
+def "Strike Spell" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Back Wasp" oracle 28c7c816-07e7-42fb-923c-bf149ba28b38
+
+[setup]
+card p1 hand "Tide Lurker" as @a
+card p1 hand "Web Strider" as @c
+commander p1 "Moss Boar" battlefield as @b
+mana p1 {W}{W}{U}{U}{U}{U}{B}{B}{R}{R}{G}{G}{9}
+mana p2 {W}{W}{U}{U}{B}{B}{R}{R}{G}{G}
+card p1 battlefield "Back Wasp" as @w
+card p2 hand "Strike Spell" as @s
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a face 1 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 cast @c face 1 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @s target @b
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @a graveyard
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+zone @b command
+zone @c battlefield

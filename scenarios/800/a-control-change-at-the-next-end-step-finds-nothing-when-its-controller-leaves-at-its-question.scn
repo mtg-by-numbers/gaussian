@@ -1,0 +1,53 @@
+# Three seats. The first seat's land was tapped for mana, so at the beginning of the next end step an
+# opponent of theirs gains control of it. The first seat leaves the game when that ability asks which
+# opponent. The ability is off the stack (CR 800.4a), but its text goes on (CR 608.2m): the next player
+# answers in the leaver's place (CR 800.4g), and the land has left with its owner, so nothing changes hands.
+scenario a-control-change-at-the-next-end-step-finds-nothing-when-its-controller-leaves-at-its-question
+cites 800.4g
+source cr-rule 800.4g
+seats 3
+format commander
+tag delayed multiplayer leave control oracle
+def "Stand-in Vale" oracle 76695b15-d0ba-41eb-85f1-52ba5d14b8ba
+
+[setup]
+card p1 battlefield "Stand-in Vale" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p1 activate @land ability 3
+
+[expect]
+stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p1 concede
+
+[expect]
+stack 0
+decision p2 choose
+lost p1
+
+[actions]
+p2 choose p2
+
+[expect]
+stack 0
+decision p2 priority
+count p2 battlefield 0
+count p3 battlefield 0

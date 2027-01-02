@@ -78,6 +78,7 @@ fn assert_attack_leg(ab: &AbilityRow, n: u16) {
         edge: edge::ATTACKED,
         filter: ProgFilter::ANY,
         batches: false,
+        span: 0,
     };
     assert_eq!(ab.watches, vec![every_attacker], "the ability lists its watch");
     let cap = ab.tally.of(usize::from(tally::WATCH_FROM));

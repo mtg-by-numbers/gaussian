@@ -1,0 +1,42 @@
+# d870a93a: p1 controls seven and rolls seven 6s (ruling of 2024-03-08): p1 wins.
+scenario a-real-ability-wins-the-game-with-seven-sixes
+cites 706.3b
+source cr-rule 706.3b
+seats 4
+format commander
+tag dice tape oracle multiplayer
+def "Card A" oracle d870a93a-8399-4004-9b45-2b49b001f165
+
+[setup]
+card p1 battlefield "Card A" as @b1
+card p1 battlefield "Card A" as @b2
+card p1 battlefield "Card A" as @b3
+card p1 battlefield "Card A" as @b4
+card p1 battlefield "Card A" as @b5
+card p1 battlefield "Card A" as @b6
+card p1 battlefield "Card A" as @b7
+mana p1 {1}
+tape die 6 6
+tape die 6 6
+tape die 6 6
+tape die 6 6
+tape die 6 6
+tape die 6 6
+tape die 6 6
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @b1 ability 5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+winner p1
+events Chance 7

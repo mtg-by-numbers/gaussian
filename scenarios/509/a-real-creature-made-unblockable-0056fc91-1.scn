@@ -1,0 +1,50 @@
+# CR 509.1b: the restriction stops only the blockers it names.
+# Another blocker, or another attacker, is still offered.
+scenario a-real-creature-made-unblockable-0056fc91-1
+cites 509.1b
+source cr-rule 509.1b
+seats 2
+format duel
+tag combat oracle
+def "Card A" oracle 0056fc91-4398-471c-b561-7ff99750ac8a
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle e740ce2f-2134-473c-afa1-1b6d2d1e38ef
+
+[setup]
+card p1 battlefield "Card A" as @c
+card p1 battlefield "Card B" as @ally
+card p1 battlefield "Card B" as @ally2
+card p2 battlefield "Card C" as @foe
+card p2 battlefield "Card C" as @foe2
+mana p1 {W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @c 1
+
+[actions]
+p1 activate @c ability 1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @ally
+p1 pass
+p2 pass
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @ally p2
+p1 attack @ally2 p2
+p1 pass
+p2 pass
+[expect]
+not-offered block @foe @ally
+offered block @foe @ally2
+decision p2 blockers

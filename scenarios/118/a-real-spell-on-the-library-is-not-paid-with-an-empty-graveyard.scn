@@ -1,0 +1,26 @@
+# The druid has nothing to exile, and no card gets into the graveyard.
+scenario a-real-spell-on-the-library-is-not-paid-with-an-empty-graveyard
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag oracle cost mana
+def "Stand-in Black Mana Myr" oracle f62cabf0-df0d-4c4f-a93a-9340967d1775
+def "Stand-in Blue Land" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Graveyard Druid" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+def "Stand-in Library Caster" oracle 10758aa7-0f64-499f-8010-514e8fc31b7e
+
+[setup]
+card p1 battlefield "Stand-in Library Caster"
+card p1 battlefield "Stand-in Blue Land"
+card p1 battlefield "Stand-in Graveyard Druid" as @druid
+card p1 library "Stand-in Black Mana Myr" as @s
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @s top

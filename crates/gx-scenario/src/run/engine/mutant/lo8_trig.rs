@@ -31,6 +31,8 @@ group! {
     /// the condition on the first event only, so the others trigger whenever
     /// they occur (wrong, CR 603.2, 603.4).
     OrTriggerDropsTheCondition,
+    /// "From anywhere other than" a zone asks where the object is now, not what it left (CR 603.6c broken).
+    ElsewhereReadsWhereItIs,
     /// The events of one trigger on any of several, with "only once each
     /// turn", each count the limit apart, so the one ability triggers once for
     /// each event in a turn (wrong, CR 603.2h).
@@ -57,10 +59,14 @@ group! {
     /// Two effects that each give an object one "only once each turn" ability
     /// give it one use, not one for each instance (wrong, CR 113.2c).
     LikeInstancesShareALimit,
+    /// An effect that gives an object every other printed ability of its source
+    /// gives it none of them, but vigilance (wrong, CR 113.10).
+    GivenOtherAbilitiesDropped,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[(M::TapIgnoresTappedState, "tap-ignores-tapped-state"),
+    (M::ElsewhereReadsWhereItIs, "elsewhere-reads-where-it-is"),
     (M::FaceDownSourceTriggers, "face-down-source-triggers"),
     (M::GrantedRuleSurvivesLoss, "granted-rule-survives-loss"),
     (
@@ -107,7 +113,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AnyOfFirstAlternativeOnly,
         &["603.1b"],
-        &["a-trigger-on-either-of-two-events-shares-one-body"],
+        &[
+            "a-trigger-on-either-of-two-events-shares-one-body",
+            "a-real-creature-spell-that-becomes-a-target-draws-its-controller-a-card",
+            "a-real-card-in-a-graveyard-returns-after-a-red-spell-or-a-red-planeswalker-hit",
+            "a-real-red-creature-or-spell-that-deals-damage-hits-its-controller-as-hard",
+        ],
     ),
     (
         M::OrTriggerDropsUpTo,
@@ -126,6 +137,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::OrTriggerDropsTheCondition,
         &["603.4"],
         &["a-trigger-on-either-of-two-events-under-a-condition-keeps-it-on-both"],
+    ),
+    (
+        M::ElsewhereReadsWhereItIs,
+        &["603.6c"],
+        &[
+            "a-real-creature-hears-a-creature-card-that-dies-is-milled-or-leaves-a-graveyard-once",
+            "a-real-creature-grows-as-an-artifact-of-its-owner-reaches-a-graveyard",
+        ],
     ),
     (
         M::SharedLimitCountsEachEvent,
@@ -168,6 +187,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "an-ability-with-a-limit-given-again-later-that-turn-has-a-use-of-its-own",
         ],
     ),
+    (
+        M::GivenOtherAbilitiesDropped,
+        &["113.7"],
+        &["a-given-other-abilities-of-an-exiled-card-are-a-lasting-grant"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -182,6 +206,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OrTriggerDropsUpTo, "gx-front::lower::anyof"),
     (M::GivenOrTriggerFirstEventOnly, "gx-front::lower::grant"),
     (M::OrTriggerDropsTheCondition, "gx-front::lower::anyof"),
+    (M::ElsewhereReadsWhereItIs, "gx-core::trigger::program"),
     (M::SharedLimitCountsEachEvent, "gx-core::trigger::group"),
     (M::GrantedSelfRuleDropped, "gx-front::lower::grant"),
     (M::GrantedRuleSurvivesLoss, "gx-view::chars"),
@@ -194,6 +219,7 @@ pub const HOMES: &[(M, &str)] = &[
         M::ArrivalNoAbilitiesKeepsEnterModifiers,
         "gx-core::exec::effect",
     ),
+    (M::GivenOtherAbilitiesDropped, "gx-front::lower::statics"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is
@@ -205,6 +231,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::GivenOrTriggerFirstEventOnly => Some("given-or-trigger-first-event-only"),
         M::OrTriggerDropsTheCondition => Some("or-trigger-drops-the-condition"),
         M::GrantedSelfRuleDropped => Some("granted-self-rule-dropped"),
+        M::GivenOtherAbilitiesDropped => Some("given-other-abilities-dropped"),
         _ => None,
     }
 }

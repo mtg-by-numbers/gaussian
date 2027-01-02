@@ -61,6 +61,7 @@ pub(crate) mod fused;
 pub(in crate::control) mod later;
 mod levels;
 mod linked;
+mod mutate;
 pub(crate) mod splice;
 mod tail;
 use begin_cast::begin_cast;
@@ -92,10 +93,10 @@ pub mod flag {
     /// on the next entry the frame only pops (F8).
     pub const LEAVING: u8 = 4;
     /// A resolving Siege spell is waiting on its controller's protector choice
-    /// (CR 310.9a, 310.12a).
+    /// (CR 310.9a, 310.12a), or a mutating creature spell on where it goes (702.140c).
     pub const CHOOSING_PROTECTOR: u8 = 8;
     /// A resolving Siege spell's protector choice has been answered (`aux` low
-    /// byte holds `seat + 1`).
+    /// byte holds `seat + 1`), or a mutating spell's place (1 on top).
     pub const PROTECTOR_CHOSEN: u8 = 16;
     /// A fused split spell runs its right half (CR 702.102d).
     pub const RIGHT_HALF: u8 = 32;
@@ -151,7 +152,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let regs = load_regs(cx, at);
     let ctl = cx.read(at + CTL, 1) as u8;
     let (iter, aux) = (cx.read(at + ITER, 2) as u16, cx.read(at + AUX, 4) as u32);
-    let (ctx, source, triggered) = resolve_ctx(cx.g, si, o, ability, ctl);
+    let (ctx, source, triggered) = resolve_ctx(cx.g, prog, (si, o), ability, ctl);
     let half = splice::half(prog, (fused, fl, routine), spell);
     let rt = Routine {
         ops: half.ops,
@@ -173,21 +174,12 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ex.pc = f.pc;
     ex.iter = iter;
     ex.aux = aux;
-    ex.sets = has_tail(f).then_some(f.at + FrameResolve::SIZE as u16);
-    // CR 603.3c, 700.2a: `Opcode::Mode` reads this object's chosen mode.
-    ex.stack_obj = o.to_u32();
     // A spell's text goes on after the spell itself has left the stack (CR 608.2m).
     ex.explicit_routine = splice::routine(prog, (fused, fl, routine), spell, !ability);
-    // CR 701.27g, 701.28f (ability timestamp) and CR 603.2c (batch event group).
-    if let Some(si) = si.filter(|_| ability)
-        && let Some(s) = cx.g.regions().slots.get(si)
-    {
-        ex.since = Some(s.timestamp);
-        if triggered && s.choice_at != 0 {
-            ex.group = linked::group_handle(cx.g, si);
-        }
-    }
+    reads_of(&mut ex, cx.g, f, (o, si.filter(|_| ability), triggered));
     let r = ex.run::<J, L, G, C>(cx.g, cx.d, cx.log, &mut *env.chance, &rt, BUDGET);
+    // CR 608.2g: the text's controller casts, or the player a `CAST` names.
+    let caster = ex.caster.unwrap_or(ctl);
     let (regs, last, iter, aux) = (ex.regs, ex.pc.saturating_sub(1), ex.iter, ex.aux);
     env.stalls = env.stalls.saturating_add(ex.unlinked);
     match r {
@@ -217,15 +209,97 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             mode,
         }) => {
             let kept = (regs, pc, [u64::from(iter), u64::from(aux)]);
-            begin_cast(
-                cx,
-                (f, kept),
-                (ctl, ObjRef::from_u32(card), flags),
-                (face, mode),
-            )
+            let card = ObjRef::from_u32(card);
+            cx.env.cost_for = crate::exec::cast_flag::cost_of(aux)
+                .map(|row| (card.slot, super::cast::RecAt::of_permit(row)));
+            let begun = begin_cast(cx, (f, kept), (caster, card, flags), (face, mode));
+            cx.env.cost_for = None;
+            begun
         }
         Err(e) => {
             crate::exec::choice::resolve(cx, f, e, &regs, [u64::from(iter), u64::from(aux)], last)
+        }
+    }
+}
+
+/// What `ex` reads of the stack object `o` beside its text: the set registers of frame `f`, its
+/// chosen mode and, for an ability in slot `si`, its time and event group.
+fn reads_of<G: GameStore>(
+    ex: &mut Exec<'_>,
+    g: &mut G,
+    f: FrameRef,
+    (o, si, triggered): (ObjRef, Option<usize>, bool),
+) {
+    ex.sets = has_tail(f).then_some(f.at + FrameResolve::SIZE as u16);
+    // CR 603.3c, 700.2a: `Opcode::Mode` reads this object's chosen mode.
+    ex.stack_obj = o.to_u32();
+    // CR 701.27g, 701.28f (ability timestamp) and CR 603.2c (batch event group).
+    if let Some(si) = si
+        && let Some(s) = g.regions().slots.get(si)
+    {
+        ex.since = Some(s.timestamp);
+        if triggered && s.choice_at != 0 {
+            ex.group = linked::group_handle(g, si);
+        }
+    }
+}
+
+/// Runs the ops from `start` to `end` of the text of frame `f` once more, without moving the frame
+/// on: they fill set registers that a choice open above it reads (CR 610.3, 800.4a). The caller
+/// makes sure that they only read the game. Nothing for a text that is gone. The op the run went to
+/// when it jumped past `end`: the text asks nothing there any more (CR 608.2d).
+pub(crate) fn run_again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (start, end): (u16, u16),
+) -> Result<Option<u16>, StepError> {
+    let at = f.at as usize;
+    let o = ObjRef::from_u32(cx.read(at + OBJ, 4) as u32);
+    let fl = cx.read(at + FLAGS, 1) as u8;
+    let prog = cx.env.derive.prog;
+    let routine = cx.read(at + offset_of!(FrameResolve, routine), 2) as u16;
+    let (si, found, ability, fused) = fused::lookup(cx.g, prog, o, (routine, fl));
+    let Some(spell) = found else {
+        return Ok(None);
+    };
+    let regs = load_regs(cx, at);
+    let ctl = cx.read(at + CTL, 1) as u8;
+    let (ctx, _, triggered) = resolve_ctx(cx.g, prog, (si, o), ability, ctl);
+    let half = splice::half(prog, (fused, fl, routine), spell);
+    let rt = Routine {
+        ops: half.ops.get(..usize::from(end)).unwrap_or(half.ops),
+        consts: half.consts,
+    };
+    let (mut regs, mut pc) = (regs, start);
+    loop {
+        let env = &mut *cx.env;
+        let mut ex = Exec::new(
+            ctx,
+            Work {
+                staged: &mut *env.staged,
+                payload: &mut *env.staging,
+                derive: gx_view::derive::PullCx {
+                    prog: env.derive.prog,
+                    work: gx_view::derive::Work::work(&mut env.derive.work),
+                },
+            },
+        );
+        (ex.regs, ex.pc) = (regs, pc);
+        ex.explicit_routine = splice::routine(prog, (fused, fl, routine), spell, !ability);
+        reads_of(&mut ex, cx.g, f, (o, si.filter(|_| ability), triggered));
+        let r = ex.run::<J, L, G, C>(cx.g, cx.d, cx.log, &mut *env.chance, &rt, BUDGET);
+        match r {
+            // CR 614.17b: what can't be sacrificed leaves the set, and the run goes on.
+            Err(ExecError::Sift { pc: next, reg }) => {
+                (regs, pc) = (ex.regs, next);
+                crate::exec::choice::sift(cx, f, reg)?;
+            }
+            // The run ends where the ops to run do.
+            Err(ExecError::Pc(p)) if p == end => return Ok(None),
+            // A jump to past the question: one candidate is left, so it is taken unasked.
+            Err(ExecError::Pc(p)) if p > end => return Ok(Some(p)),
+            Err(e) => return Err(crate::control::exec_error(e, end)),
+            Ok(_) => return Err(StepError::BadSetup),
         }
     }
 }
@@ -272,13 +346,13 @@ fn waiting<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// `ctx.x` of a resolving object: a spell's or an activated ability's own
-/// announced X (CR 107.3a); for a triggered ability the X its source was cast
+/// announced X (CR 107.3a), or the number a cost recorded, below 0 too (CR 107.1b); for a triggered ability the X its source was cast
 /// with, kept in its amount as it triggered (CR 107.3m, 113.7a), which the
 /// compiler lets only the source's own enters trigger read.
-fn ctx_x<G: GameStore>(g: &mut G, slot: (u32, u16), amount: u32, triggered: bool) -> u32 {
+fn ctx_x<G: GameStore>(g: &mut G, slot: (u32, i32), amount: u32, triggered: bool) -> u32 {
     // Engine point (CR 107.3i): wrong, a spell's or ability's X reads 0.
     if !triggered {
-        return u32::from(slot.1) * u32::from(!gx_state::mutant::on("x-reads-zero"));
+        return slot.1.cast_unsigned() * u32::from(!gx_state::mutant::on("x-reads-zero"));
     }
     // Wrong engine: X read from the live source as the ability resolves.
     if gx_state::mutant::on("trigger-cast-x-read-live") {
@@ -293,8 +367,8 @@ fn ctx_x<G: GameStore>(g: &mut G, slot: (u32, u16), amount: u32, triggered: bool
 #[inline]
 pub(crate) fn resolve_ctx<G: GameStore>(
     g: &mut G,
-    si: Option<usize>,
-    o: ObjRef,
+    prog: &dyn gx_view::derive::Program,
+    (si, o): (Option<usize>, ObjRef),
     ability: bool,
     ctl: u8,
 ) -> (Context, u32, bool) {
@@ -302,10 +376,10 @@ pub(crate) fn resolve_ctx<G: GameStore>(
 
     let mut ctx = Context::seats(ctl, super::step::active(g));
     let slot_info = si.and_then(|si| {
-        g.regions()
-            .slots
-            .get(si)
-            .map(|s| (s.stack_source, s.cast_x, s.cast_flags, s.choice_at))
+        g.regions().slots.get(si).map(|s| {
+            let x = cast::paid_cost::recorded_x(prog, s);
+            (s.stack_source, x, s.cast_flags, s.choice_at)
+        })
     });
     // `ctx.source`: a spell's own object; an ability's source (CR 113.7a,
     // 608.2h), whose departure the ops see as a stale ref.
@@ -350,20 +424,60 @@ pub(crate) fn resolve_ctx<G: GameStore>(
         }
         // CR 603.2, 120.3: "that much", `counters[1]` bits 0 to 15 (08 "Event words").
         if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::EventN as usize) {
-            *s = si
+            let n = si
                 .and_then(|i| g.regions().slots.get(i))
                 .map_or(0, |x| x.counters_1 & 0xFFFF);
+            // CR 615.5: a text after damage that no event triggered has the amount of that damage.
+            *s = if n == 0 {
+                super::replace::damage_before(g)
+            } else {
+                n
+            };
         }
-    } else if ability && slot_info.is_some_and(|(_, _, _, ch)| ch != 0) {
-        // CR 702.49c, 400.7j: choice word 0 is the defender bound at cost; else `u32::MAX`.
+    } else if slot_info.is_some_and(|(_, _, _, ch)| ch != 0) {
+        // CR 702.49c, 400.7j: choice word 0 is the defender bound at cost, or what a cost recorded of
+        // the object it took; else `u32::MAX`.
         if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::EventA as usize) {
             *s = slot_info
                 .and_then(|(_, _, _, ch)| gx_state::event::stack_word::run(ch))
                 .and_then(|(first, _)| g.regions().choices.get(first).copied())
                 .unwrap_or(u32::MAX);
         }
+    } else if let Some(obj) = paid_live_object(g, si)
+        && let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::EventA as usize)
+    {
+        *s = obj;
     }
     (ctx, source, triggered)
+}
+
+/// The live object linked to resolving spell `si` via `paid_object` (CR 608.2h: a card revealed as
+/// an additional cost whose power is read as the spell resolves).
+fn paid_live_object<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    si: Option<usize>,
+) -> Option<u32> {
+    if gx_state::mutant::on("shown-card-live-power-unread") {
+        return None;
+    }
+    let i = si?;
+    let r = g.regions();
+    let sl = r.slots.get(i)?;
+    let on = ObjRef {
+        slot: i as u16,
+        incarnation: sl.incarnation,
+    }
+    .to_u32();
+    let tag = super::cast::paid_object::rows(r.links, r.links_free, on).next()?;
+    let (slot, low) = (tag & 0x0FFF, tag >> 12);
+    let p = r.slots.get(usize::from(slot))?;
+    (p.zone != gx_state::zone::NONE && p.incarnation & 0x000F == low).then_some(
+        ObjRef {
+            slot,
+            incarnation: p.incarnation,
+        }
+        .to_u32(),
+    )
 }
 
 /// CR 709.3b: a wrong engine resolves the half of a split spell that was not
@@ -410,7 +524,7 @@ pub fn effect_of<'p>(
     {
         Some(sp)
     } else if s.cast_flags & (ACTIVATED | PROGRAM) == 0 && crate::trigger::keyword::is_ward(r) {
-        Some(crate::trigger::keyword::ward_spell(r))
+        Some(crate::trigger::keyword::ward_spell(prog, r))
     } else if s.cast_flags & (ACTIVATED | PROGRAM) == 0
         && let Some(sp) = crate::trigger::suspend::spell(r)
     {
@@ -439,6 +553,12 @@ pub fn effect_of<'p>(
     }
 }
 
+/// Whether target register `i` keeps its value `v`: live targets, plus departed object targets
+/// whose last controller is read (`marks::link::LEFT_CONTROLLER`, CR 608.2h).
+fn keep_target_reg(ok: bool, v: u32) -> bool {
+    ok || (v >= crate::exec::SEAT_LIMIT && v != crate::exec::UNCHOSEN)
+}
+
 /// First entry (CR 603.4, 608.2b): a triggered ability's intervening "if"
 /// again, then every target rechecked into the registers and the `dead`
 /// mask. `Some` when the object leaves without effect.
@@ -462,9 +582,9 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // triggered ability pays the pull.
     if triggered {
         cx.pull(gx_view::derive::ViewId::Chars)?;
-    }
-    if triggered && !si.is_some_and(|si| crate::trigger::still_holds(&*cx.g, &*cx.d, si)) {
-        return finish(cx, f, o, spell.targets.len().min(8), true).map(Some);
+        if !si.is_some_and(|si| crate::trigger::still_holds(&*cx.g, &*cx.d, si)) {
+            return finish(cx, f, o, spell.targets.len().min(8), true).map(Some);
+        }
     }
     // CR 702.33g, 702.96a, 702.148a: compute alt-branch inactive targets once
     // (never for abilities or untargeted spells), reuse for both range and dead.
@@ -478,23 +598,22 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let n = rg.len();
     let t = cast::targets_of(cx.g, o, rg.end());
     let by = si
-        .and_then(|si| {
-            let s = cx.g.regions().slots.get(si)?;
-            Some((s.controller(), s.stack_source))
-        })
-        .unwrap_or((0, 0));
+        .and_then(|i| cx.g.regions().slots.get(i))
+        .map_or((0, 0), |s| (s.controller(), s.stack_source));
     // CR 702.16b: an ability's colours are its source's (REVIEW F1).
     let colours = target::stack_colours(cx, o.to_u32())?;
     let (mut live, mut dead, mut chosen, mut live_mask) = (0, 0u8, 0, 0u8);
     let main = spell.targets.len().min(8);
     let each = spell.targets.iter().zip(t).enumerate();
     for (i, (spec, v)) in each.take(rg.end()).filter(|e| rg.has(e.0)) {
-        let ok = target::legal_from(cx, spec, v, by, colours, o.to_u32())?;
+        let ok = target::legal_again(cx, spec, v, by, colours, o.to_u32())?;
         live += usize::from(ok);
         chosen += usize::from(v != crate::exec::UNCHOSEN);
         dead |= u8::from(!ok) << i;
         if ok {
             live_mask |= 1 << i;
+        }
+        if keep_target_reg(ok, v) {
             cx.set(at + reg_at(i), 4, u64::from(v))?;
         }
     }
@@ -638,11 +757,22 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The frame pops and the active player receives priority (117.3b), unless
-/// the turn or combat phase is being ended (CR 725.1c, 725.2c: no priority).
+/// the turn or combat phase is being ended (CR 725.1c, 725.2c: no priority), or it was a routine run in
+/// place of a draw, whose effect goes on (CR 614.11).
 fn done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<Flow, StepError> {
+    let part = (cx.top()).is_some_and(|f| super::replace::is_routine(cx, f));
     cx.pop()?;
+    if part {
+        // Engine point (CR 704.3, 603.3, wrong): a player gets priority as if an ability had resolved.
+        if gx_state::mutant::on("draw-routine-ends-as-an-ability") {
+            to_active(cx)?;
+            let holder = priority::holder(cx.g);
+            priority::push(cx, holder)?;
+        }
+        return Ok(Flow::Continue);
+    }
     super::loops::on_resolve(cx)?;
     if !super::turn_end::ending(cx) {
         to_active(cx)?;
@@ -801,6 +931,8 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 ) {
     if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ORDERING != 0 {
         copy_order::enumerate(cx, f, kind, sink);
+    } else if mutate::asks(cx, f) {
+        mutate::enumerate(cx, f, kind, sink);
     } else {
         battle::enumerate(cx, f, kind, sink);
     }
@@ -816,6 +948,8 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ORDERING != 0 {
         copy_order::resume(cx, f, d, action)
+    } else if mutate::asks(cx, f) {
+        mutate::resume(cx, f, action)
     } else {
         battle::resume(cx, f, d, action)
     }
@@ -844,4 +978,19 @@ fn to_active<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx.emit_with(&Event::new(K::PriorityTo, b).with_seat(to), &[])?;
     }
     Ok(())
+}
+
+/// The constant-pool words of the resolving routine in frame `at`.
+pub(crate) fn frame_words<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, 'p, J, L, G, C>,
+    at: usize,
+) -> &'p [u32] {
+    let o = ObjRef::from_u32(cx.read(at + OBJ, 4) as u32);
+    let fl = cx.read(at + FLAGS, 1) as u8;
+    let routine = cx.read(at + offset_of!(FrameResolve, routine), 2) as u16;
+    let prog = cx.env.derive.prog;
+    let (_, found, _, fused) = fused::lookup(cx.g, prog, o, (routine, fl));
+    found
+        .map(|spell| splice::half(prog, (fused, fl, routine), spell).consts)
+        .unwrap_or(&[])
 }

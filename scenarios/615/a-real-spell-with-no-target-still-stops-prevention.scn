@@ -1,0 +1,53 @@
+# c8da73ed says "up to one target": cast with none, it still makes the damage of the turn unpreventable. The
+# second one kills a 3/3 that all damage is prevented to.
+scenario a-real-spell-with-no-target-still-stops-prevention
+cites 615.12
+source cr-rule 615.12
+seats 4
+format commander
+tag replace damage oracle multiplayer
+def "Card A" oracle c8da73ed-2834-4094-8723-a4ad75660290
+def "Card B" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Card C" oracle 307421ed-aa59-4518-a0eb-689c60d7b709
+def "Card D" oracle fbf7a7f4-9915-4a53-84b3-e55e9f487323
+
+[setup]
+card p1 hand "Card A" as @a
+card p1 hand "Card A" as @b
+card p1 hand "Card B" as @burn
+card p2 battlefield "Card C" as @shut
+card p2 battlefield "Card D" as @veil
+mana p1 {R}{R}{R}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @burn target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+zone @shut battlefield
+
+[actions]
+p1 cast @b target @shut
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @shut graveyard

@@ -7,6 +7,7 @@
 //! Cost: one program flag test per precombat main phase when no face has a
 //! chapter ability.
 
+use gx_state::event::emit::NOT_BY_EFFECT;
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -44,12 +45,14 @@ pub(super) fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         let Some(e) = chars::get(&v, usize::from(o.slot)) else {
             continue;
         };
-        let Some(s) = cx.g.regions().slots.get(usize::from(o.slot)) else {
+        let r = cx.g.regions();
+        let patches = &*r.patches;
+        let Some(s) = r.slots.get(usize::from(o.slot)) else {
             continue;
         };
         let theirs =
             usize::from(e.controller()) != a && !gx_state::mutant::on("lore-step-any-controller");
-        let chaptered = saga::final_of(prog, &v, s, usize::from(o.slot), &e) != 0
+        let chaptered = saga::final_of(prog, (&v, patches), (s, usize::from(o.slot)), &e) != 0
             || gx_state::mutant::on("lore-step-ignores-chapter-test");
         // Engine point (CR 715.1a): a Saga that is also a creature gets no lore counter.
         let creature = gx_state::mutant::on("creature-saga-no-lore-counter")
@@ -66,6 +69,7 @@ pub(super) fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         let ev = Event::new(K::AddCounters, 0)
             .with_a(o.to_u32())
             .with_c(1 << 8 | u32::from(kind))
+            .with_cause(NOT_BY_EFFECT)
             .with_seat(a as u8);
         stage(cx, n, ev)?;
         n += 1;

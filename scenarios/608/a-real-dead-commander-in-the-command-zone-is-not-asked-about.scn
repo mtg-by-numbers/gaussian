@@ -1,0 +1,39 @@
+# Oracle id e5e2e4ef-1d78-41eb-b634-1a90d4cb7125: the artifact creature that died is p1's commander and p1 put it into the command zone.
+# There is nothing left to exile, so p1 isn't asked (CR 608.2d), and no opponent faces a choice.
+scenario a-real-dead-commander-in-the-command-zone-is-not-asked-about
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag oracle multiplayer choice triggered-ability exile zone-change
+def "Stand-in Lord" oracle e5e2e4ef-1d78-41eb-b634-1a90d4cb7125
+def "Stand-in Relic" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+
+[setup]
+card p1 battlefield "Stand-in Lord" as @l
+commander p1 "Stand-in Relic" battlefield as @m
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @m
+p1 choose yes
+
+[expect]
+zone @m command
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+stack 0
+life p2 40

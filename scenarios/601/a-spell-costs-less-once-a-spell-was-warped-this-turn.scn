@@ -1,0 +1,62 @@
+# A real {2}{B} sorcery (Oracle id 5e8a2416-e311-41ac-a3cd-be1c2441d542) costs {2} less to cast if a spell was
+# warped this turn (CR 702.185c), read as its total cost is determined (CR 601.2f): a creature with warp that was
+# cast for its mana cost is no warped spell. The warped one need not have resolved, nor be its caster's.
+scenario a-spell-costs-less-once-a-spell-was-warped-this-turn
+cites 601.2f 702.185c
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost reduce oracle
+def "Card A" oracle 5e8a2416-e311-41ac-a3cd-be1c2441d542
+def "Giant" oracle 1bd584d5-4e11-428c-b51e-462e4292b07f
+def "Island A" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Swamp A" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 hand "Giant" as @giant
+card p1 hand "Giant" as @giant2
+card p2 hand "Island A" as @island
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_MANA p1 599296
+p1 cast @giant
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op ADD_MANA p1 74240
+
+[expect]
+zone @giant battlefield
+not-castable @spell
+
+[actions]
+p1 op ADD_MANA p1 206080
+p1 cast @giant2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+zone @spell graveyard
+zone @island hand

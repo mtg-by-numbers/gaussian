@@ -1,0 +1,61 @@
+# Oracle id 9f013b5d-fff0-4c50-8621-158b6dc34834: both +1/+1 counters are removed and the stun counter is kept: each kind has its own number
+# (CR 122.1, 107.1).
+scenario a-real-activated-ability-removes-any-number-of-counters-of-each-kind
+cites 107.1
+source cr-rule 107.1
+seats 4
+format commander
+tag oracle counter target multiplayer
+def "Card A" oracle 9f013b5d-fff0-4c50-8621-158b6dc34834
+def "Card O" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+
+[setup]
+card p1 battlefield "Card A" as @d
+card p1 battlefield "Card O" as @x counter +1/+1 2 counter stun 1
+card p2 battlefield "Card O" as @z counter +1/+1 1
+mana p1 {W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @d
+
+[expect]
+decision p1 choose
+offered target @x
+not-offered target @z
+
+[actions]
+p1 choose target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 2
+not-offered mode 3
+
+[actions]
+p1 choose 2
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+not-offered mode 2
+
+[actions]
+p1 choose 0
+
+[expect]
+counter @x +1/+1 0
+counter @x stun 1
+counter @z +1/+1 1
+stack 0

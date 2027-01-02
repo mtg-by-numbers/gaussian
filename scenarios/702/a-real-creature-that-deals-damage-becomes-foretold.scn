@@ -1,0 +1,72 @@
+# A creature deals combat damage and its ability exiles it face down; it becomes foretold (CR 702.143d). Its owner may not cast it in that turn and may on
+# a later one, for its foretell cost (CR 702.143a).
+scenario a-real-creature-that-deals-damage-becomes-foretold
+cites 702.143d 702.143a
+source cr-rule 702.143d
+seats 4
+format commander
+tag faces oracle
+def "Told Soldier" oracle 02a45719-ee4a-49c4-96ec-a140cd6e1547
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Told Soldier" as @x
+card p1 battlefield "Green Wood" as @f
+card p1 battlefield "Green Wood" as @g
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x exile
+face-down @x
+known-to @x p1
+hidden-from @x p2
+
+[actions]
+p1 pass-to p1 main2
+p1 activate @f
+p1 activate @g
+
+[expect]
+not-castable-as @x foretold
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 activate @f
+p1 activate @g
+p1 cast @x as foretold
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x battlefield
+stack 0

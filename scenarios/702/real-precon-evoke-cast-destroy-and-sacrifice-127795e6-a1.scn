@@ -1,0 +1,58 @@
+# Four seats. CR 702.74a, 118.9 (ruling 2013-04-15): a real {4}{R} 3/3 creature
+# with evoke {R} and an enters trigger destroying target artifact (Oracle id
+# 127795e6-3f0e-4318-95ad-ccb1912580ac) can be cast with only {R} available
+# (while a {4}{R} creature without evoke is uncastable). Upon entering, both its
+# artifact-destruction trigger and its evoke sacrifice trigger go on the stack,
+# destroying the opponent's artifact and sacrificing the creature.
+scenario real-precon-evoke-cast-destroy-and-sacrifice-127795e6-a1
+cites 702.74a
+source cr-rule 702.74a
+seats 4
+format commander
+tag oracle evoke alternative-cost trigger sacrifice destroy multiplayer
+def "Stand-in Chewer" oracle 127795e6-3f0e-4318-95ad-ccb1912580ac
+def "Stand-in Spirit" oracle 15d460da-9110-4f33-a24f-8582a2bcd96f
+def "Stand-in Relic" oracle 09aeea91-b1dc-443f-a509-4758f052c0a7
+
+[setup]
+card p1 hand "Stand-in Chewer" as @chewer
+card p1 hand "Stand-in Spirit" as @plain
+card p2 battlefield "Stand-in Relic" as @relic
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {R}
+turn p1 main1
+priority p1
+
+[expect]
+castable @chewer
+not-castable @plain
+
+[actions]
+p1 cast @chewer
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 choose target @relic
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @relic graveyard
+zone @chewer graveyard
+pool p1 0

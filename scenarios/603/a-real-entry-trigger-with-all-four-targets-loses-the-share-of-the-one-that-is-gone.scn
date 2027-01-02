@@ -1,0 +1,67 @@
+# Oracle id 4e1c9e10-1cae-4ee5-866e-b7b5bb47bbce: three counters among three creatures are one each. The one destroyed first leaves its
+# counter with nobody (CR 608.2b, 601.2d).
+scenario a-real-entry-trigger-with-all-four-targets-loses-the-share-of-the-one-that-is-gone
+cites 603.3d
+source cr-rule 603.3d
+seats 4
+format commander
+tag oracle trigger counter target multiplayer
+def "Card A" oracle 4e1c9e10-1cae-4ee5-866e-b7b5bb47bbce
+def "Card O" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card L" oracle 02418479-9455-417f-a6a1-004356faff37
+
+[setup]
+card p1 hand "Card A" as @d
+card p2 battlefield "Card L" as @l
+card p1 battlefield "Card B" as @x
+card p1 battlefield "Card B" as @y
+card p3 battlefield "Card B" as @z
+card p4 battlefield "Card O" as @w
+mana p1 {4}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @l
+p1 choose target @x
+p1 choose target @y
+p1 choose target @z
+
+[expect]
+decision p1 choose
+offered mode 1
+not-offered mode 2
+
+[actions]
+p1 choose 1
+p1 choose 1
+p1 choose 1
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 op DESTROY @y
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+counter @x +1/+1 1
+counter @z +1/+1 1
+counter @w +1/+1 0
+has-keyword @z trample
+zone @l graveyard
+stack 0

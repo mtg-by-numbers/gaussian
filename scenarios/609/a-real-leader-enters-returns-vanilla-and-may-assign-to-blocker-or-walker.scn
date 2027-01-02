@@ -1,0 +1,120 @@
+# Four seats. p1 casts a real leader (Oracle id d760f2f0): on entering, it returns a vanilla creature from p1's graveyard (not
+# a creature with flying, nor one in p2's graveyard). Only p1's vanilla creatures get +1/+1 (not p1's flyer, not p2's vanilla,
+# not one given an ability by an Equipment, ruling of 2021-04-16). In combat with an empty graveyard (nothing to target on
+# attacking), one blocked vanilla creature chooses normal assignment (0) to kill its blocker, a second chooses unblocked (1) to
+# damage p3's planeswalker, and the equipped vanilla creature is not asked (CR 510.1c, 113.10).
+scenario a-real-leader-enters-returns-vanilla-and-may-assign-to-blocker-or-walker
+cites 609.4 113.1a
+source cr-rule 609.4
+seats 4
+format commander
+tag combat oracle multiplayer damage
+def "Stand-in Den" oracle d760f2f0-6653-47c4-bd7b-aab2f398ddf2
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Hawk" oracle a8d31e2f-7b2e-4135-8074-9e6ef778bd80
+def "Stand-in Walker" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+def "Stand-in Blue Rune" oracle 829a4110-9209-45e9-b1a5-25e005711118
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Den" as @den
+card p1 battlefield "Stand-in Forest" as @f1
+card p1 battlefield "Stand-in Forest" as @f2
+card p1 battlefield "Stand-in Forest" as @f3
+card p1 battlefield "Stand-in Forest" as @f4
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 battlefield "Stand-in Bear" as @b2
+card p1 battlefield "Stand-in Bear" as @b3
+card p1 battlefield "Stand-in Blue Rune" as @aura attached @b3
+card p1 battlefield "Stand-in Hawk" as @hawk
+card p1 graveyard "Stand-in Bear" as @gy1
+card p1 graveyard "Stand-in Hawk" as @gy2
+card p2 graveyard "Stand-in Bear" as @opp_gy
+card p2 battlefield "Stand-in Bear" as @d2
+card p3 battlefield "Stand-in Bear" as @d3
+card p3 battlefield "Stand-in Walker" as @w counter loyalty 3
+card p4 battlefield "Stand-in Hawk" as @d4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @den pay @f1 pay @f2 pay @f3 pay @f4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered target @gy1
+not-offered target @gy2
+not-offered target @opp_gy
+
+[actions]
+p1 choose target @gy1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @gy1 hand
+power @b1 3
+toughness @b1 3
+power @b2 3
+toughness @b2 3
+power @hawk 1
+toughness @hawk 1
+power @d2 2
+toughness @d2 2
+power @b3 2
+toughness @b3 2
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b1 p2
+p1 attack @b2 @w
+p1 attack @b3 p4
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @d2 @b1
+p3 block @d3 @b2
+p4 block @d4 @b3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered amount 0
+offered amount 1
+
+[actions]
+p1 choose 0
+
+[expect]
+decision p1 choose
+offered amount 0
+offered amount 1
+
+[actions]
+p1 choose 1
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 40
+zone @d2 graveyard
+zone @d3 battlefield
+zone @w graveyard
+life p4 40

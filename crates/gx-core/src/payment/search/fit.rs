@@ -7,11 +7,15 @@
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
 
 use super::unit::{at, bits};
-use crate::payment::table::{OBJS, OWN, Set};
-use gx_prog::spell::Pips;
+use crate::payment::table::{OBJS, OWN, Play, Set};
+use gx_prog::spell::{GENERIC, Pips};
 
-/// Wants of the last payment: the eight groups of the total, then what the play's own parts tap.
-pub(super) const WANTS: usize = 8 + OWN;
+/// Wants of the last payment: the eight groups of the total, then what the play's own parts tap, then
+/// [`HELPED`].
+pub(super) const WANTS: usize = HELPED + 1;
+/// The generic pips that capped help may pay ([`Play::most`]), where that is not all of them: the others are
+/// wanted as generic ones then. What pays a generic pip pays one of these too ([`serves`]).
+pub(super) const HELPED: usize = 8 + OWN;
 /// Different things there: the kinds of mana, the cards that pay generic pips, and every object that taps.
 const ITEMS: usize = super::unit::KINDS + 1 + OBJS;
 
@@ -133,13 +137,28 @@ impl There {
     }
 }
 
-/// The total as wants.
-pub(super) fn wants(total: &Pips) -> Want {
+/// The wants served by what can pay the pips `pips`.
+pub(super) const fn serves(pips: u16) -> u16 {
+    pips | (pips >> GENERIC & 1) << HELPED
+}
+
+/// The total of `play` as wants.
+pub(super) fn wants(play: &Play) -> Want {
     let mut out = [0; WANTS];
-    for (o, &p) in out.iter_mut().zip(total) {
+    for (o, &p) in out.iter_mut().zip(&play.total) {
         *o = p.into();
     }
+    if let Some(n) = capped(play) {
+        out[GENERIC] -= n;
+        out[HELPED] = n;
+    }
     out
+}
+
+/// How many generic pips capped help may pay, where that is not all of them.
+pub(super) fn capped(play: &Play) -> Option<u16> {
+    let total: &Pips = &play.total;
+    (play.most < total[GENERIC]).then_some(play.most.into())
 }
 
 /// Parts of a cost that take different objects: what fits each now, and how many it takes.

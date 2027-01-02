@@ -1,0 +1,60 @@
+# CR 608.2h, 113.7a, 707.10, 800.4a. The artifact with Oracle id bbf9494c copies an ability that was countered, and whose
+# source left the game with its owner after that (800.4a). The copy deals damage equal to the power, 1, that the creature last had.
+scenario a-real-countered-ability-is-copied-after-its-source-left-with-its-owner
+cites 707.10 608.2h 113.7a
+source cr-rule 707.10
+seats 4
+format commander
+tag trigger activate copy stack oracle multiplayer
+def "Card A" oracle bbf9494c-c4bb-4d36-98fe-8387846b342e
+def "Card H" oracle 9ae33bde-ccc9-40e2-9957-05cd9725f8cf
+def "Card C" oracle b8fe20ee-d52d-4494-acf4-202808a2a22d
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p4 battlefield "Card H" as @h controller p1
+card p2 hand "Card C" as @c
+mana p2 {1}{U}
+await-ability @one @h
+mana p1 {2}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @h target p3
+p1 pass
+p2 cast @c target @one
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+stack 1
+
+[actions]
+p4 concede
+[expect]
+lost p4
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p1 choose yes
+p1 choose target p2
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+[expect]
+life p2 39
+life p3 40
+stack 0

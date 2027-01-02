@@ -1,0 +1,33 @@
+scenario a-real-sorcery-for-three-life-is-not-cast-with-one-life
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cast
+def "Yard Festival" oracle 2de138b0-3159-4a0c-a474-a4e5600b2e51
+def "Costly Ruin" oracle a9e33138-e1c0-4b69-b868-1ce8493c073d
+def "Plain Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Scrap Engine" oracle 68e1f7e0-a9b3-437f-8086-0c0cb85f2880
+def "Spent Lens" oracle 32e5339e-9e4f-46f8-b305-f9d6d3ba8bb5
+def "Mana Rock" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Plain Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Yard Festival"
+card p1 graveyard "Costly Ruin" as @s
+card p1 battlefield "Plain Mountain"
+card p1 battlefield "Scrap Engine"
+card p1 battlefield "Spent Lens"
+card p1 battlefield "Mana Rock"
+card p2 battlefield "Plain Giant"
+card p2 battlefield "Plain Mountain"
+life p1 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @s grave-limited

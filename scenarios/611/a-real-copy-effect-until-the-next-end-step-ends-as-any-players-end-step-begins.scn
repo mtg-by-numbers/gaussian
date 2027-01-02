@@ -1,0 +1,89 @@
+# p1's creature (Oracle id f153e369-1d5b-4d8b-a2f6-d93b849cabb5) exiles p1's 3/3 with a counter, and
+# p1's two Shards become copies of it as it last was, without the counter. It is p2's turn: the copies
+# end as p2's end step begins, before the exiled card comes back (CR 611.2a, 513.1).
+scenario a-real-copy-effect-until-the-next-end-step-ends-as-any-players-end-step-begins
+cites 611.2a 513.1
+source cr-rule 611.2a
+seats 4
+format commander
+tag effect copy token turn multiplayer oracle
+def "Stand-in Weaver" oracle f153e369-1d5b-4d8b-a2f6-d93b849cabb5
+def "Plain Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 hand "Stand-in Weaver" as @src
+mana p1 {2}{W}{U}
+await @s1 "0/0"
+await @s2 "0/0"
+card p1 battlefield "Plain Giant" as @giant tapped
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 op TAP @src
+p1 op TAP @giant
+p1 pass-to p2 main1
+p2 op UNTAP @src
+p2 pass
+p3 pass
+p4 pass
+p1 op ADD_MANA p1 73728
+p1 op ADD_MANA p1 73728
+p1 op ADD_COUNTERS @giant +1/+1 1
+p1 activate @src target @giant
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @giant exile
+stats @s1 3 3
+stats @s2 3 3
+has-type @s1 creature
+not-type @s1 enchantment
+not-subtype @s1 Shard
+colour @s1 R
+
+[actions]
+p2 pass-to p2 end
+
+[expect]
+zone @giant exile
+subtype @s1 Shard
+subtype @s2 Shard
+has-type @s1 enchantment
+not-type @s1 creature
+not-type @s2 creature
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @giant battlefield
+stats @giant 3 3
+subtype @s1 Shard
+subtype @s2 Shard
+has-type @s1 enchantment
+not-type @s1 creature
+not-type @s2 creature

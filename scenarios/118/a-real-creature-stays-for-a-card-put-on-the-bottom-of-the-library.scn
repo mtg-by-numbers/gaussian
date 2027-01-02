@@ -1,0 +1,39 @@
+# At the beginning of its controller's upkeep a creature is sacrificed unless they put a card from their
+# graveyard on the bottom of their library. They do, and it stays (CR 118.12a).
+scenario a-real-creature-stays-for-a-card-put-on-the-bottom-of-the-library
+cites 118.12a
+source cr-rule 118.12a
+seats 4
+format commander
+tag move choice oracle multiplayer
+def "Yard Frog" oracle 8d4d70c4-0490-4239-ac8f-dd1d1a008f08
+def "Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Yard Frog" as @s
+card p1 graveyard "Bolt" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @b
+offered choose done
+
+[actions]
+p1 choose @b
+
+[expect]
+zone @b library
+zone @s battlefield

@@ -320,10 +320,10 @@ fn a_mode_is_named_as_often_as_it_is_chosen() {
     );
 }
 
-/// CR 616.1, 122.1c, 701.19a: a number picks the replacement in the order the
-/// engine lists them.
+/// CR 616.1, 122.1c, 701.19a: the object a case names is the source of the replacement effect it picks: the creature
+/// of its shield counter's, the resolved spell of the regeneration's.
 #[test]
-fn a_number_picks_the_replacement() {
+fn the_named_source_picks_the_replacement() {
     if !have_release() {
         return;
     }
@@ -334,23 +334,20 @@ fn a_number_picks_the_replacement() {
         held("ward", "0544b707-ec67-43e3-a25d-fd7005ab673d"),
         held("kill", "938b4e2c-88d9-4637-bc00-e228920c9a78"),
     ];
-    let go = |n: u32| {
+    let go = |of: &str| {
         format!(
             "A cast $ward targeting $bear;\nA cast $kill targeting $bear hold;\n\
-             A pass priority;\nB pass priority;\nA choose for $bear choice 0 = {n};"
+             A pass priority;\nB pass priority;\nA choose for ${of} choice 0 = 1;"
         )
     };
     let pool = "white: 1, black: 3";
-    let tapped: Vec<bool> = [1, 2]
-        .into_iter()
-        .map(|n| {
-            let (code, out) = run(pool, &cards, &go(n));
-            assert_eq!(code, Code::Legal, "{n}\n{out}");
-            out.contains("$bear.tapped = true;\n")
-        })
-        .collect();
     // Regenerating taps it, the counter does not.
-    assert_ne!(tapped[0], tapped[1], "one of each");
+    for (of, tapped) in [("bear", false), ("ward", true)] {
+        let (code, out) = run(pool, &cards, &go(of));
+        assert_eq!(code, Code::Legal, "{of}\n{out}");
+        let line = format!("$bear.tapped = {tapped};\n");
+        assert!(out.contains(&line), "{of}\n{out}");
+    }
 }
 
 /// CR 701.39a: the creature of least toughness, where there is one, is no

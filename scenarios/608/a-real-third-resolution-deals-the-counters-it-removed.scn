@@ -1,0 +1,56 @@
+# CR 608.2c: the third time in a turn that an ability of a real creature (Oracle id bc92f0ba) resolves, it removes all
+# its counters and deals that much damage. The two counters it had from before come off with the three it got: 5.
+scenario a-real-third-resolution-deals-the-counters-it-removed
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag counter damage activated oracle multiplayer
+def "Stand-in Shaman" oracle bc92f0ba-2cf0-453c-a0d3-98a8784fe55b
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Wurm" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p1 battlefield "Stand-in Shaman" as @ash counter +1/+1 2
+card p2 battlefield "Stand-in Bear" as @bear
+card p3 battlefield "Stand-in Wurm" as @wurm
+mana p1 {R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @ash
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @ash
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+now-counter @ash +1/+1 4
+life p1 40
+life p2 40
+
+[actions]
+p1 activate @ash
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ash graveyard
+zone @bear graveyard
+damage @wurm 5
+life p1 35
+life p2 35
+life p3 35
+life p4 35

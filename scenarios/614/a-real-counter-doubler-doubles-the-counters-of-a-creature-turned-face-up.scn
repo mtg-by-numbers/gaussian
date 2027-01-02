@@ -1,0 +1,35 @@
+# Four seats. A real creature (ca22fa33-5460-4d31-a9c8-4115d35b994c) gets four +1/+1 counters as it is turned face
+# up while its controller has a real enchantment (28fe909b-06e0-424c-9f75-c824a25f5865) that doubles those put on
+# their creatures: eight are put (CR 614.1a, 708.11).
+scenario a-real-counter-doubler-doubles-the-counters-of-a-creature-turned-face-up
+cites 614.1a
+source cr-rule 614.1a
+seats 4
+format commander
+tag faces special counters replace oracle multiplayer
+def "Card F" oracle ca22fa33-5460-4d31-a9c8-4115d35b994c
+def "Card D" oracle 28fe909b-06e0-424c-9f75-c824a25f5865
+
+[setup]
+card p1 hand "Card F" as @f
+card p1 battlefield "Card D" as @d
+mana p1 {3}{5}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @f as face-down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 play @f up
+
+[expect]
+face-up @f
+counter @f +1/+1 8
+stats @f 10 9

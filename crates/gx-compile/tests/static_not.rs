@@ -7,8 +7,8 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::statics::{StaticRow, cond, row};
-use gx_ir::change::Change;
-use gx_ir::filter::{CardType, Colour, Filter, PlayerRef, PlayerSet, Relation};
+use gx_ir::change::{Amount, Change};
+use gx_ir::filter::{CardType, Colour, ColourAmong, Filter, PlayerRef, PlayerSet, Relation};
 use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 
@@ -102,17 +102,43 @@ fn the_threshold_gates_have_their_own_codes() {
         (r.cond, r.arg),
         (cond::DEVOTION_AT_LEAST, (0b1_0000, 5 | cond::NOT))
     );
+    let r = compile(StaticCond::MostCommonColour(Colour::G)).expect("compiles");
+    assert_eq!((r.cond, r.arg), (cond::COLOURS_AMONG, (4, cond::NOT)));
+}
+
+/// CR 105.1, 303.4m, 611.3a: whether the host has the most common colour is the count's own row, and so is
+/// its negation; for a part that is not of the host, and with another test beside it, it refuses.
+#[test]
+fn a_host_is_asked_for_the_most_common_colour_by_the_count() {
+    let common = Filter::SharesColourAmong(ColourAmong::MostCommonPermanents);
+    let host = |f: Filter, attached| {
+        whole(StaticCond::HostMatches(Box::new(f)), attached).map(|r| (r.cond, r.arg))
+    };
+    let not = Filter::Not(Box::new(common.clone()));
+    let is = |not| Ok((cond::COLOURS_AMONG, (cond::OF_THE_HOST, not)));
+    assert_eq!(host(common.clone(), true), is(0));
+    assert_eq!(host(not, true), is(cond::NOT));
+    assert!(host(common.clone(), false).is_err());
+    let both = Filter::AllOf(vec![Filter::Type(CardType::Creature), common]);
+    assert!(host(both, true).is_err());
+    let share = whole(StaticCond::ShareColour(Box::new(Filter::Any)), true).unwrap();
+    assert_eq!(share.arg, (cond::SHARED_BY_ALL, 0));
 }
 
 /// The row of `c` as it is, on the host of its source with `attached`.
 fn whole(c: StaticCond, attached: bool) -> Result<StaticRow, String> {
+    says(Change::Rule(Box::new(Rule::CantAttack)), c, attached)
+}
+
+/// The row of `change` while `c`.
+fn says(change: Change, c: StaticCond, attached: bool) -> Result<StaticRow, String> {
     let s = StaticAbility {
         scope: if attached {
             Scope::Attached
         } else {
             Scope::This
         },
-        changes: vec![Change::Rule(Box::new(Rule::CantAttack))],
+        changes: vec![change],
         cond: Some(c),
     };
     row(&s, &Subtypes::default(), &mut Vec::new())
@@ -129,7 +155,7 @@ fn some_opponent(c: StaticCond) -> StaticCond {
 
 /// "An opponent controls an [X]", "you control an [X] or a [Y]" and their negations are one count
 /// of at least one, and "the host is not [X]" one test of the host (CR 611.3a, 109.4, 303.4m):
-/// the payment check knows no tree (#7770).
+/// one row is less to decide than a tree.
 #[test]
 fn a_tree_that_one_row_can_say_is_that_row() {
     let creature = || StaticCond::ControlsAtLeast(CardType::Creature, 1);
@@ -155,22 +181,36 @@ fn a_tree_that_one_row_can_say_is_that_row() {
     assert_ne!(is_not.cond_filter, is.cond_filter);
 }
 
-/// One count would say something else: two that may be of two opponents or of two kinds, both
-/// conditions at once, and a number for which no count of permanents stands. It refuses by name for
-/// as long as the payment check knows no tree (#7770), and so does a player's designation.
+/// One count would say something else: two that may be of two opponents or of two kinds, both conditions at
+/// once, and a number for which no count of permanents stands. It is a tree, and stands where a payment changes
+/// it only by what leaves the battlefield or by the life, the hand or the graveyard of an opponent (CR 601.2g,
+/// 611.3a). Where it reads those of its own player it refuses by name if a cost could read what the static gives
+/// (#7780), as a size, and stands if none does, as a ban on attacking (CR 506.1).
 #[test]
-fn a_condition_the_payment_check_does_not_know_refuses() {
+fn a_tree_of_its_players_life_or_hand_refuses_where_a_cost_could_read_it() {
     let two = || StaticCond::ControlsAtLeast(CardType::Creature, 2);
     let one = || StaticCond::ControlsAtLeast(CardType::Artifact, 1);
-    for c in [
-        some_opponent(two()),
-        some_opponent(StaticCond::HandAtLeast(1)),
-        StaticCond::Any(vec![one(), two()]),
-        StaticCond::All(vec![one(), StaticCond::LifeAtLeast(5)]),
-        StaticCond::EnduringStory,
-        StaticCond::YouAreMonarch,
+    let pump = || Change::Pump { power: Amount::Fixed(1), toughness: Amount::Fixed(1) };
+    for (c, stands) in [
+        (some_opponent(two()), true),
+        (some_opponent(StaticCond::HandAtLeast(1)), true),
+        (some_opponent(StaticCond::LifeAtLeast(5)), true),
+        (StaticCond::Any(vec![one(), two()]), true),
+        (StaticCond::All(vec![one(), StaticCond::LifeAtLeast(5)]), false),
+        (StaticCond::Any(vec![two(), StaticCond::HandAtLeast(1)]), false),
     ] {
-        let r = whole(c.clone(), false).err();
-        assert_eq!(r.as_deref(), Some("engine:static condition beside a payment"), "{c:?}");
+        let r = says(pump(), c.clone(), false).err();
+        let name = "engine:static tree changed by a payment (#7780)";
+        assert_eq!(r.as_deref(), (!stands).then_some(name), "{c:?}");
+        // What it gives another object ends as its source is given up too (CR 611.3b).
+        assert!(says(pump(), c.clone(), true).is_err(), "{c:?}");
+        let r = whole(c.clone(), false).expect("compiles");
+        assert!(r.cond == cond::COMPOUND && r.cond_tree.is_some(), "{c:?}");
+    }
+    // No payment changes a player's designation (CR 726.1).
+    for c in [StaticCond::EnduringStory, StaticCond::YouAreMonarch] {
+        for others in [false, true] {
+            assert!(says(pump(), c.clone(), others).is_ok(), "{c:?}");
+        }
     }
 }

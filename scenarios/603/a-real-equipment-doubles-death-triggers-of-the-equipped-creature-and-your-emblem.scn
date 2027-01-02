@@ -1,0 +1,63 @@
+# Four seats. A real legendary equipment (Oracle id
+# 89eb4c39-35ae-405b-8af4-779880cb11c9) grants the equipped creature a static
+# ability that makes death triggers of that creature or an emblem its
+# controller owns trigger an additional time (CR 603.2d, 114.2).
+# When p1 creates a death-trigger emblem (from Oracle id
+# b96a8ad2-3d86-459b-a34f-19c9dc07c3c4), equips a creature with a dies trigger
+# (Oracle id 05f3638f-3c66-47bb-8a82-ad173e152573), and kills that equipped
+# creature with burn, both the creature's own dies trigger and p1's emblem's
+# dies trigger pend twice (4 triggers total, not 2 or 3).
+scenario a-real-equipment-doubles-death-triggers-of-the-equipped-creature-and-your-emblem
+cites 603.2d 114.2
+source cr-rule 603.2d
+seats 4
+format commander
+tag trigger emblem equipment oracle multiplayer
+def "Stand-in Blade" oracle 89eb4c39-35ae-405b-8af4-779880cb11c9
+def "Stand-in Walker" oracle b96a8ad2-3d86-459b-a34f-19c9dc07c3c4
+def "Stand-in Scryer" oracle 05f3638f-3c66-47bb-8a82-ad173e152573
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Blade" as @eq
+card p1 battlefield "Stand-in Scryer" as @cr
+card p1 battlefield "Stand-in Walker" as @pw back-face counter loyalty 8
+card p1 battlefield "Stand-in Ridge" as @r1
+card p1 battlefield "Stand-in Ridge" as @r2
+card p1 battlefield "Stand-in Ridge" as @r3
+card p1 hand "Stand-in Bolt" as @bolt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+# Activate the planeswalker's -8 to create the death-trigger emblem.
+p1 activate @pw ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Equip the blade onto @cr ({2}).
+p1 activate @r1 ability 0
+p1 activate @r2 ability 0
+p1 activate @eq ability 0 target @cr
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Kill @cr with 3 damage: both @cr's dies trigger and p1's emblem's dies trigger double.
+p1 activate @r3 ability 0
+p1 cast @bolt target @cr
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cr graveyard
+events TriggerPend 4
+decision p1 trigger-order

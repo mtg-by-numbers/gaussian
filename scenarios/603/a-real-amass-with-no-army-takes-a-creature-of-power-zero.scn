@@ -1,0 +1,53 @@
+# A real creature (Oracle id 1f139012) enters and its controller amasses Orcs 2.
+# Cats are made in place of the Army token, so there is no Army, and they amassed all the same (CR 603.12, 701.47b).
+# The power of no Army is 0, and so is the bound (CR 107.2).
+scenario a-real-amass-with-no-army-takes-a-creature-of-power-zero
+cites 603.3d 608.2h 701.47b 107.2
+source cr-rule 603.12
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Stand-in Cats" oracle 61fbaaf2-4286-4e9a-b9cb-aa31262b596a
+def "Stand-in Grish" oracle 1f139012-fa71-4f5f-8c57-6847bff95678
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wall" oracle 19b4cf0b-e1e4-4e50-80bc-673bc6ef8bb8
+
+[setup]
+card p1 battlefield "Stand-in Cats" as @c
+card p1 hand "Stand-in Grish" as @g
+card p2 battlefield "Stand-in Bear" as @two
+card p2 battlefield "Stand-in Wall" as @zero
+mana p1 {2}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+decision p1 choose
+offered choose @zero
+not-offered choose @two
+
+[actions]
+p1 choose target @zero
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @zero p1

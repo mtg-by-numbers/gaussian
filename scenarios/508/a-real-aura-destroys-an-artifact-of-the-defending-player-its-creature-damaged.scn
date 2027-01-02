@@ -1,0 +1,60 @@
+# Four seats. A real Aura (Oracle id 2f3c66db-efc1-4571-a4db-371a3d532615) is on a creature that
+# deals combat damage to p4, its defending player: its player may destroy an artifact that p4 controls, and no
+# other (CR 506.2, 508.5, 603.2).
+scenario a-real-aura-destroys-an-artifact-of-the-defending-player-its-creature-damaged
+cites 508.5 506.2
+source cr-rule 508.5
+seats 4
+format commander
+tag oracle multiplayer combat trigger
+def "Scrap Rage" oracle 2f3c66db-efc1-4571-a4db-371a3d532615
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Signpost" oracle eaffdf95-8e20-408d-99fa-3adc9e19523d
+
+[setup]
+card p1 battlefield "Field Hound" as @c
+card p1 battlefield "Scrap Rage" as @a attached @c
+card p1 battlefield "Stand-in Signpost" as @r1
+card p2 battlefield "Stand-in Signpost" as @r2
+card p4 battlefield "Stand-in Signpost" as @r4a
+card p4 battlefield "Stand-in Signpost" as @r4b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered target @r4a
+offered target @r4b
+not-offered target @r2
+not-offered target @r1
+
+[actions]
+p1 choose @r4a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @r4a graveyard
+zone @r4b battlefield

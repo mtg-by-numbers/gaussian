@@ -1,0 +1,55 @@
+# CR 603.12, 108.3. p2 gains control of the robot, and then p1 draws two cards and puts a quest counter on it. When it leaves, its
+# owner p1 makes a tapped token for each of its two counters.
+scenario a-real-robot-given-away-draws-two-and-gets-a-counter-then-leaves-soldiers
+cites 111.2
+source cr-rule 111.2
+seats 4
+format commander
+tag trigger control draw counter token oracle multiplayer
+def "Yes Bot" oracle 16b8eab0-ccbd-4dbf-9998-82a4d85d0f77
+
+[setup]
+card p1 battlefield "Yes Bot" as @y counter quest 1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 activate @y target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @y p2
+count p1 hand 0
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 2
+count p2 hand 0
+counter @y quest 2
+
+[actions]
+p1 op DESTROY @y
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @y graveyard
+count p1 battlefield 2
+count p2 battlefield 0
+token @a "1/1 Soldier"
+tapped @a

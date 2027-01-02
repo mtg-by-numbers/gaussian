@@ -9,7 +9,7 @@
 //!   ordering (`dep::MAX`, cap 32; demand 34 L4 entries, +2 over cap, from
 //!   only 12 distinct effects: 11 records x 3 L4 parts + 1 static).
 //! - `r19-g000601106` (k=13, turn 5): `View(sbacand)` — per-permanent activated
-//!   abilities (`act_sets::MAX_ABILITIES`, cap 8; demand up to 12 on one
+//!   abilities (`act_sets::INLINE_ABILITIES`, cap 8; demand up to 12 on one
 //!   permanent — 2 own + 10 granted mana abilities, +4 over cap; four
 //!   battlefield permanents exceed cap 8 with 10..=12 abilities).
 
@@ -17,7 +17,7 @@ use std::collections::BTreeSet;
 
 use gx_bench::real::Missing;
 use gx_bench::real_cmdr::link::Pool as CardPool;
-use gx_view::act_sets::{MAX_ABILITIES, granted_abilities, own_count};
+use gx_view::act_sets::{INLINE_ABILITIES, granted_abilities, own_count};
 use gx_view::ce;
 use gx_view::ce::part::layer;
 use gx_view::chars;
@@ -127,7 +127,7 @@ fn issue_3883_view_stalls_reach_next_decision() {
         );
     }
 
-    // 3. g000601106: View(sbacand) — per-permanent activated abilities vs MAX_ABILITIES (8).
+    // 3. g000601106: View(sbacand) — per-permanent activated abilities vs INLINE_ABILITIES (8).
     {
         let r = blob::read(BLOBS[2].1).expect("r19-g000601106 reads");
         let l = blob::program(&pool, &r.ids).expect("r19-g000601106 links");
@@ -147,21 +147,21 @@ fn issue_3883_view_stalls_reach_next_decision() {
             let own = face.map_or(0, |(card, f_idx)| own_count(&l.book, card, f_idx));
             let granted: Vec<_> = granted_abilities(&l.book, &v, si).collect();
             let total = usize::from(own) + granted.len();
-            if total > usize::from(MAX_ABILITIES) {
+            if total > usize::from(INLINE_ABILITIES) {
                 let mana = granted.iter().filter(|a| a.mana).count();
                 let nonmana = granted.len() - mana;
                 println!(
                     "r19-g000601106: slot={si} own={own} granted={} (mana={mana}, nonmana={nonmana}) total={total} cap={}",
                     granted.len(),
-                    MAX_ABILITIES,
+                    INLINE_ABILITIES,
                 );
             }
             max_total = max_total.max(total);
         }
         assert!(
-            max_total > usize::from(MAX_ABILITIES),
+            max_total > usize::from(INLINE_ABILITIES),
             "expected >{} abilities on a permanent, got {max_total}",
-            MAX_ABILITIES
+            INLINE_ABILITIES
         );
     }
 }

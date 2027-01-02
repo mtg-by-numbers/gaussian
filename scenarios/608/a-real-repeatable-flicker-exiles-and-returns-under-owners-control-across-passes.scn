@@ -1,0 +1,58 @@
+scenario a-real-repeatable-flicker-exiles-and-returns-under-owners-control-across-passes
+cites 608.2h
+source cr-rule 608.2h
+# CR 608.2c, 608.2h, 400.7: a repeatable exile-and-return sorcery with X=1 runs 1 + X = 2 passes.
+# Pass 1 exiles a counter-bearing creature owned by p1 and a creature owned by p2 controlled by p1:
+# both return as new objects (counters gone; p2's creature returns under p2's control). Pass 2
+# makes a new pick (p1's creature again, now without p2's creature available) and flickers it a
+# second time, leaving it untapped and counter-free on the battlefield.
+seats 4
+format commander
+tag multiplayer oracle spell zone repeat
+def "Stand-in Flicker" oracle 8095ca78-db19-4724-a6ff-eacc85fa2274
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Field Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 hand "Stand-in Flicker" as @spell
+card p1 battlefield "Moss Bear" as @own tapped counter p1p1 2
+card p2 battlefield "Field Giant" as @borrowed controller p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {W}{2}{2}
+turn p1 main1
+priority p1
+
+[actions]
+# Cast with X = 1 ({1}{1}{2}{W} = {4}{W}): 1 + 1 = 2 passes.
+p1 cast @spell x 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Pass 1: choose both @own and @borrowed (all creatures p1 controls).
+p1 choose @own
+p1 choose @borrowed
+
+[expect]
+zone @own battlefield
+untapped @own
+counter @own p1p1 0
+zone @borrowed battlefield
+controller @borrowed p2
+decision p1 choose
+
+[actions]
+# Pass 2: @borrowed is now under p2's control; choose @own again.
+p1 choose @own
+
+[expect]
+zone @own battlefield
+controller @own p1
+untapped @own
+counter @own p1p1 0
+zone @borrowed battlefield
+controller @borrowed p2
+decision p1 priority

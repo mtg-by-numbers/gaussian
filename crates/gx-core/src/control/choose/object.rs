@@ -24,6 +24,7 @@
 //! Cost: one `pf::test` per battlefield slot when the choice is posed.
 
 use gx_prog::filter::{self as pf, FilterCx};
+use gx_prog::op::Opcode;
 use gx_prog::spell::leg;
 use gx_state::event::{EmitStore, Event};
 use gx_state::journal::{FullLog, Journal};
@@ -61,7 +62,6 @@ fn yard_seat<G: EmitStore>(g: &mut G, seat: u8) -> usize {
 /// The own zone of a from-hand or from-graveyard choice at `at`
 /// ([`kind::HAND_ZONE`], [`kind::GRAVE_ZONE`]) for `seat`: its candidates are
 /// cards there, not the permanents it controls. `None` for a permanent choice.
-/// The graveyard bit is read first: [`super::PASS_ON`] shares the hand bit.
 fn own_zone<G: EmitStore>(g: &mut G, at: usize, seat: u8) -> Option<u8> {
     let ck = byte(g, at + CKIND);
     if ck & super::kind::GRAVE_ZONE != 0 {
@@ -139,10 +139,15 @@ pub(crate) fn member<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, seat: u8,
         return marked && g.regions().slots.get(i).is_some_and(|sl| sl.zone == own);
     }
     let r = g.regions();
-    marked
-        && r.slots.get(i).is_some_and(|sl| {
-            sl.zone == zone::battlefield(r.n) && sl.status & status::PHASED_OUT == 0
-        })
+    let Some(sl) = r.slots.get(i).filter(|_| marked) else {
+        return false;
+    };
+    // Marked in the hand too: "behold a Dragon", a permanent they control or a card there (CR 701.4a).
+    if sl.zone == zone::hand(usize::from(seat)) {
+        return true;
+    }
+    sl.zone == zone::battlefield(r.n)
+        && sl.status & status::PHASED_OUT == 0
         && chars::get(v, i).is_some_and(|e| e.controller() == seat)
 }
 
@@ -191,7 +196,15 @@ fn asked<G: EmitStore>(
         super::mixed::referred(&refs).for_each(&mut note);
     } else {
         let held = zone::segment(r.order, r.zones, r.index, field);
-        held.iter().for_each(|&i| note(usize::from(i)));
+        for &i in held {
+            // CR 108.2: a copy or token off the battlefield and stack is no card.
+            if r.slots
+                .get(usize::from(i))
+                .is_some_and(|sl| !zone::no_card(sl, r.n))
+            {
+                note(usize::from(i));
+            }
+        }
     }
     ask
 }
@@ -228,18 +241,43 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let s = cx.g.regions().slots.len();
     let base = usize::from(at) + SET + set_bytes(s);
     let prog = cx.env.derive.prog;
-    // A from-hand or from-graveyard choice (`own`, the frame's zone bit)
-    // marks the chooser's own cards there (CR 608.2d, 400.3).
-    let field = if own & super::kind::GRAVE_ZONE != 0 {
-        zone::graveyard(yard_seat(cx.g, seat))
-    } else if own & super::kind::HAND_ZONE != 0 {
-        zone::hand(usize::from(seat))
-    } else {
-        zone::battlefield(cx.g.regions().n)
-    };
+    let field = field_of(cx.g, seat, own);
     // CR 120.7, 609.7a: a source of damage may be a permanent, a spell on the
     // stack or an object of the command zone.
     let sources = own & super::kind::SOURCE_ZONES != 0;
+    let fcx = choice_fcx(cx, at, f, (source, x), ctl);
+    let mut ask = asked(cx.g, sources.then_some(prog), field);
+    // CR 608.2c, 400.3: a choice among the cards a set register holds reads
+    // every graveyard, as its picks may lie in any of them.
+    if among_graveyards(own) {
+        add_graveyards(cx.g, &mut ask);
+    }
+    for (k, mut left) in ask.into_iter().enumerate() {
+        let mut word = 0u64;
+        while left != 0 {
+            let i = 64 * k + left.trailing_zeros() as usize;
+            left &= left - 1;
+            let hit = passes_slot(cx, f, &fcx, prog, i);
+            word |= u64::from(hit) << (i % 64);
+        }
+        // Only a choice of a source is read again (`mixed::again`): its marks go as well.
+        if word != 0 || sources && cx.read(base + 8 * k, 8) != 0 {
+            cx.set(base + 8 * k, 8, word)?;
+        }
+    }
+    super::departed::mark(cx, at, sources, (f, &fcx))
+}
+
+/// The filter context of the choice posed by the resolve frame at `dest`: what
+/// [`begin`] and [`posed_offers`] test each slot with.
+fn choice_fcx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    f: &pf::Filter,
+    (source, x): (u32, i16),
+    ctl: u8,
+) -> FilterCx {
+    let prog = cx.env.derive.prog;
     let attached = if f.reads_attached() {
         crate::trigger::attached_of(cx.g.regions().slots, source)
     } else {
@@ -272,52 +310,85 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     // CR 608.2h: the values the routine computed before the choice.
     crate::filter_cx::regs::fill_frame(cx, &mut fcx, f, dest);
-    let mut ask = asked(cx.g, sources.then_some(prog), field);
-    // CR 608.2c, 400.3: a choice among the cards a set register holds reads
-    // every graveyard, as its picks may lie in any of them.
-    if among_graveyards(own) {
-        add_graveyards(cx.g, &mut ask);
+    fcx
+}
+
+/// Whether slot `i` passes the choice's filter `f` under `fcx`.
+fn passes_slot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: &pf::Filter,
+    fcx: &FilterCx,
+    prog: &dyn gx_view::derive::Program,
+    i: usize,
+) -> bool {
+    let v = cx.d.view();
+    let shared = crate::filter_cx::shared::bit(f, cx.g, (&v, prog), (i, fcx)); // CR 109.3
+    let r = cx.g.regions();
+    r.slots.get(i).is_some_and(|sl| {
+        let o = ObjRef {
+            slot: i as u16,
+            incarnation: sl.incarnation,
+        };
+        chars::get(&v, i).is_some_and(|e| {
+            let mut c = chars::candidate(prog, &e, o.to_u32(), f, Some(sl));
+            if f.reads_defender() {
+                c.defender = crate::control::combat::defender_code(&r, &v, i, fcx.controller, f);
+                c.blocked_by = crate::control::combat::blocked_by_bits(&r, f, o.to_u32(), fcx, 0);
+            }
+            crate::facts::fill_turn_history(&mut c, f, &r, i);
+            crate::facts::fill_damage_pair(&mut c, f, &r, fcx, o.to_u32());
+            // CR 122.1: the count of counters on the object.
+            chars::fill_counters(&mut c, f, r.counter_spill, Some(sl));
+            let st = (&*r.slots, &*r.counter_spill);
+            chars::fill_worn(&mut c, f, (&v, prog), st, (i, fcx.controller));
+            let texts = (v.chars_spill, &*r.patches);
+            chars::fill_face(&mut c, f, (texts, prog), Some(sl), &e); // CR 702.29b, 702.51a
+            c.worn |= shared;
+            pf::test(f, &c, fcx)
+        })
+    })
+}
+
+/// Whether the pending `Choose` frame at `at` offers slot `i` by its own filter: `Some(true)` when
+/// the slot passes the filter that marked its candidates, `Some(false)` when it does not, `None`
+/// for a frame that is no plain object choice or whose filter cannot be read.
+pub(crate) fn posed_offers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    i: usize,
+) -> Result<Option<bool>, StepError> {
+    let ck = byte(cx.g, usize::from(at) + CKIND);
+    if ck & 0x0f != super::kind::OBJECT || ck & super::MIXED != 0 {
+        return Ok(None);
     }
-    for (k, mut left) in ask.into_iter().enumerate() {
-        let mut word = 0u64;
-        while left != 0 {
-            let i = 64 * k + left.trailing_zeros() as usize;
-            left &= left - 1;
-            let hit = {
-                let v = cx.d.view();
-                let r = cx.g.regions();
-                r.slots.get(i).is_some_and(|sl| {
-                    let o = ObjRef {
-                        slot: i as u16,
-                        incarnation: sl.incarnation,
-                    };
-                    chars::get(&v, i).is_some_and(|e| {
-                        let mut c = chars::candidate(prog, &e, o.to_u32(), f, Some(sl));
-                        if f.reads_defender() {
-                            c.defender =
-                                crate::control::combat::defender_code(&r, &v, i, fcx.controller, f);
-                            c.blocked_by =
-                                crate::control::combat::blocked_by_bits(&r, f, o.to_u32(), &fcx, 0);
-                        }
-                        crate::facts::fill_turn_history(&mut c, f, &r, i);
-                        crate::facts::fill_damage_pair(&mut c, f, &r, &fcx, o.to_u32());
-                        // CR 122.1: the count of counters on the object.
-                        chars::fill_counters(&mut c, f, r.counter_spill, Some(sl));
-                        let st = (&*r.slots, &*r.counter_spill);
-                        chars::fill_worn(&mut c, f, (&v, prog), st, (i, fcx.controller));
-                        chars::fill_face(&mut c, f, (v.chars_spill, prog), Some(sl), &e); // CR 702.29b, 702.51a
-                        pf::test(f, &c, &fcx)
-                    })
-                })
-            };
-            word |= u64::from(hit) << (i % 64);
-        }
-        // Only a choice of a source is read again (`mixed::again`): its marks go as well.
-        if word != 0 || sources && cx.read(base + 8 * k, 8) != 0 {
-            cx.set(base + 8 * k, 8, word)?;
-        }
+    cx.pull(ViewId::Chars)?;
+    let dest = cx.read(usize::from(at) + DEST, 2) as u16;
+    let Some(res) = cx.frame(dest).filter(|d| d.kind == FrameKind::Resolve) else {
+        return Ok(None);
+    };
+    let Some(last) = res.pc.checked_sub(1) else {
+        return Ok(None);
+    };
+    let posed = crate::exec::choice::posed_filter(cx, res, last, Opcode::ChooseObj)
+        .or_else(|| crate::exec::choice::posed_filter(cx, res, last, Opcode::ChooseHand));
+    let Some((f, source, ctl, x)) = posed else {
+        return Ok(None);
+    };
+    let fcx = choice_fcx(cx, at, &f, (source, x), ctl);
+    let prog = cx.env.derive.prog;
+    Ok(Some(passes_slot(cx, &f, &fcx, prog, i)))
+}
+
+/// The zone whose cards `seat` chooses among: a from-hand or from-graveyard choice (`own`, the
+/// frame's zone bit) marks the chooser's own cards there (CR 608.2d, 400.3).
+fn field_of<G: EmitStore>(g: &mut G, seat: u8, own: u8) -> u8 {
+    if own & super::kind::GRAVE_ZONE != 0 {
+        zone::graveyard(yard_seat(g, seat))
+    } else if own & super::kind::HAND_ZONE != 0 {
+        zone::hand(usize::from(seat))
+    } else {
+        zone::battlefield(g.regions().n)
     }
-    super::departed::mark(cx, at, sources, (f, &fcx))
 }
 
 /// The kind of cost that makes the move of `cause`, for the test that a cost asks (`activate::costs::pick::cant_give`).
@@ -338,7 +409,44 @@ pub(crate) fn cant_move<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     i: usize,
 ) -> bool {
     let owner = cx.g.regions().slots.get(i).map_or(0, |sl| sl.owner());
-    as_cost(cause).is_some_and(|k| costs::cant_give(cx, (k, 1), i, owner))
+    as_cost(cause).is_some_and(|k| costs::cant_give(cx, (k, 1), i, (owner, costs::Whose::Now)))
+}
+
+/// Takes the mark off each candidate of the frame at `at` for which `drop` returns true.
+/// When `keep_if_empty` is true and no candidate would remain, leaves the candidate list as it was.
+fn prune_candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    keep_if_empty: bool,
+    mut drop: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, usize) -> Result<bool, StepError>,
+) -> Result<(), StepError> {
+    let s = cx.g.regions().slots.len();
+    let words = s.div_ceil(64);
+    let base = usize::from(at) + SET + set_bytes(s);
+    let mut kept = [0u64; SLOT_WORDS / 2];
+    let mut any = false;
+    for (k, cell) in kept.iter_mut().take(words).enumerate() {
+        let marked = cx.read(base + 8 * k, 8);
+        let (mut left, mut word) = (marked, marked);
+        while left != 0 {
+            let bit = left.isolate_lowest_one();
+            left ^= bit;
+            if drop(cx, 64 * k + bit.trailing_zeros() as usize)? {
+                word ^= bit;
+            }
+        }
+        any |= word != 0;
+        *cell = word;
+    }
+    if keep_if_empty && !any {
+        return Ok(());
+    }
+    for (k, &word) in kept.iter().take(words).enumerate() {
+        if word != cx.read(base + 8 * k, 8) {
+            cx.set(base + 8 * k, 8, word)?;
+        }
+    }
+    Ok(())
 }
 
 /// Takes the mark off each candidate of the frame at `at` whose sacrifice, discard or exile (`cause`) can't happen
@@ -356,23 +464,70 @@ pub(crate) fn leave_out_forbidden<
     if !as_cost(cause).is_some_and(|k| costs::gives_watched(cx, k)) {
         return Ok(());
     }
-    let s = cx.g.regions().slots.len();
-    let base = usize::from(at) + SET + set_bytes(s);
-    for k in 0..s.div_ceil(64) {
-        let marked = cx.read(base + 8 * k, 8);
-        let (mut left, mut word) = (marked, marked);
-        while left != 0 {
-            let bit = left.isolate_lowest_one();
-            left ^= bit;
-            if cant_move(cx, cause, 64 * k + bit.trailing_zeros() as usize) {
-                word ^= bit;
-            }
-        }
-        if word != marked {
-            cx.set(base + 8 * k, 8, word)?;
-        }
+    prune_candidates(cx, at, false, |cx, i| Ok(cant_move(cx, cause, i)))
+}
+
+/// Takes the mark off each candidate of the frame at `at` that an effect forbids to enter the
+/// battlefield under `seat` with `flags` (CR 608.2d, 101.2, 614.17), and each Aura that could enchant
+/// nothing there, or not the host `onto` names (CR 303.4g, 303.4i). When `keep_if_empty` is
+/// true and the choice has a minimum above 0, leaving no candidate would divert cards meant for
+/// the battlefield into "the rest", so the list is kept as it was.
+pub(crate) fn leave_out_cant_enter<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    seat: u8,
+    flags: u16,
+    (keep_if_empty, onto): (bool, crate::exec::Onto),
+) -> Result<(), StepError> {
+    let keep_if_empty = keep_if_empty && byte(cx.g, usize::from(at) + super::MIN) > 0;
+    prune_candidates(cx, at, keep_if_empty, |cx, i| {
+        crate::exec::entering_barred(cx.g, cx.d, &mut cx.env.derive, (i, seat, flags), onto)
+            .map_err(|e| crate::control::act_error(e.into(), StepError::Derive))
+    })
+}
+
+/// Takes the mark off each candidate of the frame at `at` that cannot have counters of `counter_id`
+/// put on it (CR 608.2d, 101.2, 614.17b).
+pub(crate) fn leave_out_cant_counters<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    counter_id: u8,
+) -> Result<(), StepError> {
+    if gx_state::mutant::on("cant-have-counters-offered") {
+        return Ok(());
     }
-    Ok(())
+    cx.pull(ViewId::ReplIndex)?;
+    let has_cant = gx_view::repl_index::read(&*cx.d)
+        .map_err(|_| StepError::Derive)?
+        .has_cant(gx_state::event::EventKind::AddCounters);
+    if !has_cant {
+        return Ok(());
+    }
+    prune_candidates(cx, at, false, |cx, i| {
+        let Some(sl) = cx.g.regions().slots.get(i).copied() else {
+            return Ok(false);
+        };
+        let obj = ObjRef {
+            slot: i as u16,
+            incarnation: sl.incarnation,
+        }
+        .to_u32();
+        let ev = gx_state::event::Event::new(gx_state::event::EventKind::AddCounters, 0)
+            .with_a(obj)
+            .with_c(u32::from(counter_id) | (1u32 << 8));
+        crate::replace::barred(cx.g, cx.d, &mut cx.env.derive, (&ev, &[]))
+            .map_err(|e| crate::control::act_error(e.into(), StepError::Derive))
+    })
 }
 
 /// Marks slot `i` a candidate of the frame at `at`: a pick list a rule poses
@@ -424,7 +579,14 @@ pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let at = f.at as usize;
     let dest = cx.read(at + DEST, 2) as u16;
     let reg = byte(cx.g, at + REG);
-    let kind = cx.frame(dest).ok_or(StepError::BadFrame(dest))?.kind;
+    let to = cx.frame(dest).ok_or(StepError::BadFrame(dest))?;
+    let kind = to.kind;
+    // A crew, saddle or teamwork list (CR 702.122a, 702.171a, 702.194a): one batch of taps.
+    if kind == FrameKind::Activate
+        || kind == FrameKind::Cast && to.pc == crate::control::cast::stage::COSTS
+    {
+        return crate::control::activate::power::rows(cx, at);
+    }
     if kind == FrameKind::Cast {
         let (s, n) = (cx.g.regions().slots.len(), cx.g.regions().n);
         let mut rows = 0;
@@ -444,10 +606,6 @@ pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         }
         crate::control::cast::delve::paid(cx, dest, rows as u8)?;
         return Ok(rows);
-    }
-    // A crew or saddle list (CR 702.122a, 702.171a): one batch of taps.
-    if kind == FrameKind::Activate {
-        return crate::control::activate::power::rows(cx, at);
     }
     // "You may choose not to untap" (CR 502.3): one batch of what does untap.
     if kind == FrameKind::Step {

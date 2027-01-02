@@ -6,6 +6,7 @@
     python3 tools/bench/stall_repro_migrate.py --from SHA --sparse SCHEMA VERSION ROWS [--write-sparse]
     python3 tools/bench/stall_repro_migrate.py --from SHA --defending SCHEMA VERSION [--write-defending]
     python3 tools/bench/stall_repro_migrate.py --from SHA --history SCHEMA [--moved TAG VERSION] [--write-history]
+    python3 tools/bench/stall_repro_migrate.py --from SHA --routines [--write-routines]
 
 A change of the patch record (docs/hld/layouts/11-patch.toml) moves the store blob's
 schema, so `crates/gx-bench/tests/stall_repro/*.blob` no longer read. Recording again
@@ -41,10 +42,34 @@ permission changed too: 0x7F58 and 0x7F6F held its terms and 0x7FA0 a row, and n
 row and the others are free, so a file with any of the three is refused. Since the next revision (4)
 the name word of a last-known copy holds two name ids and 0x7E94 is the excess damage of the turn, so
 a file with a last-known copy or that mark is refused too. Since revision 5 nothing reads 0x7E03, the
-second mark of a card that may be cast this turn, so a file with it is refused as well. When a record changed in the same revision,
+second mark of a card that may be cast this turn, and since revision 6 nothing reads 0x7F5F, the haste of a
+suspended card's spell, so a file with either is refused as well. Revision 7 takes no mark away: what it
+adds to a last-known row or a delayed trigger needs a last-known copy. Since revision 8 nothing reads 0x7F66,
+the answer of a land that shows a card, so a file with it is refused; since revision 9 the value of 0x7F4E is a
+card's number and was 1 before, so a file with that mark is refused too. Since revision 10 a card's facts word
+says which alternative cost was paid, where it held the place of one of the card's own costs, and that the card
+was discarded this turn, which was mark 0x7E90: a file with either is refused. Since revision 11 nothing reads
+0x7C00, a rule for the rest of the game, so a file with it is refused. Since revision 12 byte 18 of the turn's frame
+counts its main phases; it stays 0 in these files, and only a trigger of a second main phase reads it. Since revision 13 the marks
+0x7E10 to 0x7E1F hold the bits of a count of uses, where they held slots, so a file with one is refused. Since revision 14 a byte of the choose frame
+names a set that was a reserve, 0 in these files, and three bits of the collect byte say what a set collects, 0 as before. Since revision 15 a
+flag of a waiting row that adds a patch says that the row carries it; no such row waits in these files. Revision 16
+gives new values to the cost plan of an activation, to the targets run and to a card's facts word; a file from before holds none of them. Revision 17
+keeps the way that a choice of costs is paid as its number in a cast's frame, 0 as before while none is announced. Revision 18
+says in the choose frame's set byte that votes are held there, in the byte of a land play the number of its permission,
+and in the link 0x7FC3 that a permanent has dealt damage; these files hold no vote and no such link. Revision 19
+gives the class byte of a restricted unit of mana the number of a row of the program, a bit of the cast frame's ability word to
+retrace, and the duration 19 to an effect that a payment ends; the replays of these files reach their stalls as before. When a record
+changed in the same revision,
 `--moved` names its section and the section's new version (revision 4: 18, the delayed triggers, 669);
 a file with a live row there is refused. The test's "Version { tag, found, want }" gives both numbers.
 Both ways the script asserts that nothing but the schema, that version and the hash moved.
+
+`--routines` is the fifth: no layout moved, but the program's routine id windows did (the activated-ability limit went
+from ten to twelve, `gx-bench/src/real/windows.rs`), so the routine numbers that the store holds name other abilities.
+It renumbers the ability of a stack object, the routine of a continuous-effect record and the ability of a waiting
+trigger, refuses a file with a live delayed trigger, trigger record, shield or last-known copy (they hold routine
+numbers too), and asserts that nothing but those numbers and the hash moved.
 
 Decoding the migrated blobs under this build, and replaying them to their recorded
 stall, is `cargo test -p gx-bench --test tests stall_repro::` itself. Exit 1 on any failure.
@@ -268,7 +293,9 @@ def check_defending(name, old, new, schema, version):
 LINKS, LINK, ATTACKS_TURN = 37, 8, 0x7E07
 # The section of last-known copies, and the mark of the excess damage of the turn.
 LAST_KNOWN, EXCESS = 10, 0x7E94
-PERMITS = (0x7F58, 0x7F6F, 0x7FA0, 0x7E03)
+PERMITS = (0x7F58, 0x7F6F, 0x7FA0, 0x7E03, 0x7F5F, 0x7F66, 0x7F4E, 0x7E90, 0x7C00, *range(0x7E10, 0x7E20))
+# The section of facts words, and the bits of one that say which alternative cost was paid.
+FACTS, ALT = 6, 0x1F
 
 
 def history(old, schema, moved=None):
@@ -283,6 +310,8 @@ def history(old, schema, moved=None):
     assert not any(k == EXCESS for _, k, _ in links), "excess damage, a mark this revision gives a meaning"
     ((_, copies),) = [(a, p) for t, _, a, p in frames(blob) if t == LAST_KNOWN]
     assert not any(copies), "a last-known copy, whose name word changed"
+    ((_, facts),) = [(a, p) for t, _, a, p in frames(blob) if t == FACTS]
+    assert not any(w & ALT for (w,) in struct.iter_unpack("<Q", facts)), "an alternative cost, whose number changed"
     marks = [v for _, k, v in links if k == ATTACKS_TURN]
     assert all(v <= 15 for v in marks), f"an attack count above 15 in {marks}"
     head, blob = bytearray(head), bytearray(blob)
@@ -310,6 +339,58 @@ def check_history(name, old, new, schema, moved=None):
     print(f"{name}: schema {schema}, {n} attack marks, none above 15, no permission, hash ok")
 
 
+# The sections that hold routine numbers, as (tag, bytes before the first row, bytes of a row, offset in it): the
+# slots' stack ability, the continuous-effect records and the waiting triggers (whose mask of 215 rows comes first).
+ROUTINES = ((5, 0, 64, 42), (24, 0, 28, 16), (PENDING, 32, ROW, 8))
+# The delayed triggers, the trigger records and the shields: rows with routine numbers that no recorded game has live.
+UNTOUCHED = (LAST_KNOWN, 18, 20, 22)
+
+
+def renumbered(r, cards):
+    """Routine `r` of the windows with ten abilities a card as it is with twelve; `cards` bounds the card row."""
+    if 0x2000 <= r < 0x2800:  # the ninth and tenth activated abilities, two ids a card, now four
+        card, i = divmod(r - 0x2000, 2)
+        new = 0x1C00 + 4 * card + i
+    elif 0x2800 <= r < 0x4800:  # the first eight activated abilities
+        card, new = (r - 0x2800) // 8, r + 0x400
+    elif 0x4800 <= r < 0x6800:  # the first eight triggers
+        card, new = (r - 0x4800) // 8, r + 0x400
+    elif 0x6800 <= r < 0x6800 + 4 * (cards + 1):  # the further triggers
+        card, new = (r - 0x6800) // 4, r + 0x400
+    else:  # spells, statics and the engine's own stay where they were
+        assert not 0x1C00 <= r < 0x2000, f"routine {r:#06x}: a static's id that the window no longer has"
+        return r
+    assert card <= cards, f"routine {r:#06x} names card {card} of {cards}"
+    return new
+
+
+def routines(old):
+    """The repro file `old` with its routine numbers in today's windows, and how many moved."""
+    head, blob = repro(old)
+    assert head + pack(blob) == old, "the file packs back to its own bytes"
+    (cards,) = struct.unpack_from("<H", old, 18)
+    found = {t: (a, p) for t, _, a, p in frames(blob)}
+    for tag in UNTOUCHED:
+        assert not any(found[tag][1]), f"a live row in section {tag}, which this does not renumber"
+    blob, n = bytearray(blob), 0
+    for tag, lead, stride, offset in ROUTINES:
+        at, payload = found[tag]
+        for i in range(lead + offset, len(payload), stride):
+            (r,) = struct.unpack_from("<H", payload, i)
+            new = renumbered(r, cards)
+            n += new != r
+            struct.pack_into("<H", blob, at + 8 + i, new)
+    blob[16:32] = fnv(fnv(BASIS, blob[:HASHED]), blob[HEADER:]).to_bytes(16, "little")
+    return head + pack(bytes(blob)), n
+
+
+def check_routines(name, old, new):
+    """Asserts that `new` is `old` with the routine numbers and the hash moved."""
+    want, n = routines(old)
+    assert new == want, "the file is the old one with those fields replaced"
+    print(f"{name}: {n} routine numbers moved, hash ok")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--from", dest="sha", default=FROM)
@@ -321,6 +402,8 @@ def main(argv=None):
     ap.add_argument("--history", type=int, metavar="SCHEMA")
     ap.add_argument("--moved", nargs=2, type=int, metavar=("TAG", "VERSION"))
     ap.add_argument("--write-history", action="store_true")
+    ap.add_argument("--routines", action="store_true")
+    ap.add_argument("--write-routines", action="store_true")
     a = ap.parse_args(argv)
     files = sorted(glob.glob(os.path.join(ROOT, DIR, "*.blob")))
     if not files:
@@ -333,6 +416,14 @@ def main(argv=None):
         with open(path, "rb") as fh:
             new = fh.read()
         try:
+            if a.routines:
+                if a.write_routines:
+                    new, _ = routines(old)
+                check_routines(os.path.basename(rel), old, new)
+                if a.write_routines:
+                    with open(path, "wb") as fh:
+                        fh.write(new)
+                continue
             if a.history:
                 if a.write_history:
                     new, _ = history(old, a.history, a.moved)

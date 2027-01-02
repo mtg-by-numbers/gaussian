@@ -1,0 +1,35 @@
+# At its controller's upkeep this creature may untap target tapped creature of an opponent; if they do, it
+# untaps (Oracle id cd444267; CR 118.12). A no leaves both tapped.
+scenario a-real-golem-sleeps-on-when-its-price-was-refused
+cites 118.12
+source cr-rule 118.12
+seats 2
+format duel
+tag choice trigger oracle
+def "Stand-in Golem" oracle cd444267-712c-450f-a349-e27faf4f4c7c
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Golem" as @golem tapped
+card p2 battlefield "Field Hound" as @theirs tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 end
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+p1 choose target @theirs
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+tapped @golem
+tapped @theirs

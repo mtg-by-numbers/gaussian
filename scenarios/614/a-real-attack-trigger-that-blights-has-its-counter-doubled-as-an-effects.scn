@@ -1,0 +1,45 @@
+# 86bd332f-ba61-49a4-ad31-de4d7e3638c6 blights 1 as it attacks. Its ability tells its controller to, so an effect puts the counter
+# (CR 701.68a), and 01546b7d-a233-4176-8843-d732074dc5b6 has twice as many put (CR 614.1a).
+scenario a-real-attack-trigger-that-blights-has-its-counter-doubled-as-an-effects
+cites 614.1a 701.68a
+source cr-rule 614.1a
+seats 4
+format commander
+tag oracle counters
+def "Card A" oracle 86bd332f-ba61-49a4-ad31-de4d7e3638c6
+def "Card B" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card C" oracle 01546b7d-a233-4176-8843-d732074dc5b6
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @b
+card p1 battlefield "Card C"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+
+[actions]
+p1 choose @b
+
+[expect]
+counter @b -1/-1 2

@@ -3,17 +3,51 @@
 //! engine side (CR 107.4e, 107.4f, 601.2b, 602.2b).
 
 use super::verbs::{Answer, Kind};
-use super::{CoreEngine, Either, Game, Layout, refused};
+use super::{CoreEngine, Counts, Either, Full, Game, Layout, ScenarioTape, refused};
 use crate::dsl::{Action, Arg, Verb};
 use crate::run::Refusal;
-use gx_core::control::{FrameKind, activate};
+use gx_core::control::{Ctx, FrameKind, activate};
 use gx_core::legal::{class, code};
 use gx_prog::spell::{FlexPip, GENERIC, Pips, leg};
 use gx_state::event::mana;
 use gx_state::zone::status;
 use gx_view::ce::part::Program;
 
+impl CoreEngine {
+    /// Whether the open choice is one a mana ability asks as it makes its mana (CR 605.3b).
+    pub fn asks_of_mana_ability(&mut self) -> bool {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.asks_of_activation().unwrap_or(false),
+            Some(Either::N4(g)) => g.asks_of_activation().unwrap_or(false),
+            Some(Either::N8(g)) => g.asks_of_activation().unwrap_or(false),
+            None => false,
+        }
+    }
+
+    /// Whether the open decision is an activation's question for its X.
+    pub fn asks_x(&mut self) -> bool {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.activate_asks_x().unwrap_or(false),
+            Some(Either::N4(g)) => g.activate_asks_x().unwrap_or(false),
+            Some(Either::N8(g)) => g.activate_asks_x().unwrap_or(false),
+            None => false,
+        }
+    }
+}
+
 impl<G: Layout> Game<G> {
+    /// Whether the open decision is asked from under an activation's frame.
+    fn asks_of_activation(&mut self) -> Result<bool, Refusal> {
+        let Some(dec) = self.pending()? else {
+            return Ok(false);
+        };
+        let r = self.g.regions();
+        let at = |f| gx_core::control::frame_at(r.frames, r.control.used, f);
+        Ok(at(dec.frame)
+            .and_then(|f| at(f.below))
+            .is_some_and(|p| p.kind == FrameKind::Activate))
+    }
+
     /// Answers the hybrid and Phyrexian symbols an `Activate` frame asks at its
     /// announce stage, before its targets (CR 107.4e, 107.4f, 602.2b, 601.2b).
     /// A symbol is paid with what floats and is not needed later
@@ -27,6 +61,27 @@ impl<G: Layout> Game<G> {
         let mut n = 0;
         let mut asked = None;
         while self.pending_kind()? == Some((FrameKind::Activate, activate::stage::ANNOUNCE)) {
+            if self.activate_asks_x()? {
+                // A symbol that asks X again (two X in one cost, CR 107.3a) takes the X
+                // the case named for this action.
+                // A special action's X is left to be answered at its own question.
+                let named = a
+                    .args
+                    .windows(2)
+                    .filter(|_| a.verb == Verb::Activate)
+                    .find_map(|w| match w {
+                        [Arg::Word(k), Arg::Int(v)] if k == "x" => u32::try_from(*v).ok(),
+                        _ => None,
+                    });
+                if let Some(v) = named
+                    && let Ok(k) =
+                        self.answer(a, Answer::of(Kind::Announce, code(class::CHOOSE, v)))
+                {
+                    n += k;
+                    continue;
+                }
+                break;
+            }
             let (cost, symbols) = asked.get_or_insert_with(|| {
                 let (cost, symbols) = self.symbols_of(a).unwrap_or_default();
                 (cost, symbols.into_iter())
@@ -66,9 +121,27 @@ impl<G: Layout> Game<G> {
         Ok(n)
     }
 
+    /// Whether the open `Activate` decision asks its activator for X (CR 107.3a,
+    /// 602.2b): X's ask is not a hybrid symbol's, and the adapter leaves it to the case.
+    fn activate_asks_x(&mut self) -> Result<bool, Refusal> {
+        let Some(dec) = self.pending()? else {
+            return Ok(false);
+        };
+        if dec.topic != gx_core::control::Topic::Announce {
+            return Ok(false);
+        }
+        self.control(|g, d, log, env| {
+            let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+            let Some(f) = cx.frame(dec.frame) else {
+                return Ok(false);
+            };
+            Ok(activate::asks_x(&mut cx, f))
+        })
+    }
+
     /// The mana cost `a` pays and its symbols in printed order: the ability
-    /// `a` names, or the morph or disguise cost of a face-down permanent it
-    /// turns up (CR 702.37e, 702.168d).
+    /// `a` names, or the morph, disguise or mana cost of a face-down permanent it
+    /// turns up (CR 702.37e, 702.168d, 701.40b).
     fn symbols_of(&mut self, a: &Action) -> Option<(Pips, Vec<FlexPip>)> {
         let Some(Arg::Handle(h)) = a.args.first() else {
             return None;
@@ -79,7 +152,13 @@ impl<G: Layout> Game<G> {
             if s.status & status::FACE_DOWN == 0 {
                 return None;
             }
-            (self.prog.morph_cost(s.card)?, self.prog.morph_flex(s.card))
+            let by_mana = (a.args.iter()).any(|w| matches!(w, Arg::Word(w) if w == "mana"));
+            let Some(c) = self.prog.morph_cost(s.card).filter(|_| !by_mana) else {
+                // CR 701.40b, 701.58b: a manifested or cloaked card's mana cost.
+                let cost = self.prog.spell(s.card, 0)?.cost;
+                return Some((cost, self.prog.flex_pips(s.card, 0).to_vec()));
+            };
+            (c, self.prog.morph_flex(s.card))
         } else {
             let index = a.args.windows(2).find_map(|w| match w {
                 [Arg::Word(k), Arg::Int(i)] if k == "ability" => u8::try_from(*i).ok(),

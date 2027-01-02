@@ -20,8 +20,6 @@ use std::any::Any;
 
 group! {
     Cr2Keywords;
-    /// Exchanging life totals exchanges nothing (CR 701.12c).
-    ExchangeLifeIgnored,
     /// Exchanging control of permanents exchanges nothing (CR 701.12b).
     ExchangeControlIgnored,
     /// Exchanging control when one permanent left the battlefield still hands
@@ -141,7 +139,6 @@ group! {
 pub const ALL: &[(M, &[&str])] = &[
     (M::EchoAskedNotRecorded, &["702.30a"]),
     (M::AuraAttachesAnywhere, &["702.5a"]),
-    (M::ExchangeLifeIgnored, &["701.12", "701.12c"]),
     (M::ExchangeControlIgnored, &["701.12b"]),
     (M::ExchangeControlPartial, &["701.12a"]),
     (M::GainsHalved, &["701.10d"]),
@@ -164,7 +161,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ClashControllerFirst, &["701.30c"]),
     (M::ClashMovesEarly, &["701.30c"]),
     (M::ProliferateOnlyOneKind, &["701.34"]),
-    (M::ProliferateUnchosenToo, &["701.34", "701.34a"]),
     (M::SupportSkipsOne, &["701.41", "701.41a"]),
     (M::SupportSkipsOne, &["701.41a"]),
     (M::ConniveCountsLand, &["701.50", "701.50a"]),
@@ -174,6 +170,16 @@ pub const ALL: &[(M, &[&str])] = &[
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    // The hook is on the stand-in's routine; a real card's is compiled.
+    (
+        M::ProliferateUnchosenToo,
+        &["701.34a"],
+        &[
+            "proliferate-adds-one-of-each-kind-to-the-chosen",
+            "proliferate-chooses-any-number-at-once",
+            "proliferate-may-choose-nothing",
+        ],
+    ),
     // The hook is on the stand-in's routine; a real card's is compiled.
     (M::AdaptAlways, &["701.46", "701.46a"], &["adapt-adds-counters-only-with-none"]),
     // The hook is on the stand-in's routine; a real card's is compiled.
@@ -484,7 +490,6 @@ fn fight_spells_before<G: Layout>(g: &mut Game<G>) -> Option<Box<dyn Any>> {
 impl Hooks for M {
     fn op<G: Layout>(self, g: &mut Game<G>, code: Opcode, regs: &[u32; 8]) -> Option<u32> {
         match self {
-            M::ExchangeLifeIgnored => (code == Opcode::ExchangeLife).then_some(1),
             M::ShuffleIgnored => (code == Opcode::Shuffle).then_some(1),
             M::FightZeroPowerDeals if code == Opcode::DealDamage && (regs[2] as i32) <= 0 => {
                 let mut r = *regs;

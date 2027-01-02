@@ -25,9 +25,9 @@ const DEFENDER: &str =
 
 #[test]
 fn a_defender_question_takes_the_named_player() {
-    assert_eq!(board(DEFENDER, "p1 choose 1", "p1 choose p3"), Outcome::Pass);
-    assert_ne!(board(DEFENDER, "p1 choose 1", "p1 choose p4"), Outcome::Pass);
-    assert_ne!(board(DEFENDER, "p1 choose 1", "p1 choose p1"), Outcome::Pass);
+    assert_eq!(board(DEFENDER, "p1 choose p3", "p1 choose p3"), Outcome::Pass);
+    assert_ne!(board(DEFENDER, "p1 choose p3", "p1 choose p4"), Outcome::Pass);
+    assert_ne!(board(DEFENDER, "p1 choose p3", "p1 choose p1"), Outcome::Pass);
 }
 
 #[test]

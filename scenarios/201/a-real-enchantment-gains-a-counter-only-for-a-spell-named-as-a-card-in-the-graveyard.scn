@@ -1,0 +1,66 @@
+# The first spell has the name of a card in its player's graveyard. The second has the name of a card in another player's
+# graveyard and of none in this one.
+scenario a-real-enchantment-gains-a-counter-only-for-a-spell-named-as-a-card-in-the-graveyard
+cites 201.2a
+source cr-rule 201.2a
+seats 4
+format commander
+tag oracle multiplayer name cast trigger counter
+def "Echo Shrine" oracle 85845b6c-abb5-4591-b987-a375972cf25b
+def "Hot Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Short End" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Echo Shrine" as @w
+card p1 graveyard "Hot Spark" as @g
+card p2 graveyard "Short End" as @h
+card p1 hand "Hot Spark" as @a
+card p1 hand "Short End" as @k
+card p2 battlefield "Plain Bear" as @b
+mana p1 {1}{B}{B}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k target @b
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @a target p2
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+stack 1
+counter @w quest 1
+life p2 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+life p2 37
+zone @b graveyard

@@ -1,0 +1,100 @@
+# CR 120.4, 120.6, 500.4, 608.2h, 615.1: in p1's turn the creature is dealt 1. In p2's turn it is dealt 1, then 1 is prevented,
+# then 5, and dies: six tokens, for this turn's damage that was dealt, more than its toughness. A copy of it made
+# before it dies was dealt none of that and leaves one token for its own 1 and 1.
+scenario a-real-creature-leaves-a-token-for-each-damage-dealt-to-it-this-turn
+cites 120.4 608.2h
+source cr-rule 120.4
+seats 4
+format commander
+tag damage this-turn token oracle multiplayer
+def "Rat Heap" oracle 3f01c327-ba50-4fc3-a930-fa1fb02e34b9
+def "Pinger" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Salve" oracle 013c42a4-d555-46c9-9d57-b50d6b59ae9e
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "White Land" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Short Burn" oracle 1ef73b3b-ab4a-494b-b969-dcde995cee34
+
+[setup]
+autopay
+card p1 battlefield "Rat Heap" as @rat
+card p1 battlefield "Pinger" as @ping1
+card p2 battlefield "Pinger" as @ping2
+card p3 battlefield "Pinger" as @ping3
+card p1 battlefield "White Land"
+card p1 hand "Salve" as @salve
+card p2 battlefield "Red Land" x 3
+card p2 hand "Short Burn" as @sear
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @ping1
+p1 choose target @rat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @rat 1
+tokens p1 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 activate @ping2
+p2 choose target @rat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @salve
+p1 choose target @rat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 activate @ping3
+p3 choose target @rat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+damage @rat 1
+tokens p1 0
+
+[actions]
+p2 cast @sear
+p2 choose target @rat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @rat graveyard
+tokens p1 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+tokens p1 6 creature

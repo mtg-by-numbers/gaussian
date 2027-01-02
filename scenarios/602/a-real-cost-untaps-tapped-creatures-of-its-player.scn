@@ -1,0 +1,44 @@
+# 36a9de4c: the first ability with one tapped creature of p1. It untaps as the cost; the one that is untapped and the
+# one of p2 can not pay, and the second ability asks for two.
+scenario a-real-cost-untaps-tapped-creatures-of-its-player
+cites 602.2b 701.26b
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Card A" oracle 36a9de4c-8073-475d-8679-e50844eef09e
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 3f3b2c10-21f8-4e13-be83-4ef3fa36e123
+
+[setup]
+card p1 battlefield "Card A" as @f
+card p1 battlefield "Card B" as @t tapped
+card p1 battlefield "Card B" as @u
+card p2 battlefield "Card B" as @o tapped
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+mana p1 {W}{W}
+turn p1 main1
+priority p1
+
+[actions]
+[expect]
+offered activate @f 0
+not-offered activate @f 1
+not-offered activate @f 2
+[actions]
+p1 activate @f ability 0
+p1 choose @t
+[expect]
+untapped @t
+tapped @o
+tapped @f
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+tokens p1 1

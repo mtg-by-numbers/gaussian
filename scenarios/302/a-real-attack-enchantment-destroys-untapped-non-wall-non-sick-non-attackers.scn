@@ -1,0 +1,55 @@
+# CR 302.6, 508.1a: four seats; p1 controls 8266dd1c. On p2's turn, p2 casts a fresh 2/2
+# in main1 and then attacks p3 with @atk, leaving @old (controlled since turn start), @wall
+# (a Wall), and @fresh (entered this turn) behind. Only @old is destroyed; @atk, @wall, and
+# @fresh all survive (2004-10-04 ruling).
+scenario a-real-attack-enchantment-destroys-untapped-non-wall-non-sick-non-attackers
+cites 302.6 508.1a
+source cr-rule 302.6
+seats 4
+format commander
+tag combat trigger destroy oracle multiplayer
+def "War Decree" oracle 8266dd1c-e262-4467-a893-6b3b5eedb427
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Vine Wall" oracle 3a7478d7-b33e-4227-8cc3-b30643624d56
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 battlefield "War Decree" as @decree
+card p2 battlefield "Field Hound" as @atk
+card p2 battlefield "Field Hound" as @old
+card p2 battlefield "Vine Wall" as @wall
+card p2 hand "Field Hound" as @fresh
+card p2 battlefield "Plain Forest" as @f1
+card p2 battlefield "Plain Forest" as @f2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1 number 4
+priority p2
+
+[actions]
+# p2 casts @fresh in main1 so @fresh was NOT controlled continuously since turn start.
+p2 cast @fresh pay @f1 pay @f2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @atk p3
+p2 attack done
+# War Decree triggers on p2 attacking.
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @old graveyard
+zone @atk battlefield
+zone @wall battlefield
+zone @fresh battlefield

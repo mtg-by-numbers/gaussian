@@ -1,0 +1,60 @@
+# Four seats. CR 605.3a: a real Planet land (Oracle id
+# df08ac72-010f-42f8-beb3-6d645c638e1e) enters tapped and has a tap mana
+# ability adding one blue mana. On the turn it enters tapped the mana ability
+# is not offered; after untapping on its controller's next turn it activates
+# without using the stack to cast a blue instant.
+scenario real-std-planet-land-blue-mana-ability-df08ac72-a1
+cites 605.3a
+source cr-rule 605.3a
+seats 4
+format commander
+tag oracle activated mana-ability land enters-tapped multiplayer
+def "Stand-in Planet" oracle df08ac72-010f-42f8-beb3-6d645c638e1e
+def "Stand-in Spark" oracle 4262a726-d1da-4bdc-ab14-73212aa83f9c
+
+[setup]
+card p1 hand "Stand-in Planet" as @land
+card p1 hand "Stand-in Spark" as @spark
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @land
+
+[expect]
+zone @land battlefield
+tapped @land
+not-offered activate @land 0
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+untapped @land
+offered activate @land 0
+
+[actions]
+p1 activate @land ability 0
+
+[expect]
+tapped @land
+count p1 stack 0
+pool p1 1
+castable @spark
+
+[actions]
+p1 cast @spark
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spark graveyard
+energy p1 2
+pool p1 0

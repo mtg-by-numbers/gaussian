@@ -1,0 +1,35 @@
+# CR 601.2f, 701.37a: 0 creature cards in p1's graveyard (4 in p2's) keep 599fc217's monstrosity at {7}{G}{G}.
+scenario act-cost-599fc217-zero-and-opponent-graveyard
+cites 601.2f 701.37a
+source cr-rule 601.2f
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle 599fc217-e0a3-45ee-b9aa-cd7f181dcdf3
+def "Plain Scorpion" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 battlefield "Cost Subject" as @src
+card p2 graveyard "Plain Scorpion" x 4
+mana p1 {7}{G}{G}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+offered activate @src 0
+
+[actions]
+p1 activate @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+counter @src +1/+1 5
+monstrous @src

@@ -43,6 +43,22 @@ group! {
     AddedUntapped,
     /// Only the first of doubled tokens enters attached (wrong, CR 614.1a, 303.4f).
     DoubledNotAttached,
+    /// Only the first of doubled Aura tokens is asked what it enchants (wrong, CR 303.4f).
+    DoubledAuraAsksNoHost,
+    /// Only the first of doubled tokens enters with its counters (wrong, CR 614.1a, 122.6).
+    DoubledWithoutCounters,
+    /// A permanent that is a copy looks for the token its replacement creates at its own card, not
+    /// at the card it copies, and creates none (wrong, CR 707.2).
+    RiderTokenOfOwnCard,
+    /// Two replacement effects are taken for one ability twice when the cards of their sources are
+    /// one card, whatever each is a copy of (wrong, CR 616.1, 707.2).
+    CopiesAlikeByOwnCard,
+    /// "The first time you would create tokens each turn" is every time (wrong, CR 614.1a).
+    FirstEveryTime,
+    /// A face-down permanent is not copied (wrong, CR 707.2, 708.2a).
+    FaceDownHostNotCopied,
+    /// A token copy of a double-faced card that is a copy has that card's own faces (wrong, CR 707.8a).
+    HostCopyFacesForgotten,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -60,6 +76,13 @@ pub const POINTS: &[(M, &str)] = &[
     (M::RepeatDropsExtra, "token-repeat-drops-extra"),
     (M::AddedUntapped, "added-token-untapped"),
     (M::DoubledNotAttached, "doubled-token-not-attached"),
+    (M::DoubledAuraAsksNoHost, "doubled-aura-token-asks-no-host"),
+    (M::DoubledWithoutCounters, "doubled-token-without-counters"),
+    (M::RiderTokenOfOwnCard, "rider-token-of-own-card"),
+    (M::CopiesAlikeByOwnCard, "copies-alike-by-own-card"),
+    (M::FirstEveryTime, "first-tokens-every-time"),
+    (M::FaceDownHostNotCopied, "face-down-host-not-copied"),
+    (M::HostCopyFacesForgotten, "host-copy-faces-forgotten"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -67,6 +90,47 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::FaceDownHostNotCopied,
+        &["708.2a"],
+        &["a-real-aura-copies-a-face-down-host-as-it-lies"],
+    ),
+    (
+        M::HostCopyFacesForgotten,
+        &["707.8a"],
+        &[
+            "a-real-aura-copies-a-double-faced-host-that-is-a-copy",
+            "a-real-double-faced-copys-token-waits-for-the-answer-to-another-aura",
+        ],
+    ),
+    (
+        M::FirstEveryTime,
+        &["614.1a", "614.4"],
+        &[
+            "a-real-aura-copies-its-host-for-the-first-tokens-of-the-turn-alone",
+            "a-real-equipment-that-came-after-the-first-tokens-waits-for-the-next-turn",
+        ],
+    ),
+    (
+        M::CopiesAlikeByOwnCard,
+        &["616.1", "707.5"],
+        &[
+            "a-real-creature-and-a-copy-of-it-that-exile-the-dying-ask-nothing",
+            "two-real-copies-of-different-creatures-that-exile-the-dying-ask-which-applies",
+        ],
+    ),
+    (
+        M::RiderTokenOfOwnCard,
+        &["614.1a", "707.5"],
+        &[
+            "a-real-copy-of-a-creature-that-adds-a-token-adds-one",
+            "a-real-copy-of-a-creature-that-creates-a-token-when-it-exiles-does-so",
+            "a-real-copy-of-a-creature-that-exiles-the-dying-makes-its-token",
+            "a-real-copy-of-a-creature-that-turns-damage-into-tokens-makes-them",
+            "a-real-copy-of-one-of-each-kind-makes-each-kind",
+            "a-real-copy-until-end-of-turn-changes-tokens-for-that-turn-alone",
+        ],
+    ),
     (
         M::RiderDropped,
         &["614.1a"],
@@ -107,7 +171,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ThatManyIsOne,
         &["614.1a"],
-        &["a-that-many-token-replacement-adds-as-many-as-the-event-makes"],
+        &[
+            "a-that-many-token-replacement-adds-as-many-as-the-event-makes",
+            "a-real-many-more-tokens-count-every-token-after-a-doubler",
+        ],
     ),
     (
         M::MayDeclinedApplies,
@@ -147,6 +214,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["614.1a"],
         &["a-real-aura-token-whose-creation-is-doubled-makes-two-attached-tokens"],
     ),
+    (
+        // This point is gx-core::replace's child-row copy, so it proves the
+        // replacement-order row (616.1), not the host-question row (303.4f,
+        // proven by TokenCopyHostNotChosen) on the Aura boards.
+        M::DoubledAuraAsksNoHost,
+        &["616.1"],
+        &["a-real-rider-chosen-before-a-doubler-makes-two-auras-and-two-foods"],
+    ),
+    (
+        M::DoubledWithoutCounters,
+        &["614.1a"],
+        &["a-real-token-that-enters-with-a-counter-is-doubled-with-it"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -164,4 +244,11 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RepeatDropsExtra, "gx-core::replace"),
     (M::AddedUntapped, "gx-core::replace"),
     (M::DoubledNotAttached, "gx-core::replace"),
+    (M::DoubledAuraAsksNoHost, "gx-core::replace"),
+    (M::DoubledWithoutCounters, "gx-core::replace"),
+    (M::RiderTokenOfOwnCard, "gx-core::replace"),
+    (M::CopiesAlikeByOwnCard, "gx-core::replace"),
+    (M::FirstEveryTime, "gx-core::replace::copy_host"),
+    (M::FaceDownHostNotCopied, "gx-core::replace::copy_host"),
+    (M::HostCopyFacesForgotten, "gx-core::replace::copy_host"),
 ];

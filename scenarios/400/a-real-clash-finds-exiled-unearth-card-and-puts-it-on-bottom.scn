@@ -1,0 +1,114 @@
+# 78304a06 (CR 400.7j, 614.6, 702.84a, 903.9b): choose target nonland permanent;
+# its owner may put it on top of their library (if they do, 2 damage); if they
+# didn't put it on top, they put it on the bottom.
+# 1) Unearthed creature (@ghoul): p2 says yes, unearth exiles it instead of top
+#    of library -> 0 damage, and "put it on the bottom" finds it in exile
+#    (public zone, CR 400.7j) and puts it on the bottom of p2's library.
+# 2) Owner says no (@bear): 0 damage, put on bottom of p2's library.
+# 3) Token: p2 says yes -> 2 damage, token ceases to exist after leaving.
+# 4) Commander (@cmd): p2 says yes and uses CR 903.9b to put it in the command
+#    zone -> 0 damage, stays in command zone.
+scenario a-real-clash-finds-exiled-unearth-card-and-puts-it-on-bottom
+cites 400.7j 702.84a 903.9b
+source cr-rule 400.7j
+seats 4
+format commander
+tag oracle replacement library unearth commander token multiplayer
+def "Stand-in Clash" oracle 78304a06-4c9a-4cdf-b67f-067d88762381
+def "Grave Ghoul" oracle be9d1346-4416-4ade-ae84-7a4121e0bd12
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Hound" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+autopay
+card p2 graveyard "Grave Ghoul" as @ghoul
+card p2 battlefield "Stand-in Bear" as @bear
+commander p2 "Stand-in Hound" battlefield as @cmd
+card p2 battlefield "Stand-in Bear" token as @tok
+card p2 battlefield "Stand-in Swamp" as @s1
+card p1 hand "Stand-in Clash" as @c1
+card p1 hand "Stand-in Clash" as @c2
+card p1 hand "Stand-in Clash" as @c3
+card p1 hand "Stand-in Clash" as @c4
+card p1 battlefield "Stand-in Island" x 8
+card p1 battlefield "Stand-in Mountain" x 8
+card p1 library "Stand-in Swamp" x 6
+card p2 library "Stand-in Swamp" as @lib1
+card p2 library "Stand-in Swamp" x 5
+card p3 library "Stand-in Swamp" x 6
+card p4 library "Stand-in Swamp" x 6
+turn p2 main1
+priority p2
+
+[actions]
+# Unearth @ghoul on p2's main1.
+p2 activate @ghoul
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+# 1) p1 casts @c1 targeting unearthed @ghoul; p2 says yes (1) -> exiled instead -> found in exile -> bottom of library, 0 dmg.
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c1 target @ghoul
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose 1
+
+[expect]
+zone @ghoul library
+life p2 40
+
+[actions]
+# 2) p1 casts @c2 targeting @bear; p2 says no (0) -> bottom of library, 0 dmg.
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c2 target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose 0
+
+[expect]
+zone @bear library
+life p2 40
+
+[actions]
+# 3) p1 casts @c3 targeting token @tok; p2 says yes (1) -> 2 dmg, token gone.
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c3 target @tok
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose 1
+
+[expect]
+life p2 38
+
+[actions]
+# 4) p1 casts @c4 targeting commander @cmd; p2 says yes (1), redirects to command zone -> 0 dmg, stays in command zone.
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c4 target @cmd
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose 1
+p2 choose @cmd
+
+[expect]
+zone @cmd command
+life p2 38

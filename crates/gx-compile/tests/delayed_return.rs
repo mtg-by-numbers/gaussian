@@ -96,7 +96,7 @@ fn a_return_of_anything_else_refuses() {
 /// expiry, held creating targets, held moved objects, and named event targets.
 #[test]
 fn generic_immediate_delayed_triggers_compile() {
-    use gx_ir::ability::{DelayedTrigger, Step, TriggerEvent};
+    use gx_ir::ability::{DelayedTrigger, Followed, Step, TriggerEvent};
     use gx_ir::effect::{Counter, Players, Target, TargetKind};
     use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Zone};
     use gx_ir::value::Value;
@@ -123,6 +123,9 @@ fn generic_immediate_delayed_triggers_compile() {
             hold,
             player: None,
             number: None,
+            first: false,
+            waits: None,
+            combat: false,
         }))
     };
     let check = |targets: Vec<Target>, effects: Vec<Effect>| -> (Vec<Opcode>, u16, u8) {
@@ -154,7 +157,7 @@ fn generic_immediate_delayed_triggers_compile() {
     let (ops, key, tgts) = check(vec![tgt.clone()], vec![exile(ObjRef::Target(0)), dt(upk_you, ret_ctr, None, Some(ObjSet::Moved(0)))]);
     assert!(ops.contains(&Opcode::MoveSet) && delayed::held_of(key) == Some(0) && tgts == 1);
 
-    let (ops, key, tgts) = check(vec![tgt], vec![dt(TriggerEvent::Leaves(Filter::Any), draw, Some(0), None)]);
+    let (ops, key, tgts) = check(vec![tgt], vec![dt(TriggerEvent::Leaves(Filter::Any), draw, Some(Followed::Target(0)), None)]);
     assert!(ops.contains(&Opcode::Link) && key == delayed::key(false, true, true) && tgts == 1);
 }
 

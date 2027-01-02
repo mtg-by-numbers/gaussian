@@ -1,0 +1,74 @@
+# 7ee394a2 deals combat damage to p2 while p1 controls two Islands and a Forest: two basic land types, so two
+# cards are revealed. p1 names p4, who separates them, and p1 takes the pile that p4 left out.
+scenario a-real-sphinx-reveals-a-card-for-each-basic-land-type
+cites 700.3 608.2h
+source cr-rule 700.3
+seats 4
+format commander
+tag combat trigger pile oracle multiplayer
+def "Card A" oracle 7ee394a2-84de-42e8-834e-6c1030be0aef
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Card D" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p1 battlefield "Card C" x 2
+card p1 battlefield "Card D"
+card p1 library "Card B" as @c1
+card p1 library "Card B" as @c2
+card p1 library "Card B" as @c3
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+life p2 35
+decision p1 priority
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 choose
+offered choose p2
+offered choose p3
+offered choose p4
+known @c1 p3
+[actions]
+p1 choose p4
+[expect]
+decision p4 choose
+offered choose @c1
+offered choose @c2
+offered choose done
+not-offered choose @c3
+[actions]
+p4 choose @c1
+p4 choose done
+[expect]
+decision p1 choose
+[actions]
+p1 choose no
+[expect]
+zone @c1 graveyard
+zone @c2 hand
+zone @c3 library

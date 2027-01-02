@@ -194,6 +194,13 @@ fn names_players(v: &Value) -> bool {
     member(v, "kind").and_then(Value::str) == Some("Player")
 }
 
+/// Whether a target spec takes its number from another spec's limit: "up to X creatures and/or
+/// creature cards" is one word, printed as two specs (CR 115.1, 601.2c).
+fn shares_a_limit(v: &Value) -> bool {
+    matches!(member(v, "constraints"), Some(Value::Arr(a))
+        if a.iter().any(|c| member(c, "SharesLimitWith").is_some()))
+}
+
 /// The target words in `v` whose number can pass eight.
 fn words(v: &Value) -> usize {
     match v {
@@ -201,6 +208,7 @@ fn words(v: &Value) -> usize {
             let own = usize::from(
                 is_spec(v)
                     && !names_players(v)
+                    && !shares_a_limit(v)
                     && member(v, "count").is_some_and(can_pass_eight),
             );
             own + m.iter().map(|(_, x)| words(x)).sum::<usize>()
@@ -291,6 +299,7 @@ fn pass() -> Option<&'static Pass> {
         );
         let mut out = BTreeMap::new();
         for l in cards.iter() {
+            st.next_judged();
             let Some((words, printed, printed_modes)) = want.get(&l.oracle_id) else {
                 continue;
             };
@@ -402,6 +411,20 @@ fn every_compiled_word_spread_to_eight_places_is_listed() {
     );
 }
 
+/// `v` as text without the number the data gives each instruction's result: a list of modes given
+/// twice, for a player who names one and for chance, differs in nothing else.
+fn as_printed(v: &Value) -> String {
+    match v {
+        Value::Obj(m) => {
+            let kept = m.iter().filter(|(k, _)| &**k != "result");
+            let kept: Vec<_> = kept.map(|(k, x)| format!("{k}:{}", as_printed(x))).collect();
+            format!("{{{}}}", kept.join(","))
+        }
+        Value::Arr(a) => format!("[{}]", a.iter().map(as_printed).collect::<String>()),
+        _ => format!("{v:?},"),
+    }
+}
+
 /// The option lists of the modal announcements in `v` whose modes are announced (CR 700.2a,
 /// 601.2b), each once: a cost branch prints one list in both of its arms. Modes the text only
 /// implies ("target spell or permanent") lower to one body with no mode choice.
@@ -412,7 +435,7 @@ fn printed_modes(v: &Value, out: &mut BTreeMap<String, usize>) {
                 member(x, "mechanism").and_then(Value::str) != Some("Implied")
             });
             if let Some(o) = modes.and_then(|x| member(x, "options")).and_then(Value::arr) {
-                out.insert(format!("{o:?}"), o.len());
+                out.insert(o.iter().map(as_printed).collect(), o.len());
             }
             m.iter().for_each(|(_, x)| printed_modes(x, out));
         }
@@ -526,4 +549,19 @@ fn a_word_can_pass_eight_by_its_count() {
     assert!(!can_pass_eight(&p(r#"{"PerPlayer":null}"#)));
     let players = r#"{"UpTo":{"kind":"CountPlayers","args":null}}"#;
     assert!(!can_pass_eight(&p(players)));
+}
+
+#[test]
+fn two_specs_of_one_limit_are_one_word() {
+    let spec = |constraints: &str| {
+        format!(
+            r#"{{"count":{{"UpTo":{{"kind":"AnnouncedX"}}}},"slot":0,"filter":null,"kind":null,"constraints":[{constraints}]}}"#
+        )
+    };
+    let two = |second: &str| {
+        let text = format!("[{},{}]", spec(""), spec(second));
+        words(&gx_front::json::parse(text.as_bytes()).expect("json"))
+    };
+    assert_eq!(two(r#"{"SharesLimitWith":0}"#), 1);
+    assert_eq!(two(""), 2);
 }

@@ -1,0 +1,95 @@
+# One ability exiles a card of an opponent's graveyard and flips its source when that graveyard is empty; one makes an opponent
+# discard and flips its source when that hand is empty (CR 710.1b, 608.2c).
+scenario a-real-last-card-of-a-graveyard-or-hand-flips-the-rogue
+cites 710.1b
+source cr-rule 710.1b
+seats 4
+format commander
+tag faces oracle multiplayer
+def "Gutter" oracle 1373fa8d-0a39-4451-a482-ce2071438dc8
+def "Picker" oracle 45c8e860-5ce5-4a1c-aebe-97ddffcb2f74
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Rock" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+
+[setup]
+card p1 battlefield "Gutter" as @g
+card p1 battlefield "Picker" as @k
+card p3 graveyard "Rock" as @r1
+card p3 graveyard "Rock" as @r2
+card p2 hand "Rock" as @h1
+card p2 hand "Rock" as @h2
+mana p1 {B}{B}{B}{B}{B}{10}
+card p4 graveyard "Bear" as @dead
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @g ability 0 target @r1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op UNTAP @g
+
+[expect]
+stats @g 2 1
+
+[actions]
+p1 activate @g ability 0 target @r2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @g 4 2
+
+[actions]
+p1 activate @k ability 0 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @h1
+p1 op UNTAP @k
+
+[expect]
+stats @k 1 1
+
+[actions]
+p1 activate @k ability 0 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @k 3 3
+colour @k B
+
+[actions]
+p1 activate @g ability 0 target @dead
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @dead battlefield
+controller @dead p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+life p2 37

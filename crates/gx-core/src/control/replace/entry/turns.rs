@@ -25,6 +25,11 @@ pub(in crate::control::replace) const fn is_turn(cursor: usize) -> bool {
     cursor == 0 || cursor & TURN != 0
 }
 
+/// Engine point (CR 101.4, wrong): the early choices of all players come first.
+pub(super) fn out_of_turn() -> bool {
+    gx_state::mutant::on("early-choice-out-of-turn")
+}
+
 /// Whether the early mark at row `mark` is one of the player whose rows begin at `cursor`; `k` rows, which
 /// `row` reads. A mark of no entering object is.
 pub(super) fn belongs<G: EmitStore>(
@@ -32,7 +37,7 @@ pub(super) fn belongs<G: EmitStore>(
     (cursor, mark, k): (usize, usize, usize),
     row: impl Fn(&mut G, usize) -> Event,
 ) -> bool {
-    if crate::replace::apnap::choices_first() {
+    if crate::replace::apnap::choices_first() || out_of_turn() {
         return true;
     }
     let mine = move_of(g, mark, &row).map(|i| {
@@ -97,4 +102,21 @@ pub(super) fn moved(step: u16, cursor: usize, (row, n): (usize, usize), rows: &R
         return cursor;
     }
     (cursor + rows.n).saturating_sub(n)
+}
+
+/// The cursor and stage of a frame at stage `step` with `cursor`, once the token its creation row `at` would
+/// have made isn't made and the row is gone: what comes behind it is not settled, so phase 1 goes on there.
+pub(super) fn unmade(step: u16, cursor: usize, at: usize) -> (u16, usize) {
+    // Engine point (CR 616.1g, wrong): the token behind it counts as settled like the one that is gone.
+    let kept = gx_state::mutant::on("unmade-token-settles-the-next");
+    match step {
+        AHEAD if is_turn(cursor) || kept => (step, cursor),
+        AHEAD | super::super::CHOOSE => (AHEAD, TURN | (at + 1)),
+        _ => (step, 0),
+    }
+}
+
+/// Whether the `AHEAD` frame with `cursor` stands behind the last of its `n` rows ([`unmade`]).
+pub(in crate::control::replace) const fn past(cursor: usize, n: usize) -> bool {
+    cursor & TURN != 0 && place(cursor) == n + 1
 }

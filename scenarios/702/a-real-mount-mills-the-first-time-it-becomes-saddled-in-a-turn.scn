@@ -1,0 +1,94 @@
+# Four seats. A real Mount (Oracle id 24bc7bd5-f262-45a2-8e94-377fef2ba5d5) becomes saddled (CR 702.171b): two
+# cards are milled, and it gets +X/+X for the creature cards then in p1's graveyard, the one that was there and
+# the one milled, not the one of p2. Saddled again in the same turn, it stays saddled and nothing triggers. The
+# bonus ends with the turn, and on p1's next turn it triggers anew.
+scenario a-real-mount-mills-the-first-time-it-becomes-saddled-in-a-turn
+cites 702.171b
+source cr-rule 702.171b
+seats 4
+format commander
+tag keyword trigger activate oracle multiplayer
+def "Digging Mount" oracle 24bc7bd5-f262-45a2-8e94-377fef2ba5d5
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Digging Mount" as @m
+card p1 battlefield "Ash Bear" as @w
+card p1 battlefield "Ash Bear" as @z
+card p1 graveyard "Ash Bear" as @y
+card p2 graveyard "Ash Bear" as @y2
+card p1 library "Ash Bear" as @l1
+card p1 library "Filler Card" as @l2
+card p1 library "Ash Bear" as @l3
+card p1 library "Ash Bear" as @l4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m
+p1 choose @w
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1
+stats @m 2 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l1 graveyard
+zone @l2 graveyard
+zone @l3 library
+stats @m 4 4
+
+[actions]
+p1 activate @m
+p1 choose @z
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+zone @l3 library
+stats @m 4 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main1
+
+[expect]
+stats @m 2 2
+
+[actions]
+p1 activate @m
+p1 choose @w
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1

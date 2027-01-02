@@ -5,7 +5,7 @@
   python3 tools/bench/refresh.py --verify     # the end checks alone, on the files as they are
 
 At the checkout's commit, with `crates/` (and the workspace's Cargo.toml, Cargo.lock and
-rust-toolchain.toml) equal to the commit's files and a fresh release build of gx-bench, it runs, in order:
+rust-toolchain.toml) equal to the commit's files and a fresh build of gx-bench (run.PROFILE), it runs, in order:
 
   1. the suite under the hardware counter where perf counts (`run.py --backend perf`), then under
      Callgrind with that run as the fallback (`run.py --fallback`); both runs pin one copy of the binary;
@@ -227,7 +227,7 @@ def main(argv=None):
     commit = R.commit()
     work = os.path.join(R.scratch(), f"refresh-{commit[:10]}")
     steps = [
-        ("build", ["cargo", "build", "--release", "-q", "-p", "gx-bench"]),
+        ("build", R.BUILD),
         ("perf", [PY, "tools/bench/run.py", "--no-build", "--backend", "perf", "--out", f"{work}/perf.json"]),
         ("callgrind", [PY, "tools/bench/run.py", "--no-build", "--backend", "callgrind", "--fallback",
                        f"{work}/perf.json", "--out", f"{work}/callgrind.json"]),
@@ -247,7 +247,7 @@ def main(argv=None):
         return 0
     if a.verify:
         if not os.path.exists(R.BIN):
-            print("refresh: FAIL: no built gx-bench to verify against (cargo build --release -p gx-bench)")
+            print(f"refresh: FAIL: no built gx-bench to verify against ({' '.join(R.BUILD)})")
             return 1
         return finish(commit, R.sha256(R.BIN), [])
     for tool in ("valgrind", "cargo"):

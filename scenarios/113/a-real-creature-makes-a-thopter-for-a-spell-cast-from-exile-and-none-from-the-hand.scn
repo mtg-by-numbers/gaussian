@@ -1,0 +1,63 @@
+# Four seats. A spell cast from the hand gives the player of a creature (65d4ebdb) nothing, and one cast from exile a
+# Thopter.
+scenario a-real-creature-makes-a-thopter-for-a-spell-cast-from-exile-and-none-from-the-hand
+cites 113.3c
+source cr-rule 113.3c
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Out" oracle 11db299a-0918-46a3-b39b-16acc3f4e281
+def "Card Thop" oracle 65d4ebdb-8757-4e5e-9411-d78597e20d57
+def "Card Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card Thop" as @c
+card p1 hand "Card Out" as @a
+card p1 library "Card Bear" as @k
+card p1 hand "Card Wood" as @g
+mana p1 {R}{1}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 play @g
+
+[expect]
+zone @k exile
+stack 0
+tokens p1 0 creature
+
+[actions]
+p1 cast @k as impulse
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+zone @k stack

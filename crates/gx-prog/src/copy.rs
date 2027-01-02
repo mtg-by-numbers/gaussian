@@ -7,17 +7,23 @@ use crate::filter::SUBTYPE_CELLS;
 pub const MAX_TEMPLATES: u16 = 0x0FFF;
 /// The patch template that marks a single-faced token (CR 707.8a): a token
 /// copy of an object that is not double-faced, whose copiable values are a
-/// double-faced card's. It never transforms or converts, and a copy of it
-/// takes the mark with the patch chain. Past [`MAX_TEMPLATES`], so it names no
-/// exception.
+/// double-faced card's (or carry a double-faced token's mark). It never
+/// transforms or converts, and a copy of it takes the mark with the patch
+/// chain. Past [`MAX_TEMPLATES`], so it names no exception.
 pub const SINGLE_FACED: u16 = 0xFFFF;
-/// The patch template that marks a token whose copiable values are a copied back face (CR 707.8a,
-/// 712.6d): a token copy of a double-faced permanent that itself copies a back face. The token has two
-/// faces, so it can turn over, but none that it is the back of: its mana value is that of the values, 0
-/// (CR 202.3b). A copy of it takes the mark with the patch chain, as for [`SINGLE_FACED`].
-pub const COPIED_BACK: u16 = 0xFFFE;
+/// The patch template that marks a double-faced token whose front and back
+/// faces both hold the same copied values (CR 707.8a, 712.6d): a token copy of
+/// a double-faced permanent that is itself a copy, entering front face up.
+/// Which face is up lives in `status::TRANSFORMED` rather than `slot.face`,
+/// and its mana value is its copied face's (never the copied card's front
+/// face, CR 202.3b). Past [`MAX_TEMPLATES`], so it names no exception.
+pub const SAME_FACES: u16 = 0xFFFE;
+/// As [`SAME_FACES`], except the token enters with its back face up
+/// (CR 707.8a, 701.27h): `ZoneMove{Create}` sets `status::TRANSFORMED` on the
+/// new battlefield permanent.
+pub const SAME_FACES_BACK: u16 = 0xFFFD;
 /// No exception's template reaches the marks.
-const _: () = assert!(MAX_TEMPLATES < COPIED_BACK);
+const _: () = assert!(MAX_TEMPLATES < SAME_FACES_BACK);
 
 /// Bit flags on [`CopyExcept::flags`].
 pub mod flag {
@@ -79,8 +85,12 @@ pub struct CopyExcept {
     pub add_keywords: u64,
     /// The other abilities added to the face's (CR 707.9a).
     pub given: [Given; GIVEN],
+    /// The routine of "when you do", for a permanent that enters as this copy (CR 603.12, 707.9e); 0 for none.
+    pub then: u16,
     /// The name id the copy has (CR 707.9b, 201.2), `0` for the copied name.
     pub name: u32,
+    /// The copy was made by its card's own embalm ability (CR 702.128a).
+    pub embalmed: bool,
 }
 
 impl CopyExcept {
@@ -95,7 +105,9 @@ impl CopyExcept {
         add_supertypes: 0,
         add_keywords: 0,
         given: [Given::None; GIVEN],
+        then: 0,
         name: 0,
+        embalmed: false,
     };
 }
 

@@ -1,0 +1,39 @@
+# A spell makes an opponent lose half their life, rounded up; kicked, by a creature tapped for it, its controller
+# gains the life lost this way. The opponent has 15 life and loses 8, and 8 is what is gained (CR 702.33d).
+scenario a-real-kicked-spell-gains-the-life-its-own-text-made-an-opponent-lose
+cites 702.33d
+source cr-rule 702.33d
+seats 4
+format commander
+tag cast life oracle multiplayer
+def "Blood Rite" oracle aa2da79c-b36c-4120-8d7d-f5571e87e45e
+def "Old Fang" oracle 1adcf587-9035-4299-a2bd-62f805fdd897
+
+[setup]
+life p1 20
+life p2 15
+life p3 20
+life p4 20
+card p1 hand "Blood Rite" as @r
+card p1 battlefield "Old Fang" as @v
+mana p1 {B}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r kick 1 target p2
+p1 choose @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 28
+life p2 7
+life p3 20
+tapped @v

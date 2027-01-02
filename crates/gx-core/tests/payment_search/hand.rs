@@ -72,9 +72,13 @@ fn empty_play<'a>(total: [u8; 8]) -> Play<'a> {
         life: 0,
         energy: 0,
         own: &[],
+        sum: None,
+        near: None,
         split: None,
         delve: 0,
+        late: true,
         help: u64::MAX,
+        most: u8::MAX,
         keep: 0,
     }
 }
@@ -718,4 +722,49 @@ fn like_one_gives_snow() {
     assert_eq!(bare, Answer::Yes);
     assert_eq!(with_plan, Answer::Yes);
     assert_eq!(rep, Some(Ok(())));
+}
+
+/// "{B}, pay 1 life: {B}" with 100 life, and a pool of one {B} of `had` that may pay for abilities. The play costs {B}.
+fn swap(had: u16, total: [u8; 8]) -> (Answer, Answer, Option<Result<(), String>>) {
+    let mut seat = Seat::NONE;
+    seat.key = 1;
+    seat.objs = 1;
+    seat.field = 0b1;
+    seat.yields = 1;
+    seat.add[0].words[0] = w_word(B, 1);
+    seat.fees = 1;
+    seat.fee[0].pips[usize::from(B)] = 1;
+    seat.rows = 1;
+    seat.row[0] = Row {
+        obj: 0,
+        add: 1,
+        fee: 1,
+        life: 1,
+        ..Row::default()
+    };
+    let mut state = State {
+        field: 0b1,
+        life: 100,
+        ..State::default()
+    };
+    assert!(state.add(mana::word(had, 1)));
+    let mut play = empty_play(total);
+    play.fees[0] = 1 << 1;
+    run_case(&seat, &state, &play, false)
+}
+
+/// Mana changed for its like, once for each life, wins nothing: the search ends with a no and not at its limit.
+#[test]
+fn mana_is_not_changed_for_its_like() {
+    let (bare, with_plan, _) = swap(plain_key(B), [0, 0, 1, 1, 0, 0, 0, 0]);
+    assert_eq!((bare, with_plan), (Answer::No, Answer::No));
+}
+
+/// The same change is made where the mana had could pay for abilities alone (CR 106.6); snow mana pays
+/// as it is.
+#[test]
+fn mana_for_abilities_is_changed_for_mana_that_pays_a_spell() {
+    let one = [0, 0, 1, 0, 0, 0, 0, 0];
+    assert_eq!(swap(restr_key(1, B, 0), one), (Answer::Yes, Answer::Yes, Some(Ok(()))));
+    assert_eq!(swap(snow_key(B), one), (Answer::Yes, Answer::Yes, Some(Ok(()))));
 }

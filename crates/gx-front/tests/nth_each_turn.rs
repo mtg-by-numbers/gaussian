@@ -160,7 +160,7 @@ fn noncreature_and_enchantment_spells_lower() {
         );
     }
     // CR 603.2: "a player's first noncreature spell each turn" is one a player; "the first
-    // noncreature spell of a turn" is one a turn, which no tally counts, and refuses.
+    // noncreature spell of a turn" is one a turn, whoever casts it.
     let all = nth(&cast(r#"{"kind":"All"}"#, noncreature), "Equal", "1");
     assert_eq!(
         ev(&all),
@@ -174,10 +174,18 @@ fn noncreature_and_enchantment_spells_lower() {
             1
         ))
     );
-    let of_a_turn = "shape:nth each turn: of all players together";
-    assert_eq!(ev(&all.replace("PerPlayer", "AllPlayers")), Err(of_a_turn.to_owned()));
+    let of_a_turn = |v: &str| ev(&v.replace("PerPlayer", "AllPlayers"));
+    match (ev(&all), of_a_turn(&all)) {
+        (Ok(TriggerEvent::NthEachTurn(x, 1)), Ok(TriggerEvent::NthOfTurn(y, 1))) => assert_eq!(x, y),
+        other => panic!("{other:?}"),
+    }
+    // One count over some of the players, or of another event, is no card's and is not built.
+    let yours = nth(&cast(you, noncreature), "Equal", "1");
+    assert_eq!(of_a_turn(&yours), Err("shape:nth of a turn".to_owned()));
+    assert_eq!(of_a_turn(&nth(DRAWS_YOU, "Equal", "1")), Err("shape:nth of a turn".to_owned()));
     // A record that does not say whose are counted is not read.
-    assert_eq!(ev(&all.replace(r#""count":"PerPlayer","#, "")), Err(of_a_turn.to_owned()));
+    let unsaid = all.replace(r#""count":"PerPlayer","#, "");
+    assert_eq!(ev(&unsaid), Err("shape:nth each turn: whose count".to_owned()));
     let ench = r#"{"args":"Enchantment","kind":"CardType"}"#;
     assert_eq!(
         ev(&nth(&cast(you, ench), "Equal", "1")),
@@ -277,8 +285,8 @@ fn an_attack_at_the_leader_is_the_defender_most_life_test() {
 }
 
 /// CR 702.105a, 508.1: the same player set in the attack event is tested once,
-/// when the attack is declared (dethrone's own shape), and so is "the least life"; on any
-/// attackers but the source it refuses.
+/// when the attack is declared (dethrone's own shape), and so is "the least life"; of any
+/// creature it is asked of the player each one attacks.
 #[test]
 fn an_attack_event_at_the_leader_is_tested_at_the_declaration() {
     let event = |attackers: &str, defenders: &str| {
@@ -295,7 +303,12 @@ fn an_attack_event_at_the_leader_is_tested_at_the_declaration() {
         ))))
     );
     let any = r#"{"args":"Creature","kind":"CardType"}"#;
-    assert!(lowered(&triggered(&event(any, &leader), "null")).is_err());
+    let (each, asked) = lowered(&triggered(&event(any, &leader), "null")).expect("lowers");
+    assert!(each.names_attacked(), "{each:?}");
+    let Some(Effect::Intervening(Cond::OnEvent(once))) = asked.first() else {
+        panic!("{asked:?}");
+    };
+    assert!(format!("{once:?}").contains("Life(EventSubject)"), "{once:?}");
     let least = leader.replace("Maximum", "Minimum");
     let (event, effects) = lowered(&triggered(&event(me, &least), "null")).expect("lowers");
     assert!(event.names_attacked(), "{event:?}");
@@ -369,7 +382,7 @@ fn a_first_batch_of_discards_each_turn_lowers() {
     let one = TriggerEvent::Discarded {
         players: PlayerSet::One(PlayerRef::You),
         cards: Filter::Any,
-        cycled: false,
+        cycled: false, by_player: false,
     };
     assert_eq!(
         ev(&discard("Player")),
@@ -435,4 +448,25 @@ fn the_first_tap_of_each_permanent_lowers() {
 fn leaving_without_dying_lowers() {
     let left = r#"{"Object":{"event":"LeavesWithoutDying","objects":{"kind":"Any"}}}"#;
     assert_eq!(ev(left), Ok(TriggerEvent::LeavesAlive(Filter::Any)));
+}
+
+/// CR 603.2, 122.6: "for the first time each turn" of one or more counters put on an object, each object's own.
+#[test]
+fn the_first_counters_on_each_permanent_lower() {
+    let first = |change: &str| {
+        format!(
+            r#"{{"FirstForObjectEachTurn":{{"Batch":{{"count":null,"including":null,"per":"Subject","event":
+            {{"Counters":{{"by":null,"change":"{change}","kind":{{"Named":"ChargeCounter"}},"objects":{{"kind":"Any"}}}}}}}}}}}}"#
+        )
+    };
+    let put = TriggerEvent::CountersPut {
+        objects: Filter::Any,
+        counter: Some(gx_front::ir::effect::Counter::Charge),
+        by: None,
+    };
+    assert_eq!(ev(&first("Put")), Ok(TriggerEvent::NthEachTurn(Box::new(put), 1)));
+    assert_eq!(
+        ev(&first("Removed")),
+        Err("EventSpec::FirstForObjectEachTurn".to_owned())
+    );
 }

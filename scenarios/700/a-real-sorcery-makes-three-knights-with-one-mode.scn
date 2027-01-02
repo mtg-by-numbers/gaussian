@@ -1,0 +1,33 @@
+# Four seats. A sorcery (ee28937b) chooses its token mode three times.
+scenario a-real-sorcery-makes-three-knights-with-one-mode
+cites 700.2d
+source cr-rule 700.2d
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Knight" oracle ee28937b-7ead-45ad-8448-35c51a09fb32
+
+[setup]
+card p1 hand "Card Knight" as @s
+mana p1 {3}{W}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 choose 0
+p1 choose 1
+p1 choose 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 3 creature
+life p1 40
+stack 0

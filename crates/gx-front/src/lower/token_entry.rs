@@ -3,23 +3,29 @@
 //!
 //! | `entry` | [`Entry`] | CR |
 //! |---|---|---|
-//! | `tapped` | `tapped`, which the creation itself holds | 614.1d |
+//! | `tapped` | `tapped`, which the token's face or the copy itself holds | 614.1d |
 //! | `states` of one `AttachedTo` | `EnterState::AttachedTo(host)` | 303.4f, 303.7 |
+//! | `states` of one `AttachedToPlayer` that names a target | `EnterState::AttachedToPlayer(player)` | 303.4f, 702.5d |
 //! | one `Attacking` naming no player | `EnterState::Attacking(None)`: each token's controller chooses | 508.4 |
 //! | one `Attacking` naming the loop's player, the event's or the source's defending player | `EnterState::Attacking(Some(p))` | 508.4, 603.2, 608.2c |
 //! | the same "or a planeswalker they control" | `EnterState::AttackingOrWalker(p)` | 508.4, 508.7 |
-//! | one `Blocking` naming a target or the creature a block names | `EnterState::Blocking(attacker)` | 509.4 |
+//! | `counters` | the creation, then one `AddCounters` over its `ObjSet::Entering` for each kind ([`with_more`]) | 122.6, 614.1c |
+//! | `states` of one `ChangesUntil` | the creation, then its `Continuous` over the same set ([`with_more`]) | 611.2e |
+//! | one `Blocking` naming a target, the creature a block names or the loop's object | `EnterState::Blocking(attacker)` | 509.4 |
 //!
-//! Refused `engine:token entry`: another controller, counters, two states, a tapped blocker, "or a
+//! Refused `engine:token entry`: another controller, two states, counters with a state or for
+//! several players or kinds of token, a tapped blocker, "or a
 //! planeswalker" with no player.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
 
 use super::filter::{obj_ref, player_ref};
+use super::lanes::m1_thisway::with;
+use super::library::arrival_counter;
 use super::{Refusal, empty, null};
 use crate::json::Value;
 use gx_ir::effect::Effect;
-use gx_ir::filter::{ObjRef, PlayerRef};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef};
 use gx_ir::tokens::{EnterState, TokensEnter};
 
 /// How the tokens of one instruction enter.
@@ -42,12 +48,68 @@ impl Entry {
 
     /// Whether the tokens are in the combat as they enter.
     pub const fn fights(self) -> bool {
-        !matches!(self.state, None | Some(EnterState::AttachedTo(_)))
+        !matches!(
+            self.state,
+            None | Some(EnterState::AttachedTo(_) | EnterState::AttachedToPlayer(_))
+        )
     }
 }
 
 fn refuse() -> Refusal {
     "engine:token entry".to_owned()
+}
+
+/// The effects of a `CreateTokens` whose tokens enter with counters, or changed for a time: the creation at
+/// index `at` of its body, then the counters of each kind and the changes on what it makes, as it enters (CR
+/// 122.6, 611.2e, 614.1c). `None` for any other operation.
+pub(super) fn with_more(op: &Value, at: usize) -> Option<Result<Vec<Effect>, Refusal>> {
+    let a = super::args(op);
+    let entry = a.get("entry")?;
+    if super::kind(op) != Some("CreateTokens") {
+        return None;
+    }
+    let of = |k: &str| entry.get(k).and_then(Value::arr).unwrap_or(&[]);
+    let until = match of("states") {
+        [s] => s.get("ChangesUntil"),
+        _ => None,
+    };
+    let list = of("counters");
+    if list.is_empty() && until.is_none() {
+        return None;
+    }
+    let since = crate::fields::mark();
+    let none = || Value::Arr(Vec::new());
+    let mut entered = with(entry, "counters", none());
+    if until.is_some() {
+        entered = with(&entered, "states", none());
+    }
+    let plain = with(a, "entry", entered);
+    Some((|| {
+        let mut out = super::tokens::effects(&plain)?;
+        crate::fields::read_rewritten(since, a, &plain);
+        if !matches!(
+            out[..],
+            [Effect::CreateTokens(_) | Effect::CreateTokenCopies(_)]
+        ) {
+            return Err(refuse());
+        }
+        let on = ObjSet::Entering(u8::try_from(at).map_err(|_| refuse())?);
+        for one in list {
+            let one = with(entry, "counters", Value::Arr(vec![one.clone()]));
+            let (counter, count) = arrival_counter(&one)?.ok_or_else(refuse)?;
+            out.push(Effect::AddCounters {
+                on: on.clone(),
+                counter,
+                count,
+            });
+        }
+        if let Some(x) = until {
+            let what = |k: &str| x.get(k).unwrap_or(&Value::Null);
+            let changes = super::lanes::arrive_changes::changes_for;
+            out.extend(changes(what("changes"), what("duration"), at)?);
+        }
+        Ok(out)
+    })())
 }
 
 /// The `entry` of `a`, the arguments of a `CreateTokens`.
@@ -72,6 +134,10 @@ pub(super) fn read(a: &Value) -> Result<Entry, Refusal> {
 fn state(s: &Value) -> Result<EnterState, Refusal> {
     match s.obj() {
         Some([(k, h)]) if k == "AttachedTo" => obj_ref(h).map(EnterState::AttachedTo),
+        Some([(k, p)]) if k == "AttachedToPlayer" => match player_ref(p)? {
+            p @ PlayerRef::Target(_) => Ok(EnterState::AttachedToPlayer(p)),
+            _ => Err(refuse()),
+        },
         Some([(k, x)]) if k == "Attacking" && x.obj().is_some() => {
             Ok(match defender_or_walker(x)? {
                 (Some(p), true) => EnterState::AttackingOrWalker(p),
@@ -79,7 +145,9 @@ fn state(s: &Value) -> Result<EnterState, Refusal> {
             })
         }
         Some([(k, x)]) if k == "Blocking" => match obj_ref(x)? {
-            o @ (ObjRef::Target(_) | ObjRef::EventSubject) => Ok(EnterState::Blocking(o)),
+            o @ (ObjRef::Target(_) | ObjRef::EventSubject | ObjRef::Bound(_)) => {
+                Ok(EnterState::Blocking(o))
+            }
             _ => Err(refuse()),
         },
         _ => Err(refuse()),
@@ -107,14 +175,6 @@ pub(super) fn defender_or_walker(s: &Value) -> Result<(Option<PlayerRef>, bool),
         p @ (PlayerRef::Bound(_)
         | PlayerRef::EventSubject
         | PlayerRef::DefendingPlayerOf(ObjRef::Source)) => Ok((Some(p), walker)),
-        _ => Err(refuse()),
-    }
-}
-
-/// [`defender_or_walker`] for a lowering that has no "or a planeswalker" form.
-pub(super) fn defender(s: &Value) -> Result<Option<PlayerRef>, Refusal> {
-    match defender_or_walker(s)? {
-        (at, false) => Ok(at),
         _ => Err(refuse()),
     }
 }

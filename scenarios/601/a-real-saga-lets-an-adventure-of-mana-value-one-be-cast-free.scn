@@ -1,0 +1,53 @@
+# The same offer (Oracle id 0eff910a), taken for the Adventure of mana value 1 (CR 716.3a): it makes a token and its
+# card is exiled. The creature it is on, of mana value 3, can't be the spell.
+scenario a-real-saga-lets-an-adventure-of-mana-value-one-be-cast-free
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag saga cast adventure oracle multiplayer
+def "Stand-in Path" oracle 0eff910a-712d-4652-8b3b-9eddf63eb891
+def "Blade One" oracle 0edc8ad3-2920-4b25-8a86-98ce216111d1
+def "Burn Freeze" oracle ae92942b-919c-4ea9-b693-85fcef765d5a
+def "Rose Beast" oracle 7e84aff5-2cb6-4214-befd-3d2de31229e5
+
+[setup]
+card p1 hand "Stand-in Path" as @s
+card p1 hand "Burn Freeze" as @f
+card p1 hand "Rose Beast" as @e
+card p2 battlefield "Blade One" as @x
+mana p1 {1}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @f
+offered choose @e
+
+[actions]
+p1 choose @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @e exile
+count p1 battlefield 2
+pool p1 0

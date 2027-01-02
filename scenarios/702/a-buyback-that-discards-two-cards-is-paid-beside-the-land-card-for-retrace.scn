@@ -1,0 +1,57 @@
+# A buyback that discards two cards is offered to a spell cast with retrace with a third card in hand, a land card, to
+# discard for that (CR 118.3, 601.2b, 702.81a).
+scenario a-buyback-that-discards-two-cards-is-paid-beside-the-land-card-for-retrace
+cites 702.27a 702.81a
+source cr-rule 702.27a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Dryad of Two Roads" oracle 108ae90a-50fa-4cfd-b751-d630e41425fe
+def "Bought Answer" oracle 53cbc12d-e182-4cde-8967-9b2664daa817
+def "Low Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Dryad of Two Roads" as @w counter loyalty 7
+card p1 hand "Low Marsh" as @l1
+card p1 hand "Filler Card" as @c1
+card p1 hand "Filler Card" as @c2
+card p1 battlefield "Low Marsh" x 10
+card p1 library "Filler Card" as @f
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10 11 12
+card p1 graveyard "Bought Answer" as @a
+autopay
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @a as retrace
+p1 choose 1
+
+[expect]
+offered choose @l1
+not-offered choose @c1
+
+[actions]
+p1 choose @l1
+p1 choose @c1
+p1 choose @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @f
+
+[expect]
+zone @a hand
+zone @f hand
+zone @l1 graveyard
+zone @c2 graveyard

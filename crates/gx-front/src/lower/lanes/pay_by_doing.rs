@@ -72,13 +72,11 @@
 
 use super::Hooks;
 use crate::json::Value;
-use super::m1_thisway::{EFFECT, mover, with};
+use super::m1_thisway::{EFFECT, with};
+use crate::lower::results::mover;
 use crate::lower::ability::instructions;
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::{Refusal, args, field, holds, is_you, kind, one_you, shape};
 use gx_ir::effect::Effect;
-
-/// None here: the kinds it reads are in `lower::kinds::LOWERED`.
-pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks: none (`pair` is called from `ability::instructions`).
 pub const HOOKS: Hooks = Hooks::NONE;
@@ -96,6 +94,7 @@ const ACTIONS: &[&str] = &[
     "Move",
     "Discard",
     "Attach",
+    "AttachChosen",
     "ChooseValue",
     "Keyword",
     "Reveal",
@@ -108,19 +107,6 @@ const OBJECTS: &[&str] = &["Selected", "Observed", "Recorded", "EventSubject"];
 /// (damage, continuous effects, token copies; CR 603.2, 608.2h).
 const OBJECTS_NO_EV: &[&str] = &["Selected", "Observed", "Recorded"];
 
-pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
-
-/// Whether `v` holds a node of kind `k` anywhere.
-pub(super) fn holds(v: &Value, k: &str) -> bool {
-    match v {
-        Value::Arr(xs) => xs.iter().any(|x| holds(x, k)),
-        Value::Obj(m) => kind(v) == Some(k) || m.iter().any(|(_, x)| holds(x, k)),
-        _ => false,
-    }
-}
-
 /// An object node from its members.
 fn o(members: Vec<(&str, Value)>) -> Value {
     Value::Obj(members.into_iter().map(|(k, v)| (k.into(), v)).collect())
@@ -132,17 +118,8 @@ fn node(k: &str, a: Value) -> Value {
     o(if a.is_null() { vec![kv] } else { vec![kv, ("args", a)] })
 }
 
-pub(super) fn instrs(b: &Value) -> &[Value] {
+pub(in crate::lower) fn instrs(b: &Value) -> &[Value] {
     field(b, "instructions").arr().unwrap_or(&[])
-}
-
-pub(super) fn is_you(v: &Value) -> bool {
-    kind(v) == Some("AbilityController")
-}
-
-/// Whether `v` is the one player, the ability's controller.
-fn one_you(v: &Value) -> bool {
-    kind(v) == Some("One") && is_you(args(v))
 }
 
 /// What the lane read: the action's instructions, what follows "if you do" and
@@ -170,8 +147,8 @@ fn holds_other(v: &Value, ks: &[&str], pick: Option<&Value>) -> bool {
     }
 }
 
-/// The two instructions of a pick of cards from `who`'s hand and the move of
-/// what was picked to a library (CR 608.2d, 400.3).
+/// The two instructions of a pick of cards from `who`'s hand or graveyard and the move of
+/// what was picked (CR 608.2d, 400.3).
 fn hand_pick_by(body: &[Value], who: &Value) -> bool {
     let [pick, put] = body else { return false };
     if kind(pick) != Some("Effect") || kind(put) != Some("Effect") {
@@ -180,15 +157,15 @@ fn hand_pick_by(body: &[Value], who: &Value) -> bool {
     let (p, m) = (field(args(pick), "operation"), field(args(put), "operation"));
     let a = args(p);
     let result = field(args(pick), "result");
-    let hand = field(a, "objects");
-    let own_hand = kind(hand) == Some("Zone")
-        && field(field(field(args(hand), "scope"), "Players"), "zone").str() == Some("Hand")
-        && kind(field(field(field(args(hand), "scope"), "Players"), "players")) == Some("One")
-        && args(field(field(field(args(hand), "scope"), "Players"), "players")) == who;
+    let from = field(a, "objects");
+    let own = kind(from) == Some("Zone")
+        && matches!(field(field(field(args(from), "scope"), "Players"), "zone").str(), Some("Hand" | "Graveyard"))
+        && kind(field(field(field(args(from), "scope"), "Players"), "players")) == Some("One")
+        && args(field(field(field(args(from), "scope"), "Players"), "players")) == who;
     kind(p) == Some("ChooseObjects")
         && field(a, "player") == who
-        && super::pick_read::unconstrained(a)
-        && own_hand
+        && crate::lower::picks::unconstrained(a)
+        && own
         && matches!(result, Value::Int(n) if *n != i64::from(u32::MAX))
         && kind(m) == Some("Move")
         && args(field(args(m), "objects")) == result
@@ -200,6 +177,16 @@ fn hand_pick_by(body: &[Value], who: &Value) -> bool {
 /// move of what was picked: "put a card from your hand on the library".
 fn hand_pick(body: &[Value]) -> bool {
     hand_pick_by(body, &node("AbilityController", Value::Null))
+}
+
+/// [`hand_pick`] of one card that `lower` says as one pick list with an else arm: a card put onto
+/// the battlefield, or one put elsewhere with nothing that follows a yes (`alone`).
+fn one_hand_pick(body: &[Value], alone: bool) -> bool {
+    let [pick, put] = body else { return false };
+    let count = field(field(args(field(args(pick), "operation")), "count"), "AsManyAsCan");
+    let to = field(args(field(args(put), "operation")), "destination");
+    let one = kind(count) == Some("Constant") && args(count).int() == Some(1);
+    one && hand_pick(body) && (alone || to.get("Battlefield").is_some())
 }
 
 /// The two instructions of choosing any number of cards from the controller's
@@ -219,7 +206,7 @@ fn hand_discard_pick(body: &[Value]) -> bool {
     kind(p) == Some("ChooseObjects")
         && is_you(field(a, "player"))
         && field(a, "count").str() == Some("AnyNumber")
-        && super::pick_read::unconstrained(a)
+        && crate::lower::picks::unconstrained(a)
         && own_hand
         && matches!(result, Value::Int(n) if *n != i64::from(u32::MAX))
         && kind(d) == Some("DiscardObjects")
@@ -232,7 +219,7 @@ fn hand_discard_pick(body: &[Value]) -> bool {
 /// via `Result` and not `Selected` (CR 608.2c, 608.2d).
 fn battlefield_pick(body: &[Value]) -> Option<i64> {
     let [one] = body else { return None };
-    let r = super::pick_read::pick_id(one)?;
+    let r = crate::lower::picks::pick_id(one)?;
     let a = args(field(args(one), "operation"));
     is_you(field(a, "player")).then_some(r)
 }
@@ -258,7 +245,7 @@ fn milled_pick(body: &[Value]) -> bool {
     kind(p) == Some("ChooseObjects")
         && is_you(field(a, "player"))
         && milled
-        && super::pick_read::unconstrained(a)
+        && crate::lower::picks::unconstrained(a)
         && matches!(result, Value::Int(n) if *n != i64::from(u32::MAX))
         && kind(m) == Some("Move")
         && kind(field(args(m), "objects")) == Some("Selected")
@@ -500,8 +487,8 @@ fn matched(ins: &[Value], at: usize) -> Option<Plan<'_>> {
     // read its `Result` (never `Selected`) and has no else arm (CR 608.2d).
     if let Some(r) = battlefield_pick(&action)
         && (!declined.is_empty()
-            || !then.iter().any(|i| super::pick_read::reads(i, r, "Result"))
-            || then.iter().any(|i| super::pick_read::reads(i, r, "Selected")))
+            || !then.iter().any(|i| crate::lower::picks::reads(i, r, "Result"))
+            || then.iter().any(|i| crate::lower::picks::reads(i, r, "Selected")))
     {
         return None;
     }
@@ -512,11 +499,14 @@ fn matched(ins: &[Value], at: usize) -> Option<Plan<'_>> {
     let other_hand = payer
         .as_ref()
         .is_some_and(|p| hand_pick_by(&action, p) && then.is_empty());
+    // One card of your own is one pick list, whose empty answer is the no.
+    let one_card = payer.is_none() && one_hand_pick(&action, then.is_empty());
     if !declined.is_empty()
         && ((payer.is_none()
             && (action.iter().any(|i| holds(i, "Discard") || holds(i, "DiscardObjects"))))
             || (!milled_pick(&action)
                 && !other_hand
+                && !one_card
                 && action.iter().any(|i| holds(i, "ChooseObjects"))))
     {
         return None;
@@ -532,7 +522,7 @@ fn matched(ins: &[Value], at: usize) -> Option<Plan<'_>> {
         .then_some(Plan { action, payer, then, declined })
 }
 
-/// `v` with each `Transition` of the discard `result` marked as the effect
+/// `v` with each `Before` `Transition` of the discard `result` marked as the effect
 /// `idx`'s move (CR 608.2c, 701.9a): the "may" is that effect, and the discard
 /// inside it records its cards under the "may"'s index.
 fn marked(v: &Value, result: &Value, idx: i64) -> Value {
@@ -540,7 +530,8 @@ fn marked(v: &Value, result: &Value, idx: i64) -> Value {
         Value::Arr(xs) => Value::Arr(xs.iter().map(|x| marked(x, result, idx)).collect()),
         Value::Obj(m) => {
             let inner = Value::Obj(m.iter().map(|(k, x)| (k.clone(), marked(x, result, idx))).collect());
-            if kind(v) == Some("Transition") && args(v).get("result") == Some(result) && v.get(EFFECT).is_none() {
+            let before = kind(v) == Some("Transition") && crate::lower::before(args(v)) == Some(true);
+            if before && args(v).get("result") == Some(result) && v.get(EFFECT).is_none() {
                 with(&inner, EFFECT, Value::Int(idx))
             } else {
                 inner
@@ -734,6 +725,11 @@ fn lower_gain_control(
 /// The effects of the pair at `at` in `ins` and the instructions it took, or
 /// `None` for any other shape (`ability::instructions`).
 pub fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
+    read(ins, at).or_else(|| crate::lower::pay::act(ins, at).map(|res| (2, res)))
+}
+
+/// [`pair`] of the actions this lane reads as they stand.
+fn read(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
     if let Some((body, declined)) = milled_mandatory_pair(ins, at) {
         return Some((2, lower_milled_mandatory(ins, at, body, declined)));
     }

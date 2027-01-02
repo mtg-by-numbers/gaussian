@@ -150,11 +150,11 @@ pub(in crate::control::activate) fn judge<
     bar: &Bar,
     (total, admit): (&WidePips, u128),
 ) -> Result<(u64, u64), StepError> {
-    let (prog, mut out) = (cx.env.derive.prog, (0u64, 0u64));
+    let mut out = (0u64, 0u64);
     while mask != 0 {
         let first = mask.trailing_zeros() as u8;
         mask &= mask - 1;
-        let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, slot, first) else {
+        let Some((ab, _)) = plain::ability_in(cx, at, slot, first) else {
             break;
         };
         // The abilities of one cost (one a colour) are judged by the same walks.
@@ -163,7 +163,7 @@ pub(in crate::control::activate) fn judge<
         while left != 0 {
             let i = left.trailing_zeros() as u8;
             left &= left - 1;
-            let peer = plain::ability_in(&*cx.d, prog, at, slot, i);
+            let peer = plain::ability_in(cx, at, slot, i);
             let same = |b: &Ability<'_>| b.costs == ab.costs && b.tap == ab.tap;
             group |= u64::from(peer.is_some_and(|(b, _)| same(&b))) << i;
         }
@@ -314,7 +314,7 @@ fn unsure<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         while want != 0 && own != Some(s) {
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
-            short |= plain::ability_in(&*cx.d, prog, at, s, i).is_some_and(|(ab, _)| {
+            short |= plain::ability_in(cx, at, s, i).is_some_and(|(ab, _)| {
                 let two = ab
                     .costs
                     .iter()
@@ -335,13 +335,11 @@ pub(super) fn made_by<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     (slot, at, mut group): (u16, Option<(u16, u8)>, u64),
     priced: bool,
 ) -> Result<([Made; PEERS], usize), StepError> {
-    let (mut out, mut m, prog) = ([Made::NONE; PEERS], 0usize, cx.env.derive.prog);
+    let (mut out, mut m) = ([Made::NONE; PEERS], 0usize);
     while group != 0 {
         let i = group.trailing_zeros() as u8;
         group &= group - 1;
-        let (Some((ab, _)), Some(e)) =
-            (plain::ability_in(&*cx.d, prog, at, slot, i), out.get_mut(m))
-        else {
+        let (Some((ab, _)), Some(e)) = (plain::ability_in(cx, at, slot, i), out.get_mut(m)) else {
             break;
         };
         *e = made_of(cx, (seat, slot), (1u64 << i, &ab), priced)?;

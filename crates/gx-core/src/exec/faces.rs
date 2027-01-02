@@ -6,24 +6,27 @@
 //! Cost: these ops run only when a routine names them; a game without
 //! tokens or faces never enters this module.
 
+use crate::control::cast::noted;
+use crate::marks::link::{ACT_TALLY_OF, LINK_ORIGIN};
 use crate::trigger::repl_reflex::card_operand;
-use gx_prog::copy::{COPIED_BACK, SINGLE_FACED};
-use gx_prog::filter;
+use gx_prog::copy::{SAME_FACES, SAME_FACES_BACK, SINGLE_FACED};
 use gx_prog::op::{Arg, Ctx, Instr, Opcode};
 use gx_state::event::emit::patch::{PatchBody, patch_body_to_words, patch_row};
+use gx_state::event::emit::pile::{comp_card, pile_comp};
 use gx_state::event::emit::{CREATE_PATCH, CREATE_TOKEN, PATCH_WORDS, enter_face};
 use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE};
 use gx_state::free_scan;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
-use gx_view::ce::part::{Face, copy_val, layout};
-use gx_view::chars;
+use gx_view::ce::part::{Face, copy_val};
 use gx_view::derive::{Buffer, Source};
 
 pub(crate) mod door;
+pub(crate) mod mark;
 mod size;
-mod turn;
+pub(crate) mod turn;
+use super::copy_original::CopyOriginal;
 use super::{Exec, ExecError, Routine, derive_err, live, live_existing};
 use size::token_size;
 
@@ -63,6 +66,9 @@ fn face_of(card: u16) -> u16 {
 /// asks for new targets (CR 707.10c). Low bits hold `slot + 1` (0 is none;
 /// slots fit `u16`).
 pub(super) const COPY_HAS_TARGETS: u32 = 1 << 31;
+
+/// Beside it from this bit on, three bits: how many seats after the copy's controller the original's sits.
+const COPY_SHIFT_AT: u32 = 24;
 
 /// [`Exec::aux`] while `CHANGE_TARGETS` waits for the `Cast` frame that poses
 /// the new targets: the run comes back to the same op, which then goes on.
@@ -132,7 +138,7 @@ impl Exec<'_> {
             d,
             log,
             dst,
-            (copy_val::pack(card, 0, 0), seat, tapped, size),
+            (copy_val::pack(card, 0, 0), seat, tapped, size, false),
             pc,
         )
     }
@@ -175,14 +181,24 @@ impl Exec<'_> {
                 self.turn_face_up(g, si, pc)
             }
             Opcode::SetFace => {
+                let probe = gx_prog::op::face_can::dest(Self::imm(c));
                 let Some(si) = self
                     .val(routine, a, pc, op)?
                     .and_then(|v| live_existing(g, v))
                 else {
+                    if let Some(dst) = probe {
+                        self.set(Arg::Reg(dst), 0);
+                    }
                     return Ok(());
                 };
-                // 02 `SET_FACE`: `b` the face-change code, `c` the face (F12).
-                self.set_face(g, &d.view(), si, (b, c), pc)
+                // 02 `SET_FACE`: `b` the face-change code, `c` a door's face (F12) or a
+                // `face_can` probe. What the permanent copies is read, also when nothing has
+                // read it since a load.
+                let derive = &mut self.work.derive;
+                derive
+                    .pull(&*g, d, gx_view::derive::ViewId::Chars)
+                    .map_err(derive_err(pc))?;
+                self.set_face(g, d, si, (b, c), pc)
             }
             _ => Err(ExecError::Unsupported(op)),
         }
@@ -221,17 +237,21 @@ impl Exec<'_> {
             self.kill(a);
             return Ok(());
         };
-        let (v, value) = if let Some(si) = live(g, src) {
+        let (template, embalmed) = embalm_template(self.work.derive.prog, template);
+        let (v, mark) = if let Some(si) = self.here(g, src) {
             self.work
                 .derive
                 .pull(&*g, d, gx_view::derive::ViewId::Chars)
                 .map_err(derive_err(pc))?;
-            gx_view::chars::get(&d.view(), si)
-                .map(|e| (door::copy(self.work.derive.prog, e.copy), e.mana_value))
-                .map(|(v, m)| (copied_mutants(v), m))
-                .ok_or(ExecError::Operand { pc, op })?
+            let view = d.view();
+            let e = gx_view::chars::get(&view, si).ok_or(ExecError::Operand { pc, op })?;
+            let prog = self.work.derive.prog;
+            let made = mark::face_mark(prog, g.regions().patches, &e);
+            (copied_mutants(door::copy(prog, e.copy)), made)
         } else if let Some(e) = crate::act::held_lki(g, self.group, src) {
-            (e.copy, e.mana_value)
+            let prog = self.work.derive.prog;
+            let made = mark::face_mark(prog, g.regions().patches, &e);
+            (door::copy(prog, e.copy), made)
         } else if gx_state::mutant::on("gone-token-copy-made") {
             // Engine point (CR 111.12): wrong, a copy of an object that no
             // longer exists is made from the card its slot last held.
@@ -267,8 +287,27 @@ impl Exec<'_> {
             self.kill(a);
             return Ok(());
         }
+        if crate::act::entering::own::entries_clash(self.work.derive.prog, g.regions().patches, v) {
+            return Err(ExecError::Staging(pc));
+        }
+        let v = self.layer_copy_templates(g, v, [template, mark], pc)?;
+        if !self.open {
+            self.arrival_no_abilities = self.arrival_removes_abilities(g, routine);
+        }
+        self.create_token::<J, L, G>(g, d, log, a, (v, seat, tapped, None, embalmed), pc)
+    }
+
+    /// Stages each copy-exception template over `v` in turn (CR 707.9b).
+    fn layer_copy_templates<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        v: u32,
+        templates: [u16; 2],
+        pc: u16,
+    ) -> Result<u32, ExecError> {
+        let (card, face) = (copy_val::card(v), copy_val::face(v));
         let mut v = v;
-        for template in [template, self.face_mark(g, src, (v, value))] {
+        for template in templates {
             if template == 0 {
                 continue;
             }
@@ -280,54 +319,7 @@ impl Exec<'_> {
             let patch = self.stage_patch(g, &body, pc)?;
             v = copy_val::pack(card, face, patch);
         }
-        if !self.open {
-            self.arrival_no_abilities = self.arrival_removes_abilities(g, routine);
-        }
-        self.create_token::<J, L, G>(g, d, log, a, (v, seat, tapped, None), pc)
-    }
-
-    /// The mark of a token copy of object `src`, which has copiable values `v` of a double-faced card
-    /// and the mana value `value`: [`SINGLE_FACED`] when a single-faced card represents `src`
-    /// (CR 707.8a), [`COPIED_BACK`] when `src` is double-faced itself but copies a back face, so that
-    /// its mana value is not that of the copied card's front face (CR 202.3b, 712.6d), else `0`; also
-    /// `0` when `v` has a mark already, which the token takes with its chain.
-    fn face_mark<G: EmitStore + ?Sized>(&self, g: &mut G, src: u32, (v, value): (u32, u8)) -> u16 {
-        let prog = self.work.derive.prog;
-        let double = |c| matches!(prog.layout(c), layout::TRANSFORMING | layout::MODAL);
-        let patches = g.regions().patches;
-        if !double(copy_val::card(v)) || chars::marked_frontless(patches, copy_val::patch(v)) {
-            return 0;
-        }
-        let front = (copy_val::face(v) != 0).then(|| chars::own_mana_value(prog, patches, v));
-        match self.representing_card(g, src) {
-            Some(c) if !double(c) => SINGLE_FACED,
-            _ if front.is_some_and(|m| m != value)
-                && !gx_state::mutant::on("copied-back-token-has-front-cost") =>
-            {
-                COPIED_BACK
-            }
-            _ => 0,
-        }
-    }
-
-    /// The card that represents, or represented, object `src`. While its slot
-    /// stands for `src` that is the slot's card. Once `src` is gone, a card
-    /// is still in its slot; a token's slot is freed when it ceases to exist
-    /// and `alloc_slot` hands out the lowest free one again, and its held LKI
-    /// does not say which card it was: `None`.
-    fn representing_card<G: EmitStore + ?Sized>(&self, g: &mut G, src: u32) -> Option<u16> {
-        let o = ObjRef::from_u32(src);
-        let si = usize::from(o.slot);
-        if live(g, src).is_none() {
-            let e = crate::act::held_lki(g, self.group, src)?;
-            if gx_view::chars::status(&e) >> filter::status::TOKEN & 1 != 0 {
-                return None;
-            }
-        }
-        let s = *g.regions().slots.get(si)?;
-        let made = status::TOKEN | status::COPY;
-        (s.zone != zone::NONE && (s.incarnation == o.incarnation || s.status & made == 0))
-            .then_some(s.card)
+        Ok(v)
     }
 
     /// Reuses an identical staged `PatchAdd` in this batch, or (nothing staged
@@ -383,6 +375,29 @@ impl Exec<'_> {
             pc,
         )?;
         Ok(id)
+    }
+
+    /// Stages what the copy `new` of `orig` does not have of it (CR 707.10): a choice that its original was made
+    /// without (CR 607.5a), and what was so as the original was cast, for the copy was not.
+    fn stage_not_had<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        orig: &CopyOriginal,
+        new: ObjRef,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let made = crate::chosen::made(&crate::chosen::choices(&g.regions()), orig.obj.to_u32());
+        if let Some(effect) = made {
+            self.stage(crate::chosen::unlinked_row(new.to_u32(), effect, 0), pc)?;
+        }
+        let Some((card, face, 0)) = orig.face(g) else {
+            return Ok(());
+        };
+        let paid = orig.options(g);
+        match noted::uncast(self.work.derive.prog, (card, face), paid, new) {
+            Some(ev) => self.stage(ev, pc),
+            None => Ok(()),
+        }
     }
 
     /// `COPY_STACK_OBJECT dst, src, who` (CR 707.10): a copy of stack
@@ -460,16 +475,13 @@ impl Exec<'_> {
             return Ok(());
         }
         self.stage(orig.held(ev, patch), pc)?;
-        // CR 707.10, 607.5a: a copy of an ability made with no choice has none.
-        if crate::chosen::is_made_unlinked(&crate::chosen::choices(&g.regions()), orig.obj.to_u32())
-        {
-            // On the stack the copy is a new object of its slot (CR 400.7).
-            let new = ObjRef {
-                incarnation: zone::next_incarnation(o.incarnation),
-                ..o
-            };
-            self.stage(crate::chosen::unlinked_row(new.to_u32(), 0), pc)?;
-        }
+        // On the stack the copy is a new object of its slot (CR 400.7).
+        let new = ObjRef {
+            incarnation: zone::next_incarnation(o.incarnation),
+            ..o
+        };
+        self.stage_not_had(g, &orig, new, pc)?;
+        self.stage_same_ability(g, new.to_u32(), orig.obj.to_u32(), pc)?;
         self.stage_paid_objects(g, o, orig.obj, pc)?;
         if orig.spliced(g) {
             self.stage_spliced(g, o, orig.obj, pc)?;
@@ -481,14 +493,42 @@ impl Exec<'_> {
         // `Replace` suspension (CR 707.10, 707.10c, 616.1).
         // `COPY_STACK_OBJECT_SAME` keeps the original's targets and asks nothing.
         let ask = orig.targets && (retarget || gx_state::mutant::on("copy-same-targets-asks"));
-        self.aux = (u32::from(o.slot) + 1) | if ask { COPY_HAS_TARGETS } else { 0 };
+        // CR 707.10: what the copy keeps stays with the player it was chosen for (`cast::places`).
+        let shift = if ask { orig.seats_after(g, seat) } else { 0 };
+        self.aux = (u32::from(o.slot) + 1)
+            | if ask { COPY_HAS_TARGETS } else { 0 }
+            | u32::from(shift) << COPY_SHIFT_AT;
         self.flush::<J, L, G>(g, d, log, pc)?;
         self.aux = 0;
         // Engine point (CR 707.10): the copy is counted as cast.
         if gx_state::mutant::on("copy-spell-counts-as-cast") {
             self.count_as_cast::<J, L, G>(g, d, log, o.slot, pc)?;
         }
-        self.finish_copy(g, a, o.slot, ask, pc)
+        self.finish_copy(g, a, o.slot, (ask, shift), pc)
+    }
+
+    /// Says of `new`, the copy of the ability `orig`, that it is the same one: of the same card (CR 707.10,
+    /// 607.5), and with the same count of activations (CR 113.2c).
+    fn stage_same_ability<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        new: u32,
+        orig: u32,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        if gx_state::mutant::on("copied-ability-forgets-its-origin") {
+            return Ok(());
+        }
+        let origin = crate::marks::origin(&g.regions(), orig, LINK_ORIGIN);
+        self.stage_origin(new, (LINK_ORIGIN, origin), pc)?;
+        let count = crate::marks::link_value(g, orig, ACT_TALLY_OF);
+        if count == 0 {
+            return Ok(());
+        }
+        let ev = Event::new(K::LinkSet, 0)
+            .with_a(new)
+            .with_b(u32::from(ACT_TALLY_OF) | u32::from(count) << 16);
+        self.stage(ev, pc)
     }
 
     /// The wrong engine of `copy-spell-counts-as-cast`: the copy in `slot`
@@ -592,7 +632,7 @@ impl Exec<'_> {
         g: &mut G,
         a: Arg,
         slot: u16,
-        tgts: bool,
+        (tgts, shift): (bool, u8),
         pc: u16,
     ) -> Result<(), ExecError> {
         let now = {
@@ -617,7 +657,7 @@ impl Exec<'_> {
                 pc,
                 card: new.to_u32(),
                 flags: super::cast_flag::NEW_TARGETS,
-                face: 0,
+                face: shift,
                 mode: 1,
             });
         }
@@ -635,11 +675,91 @@ impl Exec<'_> {
     ) -> Result<Option<u32>, ExecError> {
         let raw = self.aux;
         self.aux = 0;
-        let Some(slot) = (raw & !COPY_HAS_TARGETS).checked_sub(1) else {
+        let Some(slot) = (raw & 0xFFFF).checked_sub(1) else {
             return Ok(None);
         };
         let tgts = raw & COPY_HAS_TARGETS != 0 && self.iter == 1;
-        self.finish_copy(g, a, slot as u16, tgts, pc).map(|()| None)
+        let shift = (raw >> COPY_SHIFT_AT) as u8 & 7;
+        self.finish_copy(g, a, slot as u16, (tgts, shift), pc)
+            .map(|()| None)
+    }
+
+    /// The `SET_FACE` turn-up probe: sets register `dst` to 1 when slot `si` is a face-down
+    /// permanent on the battlefield whose card is not an instant or sorcery (CR 701.40g,
+    /// 701.58g, 708.8); a spell card is revealed and left face down (CR 701.58g). With `card`,
+    /// the register instead says whether the printed card, its front face, is a creature card:
+    /// no effect on the permanent counts (CR 701.20a, 708.2a), and a token is no card.
+    pub(super) fn turn_up_probe<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        si: usize,
+        (dst, card): (u8, bool),
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let (n, slot, pile) = {
+            let (r, (piles, _)) = g.regions_piles();
+            let Some(s) = r.slots.get(si).copied() else {
+                self.set(Arg::Reg(dst), 0);
+                return Ok(());
+            };
+            let pile = (s.pile.checked_sub(1)).and_then(|p| piles.get(usize::from(p)).copied());
+            (r.n, s, pile)
+        };
+        let down = slot.zone == zone::battlefield(n) && slot.status & status::FACE_DOWN != 0;
+        if !down {
+            self.set(Arg::Reg(dst), 0);
+            return Ok(());
+        }
+        if card {
+            let creature = crate::control::combat::ty::CREATURE;
+            let is = slot.status & status::TOKEN == 0
+                && self.prog_face(slot.card, 0).types & creature != 0;
+            self.set(Arg::Reg(dst), u32::from(is));
+            return Ok(());
+        }
+        let face = if slot.status & (status::TOKEN | status::COPY | status::FLIPPED) == 0 {
+            0
+        } else {
+            slot.face
+        };
+        let parts = (pile.iter()).flat_map(|p| (1..usize::from(p.len)).map(|i| pile_comp(p, i)));
+        if self.spell_down(slot.card, face, parts) {
+            let o = ObjRef {
+                slot: si as u16,
+                incarnation: slot.incarnation,
+            };
+            let all = (1u32 << n) - 1;
+            self.stage(Event::new(K::Reveal, 0).with_a(o.to_u32()).with_b(all), pc)?;
+            self.set(Arg::Reg(dst), 0);
+            return Ok(());
+        }
+        // CR 101.2, 701.40g: nor does what an effect keeps from being turned face up.
+        let up = Event::new(K::TurnFaceUp, 0).with_a(
+            ObjRef {
+                slot: si as u16,
+                incarnation: slot.incarnation,
+            }
+            .to_u32(),
+        );
+        let can = gx_state::mutant::on("turn-up-effect-ignores-cant") || !self.barred(g, d, &up);
+        self.set(Arg::Reg(dst), u32::from(can));
+        Ok(())
+    }
+
+    /// Whether the face-down permanent `card`/`face`, with merged parts `parts`, is
+    /// represented by an instant or sorcery card (CR 701.40g, 701.58g, 731.2g).
+    fn spell_down<I: Iterator<Item = u32>>(&self, card: u16, face: u8, parts: I) -> bool {
+        // Engine point (CR 701.40g, 701.58g): wrong, an instant or sorcery
+        // card turns face up.
+        let spell = self.prog_face(card, face).types & SPELL_TYPES != 0
+            || parts
+                .into_iter()
+                .any(|c| self.prog_face(comp_card(c), 0).types & SPELL_TYPES != 0);
+        spell && !gx_state::mutant::on("spell-turns-face-up")
     }
 
     /// Turns face-down battlefield permanent `si` face up (CR 708.8), or if
@@ -652,12 +772,13 @@ impl Exec<'_> {
         si: usize,
         pc: u16,
     ) -> Result<(), ExecError> {
-        let (n, slot) = {
-            let r = g.regions();
+        let (n, slot, pile) = {
+            let (r, (piles, _)) = g.regions_piles();
             let Some(s) = r.slots.get(si).copied() else {
                 return Ok(());
             };
-            (r.n, s)
+            let pile = (s.pile.checked_sub(1)).and_then(|p| piles.get(usize::from(p)).copied());
+            (r.n, s, pile)
         };
         if slot.status & status::FACE_DOWN == 0 || slot.zone != zone::battlefield(n) {
             return Ok(());
@@ -671,16 +792,16 @@ impl Exec<'_> {
         } else {
             slot.face
         };
-        // Engine point (CR 701.40g, 701.58g): wrong, an instant or sorcery
-        // card turns face up.
-        if self.prog_face(slot.card, face).types & SPELL_TYPES != 0
-            && !gx_state::mutant::on("spell-turns-face-up")
-        {
+        // CR 731.2g: nor does a merged permanent with such a card under its top.
+        let parts = (pile.iter()).flat_map(|p| (1..usize::from(p.len)).map(|i| pile_comp(p, i)));
+        if self.spell_down(slot.card, face, parts) {
             let all = (1u32 << n) - 1;
             return self.stage(Event::new(K::Reveal, 0).with_a(o.to_u32()).with_b(all), pc);
         }
-        // CR 116.2b, 708.7: the player whose special action or effect it is turns it face up.
+        // CR 116.2b, 608.2c: the player whose special action or effect it is turns it face up. Engine point: its owner.
         let by = (self.ctx.slots.get(Ctx::Controller as usize)).map_or(SEAT_NONE, |&c| c as u8);
+        let owners = gx_state::mutant::on("turned-up-by-its-owner");
+        let by = if owners { slot.owner() } else { by };
         self.stage(
             Event::new(K::TurnFaceUp, 0)
                 .with_a(o.to_u32())
@@ -701,6 +822,19 @@ impl Exec<'_> {
             && !gx_state::mutant::on("spell-token-created")
     }
 
+    /// Marks the token made in slot `slot` as made by its own embalm (CR 702.128a) as
+    /// it enters, in the same batch as its creation.
+    fn stage_embalm_mark(&mut self, slot: u16, inc: u16, pc: u16) -> Result<(), ExecError> {
+        let target = ObjRef {
+            slot,
+            incarnation: zone::next_incarnation(inc),
+        };
+        let row = Event::new(K::Designate, 0)
+            .with_a(target.to_u32())
+            .with_c(u32::from(gx_state::facts::id::EMBALMED));
+        self.stage(row, pc)
+    }
+
     /// A token with copiable values `v` (its card, face and patch; 11; CR 111.1,
     /// 111.4, 707.2), owned and controlled by `seat` (111.2), onto the
     /// battlefield (tapped with no `Tap` event when `tapped` is set, CR 614.1d);
@@ -712,7 +846,7 @@ impl Exec<'_> {
         d: &mut G::Derived,
         log: &mut L,
         a: Arg,
-        (v, seat, tapped, size): (u32, u8, bool, Option<(i16, i16)>),
+        (v, seat, tapped, size, embalmed): (u32, u8, bool, Option<(i16, i16)>, bool),
         pc: u16,
     ) -> Result<(), ExecError>
     where
@@ -773,6 +907,9 @@ impl Exec<'_> {
         }
         self.kill(a);
         self.stage(ev, pc)?;
+        if embalmed {
+            self.stage_embalm_mark(slot as u16, inc, pc)?;
+        }
         if self.open {
             self.create_floor = slot + 1;
         }
@@ -794,6 +931,17 @@ impl Exec<'_> {
     }
 }
 
+/// The template to apply and whether it is the card's own embalm (CR 702.128a): an
+/// embalm template enters its token marked as embalmed, unless the engine point drops it.
+fn embalm_template(prog: &dyn gx_view::ce::part::Program, template: u16) -> (u16, bool) {
+    let embalmed = template != 0 && prog.copy_except(template).embalmed;
+    if embalmed && gx_state::mutant::on("embalm-exceptions-dropped") {
+        (0, false)
+    } else {
+        (template, embalmed)
+    }
+}
+
 /// A live patch row holding exactly `body`, with room for more holders.
 #[cold]
 #[inline(never)]
@@ -803,7 +951,7 @@ fn live_patch<G: EmitStore + ?Sized>(g: &mut G, body: &PatchBody) -> Option<u8> 
     // token of a chain that has it.
     let (flags, p, t) = match body.size {
         Some((p, t)) => (1, p, t),
-        None if matches!(template, SINGLE_FACED | COPIED_BACK) => (0, 0, 0),
+        None if matches!(template, SINGLE_FACED | SAME_FACES | SAME_FACES_BACK) => (0, 0, 0),
         None => return None,
     };
     let r = g.regions();

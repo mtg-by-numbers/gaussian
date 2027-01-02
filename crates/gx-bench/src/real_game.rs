@@ -518,14 +518,7 @@ impl RealWorld {
     /// ends, so it stalls the cast's undo mark; `None` falls through.
     fn free_mana(&mut self, d: &Decision, codes: &[u32]) -> Option<u16> {
         let slots = &EmitStore::regions(&mut *self.g).slots;
-        let i = codes.iter().position(|&x| match legal::operand::decode(x) {
-            legal::operand::Action::Mana { slot, ability } => slots
-                .get(usize::from(slot))
-                .and_then(|s| self.real.book.row(s.card))
-                .and_then(|r| r.abilities.get(usize::from(ability)))
-                .is_some_and(|a| a.cost == [0; 8]),
-            _ => false,
-        })?;
+        let i = (codes.iter()).position(|&x| self.real.book.is_free_mana(slots, x))?;
         // A source with an ability per colour: the first free ability of that
         // source whose colour the plan still needs, else the first.
         let legal::operand::Action::Mana { slot: first, .. } = legal::operand::decode(codes[i]) else {
@@ -561,7 +554,11 @@ impl RealWorld {
             {
                 return Some(1);
             }
-            DecisionKind::Choose if d.topic != Topic::Mana => return Some(self.choose_first(d, codes)),
+            DecisionKind::Choose if d.topic != Topic::Mana => {
+                let slots = &EmitStore::regions(&mut *self.g).slots;
+                let answer = self.real.book.answer_past_mana(slots, d.topic, codes);
+                return Some(answer.map_or_else(|| self.choose_first(d, codes), |i| i as u16));
+            }
             DecisionKind::Choose => return self.free_mana(d, codes),
             DecisionKind::Priority => {}
             _ => return None,

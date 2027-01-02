@@ -1,0 +1,48 @@
+# Two creatures and two mana pay for its four. An artifact is no creature and does not help, and the source is tapped for its own symbol.
+scenario an-ability-of-43037ef5-is-paid-by-creatures-and-no-artifact
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost activate oracle multiplayer
+def "Card Epic" oracle 43037ef5-09e8-4881-beff-ed38cf7574c6
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Relic" oracle 011ff7a5-6bce-4784-a19b-e74f7b49b8f1
+
+[setup]
+card p1 battlefield "Card Epic" as @e
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Bear" as @b sick
+card p1 battlefield "Stand-in Relic" as @r
+mana p1 {U}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @e
+p1 convoke
+
+[expect]
+not-offered choose @r
+not-offered choose @e
+
+[actions]
+p1 choose @a
+p1 choose @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+tapped @a
+tapped @b
+tapped @e
+untapped @r
+pool p1 0

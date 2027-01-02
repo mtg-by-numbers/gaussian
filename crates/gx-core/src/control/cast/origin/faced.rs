@@ -42,10 +42,9 @@ use super::super::{Listing, UNCASTABLE, faces, operand, price};
 use super::printed_testable;
 use super::spend::Spend;
 use super::top_permit::faces::{at_own_cost, option};
-use super::top_permit::{generic, unpaid};
+use super::top_permit::unpaid;
 use super::{
-    AFTERMATH, EXILE_PERMIT, aftermath, alt_cast, exile_permit, given, permit, plot, prepared,
-    turn_permit,
+    AFTERMATH, EXILE_PERMIT, aftermath, exile_permit, given, permit, plot, prepared, turn_permit,
 };
 use crate::control::{Ctx, GameStore};
 use crate::legal::{Sink, class, code};
@@ -59,17 +58,30 @@ const OPTIONS: u8 = 2;
 /// The face, cast-as mode and frame flags that a cast operand `(slot, face nibble, mode)` opens a
 /// frame with: a plotted card's or a free permission's cast ([`plot::begin`]), as another face where
 /// the nibble names one. Any other operand is unchanged with no flag.
-pub(in crate::control::cast) fn begin<G: GameStore>(
-    prog: &dyn Program,
-    g: &mut G,
+pub(in crate::control::cast) fn begin<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
     (slot, face, mode): (u16, u8, u8),
 ) -> (u8, u8, u8, u16) {
+    if mode == EXILE_PERMIT && face == exile_permit::HELD_FACE_COST {
+        return (0, mode, 0, price::COST);
+    }
+    // CR 601.2f, 702.37c: a face-down cast costs more too by a permission that says so.
+    if (face, mode) == (0, cast_as::FACE_DOWN) && exile_permit::beside(cx, seat, slot).is_some() {
+        return (0, mode, 0, price::COST);
+    }
     if mode != EXILE_PERMIT || face < FREE {
         let (face, mode, flags) = plot::begin(face, mode);
         return (face, mode, flags, price::OWN);
     }
-    let card = g.regions().slots.get(usize::from(slot)).map(|s| s.card);
-    let yard = exile_permit::from_graveyard(g, slot);
+    let prog = cx.env.derive.prog;
+    let card = (cx.g.regions().slots.get(usize::from(slot))).map(|s| s.card);
+    let yard = exile_permit::from_graveyard(cx.g, slot);
     let (i, price) = ((face - FREE) % OPTIONS, u16::from((face - FREE) / OPTIONS));
     let (paid, flags) = match price {
         price::ANY_TYPE => (exile_permit::HELD_CAST_AS, 0),
@@ -81,7 +93,19 @@ pub(in crate::control::cast) fn begin<G: GameStore>(
         }
     };
     // A back face has no mode of its own: the permission's stays, and says the price.
-    match card.and_then(|c| option(prog, (c, yard), i)) {
+    let named = card.and_then(|c| option(prog, (c, yard), i));
+    // The nibbles for {2} serve another cost where no permission is for {2} ([`others`]).
+    if price == price::TWO
+        && let Some((f, own)) = named
+        && !exile_permit::held_two(cx, seat, (slot, f))
+    {
+        // The frame says the price, so the mode is the face's own. Engine point (CR 601.2a, 702.143a): wrong, the back
+        // face keeps the permission's, which reads as a foretold card's.
+        let back =
+            own == cast_as::NORMAL && gx_state::mutant::on("permit-cost-back-face-is-foretold");
+        return (f, if back { mode } else { own }, 0, price::COST);
+    }
+    match named {
         Some((f, own)) if own != cast_as::NORMAL => (f, own, flags, price),
         at => (at.map_or(0, |(f, _)| f), paid, flags, price::OWN),
     }
@@ -95,6 +119,15 @@ pub(super) fn faces_of(prog: &dyn Program, card: u16) -> core::ops::Range<u8> {
         layout::SPLIT | layout::ROOM => 0..3,
         _ => 0..2,
     }
+}
+
+/// The faces of `card` that are cast as a spell: a permission to cast it is asked of each, whatever the
+/// others are (CR 601.3e, 716.3). A land is played, never cast (CR 305.9), but its Adventure is cast.
+pub(super) fn spells_of(prog: &dyn Program, card: u16) -> impl Iterator<Item = u8> + '_ {
+    // Engine point (CR 716.3): wrong, a card whose own face is a land is never cast.
+    let hidden = prog.face(card, 0).types & UNCASTABLE != 0
+        && gx_state::mutant::on("land-hides-its-adventure");
+    faces_of(prog, card).filter(move |&f| !hidden && prog.face(card, f).types & UNCASTABLE == 0)
 }
 
 /// Pushes the casts of `(slot, card)` that a card of another layout has beside
@@ -137,7 +170,14 @@ pub(super) fn codes<
     if (permitted || turned) && !others(cx, seat, (slot, card), lay, sink, memo) {
         return Some(false);
     }
-    if recorded && lay == layout::SPLIT && !given::push(cx, seat, (slot, card), sink, memo) {
+    // A half has no printed face to list it with (CR 709.3).
+    if recorded
+        && matches!(lay, layout::SPLIT | layout::ROOM)
+        && !(given::own_others(cx, seat, (slot, card), (&mut *sink, &mut *memo))
+            && given::costed::push(cx, seat, (slot, card), sink, memo)
+            && given::push(cx, seat, (slot, card), sink, memo)
+            && given::ways(cx, seat, (slot, card), true, (&mut *sink, &mut *memo)))
+    {
         return Some(false);
     }
     let yard = recorded || (named && exile_permit::from_graveyard(cx.g, slot));
@@ -202,6 +242,9 @@ fn others<
         {
             return false;
         }
+        if !for_cost(cx, seat, at, i, (sink, memo)) {
+            return false;
+        }
         // CR 601.3e: the permission may cover some spells only.
         let own = turn_permit::names(cx, seat, (slot, face)).then_some(price::OWN);
         let Some(price) = exile_permit::price_of(cx, seat, (slot, face)).or(own) else {
@@ -211,19 +254,48 @@ fn others<
             continue;
         };
         // CR 609.4b: how mana may be spent is what the permission says of this face.
-        cx.face_for = face;
-        let castable = printed_testable(cx, seat, (slot, card), &spell, memo, true, face)
-            .unwrap_or(false)
-            || (prog.has_casting()
-                && price != price::TWO
-                && alt_cast::alt_castable(cx, seat, slot, (card, true), face, memo, false)
-                    .unwrap_or(false));
-        cx.face_for = 0;
+        memo.held = exile_permit::spend_of(price);
+        let castable = if price == price::TWO {
+            printed_testable(cx, seat, (slot, card), &spell, memo, true, face).unwrap_or(false)
+        } else {
+            super::own_ways(cx, seat, at, &spell, memo)
+        };
+        memo.held = Spend::No;
         if castable && !sink.push(code(class::CAST, as_)) {
             return false;
         }
     }
     lay != layout::SPLIT || second_permission(cx, seat, (slot, card), sink, memo)
+}
+
+/// Pushes the cast of option `i` of a card for what a permission says it costs rather than its mana cost (CR 118.9);
+/// `false` when the sink is full. A bestowed spell has an alternative cost already (CR 118.9a), and a permission
+/// for {2} takes the operand's nibbles.
+fn for_cost<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+    i: u8,
+    (sink, memo): (&mut Sink, &mut Listing<MODS, FLEX>),
+) -> bool {
+    if i >= OPTIONS
+        || at_own_cost(cx.env.derive.prog, card, true)
+            && exile_permit::beside(cx, seat, slot).is_none()
+        || exile_permit::held_two(cx, seat, (slot, face))
+        // Engine point (CR 601.3e): wrong, only the printed face is cast for it.
+        || gx_state::mutant::on("permit-cost-lists-the-printed-face")
+    {
+        return true;
+    }
+    let nibble = FREE + OPTIONS * price::TWO as u8 + i;
+    exile_permit::for_cost(cx, seat, (slot, card), (nibble, face), sink, memo)
 }
 
 /// Pushes each half of the split card `(slot, card)` that a permission lets be cast without exiling
@@ -263,10 +335,6 @@ fn priced(
     spell: &mut Spell<'_>,
     price: u16,
 ) -> Option<u32> {
-    // CR 118.6: a face with no mana cost has none to pay.
-    if prog.face(card, face).no_cost && price != price::TWO {
-        return None;
-    }
     if price == price::OWN {
         // An aftermath half at its own cost is listed by `codes`, from a graveyard.
         return (mode != AFTERMATH).then(|| operand(slot, face, mode));
@@ -279,25 +347,16 @@ fn priced(
     {
         return None;
     }
-    reprice(spell, price);
+    if price == price::TWO {
+        // CR 107.3b, 118.9: {2} leaves X no choice but 0.
+        spell.x = 0;
+        spell.cost = exile_permit::pay_two(spell.cost);
+    }
     Some(operand(
         slot,
         FREE + OPTIONS * price as u8 + i,
         EXILE_PERMIT,
     ))
-}
-
-/// Makes `spell` cost what `price` says: as listed, every coloured pip that another mana may pay is
-/// generic (CR 609.4b), and {2} leaves X no choice but 0 (107.3b).
-fn reprice(spell: &mut Spell<'_>, price: u16) {
-    spell.cost = match price {
-        price::TWO => {
-            spell.x = 0;
-            exile_permit::pay_two(spell.cost)
-        }
-        price::ANY_COLOUR => generic(spell.cost, Spend::Colour),
-        _ => generic(spell.cost, Spend::Type),
-    };
 }
 
 /// Pushes `code`, the cast of `(slot, card)` as its other face `face`, `spell`, without paying its

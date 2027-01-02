@@ -1,6 +1,7 @@
 //! `gx-core::control::cast::costmods::by_x`: the price of a spell with `{X}` that differs with X by
 //! more than X itself: a cost modifier reads its mana value, in which X counts, or a target can
-//! make it cost less, and X says which are legal (CR 202.3e, 601.2c, 601.2f).
+//! make it cost less, and X says which are legal (CR 202.3e, 601.2c, 601.2f). So does what may pay for it:
+//! restricted mana can be for spells of some mana value alone (CR 106.6).
 //!
 //! A higher X can then cost less than a lower one ("spells with mana value 5 or greater cost {1}
 //! less"), and a price asked at one X says nothing of the next. From some X on ([`steady`],
@@ -13,6 +14,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../../docs/hld/05-cast-resolve.md) "X max".
 
+use gx_prog::filter::atom;
 use gx_prog::spell::{Pips, Spell};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -50,6 +52,17 @@ impl XTop {
     /// Whether X = `x` can be paid.
     pub(in crate::control::cast) fn has(&self, x: u16) -> bool {
         x <= self.most && (usize::from(x) >= EACH || self.short >> x & 1 == 0)
+    }
+
+    /// Each X of `self` or of `other`.
+    pub(in crate::control::cast) fn or(self, other: Self) -> Self {
+        let above = |most: u16| (!0u64).checked_shl(u32::from(most) + 1).unwrap_or(0);
+        let not = |t: Self| t.short | above(t.most);
+        let most = self.most.max(other.most);
+        Self {
+            most,
+            short: not(self) & not(other) & !above(most),
+        }
     }
 
     /// With X = `x`, found payable another way.
@@ -145,15 +158,51 @@ fn steady(active: &Active, prog: &dyn Program, value: u8, per: u8) -> u8 {
     u8::try_from(need).unwrap_or(u8::MAX).min(EACH as u8 - 1)
 }
 
+/// The same for the restricted mana that pays for it (CR 106.6): 0 when no row of the program's table reads a
+/// mana value. An X that is paid in objects or life too is left at 0 (a known limit).
+fn admits_steady<G: GameStore>(
+    g: &mut G,
+    (prog, restricted): (&dyn Program, bool),
+    (slot, value, per): (u16, u8, u8),
+) -> u8 {
+    // Engine point (CR 202.3e, wrong): what the spell admits at X = 0 is taken for every X.
+    if !restricted || per == 0 || gx_state::mutant::on("restricted-mana-reads-x-as-zero") {
+        return 0;
+    }
+    let atoms = prog
+        .mana_only()
+        .iter()
+        .chain(prog.typed_mana().iter().map(|r| &r.of_type))
+        .filter_map(|r| r.spells.as_ref());
+    let atoms = atoms.flat_map(|f| f.atoms.iter().take(usize::from(f.atoms_n)));
+    let top = atoms
+        .filter(|a| a.kind == atom::MANA_VALUE)
+        .fold(0i16, |top, a| top.max(a.value.saturating_add(1)));
+    let need = u16::try_from(top).unwrap_or(0).saturating_sub(value.into());
+    if need == 0 || x_leg::takes(g, prog, slot) {
+        return 0;
+    }
+    u8::try_from(need.div_ceil(per.into())).map_or(EACH as u8 - 1, |n| n.min(EACH as u8 - 1))
+}
+
 /// The modifiers of the spell on the stack at each X under the `n` from which they stay, and at that
 /// one, with the most that targets legal at that X can take off ([`eased::ahead`]).
 pub(in crate::control::cast) struct ByX {
     n: u8,
     can: Allowed,
     at: [Mods; EACH],
+    /// What restricted mana pays at each (`admit::admit`), where that differs with X.
+    admit: Option<[u128; EACH]>,
 }
 
 impl ByX {
+    /// What restricted mana pays for the spell at X = `x`; `all` where it is the same at each.
+    pub(in crate::control::cast) fn admit(&self, x: u16, all: u128) -> u128 {
+        let x = usize::from(x.min(self.n.into()));
+        let of = self.admit.as_ref().and_then(|a| a.get(x));
+        of.copied().unwrap_or(all)
+    }
+
     /// The modifiers at X = `x`.
     pub(in crate::control::cast) fn at(&self, x: u8) -> Mods {
         let at = self.at.get(usize::from(x.min(self.n)));
@@ -215,6 +264,13 @@ pub(in crate::control::cast) fn by_x<
     } else {
         0
     };
+    let bound = if cx.env.restricted_mana {
+        let value = value_of(cx, o)?;
+        admits_steady(cx.g, (cx.env.derive.prog, true), (o.slot, value, spell.x))
+    } else {
+        0
+    };
+    let n = n.max(bound);
     let ahead = eased::ahead(cx, (f, o), spell, kicked)?;
     if n == 0 && ahead.is_none() {
         return Ok(None);
@@ -224,10 +280,14 @@ pub(in crate::control::cast) fn by_x<
         n: n.max(ahead.as_ref().map_or(0, eased::Ahead::steady)),
         can: Allowed::of(cx, spell, (o.slot, seat), kicked)?,
         at: [Mods::default(); EACH],
+        admit: (bound != 0).then_some([0; EACH]),
     };
     for (x, m) in (0..=out.n).zip(out.at.iter_mut()) {
         let taken = ahead.as_ref().map(|a| a.at(x.into()));
         *m = with_x(cx, spell, x, |cx| at_total_with(cx, (f, o), taken.as_ref()))?;
+    }
+    for (x, a) in (0..=out.n).zip(out.admit.iter_mut().flatten()) {
+        *a = with_x(cx, spell, x, |cx| crate::control::admit::admit(cx, f))?;
     }
     Ok(Some(out))
 }
@@ -242,14 +302,30 @@ fn steady_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let caster = controller(cx.g, o);
     let mut active = Active::NONE;
     Active::collect(cx, caster, &mut active)?;
-    cx.pull(ViewId::Chars)?;
-    let v = cx.d.view();
-    let value = gx_view::chars::get(&v, usize::from(o.slot)).map_or(0, |e| e.mana_value);
+    let value = value_of(cx, o)?;
     Ok(steady(&active, cx.env.derive.prog, value, per))
 }
 
+/// The mana value of the spell `o` on the stack, its X not announced yet.
+fn value_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+) -> Result<u8, StepError> {
+    cx.pull(ViewId::Chars)?;
+    let v = cx.d.view();
+    Ok(gx_view::chars::get(&v, usize::from(o.slot)).map_or(0, |e| e.mana_value))
+}
+
 /// What `ask` says with X = `x` in the mana value of `spell` (CR 202.3e).
-pub(super) fn with_x<'d, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, T>(
+pub(in crate::control::cast) fn with_x<
+    'd,
+    'e,
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    T,
+>(
     cx: &mut Ctx<'d, 'e, J, L, G, C>,
     spell: &Spell<'_>,
     x: u8,
@@ -350,7 +426,7 @@ pub(in crate::control::cast) fn list<
 /// [`super::pays`] for a spell with `{X}` whose mana value a modifier reads: whether some X can be
 /// paid ([`at_each`]). `None` when no modifier does.
 #[inline]
-pub(super) fn listed<
+pub(in crate::control::cast) fn listed<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,
@@ -368,15 +444,25 @@ pub(super) fn listed<
     if memo.active.is_none() {
         Active::collect(cx, seat, memo.active.insert(Active::NONE))?;
     }
-    let prog = cx.env.derive.prog;
-    let value = prog.face(card, face).mana_value;
-    let active = memo.active.as_ref();
-    if active.map_or(0, |a| steady(a, prog, value, spell.x)) == 0 {
+    if listed_steady(cx, memo.active.as_ref(), (slot, card, face), spell.x) == 0 {
         return Ok(None);
     }
     let kicked = how.0.branch == eased::Branch::Kicked;
     let can = Allowed::of(cx, spell, (slot, seat), kicked)?;
     at_each(cx, memo, seat, (slot, card, face), spell, how, &can).map(Some)
+}
+
+/// The X from which the price of the card and face `at`, not cast yet, and what may pay for it stay.
+fn listed_steady<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    active: Option<&Active>,
+    (slot, card, face): (u16, u16, u8),
+    per: u8,
+) -> u8 {
+    let prog = cx.env.derive.prog;
+    let value = prog.face(card, face).mana_value;
+    let bound = admits_steady(cx.g, (prog, cx.env.restricted_mana), (slot, value, per));
+    active.map_or(0, |a| steady(a, prog, value, per)).max(bound)
 }
 
 /// Whether `seat` can pay for `spell` at one of the X in `can`, each priced with the mana value it
@@ -398,10 +484,7 @@ pub(super) fn at_each<
     how: (PayOpt, Option<Pips>, bool),
     can: &Allowed,
 ) -> Result<bool, StepError> {
-    let prog = cx.env.derive.prog;
-    let value = prog.face(at.1, at.2).mana_value;
-    let active = memo.active.as_ref();
-    let n = active.map_or(0, |a| steady(a, prog, value, spell.x));
+    let n = listed_steady(cx, memo.active.as_ref(), at, spell.x);
     // Engine point (CR 601.2c, wrong): an X above the one from which the price rises is not asked.
     let end = if gx_state::mutant::on("x-price-no-higher-x") {
         n + 1

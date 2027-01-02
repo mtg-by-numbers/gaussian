@@ -1,0 +1,49 @@
+# 8dad1fa8 lets p1 cast spells from the hand for nothing if their mana value is no more than the number of p1's creatures
+# (CR 601.3, 611.3a). With two creatures the Bear of mana value 2 may be cast and the Ox of 3 not; p2's creatures don't count. The Bear
+# resolves, and with three creatures the Ox may be cast too.
+scenario a-real-pass-casts-for-nothing-what-its-creatures-reach
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format duel
+tag cast free permission count oracle
+def "Free Pass" oracle 8dad1fa8-3533-4e3c-b9b3-fcd57b20a33d
+def "Small Ghost" oracle 1bbddbd2-9c85-4a1d-87aa-0c2eb2e0fb73
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tan Ox" oracle 341680e2-12a8-484f-be09-24dae9dbfaea
+def "Old Tree" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+
+[setup]
+card p1 battlefield "Free Pass" as @pass
+card p1 battlefield "Small Ghost" as @a
+card p1 battlefield "Small Ghost" as @b
+card p2 battlefield "Moss Bear" as @x
+card p2 battlefield "Moss Bear" as @y
+card p1 hand "Moss Bear" as @bear
+card p1 hand "Tan Ox" as @ox
+card p1 hand "Old Tree" as @tree
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @bear free
+not-castable-as @ox free
+not-castable @ox
+not-castable-as @tree free
+[actions]
+p1 cast @bear as free
+p1 pass
+p2 pass
+[expect]
+zone @bear battlefield
+castable-as @ox free
+not-castable-as @tree free
+[actions]
+p1 cast @ox as free
+p1 pass
+p2 pass
+[expect]
+zone @ox battlefield
+castable-as @tree free

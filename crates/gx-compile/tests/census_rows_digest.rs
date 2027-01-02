@@ -93,6 +93,7 @@ fn every_cards_compiled_rows_have_one_digest() {
     let mut out_of_place: Vec<String> = Vec::new();
     let mut refused: Vec<bool> = Vec::new();
     for l in cards.iter() {
+        st.next_judged();
         let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
         let levels: Vec<gx_compile::class::ClassBar> = l
             .levels

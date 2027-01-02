@@ -1,0 +1,54 @@
+# CR 400.2, 701.20a: p1 searches their library for a land card, reveals it and puts it into their hand (ee24bf27).
+# Every player saw the card and where it went, so all of them know it there.
+# The card that was in the hand before is known to p1 alone, the one in the graveyard to all.
+scenario a-real-card-searched-for-and-revealed-is-known-in-the-hand
+cites 400.2
+source cr-rule 400.2
+seats 4
+format commander
+tag library visibility oracle multiplayer
+def "Land Call" oracle ee24bf27-484d-4e1c-998e-6a74e3d3f6c4
+def "Stand-in Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Moss Bear" as @h
+card p1 graveyard "Moss Bear" as @g
+card p1 hand "Land Call" as @s
+card p1 library "Stand-in Land" as @f
+card p1 library "Moss Bear" as @a
+mana p1 {1}{G}
+tape shuffle p1 1 2 3 4 5 6 7 8 9
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @f
+
+[expect]
+zone @f hand
+known @f p1
+known @f p2
+known @f p3
+known @f p4
+not-known @a p1
+not-known @a p2
+not-known @a p3
+not-known @a p4
+known @h p1
+not-known @h p2
+not-known @h p3
+not-known @h p4
+known @g p1
+known @g p2
+known @g p3
+known @g p4

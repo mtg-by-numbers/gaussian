@@ -136,6 +136,8 @@ pub fn combine(left: &Card, right: &Card) -> Result<Card, Refusal> {
         abilities,
         // The halves' paragraph numbers collide: none is kept (CR 709.3).
         paragraphs: Vec::new(),
+        lights: 0,
+        stickers: None,
     })
 }
 

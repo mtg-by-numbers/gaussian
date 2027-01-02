@@ -5,7 +5,7 @@
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::zone::status;
-use gx_view::chars::{self, ch_flag, kw, landwalk_variant as lv};
+use gx_view::chars::{self, kw, landwalk_variant as lv};
 use gx_view::derive::Buffer;
 use gx_view::sba_cand::{supertypes, ty};
 
@@ -39,36 +39,21 @@ fn byte_to_mask(b: u8) -> u16 {
     basic | extra
 }
 
-/// The 12-bit land-predicate mask attacker `a` has landwalk for: its printed
-/// face byte (when it has not lost all abilities, CR 613.1f) OR every layer-6
-/// granted landwalk byte in its spill chain (CR 702.14a, 613.1f, 613.7;
-/// grants applied after a `RemoveAll` survive `LOST_ALL`, CR 113.10c).
+/// The 12-bit land-predicate mask attacker `a` has landwalk for ([`chars::landwalks_now`]).
 fn attacker_walks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     a: &Unit,
 ) -> u16 {
     let prog = cx.env.derive.prog;
     let si = usize::from(a.obj.slot);
-    let Some(s) = cx.g.regions().slots.get(si).copied() else {
-        return 0;
-    };
+    let r = cx.g.regions();
     let v = cx.d.view();
     let Some(e) = chars::get(&v, si) else {
         return 0;
     };
-    let mut walks = if e.flags & ch_flag::LOST_ALL == 0 {
-        chars::ability_face(prog, chars::copies(v.ce_orders), &s, v.chars, si)
-            .map_or(0, |(card, face)| {
-                byte_to_mask(prog.face(card, face).landwalk)
-            })
-    } else {
-        0
-    };
-    if e.granted != 0 && !gx_state::mutant::on("granted-landwalk-ignored") {
-        for b in chars::granted_landwalks(v.chars_spill, e.spill, e.granted) {
-            walks |= byte_to_mask(b);
-        }
-    }
+    let mut walks = 0;
+    let texts = (v.chars_spill, &*r.patches);
+    chars::landwalks_now(prog, texts, &e, |b| walks |= byte_to_mask(b));
     walks
 }
 
@@ -187,4 +172,9 @@ pub(super) fn landwalked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     lands: u16,
 ) -> bool {
     lands != 0 && attacker_walks(cx, a) & lands != 0
+}
+
+/// The land predicates a landwalk byte is about, for one a blocker passes over (CR 609.4, 702.14c).
+pub(super) fn lands_of(byte: u8) -> u16 {
+    byte_to_mask(byte)
 }

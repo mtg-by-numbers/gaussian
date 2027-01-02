@@ -1,0 +1,35 @@
+# The player whose first main phase begins gets the mana, not the controller; a second main phase gives none.
+scenario a-real-grove-gives-each-player-mana-in-their-own-first-main-phase
+cites 106.4
+source cr-rule 106.4
+seats 4
+format commander
+tag trigger mana oracle
+def "Shared Grove" oracle faa085c3-705f-465d-9290-0e22276ad06d
+
+[setup]
+card p1 battlefield "Shared Grove"
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+pool p2 2
+pool p1 0
+
+[actions]
+p2 pass-to p2 main2
+
+[expect]
+stack 0
+pool p2 0

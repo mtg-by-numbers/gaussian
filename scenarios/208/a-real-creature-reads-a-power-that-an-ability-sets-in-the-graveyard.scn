@@ -1,0 +1,33 @@
+# CR 208.2a, 604.3: a card whose power is the number of creature cards in the graveyard (Oracle id 128b6751) has that power
+# there too. Three creature cards make it 3, which a real creature (Oracle id c54b375d) gets.
+scenario a-real-creature-reads-a-power-that-an-ability-sets-in-the-graveyard
+cites 208.1
+source cr-rule 208.1
+seats 4
+format commander
+tag static graveyard oracle multiplayer
+def "Stand-in Grub" oracle c54b375d-a456-4886-96f2-8dc7a0024a5b
+def "Stand-in Night Engine" oracle 128b6751-4b47-4d7d-895e-c5d85776f6c4
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Stand-in Grub" as @grub
+card p1 graveyard "Stand-in Night Engine"
+card p1 graveyard "Stand-in Bear"
+card p1 graveyard "Stand-in Bear"
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+power @grub 3
+
+[actions]
+p1 pass
+
+[expect]
+power @grub 3
+toughness @grub 5

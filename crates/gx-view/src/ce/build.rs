@@ -46,6 +46,11 @@ pub(super) struct Builder<'b> {
     /// Whether any pushed non-self, non-CDA layer-6 static can read another
     /// object's keyword (gates `delta::keyword_reached`).
     pub(super) has_l6_scope: bool,
+    /// Whether any pushed entry is `Op::GrantKeywordsOf` (gates `delta::keyword_reached`
+    /// even when no scope filter reads keywords, CR 613.8a).
+    pub(super) has_l6_kw_of: bool,
+    /// The pushed parts that give what the permanents of a set have: two may depend on each other (CR 613.8a).
+    pub(super) sets_given: u8,
 }
 
 impl Builder<'_> {
@@ -58,6 +63,14 @@ impl Builder<'_> {
     ) {
         use head::special as sp;
         let op = part.map(|p| p.op);
+        if op == Some(part::Op::GrantKeywordsOf) {
+            self.has_l6_kw_of = true;
+        }
+        if part.is_some_and(|p| {
+            p.op == part::Op::GrantActivatedOf && p.arg & gx_prog::count::SET_BATTLEFIELD != 0
+        }) {
+            self.sets_given = self.sets_given.saturating_add(1);
+        }
         if let Some(p) = part
             && crate::chars::is_basic_land_set(prog, p)
         {
@@ -65,6 +78,13 @@ impl Builder<'_> {
         }
         self.special |= match op {
             Some(part::Op::Control) => {
+                // CR 726.5: who controls it changes as the crown moves, with no other change. Engine
+                // point (wrong): it stays with the monarch the Aura found.
+                if part.is_some_and(|p| p.arg == part::Part::MONARCH)
+                    && !gx_state::mutant::on("crown-control-not-rewalked")
+                {
+                    self.dyn_codes |= head::dyn_code::HOST_MONARCH;
+                }
                 sp::CONTROLS
                     | if layer == part::layer::L2 {
                         sp::CONTROL_ENTRY
@@ -94,13 +114,12 @@ impl Builder<'_> {
     }
 
     #[cold] #[inline(never)] #[rustfmt::skip]
-    fn mark_granted_cond(&mut self, gs: &part::GrantedStatic<'_>) {
-        use {gx_state::event::facet as fc, head::{dyn_code as dc, special as sp}, part::static_cond as sc};
+    fn mark_granted_cond(&mut self, prog: &dyn crate::derive::Program, gs: &part::GrantedStatic<'_>) {
+        use {head::{dyn_code as dc, special as sp}, part::static_cond as sc};
         if super::cond::walk_reserve(gs.cond, 0) != 0 { self.dyn_codes |= dc::bit(gs.cond); }
         let status_cond = super::cond::own_status_reads(dc::bit(gs.cond)) != 0;
-        let tap_filter = gs.cond == sc::CONTROLS_AT_LEAST && gs.cond_filter.is_some_and(|g| g.self_reads & fc::TAPPED != 0);
-        if status_cond || tap_filter { self.special |= sp::STATUS_SCOPE; }
-        if matches!(gs.cond, sc::HOST_MATCHES | sc::SOURCE_MATCHES) && gs.cond_filter.is_some_and(super::history::reads_history) {
+        if status_cond || super::cond::filter_status(gs.cond, gs.cond_filter) { self.special |= sp::STATUS_SCOPE; }
+        if matches!(gs.cond, sc::HOST_MATCHES | sc::SOURCE_MATCHES) && gs.cond_filter.is_some_and(|f| super::history::reads_history(prog, f)) {
             self.dyn_codes |= dc::TURN_HISTORY;
         }
     }
@@ -108,15 +127,15 @@ impl Builder<'_> {
     fn mark_granted_static(&mut self, prog: &dyn crate::derive::Program, routine: u16) {
         use {gx_state::event::facet as fc, head::{dyn_code as dc, special as sp}};
         let Some(gs) = prog.granted_static(routine) else { return };
-        if gs.cond != part::static_cond::NONE { self.mark_granted_cond(&gs); }
+        if gs.cond != part::static_cond::NONE { self.mark_granted_cond(prog, &gs); }
         for j in 0..gs.parts {
             let Some(gp) = super::part_of(prog, routine, j) else { continue };
             if gp.op != part::Op::GrantStatic { self.mark(prog, Some(&gp), gp.layer); }
             if gp.op.is_pt_count() && gp.arg & part::COUNT_UNTAPPED != 0 { self.special |= sp::STATUS_SCOPE; }
             let Some(f) = prog.part_filter(routine, j) else { continue };
             if f.self_reads & (fc::TAPPED | fc::COMBAT) != 0 { self.special |= sp::STATUS_SCOPE; }
-            if super::history::reads_history(f) { self.dyn_codes |= dc::TURN_HISTORY; }
-            if f.reads_worn() || f.reads_host() || f.reads_blocked_by() { self.special |= sp::WORN_SCOPE | sp::FULL_WALK_ANY; }
+            if super::history::reads_history(prog, f) { self.dyn_codes |= dc::TURN_HISTORY; }
+            if f.reads_worn() || f.reads_host() || f.reads_blocked_by() || f.holds(gx_prog::filter::atom::CONTROLLER_HAS) { self.special |= sp::WORN_SCOPE | sp::FULL_WALK_ANY; }
         }
     }
 

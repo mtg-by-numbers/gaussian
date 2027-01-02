@@ -53,6 +53,8 @@ pub struct CaseRows {
     pub ability_solved: Vec<bool>,
     /// Whether each entry of `Row::player_rules` works only while solved.
     pub rule_solved: Vec<bool>,
+    /// Whether each entry of `Row::repl` works only while solved.
+    pub repl_solved: Vec<bool>,
     /// The `Row::triggers` index of the to-solve trigger, whose resolution
     /// solves the Case (CR 720.3a).
     pub solve_trigger: Option<u8>,
@@ -79,10 +81,13 @@ pub fn compile_case(c: &Card, m: CaseBar, st: &Subtypes) -> Result<(Row, CaseRow
     let mut bad_solve = false;
     let (mut gated_ascend, mut escaped) = (false, false);
     let mut wide = face_wide(&Row::default());
+    let mut costs = 0;
     let row = compile_with(c, st, &mut |idx, s0, t0, a0, r| {
         let solved = idx >= first;
         let before = core::mem::replace(&mut wide, face_wide(r));
-        escaped |= solved && wide != before;
+        // A cost change has a Class level, not whether a Case is solved.
+        escaped |= solved && (wide != before || r.cost_mods.mods.len() != costs);
+        costs = r.cost_mods.mods.len();
         if solved
             && r.statics
                 .get(s0..)
@@ -105,6 +110,7 @@ pub fn compile_case(c: &Card, m: CaseBar, st: &Subtypes) -> Result<(Row, CaseRow
             rows.ability_solved.push(solved);
         }
         rows.rule_solved.resize(r.player_rules.len(), solved);
+        rows.repl_solved.resize(r.repl.len(), solved);
         if idx == solve {
             let made = r.triggers.len() - t0;
             match u8::try_from(t0) {

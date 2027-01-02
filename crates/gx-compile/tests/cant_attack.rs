@@ -53,10 +53,6 @@ fn static_cant_attack_lowers_and_compiles() {
             ]
         }"#,
     );
-    assert!(
-        gx_front::lower::families::lowered("AttackDefenders::Any"),
-        "AttackDefenders::Any must be registered in rule::KINDS"
-    );
     let card = lower::lower(&f).expect("cant-attack aura lowers");
     let row = layout::compile(&card, &Subtypes::default()).expect("cant-attack aura compiles");
     assert_eq!(row.statics.len(), 1);

@@ -42,6 +42,7 @@
 
 use gx_prog::enter::DESIGNATE_LEAVES_EXILED;
 use gx_prog::op::{Arg, Ctx, Opcode};
+use gx_prog::player_rule::kind::CANT_BECOME_MONARCH;
 use gx_state::event::emit::act_kind;
 use gx_state::event::{EmitStore, Event, EventKind as K, designation};
 use gx_state::facts;
@@ -55,9 +56,9 @@ use gx_view::derive::{Buffer, Source};
 use super::super::{Exec, ExecError, SEAT_LIMIT, amount, each, live, live_existing};
 use super::At;
 use crate::control::combat::require::{
-    EXERT_LINK, OBJ_CONNIVED, OBJ_CREWED, OBJ_EXERT, OBJ_MONSTROUS, OBJ_PREPARED, OBJ_RENOWNED,
-    OBJ_SADDLED, OBJ_SKIP_UNTAP, OBJ_SKIP_YOUR_UNTAP, OBJ_SUSPECT, RING_TEMPT_ACT, RING_TEMPT_STEP,
-    SKIP_UNTAP_BIT,
+    EXERT_LINK, OBJ_CONNIVED, OBJ_CREWED, OBJ_EXERT, OBJ_HARNESSED, OBJ_MONSTROUS, OBJ_PREPARED,
+    OBJ_RENOWNED, OBJ_SADDLED, OBJ_SKIP_UNTAP, OBJ_SKIP_YOUR_UNTAP, OBJ_SUSPECT, RING_TEMPT_ACT,
+    RING_TEMPT_STEP, SKIP_UNTAP_BIT,
 };
 
 /// The flag of the object's facts word that `id` sets or clears, if it names one.
@@ -66,6 +67,7 @@ const fn flag_of(id: u8) -> Option<u8> {
         OBJ_MONSTROUS => Some(designation::MONSTROUS),
         OBJ_RENOWNED => Some(designation::RENOWNED),
         OBJ_SADDLED => Some(designation::SADDLED),
+        OBJ_HARNESSED => Some(designation::HARNESSED),
         DESIGNATE_LEAVES_EXILED => Some(gx_state::facts::id::UNEARTHED),
         _ => None,
     }
@@ -74,6 +76,14 @@ const fn flag_of(id: u8) -> Option<u8> {
 /// Whether `DESIGNATE obj, id` is a next-untap lock (CR 502.3, 109.5).
 const fn is_untap_lock(id: u8) -> bool {
     matches!(id, OBJ_SKIP_UNTAP | OBJ_SKIP_YOUR_UNTAP)
+}
+
+/// Whether a player who can't become the monarch is kept from it (CR 101.2, 726.2), by an instruction and by
+/// combat damage.
+#[inline]
+pub(crate) fn crown_can_be_barred() -> bool {
+    // Engine point (CR 101.2): wrong, they become the monarch.
+    !gx_state::mutant::on("barred-seat-is-monarch")
 }
 
 /// The `Act` cause a `DESIGNATE obj, id, seat` stages, for the ids that name one.
@@ -85,6 +95,11 @@ fn obj_act_cause(id: u8) -> Option<u8> {
         gx_prog::enter::DESIGNATE_EXPLOITED => Some(act_kind::EXPLOITED),
         _ => None,
     }
+}
+
+/// Whether `v` has the room designation `id` keeps for a value; an act's has an amount above its low byte.
+fn fits(id: u16, v: u32) -> bool {
+    id <= 0xff && (v <= 0xffff || id == u16::from(gx_prog::enter::DESIGNATE_ACT))
 }
 
 impl Exec<'_> {
@@ -114,15 +129,21 @@ impl Exec<'_> {
         };
         match op {
             Opcode::PhaseOut | Opcode::PhaseIn => {
-                if let Some(si) = live(g, x) {
+                // CR 101.2, 614.17: what can't phase in stays out, and what waits for it too (702.26g).
+                let come = Event::new(K::PhaseIn, 0).with_a(x);
+                if let Some(si) = live(g, x)
+                    && (op == Opcode::PhaseOut || !self.barred(g, d, &come))
+                {
                     self.phase_with_attached(g, d, si, op == Opcode::PhaseOut, pc)?;
                 }
                 Ok(())
             }
             Opcode::PhaseAll => {
                 if x >= SEAT_LIMIT || matches!(a, Arg::Ctx(Ctx::EventA)) {
+                    let come = Event::new(K::PhaseIn, 0).with_a(x);
                     if x >= SEAT_LIMIT
                         && let Some(si) = live(g, x)
+                        && !self.barred(g, d, &come)
                     {
                         self.phase_with_attached(g, d, si, false, pc)?;
                     }
@@ -136,35 +157,23 @@ impl Exec<'_> {
                 let Some(v) = self.val(at.routine, c, pc, op)? else {
                     return Ok(());
                 };
+                if op == Opcode::Designate && id == u16::from(gx_prog::enter::DESIGNATE_ABOUT_TO) {
+                    if self.replaced(g, d, (x, 0, v), pc)? {
+                        self.set(c, 0);
+                    }
+                    return Ok(());
+                }
                 if x >= SEAT_LIMIT
                     && op == Opcode::Designate
-                    && let Some(done) = self.of_entering(g, x, (id, v), pc)
+                    && let Some(done) = self.of_two(g, d, x, (id, v), pc)
                 {
                     return done;
                 }
-                if id > 0xff || v > 0xffff {
+                if !fits(id, v) {
                     return Err(ExecError::Operand { pc, op });
                 }
                 if x >= SEAT_LIMIT {
-                    if op == Opcode::Undesignate && id as u8 == OBJ_SUSPECT {
-                        return self.unsuspect(g, x, pc);
-                    }
-                    if op == Opcode::Designate && id as u8 == OBJ_EXERT {
-                        return self.exert(g, x, v, pc);
-                    }
-                    if op == Opcode::Designate && is_untap_lock(id as u8) {
-                        return self.skip_next_untap(g, x, (id as u8, v), pc);
-                    }
-                    if id as u8 == OBJ_PREPARED {
-                        return self.prepare(g, d, x, op == Opcode::Designate, pc);
-                    }
-                    if let Some(c) = obj_act_cause(id as u8).filter(|_| op == Opcode::Designate) {
-                        return self.stage_obj_act(g, x, v, c, pc);
-                    }
-                    if let Some(des) = flag_of(id as u8) {
-                        return self.flag_designation(g, x, des, op == Opcode::Designate, pc);
-                    }
-                    return Err(ExecError::Unsupported(op));
+                    return self.designate_object(g, d, x, (op, id, v), pc);
                 }
                 let s = Self::seat(g, x, pc, op)?;
                 // CR 800.4a, 726.4, 101.3: a seat that left the game cannot be
@@ -175,14 +184,110 @@ impl Exec<'_> {
                 if op == Opcode::Designate && id as u8 == RING_TEMPT_STEP {
                     return self.ring_tempt_level::<J, L, G>(g, d, log, s, v as u16, pc);
                 }
+                // CR 701.52a: what the roll visits is found and staged with it.
+                let act = u16::from(gx_prog::enter::DESIGNATE_ACT);
+                if op == Opcode::Designate && id == act && v as u8 == act_kind::ROLLED_TO_VISIT {
+                    return self.roll_to_visit(g, d, (s, v >> 8, pc));
+                }
                 if op == Opcode::Designate
                     && let Some(r) = self.seat_act(g, (id as u8, s, v), pc)
                 {
                     return r;
                 }
+                // CR 101.2: one who can't become the monarch does not, and whoever was stays it.
+                let crowns = crown_can_be_barred()
+                    && op == Opcode::Designate
+                    && id == u16::from(designation::MONARCH);
+                if crowns && self.cant(g, d, (s, CANT_BECOME_MONARCH), pc)? {
+                    return Ok(());
+                }
                 self.designate(g, s, id as u8, v, op == Opcode::Designate, pc)
             }
         }
+    }
+
+    /// `DESIGNATE` or `UNDESIGNATE`, `op`, of the object `x` with the designation or act `id` and its value `v`.
+    fn designate_object<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        x: u32,
+        (op, id, v): (Opcode, u16, u32),
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        if id == u16::from(gx_prog::enter::DESIGNATE_ACT) && op == Opcode::Designate {
+            return self.obj_did(g, (x, v), pc);
+        }
+        if op == Opcode::Undesignate && id as u8 == OBJ_SUSPECT {
+            return self.unsuspect(g, x, pc);
+        }
+        if op == Opcode::Designate && id as u8 == OBJ_EXERT {
+            return self.exert(g, x, v, pc);
+        }
+        if op == Opcode::Designate && is_untap_lock(id as u8) {
+            return self.skip_next_untap(g, x, (id as u8, v), pc);
+        }
+        if id as u8 == OBJ_PREPARED {
+            return self.prepare(g, d, x, op == Opcode::Designate, pc);
+        }
+        if let Some(c) = obj_act_cause(id as u8).filter(|_| op == Opcode::Designate) {
+            return self.stage_obj_act(g, x, v, c, pc);
+        }
+        if let Some(des) = flag_of(id as u8) {
+            return self.flag_designation(g, x, (des, v), op == Opcode::Designate, pc);
+        }
+        Err(ExecError::Unsupported(op))
+    }
+
+    /// Whether an effect has something else done in place of the keyword action `what` that the permanent `obj`, or for
+    /// 0 the player `seat`, is about to do (CR 614.1a, 614.6): it is staged then, and the op is over once that is done.
+    pub(in crate::exec) fn replaced<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        (obj, seat, what): (u32, u8, u32),
+        pc: u16,
+    ) -> Result<bool, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let ev = Event::new(K::Act, 0)
+            .with_cause(act_kind::ABOUT_TO)
+            .with_a(obj)
+            .with_c(what)
+            .with_seat(seat);
+        let taken = crate::replace::takes_place(g, d, &mut self.work.derive, &ev)
+            .map_err(|e| ExecError::Act { pc, err: e.into() })?;
+        if taken {
+            self.stage(ev, pc)?;
+        }
+        Ok(taken)
+    }
+
+    /// `DESIGNATE obj, DESIGNATE_ACT, kind`: stages the `Act` of `kind`, `a` the object and `seat` the ability's
+    /// controller (CR 603.2, 702.100b).
+    fn obj_did<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        (obj, kind): (u32, u32),
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let kind = u8::try_from(kind).ok().filter(|&k| act_kind::recorded(k));
+        let op = Opcode::Designate;
+        let Some(kind) = kind else {
+            return Err(ExecError::Operand { pc, op });
+        };
+        if kind == act_kind::OPENED {
+            return self.opened(g, obj, pc);
+        }
+        let ev = Event::new(K::Act, 0)
+            .with_a(obj)
+            .with_seat(self.ctx_of(Ctx::Controller) as u8)
+            .with_cause(kind);
+        self.stage(ev, pc)
     }
 
     /// `DESIGNATE obj, OBJ_CONNIVED | OBJ_CREWED | DESIGNATE_EXPLORED, seat` (CR
@@ -199,6 +304,11 @@ impl Exec<'_> {
         if cause == act_kind::EXPLOITED {
             return self.stage_exploited(g, obj, seat, pc);
         }
+        // CR 701.44a: an explore says beside the seat which card it revealed.
+        let (seat, card) = match cause {
+            act_kind::EXPLORED => (seat & 0xFF, seat >> 8),
+            _ => (seat, 0),
+        };
         let s = Self::seat(g, seat, pc, Opcode::Designate)?;
         if each::left(g, s)
             || (cause == act_kind::CREWED && gx_state::mutant::on("crewed-not-heard"))
@@ -207,6 +317,7 @@ impl Exec<'_> {
         }
         let ev = Event::new(K::Act, 0)
             .with_a(obj)
+            .with_b(card)
             .with_seat(s)
             .with_cause(cause);
         self.stage(ev, pc)
@@ -238,7 +349,8 @@ impl Exec<'_> {
 
     /// The `DESIGNATE` ids of a seat that name an act, not a designation:
     /// `RING_TEMPT_ACT` (CR 701.54d), `DESIGNATE_DAY_NIGHT` (CR 732.1) and
-    /// `DESIGNATE_AMASSED` (CR 701.47b);
+    /// `DESIGNATE_AMASSED` (CR 701.47b), `DESIGNATE_PROLIFERATED` (CR 701.34a),
+    /// `DESIGNATE_ACT` (CR 603.2);
     /// `None` for any other id.
     fn seat_act<G: EmitStore + ?Sized>(
         &mut self,
@@ -267,6 +379,29 @@ impl Exec<'_> {
                 let ev = Event::new(K::Act, 0)
                     .with_seat(seat)
                     .with_cause(act_kind::AMASSED);
+                Some(self.stage(ev, pc))
+            }
+            // CR 701.34a: the seat proliferated, whatever it chose.
+            gx_prog::enter::DESIGNATE_PROLIFERATED => {
+                let ev = Event::new(K::Act, 0)
+                    .with_seat(seat)
+                    .with_cause(act_kind::PROLIFERATED);
+                Some(self.stage(ev, pc))
+            }
+            gx_prog::enter::DESIGNATE_ACT => {
+                let (kind, amount) = (v as u8, (v as i32 >> 8).max(0) as u32);
+                if !act_kind::recorded(kind) {
+                    let op = Opcode::Designate;
+                    return Some(Err(ExecError::Operand { pc, op }));
+                }
+                let heard = crate::act::acts_on::heard(self.work.derive.prog);
+                if kind == act_kind::CLAIMED && !heard {
+                    return Some(Ok(()));
+                }
+                let ev = Event::new(K::Act, 0)
+                    .with_b(amount)
+                    .with_seat(seat)
+                    .with_cause(kind);
                 Some(self.stage(ev, pc))
             }
             _ => None,
@@ -299,7 +434,7 @@ impl Exec<'_> {
     }
 
     /// Whether the batch already holds an event of `kind` for `obj`.
-    fn staged_for(&self, kind: K, obj: u32) -> bool {
+    pub(in crate::exec) fn staged_for(&self, kind: K, obj: u32) -> bool {
         self.work
             .staged
             .get(..self.staged)
@@ -309,8 +444,8 @@ impl Exec<'_> {
     /// Stages `PhaseOut` (`out == true`) or `PhaseIn` (`out == false`) for the
     /// battlefield permanent in slot `si` when it is not already in that state,
     /// returning whether `si` needed to change state. When staging `PhaseIn`,
-    /// also stages `DelayedEnd` in the same batch for any live `PHASE_UNTIL`
-    /// delayed records naming the permanent (CR 610.4a).
+    /// also stages in the same batch the end of any live `PHASE_UNTIL` delayed record
+    /// naming the permanent, or of its place in the set one holds (CR 610.4a).
     fn phase_one<G: EmitStore + Source, D: Buffer>(
         &mut self,
         g: &mut G,
@@ -342,10 +477,11 @@ impl Exec<'_> {
                 self.stage(ev, pc)?;
             }
             if !out {
-                let mut rows = [0u16; 8];
-                let count = crate::control::phasing::phase_until_rows(g, obj, &mut rows);
-                for &row in rows.iter().take(count) {
-                    self.stage(Event::new(K::DelayedEnd, 0).with_c(u32::from(row)), pc)?;
+                let mut from = 0;
+                while let Some((end, next)) = crate::control::phasing::phase_until_row(g, obj, from)
+                {
+                    self.stage(end, pc)?;
+                    from = next;
                 }
                 // An object that phases in is phased out directly again: its
                 // `phased_indirect` bit goes with the phase-in (702.26g).
@@ -474,6 +610,26 @@ impl Exec<'_> {
         Ok(())
     }
 
+    /// Sets a seat's speed to `value` (CR 702.179b); a speed it already is emits nothing.
+    fn designate_speed<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        seat: u8,
+        value: u32,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        // Wrong engine (scenario mutant, CR 608.2c): the speed is never written.
+        if gx_state::mutant::on("speed-designate-ignored") {
+            return Ok(());
+        }
+        let now = g.regions().seats.get(usize::from(seat)).map(|x| x.speed);
+        if now.is_none_or(|x| u32::from(x) == value) {
+            return Ok(());
+        }
+        let word = u32::from(designation::SPEED) | value << 8;
+        self.stage(Event::new(K::Designate, 0).with_seat(seat).with_c(word), pc)
+    }
+
     /// `DESIGNATE`/`UNDESIGNATE` of `id` on `seat` (CR 726.3, 727.3, 702.131c).
     fn designate<G: EmitStore + ?Sized>(
         &mut self,
@@ -485,11 +641,11 @@ impl Exec<'_> {
         pc: u16,
     ) -> Result<(), ExecError> {
         if id >= 8 {
-            return Err(ExecError::Unsupported(if on {
-                Opcode::Designate
-            } else {
-                Opcode::Undesignate
-            }));
+            return match (on, id) {
+                (true, designation::SPEED) => self.designate_speed(g, seat, value, pc),
+                (true, _) => Err(ExecError::Unsupported(Opcode::Designate)),
+                (false, _) => Err(ExecError::Unsupported(Opcode::Undesignate)),
+            };
         }
         let n = g.regions().n.min(8);
         let has = |g: &mut G, s: usize| {
@@ -590,7 +746,7 @@ impl Exec<'_> {
             }
         }
         if n != 0 {
-            self.flag_designation(g, target, gx_state::facts::id::SUSPECTED, false, pc)?;
+            self.flag_designation(g, target, (gx_state::facts::id::SUSPECTED, 0), false, pc)?;
         }
         Ok(())
     }
@@ -645,8 +801,8 @@ impl Exec<'_> {
     /// `DESIGNATE obj, OBJ_MONSTROUS|OBJ_RENOWNED, value` / `UNDESIGNATE obj, ..`
     /// (CR 701.37a, 701.37b, 702.112a, 702.112b): sets or clears the monstrous
     /// or renowned flag of a live battlefield permanent in its facts word
-    /// (`gx_state::facts`, D-ARCH1). The value operand is ignored: the entry is
-    /// a flag. Engine point `renowned-not-designated`: the renowned write is
+    /// (`gx_state::facts`, D-ARCH1). The value is no part of the flag: the event keeps the X of the
+    /// ability that made a permanent monstrous for its triggers (CR 701.37c). Engine point `renowned-not-designated`: the renowned write is
     /// dropped. A
     /// permanent that is gone, phased out (CR 702.26b) or not on the
     /// battlefield is a no-op, as the store refuses a designation outside its
@@ -655,7 +811,7 @@ impl Exec<'_> {
         &mut self,
         g: &mut G,
         obj: u32,
-        des: u8,
+        (des, value): (u8, u32),
         on: bool,
         pc: u16,
     ) -> Result<(), ExecError> {
@@ -670,6 +826,18 @@ impl Exec<'_> {
         let Some(si) = live_existing(g, obj) else {
             return Ok(());
         };
+        // CR 702.171b: a saddled permanent stays so, and does not become saddled for the first time again.
+        // Engine point (CR 603.2): wrong, it does.
+        if on
+            && des == designation::SADDLED
+            && g.regions()
+                .facts
+                .get(si)
+                .is_some_and(|&w| gx_state::facts::get(w, gx_state::facts::SADDLED) != 0)
+            && !gx_state::mutant::on("saddled-again-is-heard")
+        {
+            return Ok(());
+        }
         let target = {
             let r = g.regions();
             let Some(sl) = r.slots.get(si) else {
@@ -685,7 +853,8 @@ impl Exec<'_> {
             .to_u32()
         };
         let k = if on { K::Designate } else { K::Undesignate };
-        self.stage(Event::new(k, 0).with_a(target).with_c(u32::from(des)), pc)
+        let c = u32::from(des) | (value & 0xffff) << 8;
+        self.stage(Event::new(k, 0).with_a(target).with_c(c), pc)
     }
 
     /// `DESIGNATE obj, code, n` of a row of [`gx_prog::enter::ENTERS_WITH`] (CR 614.1c, 614.12):
@@ -716,7 +885,12 @@ impl Exec<'_> {
                 .find(|(k, _)| k.link == link)
                 .map_or(0, |(_, n)| u32::from(n))
         };
-        let Ok(sum) = u16::try_from(had.saturating_add(n)) else {
+        // A number that carries its condition adds up under that one alone (CR 702.54c).
+        let sum = match link == gx_prog::enter::under::LINK {
+            true => gx_prog::enter::under::add(had as u16, n as u16),
+            false => u16::try_from(had.saturating_add(n)).ok(),
+        };
+        let Some(sum) = sum else {
             return Err(ExecError::Operand {
                 pc,
                 op: Opcode::Designate,
@@ -724,6 +898,28 @@ impl Exec<'_> {
         };
         let b = u32::from(link) | u32::from(sum) << 16;
         self.stage(Event::new(K::LinkSet, 0).with_a(obj).with_b(b), pc)
+    }
+
+    /// The `DESIGNATE` ids whose value is no designation's: the other creature of a pair (CR 702.95b),
+    /// the player an Aura goes to (CR 701.3a), the choice a permanent keeps (CR 607.2d), and those of [`Self::of_entering`]; `None` for another id.
+    fn of_two<G: EmitStore + Source, D: Buffer>(
+        &mut self,
+        g: &mut G,
+        d: &mut D,
+        obj: u32,
+        (id, v): (u16, u32),
+        pc: u16,
+    ) -> Option<Result<(), ExecError>> {
+        if id == u16::from(gx_prog::enter::DESIGNATE_PAIR) {
+            return Some(self.pair(g, d, (obj, v), pc));
+        }
+        if id == u16::from(gx_prog::enter::DESIGNATE_ATTACH_TO_PLAYER) {
+            return Some(self.attach_to_player(g, d, (obj, v), pc));
+        }
+        if id as u8 == gx_prog::enter::DESIGNATE_KEEP_CHOICE {
+            return Some(self.keep_choice(g, obj, ((id >> 8) as u8, v), pc));
+        }
+        self.of_entering(g, obj, (id, v), pc)
     }
 
     /// The `DESIGNATE` ids that say how an object enters: the counters its spell gives it, or the gate of

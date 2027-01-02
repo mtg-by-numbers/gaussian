@@ -1,0 +1,99 @@
+# CR 603.3: a real {3}{B}{B} 4/4 Elf Rogue (Oracle id
+# 61f68cf6-e083-4264-89b4-cc17749b2a8b) triggers at the beginning of each
+# player's upkeep so that player sacrifices a non-Elf creature of their choice.
+# In a four-seat game p1 and p2 are offered only their non-Elf creatures (not
+# their Elves) on their respective upkeeps, while p3 with only an Elf keeps it.
+scenario real-precon-upkeep-sac-non-elf-61f68cf6-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger upkeep sacrifice multiplayer
+def "Stand-in Rogue" oracle 61f68cf6-e083-4264-89b4-cc17749b2a8b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+
+[setup]
+card p1 battlefield "Stand-in Rogue" as @rogue
+card p1 battlefield "Stand-in Bear" as @p1_bear
+card p1 battlefield "Stand-in Giant" as @p1_giant
+card p1 battlefield "Stand-in Elf" as @p1_elf
+card p2 battlefield "Stand-in Bear" as @p2_bear
+card p2 battlefield "Stand-in Giant" as @p2_giant
+card p2 battlefield "Stand-in Elf" as @p2_elf
+card p3 battlefield "Stand-in Elf" as @p3_elf
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+# p1 upkeep: trigger fires on stack; resolve around 4 seats.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @p1_bear
+offered choose @p1_giant
+not-offered choose @p1_elf
+not-offered choose @rogue
+
+[actions]
+p1 choose @p1_bear
+
+[expect]
+zone @p1_bear graveyard
+zone @p1_giant battlefield
+zone @p1_elf battlefield
+zone @rogue battlefield
+
+[actions]
+# Advance to p2 upkeep; trigger fires and resolves.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @p2_bear
+offered choose @p2_giant
+not-offered choose @p2_elf
+
+[actions]
+p2 choose @p2_bear
+
+[expect]
+zone @p2_bear graveyard
+zone @p2_giant battlefield
+zone @p2_elf battlefield
+
+[actions]
+# Advance to p3 main1: p3's upkeep trigger resolves with no non-Elf creatures.
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p3 main1
+
+[expect]
+zone @p3_elf battlefield

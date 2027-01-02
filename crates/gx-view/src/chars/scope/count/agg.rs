@@ -7,6 +7,7 @@
 use super::extra::Extra;
 use super::{counts_phased_point, distinct_counts_objects, has_subtype};
 use crate::ce::part::{COUNT_YARD, COUNT_YARDS, zone_bit};
+use crate::chars::scope::board::Board;
 use crate::chars::{ChEntry, Walk, field, sig, sig_of};
 use gx_prog::table::name::{shares, stays};
 use gx_state::store::d06_layers::CeEntry;
@@ -104,12 +105,13 @@ impl Walk<'_, '_> {
         count
     }
 
-    /// Greatest mana value (CR 202.3, 604.3) among matching battlefield
+    /// Greatest mana value (CR 202.3, 604.3), or greatest power (CR 208.1), among matching battlefield
     /// permanents, graveyard cards, or both; 0 when the set is empty.
     #[cold]
     #[inline(never)]
-    pub(super) fn agg_max_mv(
+    pub(super) fn agg_max(
         &self,
+        power: bool,
         arg: u64,
         (ext, subtype): (u16, u16),
         (rel, ctl): (u8, u8),
@@ -128,7 +130,11 @@ impl Walk<'_, '_> {
             {
                 return false;
             }
-            let mv = i32::from(w.mana_value);
+            let mv = if power {
+                i32::from(w.power)
+            } else {
+                i32::from(w.mana_value)
+            };
             if sum_mode {
                 acc.set(acc.get().saturating_add(mv));
             } else {

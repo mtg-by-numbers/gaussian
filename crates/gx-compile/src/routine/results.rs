@@ -10,10 +10,11 @@
 
 use super::Text;
 use crate::filter::Refusal;
-use gx_ir::effect::{Body, Effect, KEPT};
+use gx_ir::effect::{Body, Destination, Effect, KEPT, Target};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop};
 use gx_ir::library::Library;
 use gx_prog::filter::prop;
+use gx_prog::op;
 
 /// The refusal for a moved set this compile cannot serve.
 pub(crate) const THIS_WAY: &str = "compile:this way set";
@@ -34,6 +35,7 @@ pub(crate) enum Place {
 pub(crate) mod fact {
     pub const YOURS: u8 = 1; // a mill of the ability's controller
     pub const MILLED: u8 = 2; // a mill, or a discard
+    pub const EXILED: u8 = 8; // the cards a look exiled, which it does not hide
     pub const DISCARDED: u8 = 4; // a discard: a member may be in another zone (CR 701.9c)
 }
 
@@ -52,10 +54,18 @@ pub(super) struct Left {
 /// What a body's "this way" reads need while it compiles ([`record_this_way`], [`count_this_way`]).
 #[derive(Default)]
 pub(super) struct ThisWay {
+    /// The keys ([`ThisWay::key`]) of the moves that exiled a pile that was then shuffled (CR 701.24a).
+    pub(super) piles: Vec<usize>,
+    /// The next [`super::mill_this_way`] loop visits its set in a random order.
+    pub(super) random: bool,
     /// Bit `k` set: a `Moved*` read in the body reads effect `k`'s move.
     reads: u8,
+    /// Bit `k` set: a `Change::CopyOf(ObjRef::Moved(k), _)` reads effect `k`'s single found card.
+    copy_one: u8,
     /// Bit `k` set: `MovedBefore(k, _)` needs `MOVE_SET` LKI capture (bit 8).
     lki_reads: u8,
+    /// Bit `k` set: of effect `k`'s move only the number of its objects is asked ([`counted_out_of_sight`]).
+    ones: u8,
     /// Bit `i` set: a delayed trigger of the body holds what an exile of target `i` made.
     held: u8,
     /// The set register with every card that exile made of target `i` (CR 713.8c).
@@ -68,6 +78,8 @@ pub(super) struct ThisWay {
     start: usize,
     /// Every result left by an earlier effect (sets, single cards, and target moves).
     left: Vec<Left>,
+    /// Each register that holds the one member of a kept set, or 0 for none (`Text::moved_operand`).
+    pub(super) one: Vec<u8>,
     /// Bit `k` set: effect `k` is an exile a later return reads (`until::mask`).
     pub(super) returns: u8,
     /// Bit `k` set: that return is at the next end step, not when the source
@@ -101,20 +113,22 @@ pub(super) struct ThisWay {
     shuffles: Option<PlayerSet>,
     /// Every result has a register of its own, and a put leaves the set it made
     /// ([`set_apart`], [`arriving`]): the second compile of a body refused [`THIS_WAY`].
-    apart: bool,
+    pub(super) apart: bool,
 }
 
 impl ThisWay {
-    /// The state for compiling `b`, with a register of its own for each result when `apart`.
-    pub(super) fn new(b: &Body, apart: bool) -> ThisWay {
+    /// The state for compiling `b`, whose targets are `targets`, with a register of its own for each result when `apart`.
+    pub(super) fn new(b: &Body, targets: &[Target], apart: bool) -> ThisWay {
         let ends = super::m1p::delayed::mask(b);
         let (reads, lki_reads) = super::asof::Plan::of(b).this_way();
         let props = prop_reads(b);
         ThisWay {
             apart,
             reads,
+            copy_one: copy_one_reads(&b.effects),
             held: super::delayed_trigger::held_targets(&b.effects),
             lki_reads: lki_reads | destroyed_props(b, &props),
+            ones: counted_out_of_sight(b, targets),
             returns: super::until::mask(b) | ends,
             also: super::until::others(b),
             ends,
@@ -136,6 +150,16 @@ impl ThisWay {
         (self.at, self.start) = (i, start);
     }
 
+    /// Gives up the registers of the properties that none of the effects `later` reads: only the step that
+    /// moved the objects did (CR 608.2h).
+    pub(super) fn forget(&mut self, later: &[Effect]) {
+        if self.captured.is_empty() {
+            return;
+        }
+        let reads = sums(later);
+        self.captured.retain(|c| reads.contains(&(c.0, c.1)));
+    }
+
     /// Notes what follows effect `i` of `list`, the one compiled next.
     pub(super) fn look_ahead(&mut self, list: &[Effect], i: usize) {
         let puts = matches!(list.get(i), Some(Effect::Move(..) | Effect::ChooseCards(_)));
@@ -154,16 +178,18 @@ impl ThisWay {
         self.shuffles == Some(PlayerSet::One(*p))
     }
 
-    /// Whether an earlier instruction recorded a move in a set register for a later read.
+    /// Whether an earlier instruction recorded a move, in a set register or in the register of
+    /// one card, for a later read (CR 608.2c).
     pub(crate) fn has_moves(&self) -> bool {
-        self.left.iter().any(|l| matches!(l.place, Place::Set(_)))
+        self.left
+            .iter()
+            .any(|l| matches!(l.place, Place::Set(_) | Place::Card(_)))
     }
 
     /// Whether register `r` holds the one card an earlier effect put, or 0 for none.
     pub(super) fn holds_card(&self, r: u8) -> bool {
-        self.left
-            .iter()
-            .any(|l| matches!(l.place, Place::Card(x) if x == r))
+        let card = |l: &Left| matches!(l.place, Place::Card(x) if x == r);
+        self.one.contains(&r) || self.left.iter().any(card)
     }
 
     /// Whether a later return reads the exile of the effect being compiled.
@@ -215,17 +241,27 @@ impl ThisWay {
         k < 8 && self.lki_reads & (1 << k) != 0
     }
 
+    /// Whether a later `Change::CopyOf` reads the single card of the effect being compiled.
+    pub(super) fn reads_copy(&self) -> bool {
+        !self.quiet && self.at < 8 && self.copy_one & (1 << self.at) != 0
+    }
+
     /// Whether a later instruction reads the move of the effect being compiled.
     pub(super) fn read(&self) -> bool {
         self.keep || (!self.quiet && self.at < 8 && self.reads & (1 << self.at) != 0)
     }
 
+    /// The result key later instructions name for the effect being compiled: its kept id when
+    /// inside an `Effect::Kept`, else its body index.
+    pub(super) fn key(&self) -> usize {
+        self.kept_as.map_or(self.at, |(id, _)| usize::from(id))
+    }
+
+    /// What the `MOVE_SET` of the effect being compiled has to keep, in its cause operand: the image of each object
+    /// it moves, one card for each permanent, both or neither.
     pub(super) fn lki_flag(&self) -> u16 {
-        if !self.quiet && self.at < 8 && self.lki_reads & (1 << self.at) != 0 {
-            0x100
-        } else {
-            0
-        }
+        let asks = |m: u8| !self.quiet && self.at < 8 && m & (1 << self.at) != 0;
+        (u16::from(asks(self.lki_reads)) << 8) | (u16::from(asks(self.ones)) * op::ONE_FOR_EACH)
     }
 
     /// Whether a register `is` answers for holds a property read before a move ([`capture`]).
@@ -306,7 +342,7 @@ pub(crate) fn leave(t: &mut Text<'_>, at: usize, place: Place) {
 
 /// Compiles the effect of an `Effect::Kept` with `body` and records what it moved under `id`,
 /// the only name a later instruction has for it in or after a branch (CR 608.2c).
-pub(super) fn keep(
+fn keep(
     id: u8,
     t: &mut Text<'_>,
     body: impl FnOnce(&mut Text<'_>) -> Result<(), Refusal>,
@@ -327,7 +363,8 @@ pub(super) fn keep(
     t.this_way.kept_as = None;
     done?;
     let Some(left) = t.this_way.left.get(mark).copied() else {
-        return Err("engine:kept move".into());
+        // A put leaves its set only in the second compile ([`arriving`]), which this refusal asks for.
+        return Err(THIS_WAY.into());
     };
     let place = match left.place {
         // The set stays unrecorded until the loop ends ([`gather`]).
@@ -353,6 +390,65 @@ pub(super) fn keep(
         }
     };
     leave(t, usize::from(id), place);
+    Ok(())
+}
+
+/// Compiles the instruction `e` of an `Effect::Kept` with what it did kept under `id`.
+pub(super) fn kept(
+    id: u8,
+    e: &Effect,
+    c: &mut super::Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    match e {
+        Effect::Counter(..) | Effect::CounterWhen { .. } => countered(id, e, c, t),
+        _ => keep(id, t, |t| super::line(e, c, t)),
+    }
+}
+
+/// A register for a count an instruction leaves: when a branch `skips` that instruction the count
+/// stays as it was, which is 0 only in a register no line wrote.
+pub(super) fn count_reg(skips: bool, t: &mut Text<'_>) -> Result<u8, Refusal> {
+    let mut n = t.reg()?;
+    while skips && named(&t.lines, &format!("r{n}")) {
+        n = t.reg()?;
+    }
+    Ok(n)
+}
+
+/// Compiles a counter kept under `id`: how many it countered is taken right after it, for each later
+/// `Count(Moved(id))` (CR 701.6a, 608.2c). A spell or ability that is countered leaves the stack, and
+/// so every set, wherever it is put instead; one that can't be countered stays in both. An effect
+/// that replaces "would be countered" would take a spell off the stack uncountered: none is lowered
+/// (`ReplacementEvent::Countered`), and the one that is first must be asked here.
+fn countered(id: u8, e: &Effect, c: &mut super::Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let set = match e {
+        Effect::Counter(set, _) | Effect::CounterWhen { on: set, .. } => set,
+        _ => return Err("engine:kept move".into()),
+    };
+    if !t.bound.is_empty() || t.batched {
+        return Err("engine:kept move in a loop or batch".into());
+    }
+    let skips = (t.this_way.moving(t.this_way.at, &t.lines)).unwrap_or(false);
+    let n = count_reg(skips, t)?;
+    let mark = t.next;
+    let s = super::sacrifice::free_set_past_library(t, "kept counter")?;
+    t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+    super::mill_this_way::collect_into(set, s, c, t)?;
+    t.lines.push(format!("COUNT_SET r{n}, s{s}, #0"));
+    c.regs = c.regs.max(t.next);
+    t.next = mark;
+    super::line(e, c, t)?;
+    let left = t.reg()?;
+    // Scenario mutant: a spell that can't be countered counts as countered.
+    if !crate::toggle::on("counted-though-not-countered") {
+        t.lines.push(format!("COUNT_SET r{left}, s{s}, #0"));
+        t.lines.push(format!("SUB r{n}, r{n}, r{left}"));
+    }
+    c.regs = c.regs.max(t.next);
+    t.next = mark;
+    let read = gx_ir::value::Value::Count(Box::new(ObjSet::Moved(id)));
+    t.this_way.kept.push((read, n));
     Ok(())
 }
 
@@ -401,7 +497,14 @@ fn skipped(place: Place, t: &Text<'_>) -> bool {
     let first = own
         .iter()
         .find(|l| **l == clear || l.is_empty() || l.starts_with("JUMP"));
-    first.is_some_and(|l| *l != clear) && named(before, &name)
+    // A pass of a body done again begins with it emptied, whatever was written before (CR 608.2c).
+    let pass = t.again.map_or(0, |p| p.body.min(before.len()));
+    let from = if before[..pass].contains(&clear) {
+        pass
+    } else {
+        0
+    };
+    first.is_some_and(|l| *l != clear) && named(&before[from..], &name)
 }
 
 /// Whether one of `lines` names the register `name`; one that none names holds 0 or no object.
@@ -451,12 +554,30 @@ pub(super) fn set_apart(t: &mut Text<'_>) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Empties each set register the effect being compiled left, for a wrong compile (scenario mutant).
+pub(super) fn empty_left(t: &mut Text<'_>) {
+    let at = t.this_way.at;
+    for l in t.this_way.left.iter_mut().filter(|l| l.at == at) {
+        if let Place::Set(r) = l.place {
+            t.lines.push(format!("SET_OP s{r}, s{r}, #0"));
+            l.from = t.lines.len();
+        }
+    }
+}
+
 /// The line `at` was written again at the end of the text: a result recorded right after it is read
 /// from there on.
 pub(super) fn line_moved(at: usize, t: &mut Text<'_>) {
     let now = t.lines.len();
     for l in t.this_way.left.iter_mut().filter(|l| l.from == at + 1) {
         l.from = now;
+    }
+}
+
+/// A line was put in at `at`: the results recorded behind it are one line further down.
+pub(super) fn line_added(at: usize, t: &mut Text<'_>) {
+    for l in t.this_way.left.iter_mut().filter(|l| l.from > at) {
+        l.from += 1;
     }
 }
 
@@ -469,6 +590,57 @@ pub(super) fn arriving(t: &mut Text<'_>) -> Result<Option<(u8, usize)>, Refusal>
     let all = super::sacrifice::free_set_past_library(t, "put")?;
     t.lines.push(format!("COLLECT_NEXT s{all}"));
     Ok(Some((all, t.lines.len())))
+}
+
+/// The step `step` of one batch, and the objects it really acts on, `what` one of `gx_state`'s
+/// `COLLECT_*`, left for a later instruction (CR 608.2c): what was prevented or did not happen is in no
+/// row, and so in no set. Without such an instruction the step alone.
+pub(super) fn acting(
+    what: u16,
+    c: &mut super::Compiled,
+    t: &mut Text<'_>,
+    step: impl FnOnce(&mut super::Compiled, &mut Text<'_>) -> Result<(), Refusal>,
+) -> Result<(), Refusal> {
+    // A part of a batch, or of a loop over players, leaves nothing of its own: the batch does, when all
+    // of it is such a step.
+    let lines = |op: &str| t.lines.iter().filter(|l| *l == op).count();
+    let part = t.batched || !t.bound.is_empty() || lines("BATCH_OPEN") > lines("BATCH_CLOSE");
+    // How much, or whom, of the players: asked of this step alone.
+    let much = super::arith::asked(t);
+    // What this instruction left first is what is read: a mill, then damage for each of those cards.
+    let read = t.this_way.read() && !has_set(t.this_way.at, t);
+    if !(read || much) || part {
+        return step(c, t);
+    }
+    let all = super::sacrifice::free_set_past_library(t, "acted on")?;
+    // Emptied by its name, so that the step takes no register the next line's number hides.
+    t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
+    t.lines
+        .push(format!("COLLECT_NEXT #{}", what | u16::from(all)));
+    let start = t.lines.len();
+    step(c, t)?;
+    let own = &t.lines[start..];
+    let lines = |op: &str| own.iter().filter(|l| l.starts_with(op)).count();
+    // One batch is collected: the whole step has to be one.
+    let batches = lines("BATCH_OPEN");
+    if lines("COLLECT_NEXT ") != 0
+        || batches > 1
+        || batches == 0
+            && (lines("DEAL_DAMAGE") + lines("ADD_COUNTERS") != 1 || lines("FOR_EACH") != 0)
+    {
+        return Err(THIS_WAY.into());
+    }
+    if much {
+        super::arith::dealt(t)?;
+    }
+    if !t.this_way.read() {
+        return Ok(());
+    }
+    // Copied, since a step that did nothing leaves the collecting set waiting for the next batch.
+    let to = super::sacrifice::free_set_past_library(t, "acted on")?;
+    t.lines.push(format!("SET_OP s{to}, s{all}, #1"));
+    leave(t, t.this_way.at, Place::Set(to));
+    Ok(())
 }
 
 /// Leaves the objects the put since [`arriving`] made for a later read: those that arrived on the
@@ -521,6 +693,14 @@ pub(super) fn record_discard(t: &mut Text<'_>, yours: bool) {
     note(t, fact::MILLED | fact::DISCARDED | whose);
 }
 
+/// Notes your discard for the number a reflexive trigger takes along, which no later instruction
+/// reads (CR 603.12, 608.2h).
+pub(super) fn record_carried(t: &mut Text<'_>) {
+    let was = std::mem::replace(&mut t.this_way.keep, true);
+    record_discard(t, true);
+    t.this_way.keep = was;
+}
+
 /// Moves the result of the current effect that sits in `Set(from)` to `Set(to)`.
 pub(crate) fn moved_to(t: &mut Text<'_>, from: u8, to: u8) -> bool {
     let at = t.this_way.at;
@@ -535,6 +715,15 @@ pub(crate) fn moved_to(t: &mut Text<'_>, from: u8, to: u8) -> bool {
     l.place = Place::Set(to);
     l.from = t.lines.len();
     true
+}
+
+/// The set at key `k` is what its register holds from here on: a choice among piles changes which
+/// objects are the pile chosen (CR 700.3).
+pub(crate) fn renewed(k: usize, t: &mut Text<'_>) {
+    let from = t.lines.len();
+    for l in t.this_way.left.iter_mut().filter(|l| l.at == k) {
+        l.from = from;
+    }
 }
 
 /// The set register at key `k`, when no line since changed it.
@@ -603,6 +792,18 @@ fn card_at(k: usize, t: &Text<'_>) -> Option<u8> {
     })
 }
 
+/// Bitmask of `k < 8` whose `ObjRef::Moved(k)` is read by a `Change::CopyOf` in `effects`.
+fn copy_one_reads(effects: &[Effect]) -> u8 {
+    let text = format!("{effects:?}");
+    (0..8u8).fold(0, |m, k| {
+        if text.contains(&format!("CopyOf(Moved({k})")) {
+            m | (1 << k)
+        } else {
+            m
+        }
+    })
+}
+
 /// What an earlier instruction left for a moved-set form (`Moved`, `MovedWhere`, `MovedBefore`).
 #[derive(Clone, Copy)]
 pub(crate) struct Read<'a> {
@@ -637,8 +838,9 @@ pub(crate) fn any<'a>(set: &'a ObjSet) -> Option<Read<'a>> {
         Moved(k) => (*k, None, false),
         MovedWhere(k, f) => (*k, Some(&**f), false),
         MovedBefore(k, f) => (*k, Some(&**f), true),
-        One(_) | Zone { .. } | EventGroup | Created(_) | NotCreated(_) | Union(_) => return None,
-        Found(_) | ChosenUpTo(_) | Held | RunWord | Affected(_) | Entering(_) | Top(_) => {
+        One(_) | Zone { .. } | EventGroup | Created(_) | Without(..) | Union(_) => return None,
+        Found(_) | ChosenUpTo(_) | Held | RunWord | Affected(_) | Entering(_) | Top(_)
+        | CreatedWhere(..) | EventGroupWhere(_) => {
             return None;
         }
     };
@@ -693,7 +895,9 @@ pub(super) fn record_this_way_reg(t: &mut Text<'_>, reg: u8) {
 
 /// The set register effect `k` left, when nothing since has changed it.
 pub(super) fn moved_reg(k: u8, t: &Text<'_>) -> Result<u8, Refusal> {
-    set_at(usize::from(k), false, t)
+    // A pick's kept set is written by the choice itself, so an open batch holds back nothing of it
+    // (CR 101.4).
+    set_at(usize::from(k), super::pick::kept(k), t)
 }
 
 /// `Count(Moved(k))`: the size of the set effect `k`'s move left.
@@ -708,7 +912,8 @@ pub(super) fn count_this_way(k: u8, t: &mut Text<'_>) -> Result<String, Refusal>
         return Ok("#1".into());
     }
     let d = t.reg()?;
-    t.lines.push(format!("COUNT_SET r{d}, s{reg}, #0"));
+    // CR 713.8e, 731.3: the objects that moved, not the cards.
+    t.lines.push(format!("COUNT_SET r{d}, s{reg}, #1"));
     Ok(format!("r{d}"))
 }
 
@@ -718,7 +923,12 @@ pub(super) fn count_this_way(k: u8, t: &mut Text<'_>) -> Result<String, Refusal>
 /// its own: a read this misses finds no capture and refuses at the read
 /// ([`moved_prop`]), and one it finds in a nested body only costs ops.
 fn prop_reads(b: &Body) -> Vec<(usize, Prop)> {
-    let text = format!("{:?}", b.effects);
+    sums(&b.effects)
+}
+
+/// Each `(k, p)` that `effects` read as `Sum(p, Moved(k))`.
+fn sums(effects: &[Effect]) -> Vec<(usize, Prop)> {
+    let text = format!("{effects:?}");
     let mut out = Vec::new();
     for k in 0..8usize {
         for (p, name) in [
@@ -757,6 +967,30 @@ fn destroyed_props(b: &Body, props: &[(usize, Prop)]) -> u8 {
         .fold(0, |m, (k, _)| m | 1 << k)
 }
 
+/// Bit `k` set: effect `k` returns permanents to a hand and all that is asked of them later is `Count(Moved(k))`, how
+/// many they were. The cards of a melded or merged one are told from others in a public zone alone, so the move
+/// gathers one card for each permanent ([`op::ONE_FOR_EACH`]; CR 713.8e, 731.3).
+fn counted_out_of_sight(b: &Body, targets: &[Target]) -> u8 {
+    let text = format!("{:?}", b.effects);
+    let returns = |e: &&Effect| matches!(e, Effect::Move(s, Destination::Hand) if super::look_back::permanents(s, targets));
+    let counted = |k: usize| {
+        let reads = ["Moved", "MovedBefore", "MovedWhere"].map(|w| {
+            let read = |end: char| text.matches(&format!("{w}({k}{end}")).count();
+            read(')') + read(',')
+        });
+        let counts = text.matches(&format!("Count(Moved({k}))")).count();
+        counts != 0 && reads.iter().sum::<usize>() == counts
+    };
+    (b.effects.iter().take(8).enumerate())
+        .filter(|&(k, _)| counted(k))
+        .filter(|(_, e)| {
+            crate::walk::all(core::slice::from_ref(*e))
+                .iter()
+                .any(returns)
+        })
+        .fold(0, |m, (k, _)| m | 1 << k)
+}
+
 /// The prop code of `p` (`GET`'s operand).
 fn prop_code(p: Prop) -> u8 {
     match p {
@@ -764,6 +998,7 @@ fn prop_code(p: Prop) -> u8 {
         Prop::Toughness => prop::TOUGHNESS,
         Prop::ManaValue => prop::MANA_VALUE,
         Prop::ColorCount => prop::COLOR_COUNT,
+        Prop::StationPower => prop::STATION_POWER,
     }
 }
 
@@ -805,7 +1040,12 @@ pub(super) fn capture_at(at: usize, s: u8, many: bool, t: &mut Text<'_>) -> Resu
     for (p, d) in wanted.iter().zip(&regs) {
         if let Some(v) = tmp {
             t.lines.push(format!("GET r{v}, r{o}, #{}", prop_code(*p)));
-            t.lines.push(format!("ADD r{d}, r{d}, r{v}"));
+            // Wrong compile (scenario mutant, CR 608.2h): a total is the greatest one alone.
+            let op = match crate::toggle::on("revealed-total-is-the-greatest") {
+                true => "MAX",
+                false => "ADD",
+            };
+            t.lines.push(format!("{op} r{d}, r{d}, r{v}"));
         } else {
             t.lines.push(format!("GET r{d}, r{o}, #{}", prop_code(*p)));
         }

@@ -1,0 +1,39 @@
+# CR 701.25a, 608.2c: one of the two cards goes to the graveyard, so p1 draws the other and loses 3 life (Oracle id 2ca969eb).
+scenario a-real-surveil-that-keeps-one-draws-one
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag surveil draw oracle multiplayer
+def "Stand-in Revenant" oracle 2ca969eb-3d79-4d1f-8d9d-7b8204ad166a
+
+[setup]
+card p1 hand "Stand-in Revenant" as @rev
+card p1 library "Stand-in Revenant" as @x
+card p1 library "Stand-in Revenant" as @y
+mana p1 {2}{B}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rev
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @x
+p1 choose done
+
+[expect]
+zone @x graveyard
+zone @y hand
+count p1 hand 1
+life p1 37

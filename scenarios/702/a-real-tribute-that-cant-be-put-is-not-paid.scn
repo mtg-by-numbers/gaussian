@@ -1,0 +1,49 @@
+# A creature with tribute enters while no counter can be put on creatures (CR 702.104a, 614.17b): its controller
+# chooses an opponent, who can't pay and is not asked, and what happens "if tribute wasn't paid" happens
+# (CR 702.104b): the controller picks the creature to fight and may let them fight.
+scenario a-real-tribute-that-cant-be-put-is-not-paid
+cites 702.104a 614.17b
+source cr-rule 702.104a
+seats 4
+format commander
+tag replace choose counter trigger oracle
+def "Stand-in Hydra" oracle fa1a5797-3076-48a4-b64b-ce3dfe2a3e7b
+def "Stand-in Stillness" oracle f0b4331b-ddd3-4f11-ba16-67c651c8954c
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 hand "Stand-in Hydra" as @w
+card p1 battlefield "Stand-in Stillness" as @still
+card p2 battlefield "Stand-in Giant" as @v
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+mana p1 {G}{G}{G}{G}{8}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+decision p1 choose
+zone @w battlefield
+counter @w +1/+1 0
+
+[actions]
+p1 choose @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @v graveyard
+damage @w 3

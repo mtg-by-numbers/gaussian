@@ -9,7 +9,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
-use super::super::{Refusal, args, cda, each_object, effects, kind, shape};
+use super::super::{Refusal, any_node, args, cda, each_object, effects, kind, shape};
 use super::pump as numbers;
 use crate::json::Value;
 use gx_ir::arith::Expr;
@@ -35,29 +35,54 @@ pub(super) fn size(c: &Value, scope: &Scope) -> Option<Result<Change, Refusal>> 
 /// for a static of the source's host (`attached`), of that host ("equal to its mana value").
 fn own_property(v: &Value, attached: bool) -> bool {
     kind(v) == Some("ObjectProperty")
-        && args(v).get("object").is_some_and(|o| {
-            each_object::is_affected_ref(o)
-                || attached && kind(o) == Some("AttachedTo") && kind(args(o)) == Some("Source")
-        })
+        && args(v)
+            .get("object")
+            .is_some_and(|o| each_object::is_affected_ref(o) || attached && is_host(o))
+}
+
+/// Whether `o` is the object the source is attached to.
+fn is_host(o: &Value) -> bool {
+    kind(o) == Some("AttachedTo") && kind(args(o)) == Some("Source")
+}
+
+/// Whether the tests `v` ask for something in common with the source's host (CR 109.3): that host is
+/// then the object changed in each of them.
+fn shares_with_host(v: &Value) -> bool {
+    let shares = |f: &Value| kind(f) == Some("Shares") && args(f).get("with").is_some_and(is_host);
+    kind(v) == Some("AllOf") && matches!(args(v), Value::Arr(fs) if fs.iter().any(shares))
+}
+
+/// `v` with each reference to the source's host made binding `own`.
+fn bind_host(v: &mut Value, own: u8) {
+    if is_host(v) {
+        *v = each_object::bound_ref(own);
+        return;
+    }
+    match v {
+        Value::Arr(xs) => xs.iter_mut().for_each(|x| bind_host(x, own)),
+        Value::Obj(pairs) => pairs.iter_mut().for_each(|(_, x)| bind_host(x, own)),
+        _ => {}
+    }
 }
 
 /// Whether `v` holds the bare `ObjectRef::Affected` or an [`own_property`].
 fn names_it(v: &Value, attached: bool) -> bool {
-    own_property(v, attached)
-        || each_object::is_affected_ref(v)
-        || match v {
-            Value::Arr(xs) => xs.iter().any(|x| names_it(x, attached)),
-            Value::Obj(pairs) => pairs.iter().any(|(_, x)| names_it(x, attached)),
-            _ => false,
-        }
+    any_node(v, &|v| {
+        own_property(v, attached)
+            || attached && shares_with_host(v)
+            || each_object::is_affected_ref(v)
+    })
 }
 
 /// `v` with each bare `ObjectRef::Affected` made binding `k`, and the object of each
-/// [`own_property`] binding `own`.
+/// [`own_property`] and of [`shares_with_host`] binding `own`.
 fn bind(v: &mut Value, k: u8, own: u8, attached: bool) {
     if each_object::is_affected_ref(v) {
         *v = each_object::bound_ref(k);
         return;
+    }
+    if attached && shares_with_host(v) {
+        bind_host(v, own);
     }
     let k = if own_property(v, attached) { own } else { k };
     match v {

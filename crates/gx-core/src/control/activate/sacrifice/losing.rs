@@ -5,14 +5,18 @@
 
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
 
 use gx_prog::spell::{Ability, Leg, leg};
 use gx_prog::spell_legs;
 
-use super::super::{Bar, ability_of, costs, flex, operand, plain, walk};
+use super::super::{
+    ABILITY, Bar, OBJ, ability_of, costs, every_mana_mask, flex, operand, plain, stage, walk,
+};
+use crate::control::activate::question::after;
 use crate::control::question::after::After;
 use crate::control::question::given;
-use crate::control::{Ctx, GameStore, StepError};
+use crate::control::{Ctx, FrameKind, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, class, code};
 
 /// What the costs of a seat's mana abilities could use up that another ability, or the play itself,
@@ -88,6 +92,7 @@ fn takes_nothing(k: u8) -> bool {
                 | leg::REMOVE_COUNTERS_SELF
                 | spell_legs::MOVE_SELF
                 | spell_legs::MOVE_SELF_EXILE
+                | spell_legs::MOVE_SELF_BOTTOM
                 | spell_legs::UNTAP_SELF
         )
 }
@@ -144,7 +149,7 @@ fn gives_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut leaves = |i: u8| {
         all >> i & 1 != 0
             && ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, i)
-                .is_some_and(|ab| costs::removes_self(&ab))
+                .is_some_and(|ab| after::uses_up(cx, slot, &ab))
     };
     if (0..64u8).any(&mut leaves) {
         (eats.more, eats.objs) = (true, u8::MAX);
@@ -188,7 +193,7 @@ pub(crate) fn note_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     while want != 0 {
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
-        if let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, slot, i) {
+        if let Some((ab, _)) = plain::ability_in(cx, at, slot, i) {
             eats.note(&ab);
         }
     }
@@ -233,6 +238,64 @@ pub(super) fn push(slot: u16, mut listed: u64, sink: &mut Sink) -> bool {
         }
     }
     true
+}
+
+/// Whether abilities `a` and `b` of `slot` are halves of one printed ability
+/// (`Program::mana_with_prev`, CR 605.3c).
+pub(in crate::control) fn same_printed<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    a: u8,
+    b: u8,
+) -> bool {
+    let (lo, hi) = (a.min(b), a.max(b));
+    let prog = cx.env.derive.prog;
+    lo == hi
+        || (lo..hi).all(|k| {
+            ability_of(cx.g, &*cx.d, prog, slot, k + 1)
+                .is_some_and(|ab| prog.mana_with_prev(ab.effect.routine))
+        })
+}
+
+/// The mana abilities of `slot` that are under way in the payments that frame `f` stands in, its own with them, a
+/// bit each: none is begun again before it has resolved (CR 605.3c).
+pub(in crate::control) fn under_way<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    slot: u16,
+) -> Result<u64, StepError> {
+    let (mut out, mut at) = (0u64, Some(f));
+    let paid = |f: &FrameRef| f.kind == FrameKind::Activate && f.pc == stage::MANA;
+    while let Some(f) = at.filter(paid) {
+        at = cx.frame(f.below);
+        let base = usize::from(f.at);
+        if ObjRef::from_u32(cx.read(base + OBJ, 4) as u32).slot != slot {
+            continue;
+        }
+        let routine = cx.read(base + ABILITY, 2) as u16;
+        let all = every_mana_mask(cx, slot)?;
+        let prog = cx.env.derive.prog;
+        let is = |i: &u8| {
+            all >> i & 1 != 0
+                && ability_of(cx.g, &*cx.d, prog, slot, *i)
+                    .is_some_and(|ab| ab.effect.routine == routine)
+        };
+        if let Some(own) = (0..64).find(is) {
+            let halves = (0..64).filter(|&i| all >> i & 1 != 0 && same_printed(cx, slot, own, i));
+            out |= halves.fold(0, |m, i| m | 1 << i);
+        }
+    }
+    Ok(out)
 }
 
 /// The mana abilities `want` of `slot` that can be activated before the play's own cost is paid.

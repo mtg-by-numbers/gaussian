@@ -1,0 +1,58 @@
+# p1's planeswalker (Oracle id 12cc800c) exiles the top card of the library, and p1 may cast that card as the ability
+# resolves. It is a creature card with no mana cost (Oracle id 1f74e26f), and p1 has discarded a card: it is cast for
+# its own alternative cost, {B/R} (CR 118.6a, 118.9, 608.2g).
+scenario a-real-creature-with-no-mana-cost-is-cast-during-a-resolution-for-its-own-alternative-cost
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Long Name" oracle 1f74e26f-5cf3-4b0e-bcc6-f858599474fc
+def "Pit Hound" oracle 64aa732c-d939-48c7-b1d6-c73fa1eedb40
+def "Torch Bearer" oracle 12cc800c-c7be-4811-8207-fd01a99cc892
+
+[setup]
+card p1 hand "Filler Card" as @d
+card p1 battlefield "Pit Hound" as @hound
+card p1 battlefield "Torch Bearer" as @w counter loyalty 4
+card p1 library "Long Name" as @s
+mana p1 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @hound discard @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @w ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @s
+
+[actions]
+p1 choose @s
+p1 choose 1
+
+[expect]
+zone @s stack
+life p2 40
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s battlefield

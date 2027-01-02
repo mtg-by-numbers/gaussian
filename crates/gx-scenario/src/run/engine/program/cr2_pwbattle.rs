@@ -13,9 +13,9 @@ use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_pwbattle::M;
 use crate::run::engine::mutant::m1_l21::M as M1L21;
 use crate::run::engine::mutant::pb13b::M as MPb;
-use gx_prog::enter::{Entry, Grant, flags, grant_flags};
+use gx_prog::enter::{Entry, Grant, Price, flags, grant_flags};
 use gx_prog::filter::cmp;
-use gx_prog::spell::{Cond, cond};
+use gx_prog::spell::{Cond, Leg, cond};
 use gx_view::ce::part::zone_bit;
 use gx_view::sba_cand::counter as obj;
 
@@ -109,7 +109,7 @@ fn counted_per_yard(
 }
 
 /// `enters-tapped-unless-reveal "SUBTYPE"`: a card of the subtype in its
-/// controller's hand can be revealed (`Entry::reveal`; CR 614.1c, 614.12,
+/// controller's hand can be revealed (`Entry::price`; CR 614.1c, 614.12,
 /// 701.20a, 118.12).
 fn reveal_land(row: &mut Row, d: &Def, ids: &mut Ids, mutation: Mutation) -> Result<(), String> {
     let Some(sub) = &d.cr2_pwbattle.tapped_unless_reveal else {
@@ -117,11 +117,13 @@ fn reveal_land(row: &mut Row, d: &Def, ids: &mut Ids, mutation: Mutation) -> Res
     };
     let sub = Where::Subtype(sub.to_owned());
     let filter = words::filter(0, &[&sub, &Where::YouOwn], zone_bit::HAND, ids, mutation)?;
-    row.entry.reveal = Cond {
-        kind: cond::COUNT,
-        filter,
-        cmp: cmp::GE,
-        value: 1,
+    row.entry.price = Price {
+        part: Leg {
+            kind: gx_prog::part::REVEAL,
+            n: 1,
+            filter,
+        },
+        ..Price::NONE
     };
     Ok(())
 }
@@ -214,6 +216,7 @@ pub(super) fn row(
             per_types: 0,
             per_subtype: per.as_deref().map_or(0, |p| ids.id(p)),
             flags,
+            ..Grant::NONE
         });
     }
     Ok(())

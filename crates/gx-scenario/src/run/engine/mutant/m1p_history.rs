@@ -15,9 +15,6 @@ group! {
     /// "An opponent lost life this turn" reads the controller's own tally
     /// (wrong, CR 102.2).
     OpponentHistoryReadsController,
-    /// A spectacle cost's "an opponent lost life this turn" reads the
-    /// caster's own tally (wrong, CR 702.137a, 102.2).
-    SpectacleHistoryReadsController,
     /// "During an opponent's turn" always holds (wrong, CR 102.1).
     ActiveCondIgnored,
     /// "The first time during each of your turns" counts any turn's first
@@ -58,13 +55,15 @@ group! {
     /// "Attacks a player who controls N or more of X" counts the controller's
     /// objects instead of the attacked player's (wrong, CR 508.3a, 506.2).
     DefenderCountReadsController,
+    /// A number of times the card was cast from the command zone reads zero,
+    /// not its slot's marker (wrong, CR 903.8, 601.2i).
+    CommanderCastsOfUnread,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::DiedCountsOneSeat, "turn-history-one-seat"),
     (M::OpponentHistoryReadsController, "opponent-history-reads-controller"),
-    (M::SpectacleHistoryReadsController, "spectacle-history-reads-controller"),
     (M::ActiveCondIgnored, "active-cond-ignored"),
     (M::YourTurnFlagIgnored, "your-turn-flag-ignored"),
     (M::CompoundOrNeedsBoth, "compound-or-needs-both"),
@@ -89,6 +88,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::DefenderCountReadsController,
         "defender-count-reads-controller",
     ),
+    (M::CommanderCastsOfUnread, "commander-casts-of-unread"),
 ];
 
 /// No wrong engine is rule-wide: each is claim-scoped to its scenarios.
@@ -112,11 +112,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "an-opponent-who-lost-life-this-turn-satisfies-the-end-step-if",
             "an-entry-under-an-opponents-control-satisfies-the-enters-if",
         ],
-    ),
-    (
-        M::SpectacleHistoryReadsController,
-        &["702.137a"],
-        &["a-real-spectacle-spell-is-offered-only-after-an-opponent-loses-life"],
     ),
     (
         M::ActiveCondIgnored,
@@ -185,13 +180,17 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "two-attackers-at-two-players-trigger-only-for-eight-lands",
         ],
     ),
+    (
+        M::CommanderCastsOfUnread,
+        &["903.8"],
+        &["a-real-land-scries-for-each-time-its-commander-was-cast-eb735501"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::DiedCountsOneSeat, "gx-core::exec::tally::read"),
     (M::OpponentHistoryReadsController, "gx-core::trigger::cond::turn_history"),
-    (M::SpectacleHistoryReadsController, "gx-core::control::cast::affinity::tally_holds"),
     (M::ActiveCondIgnored, "gx-core::trigger::cond::holds"),
     (M::YourTurnFlagIgnored, "gx-core::trigger::cond::tally_nth"),
     (M::CompoundOrNeedsBoth, "gx-core::trigger::program"),
@@ -213,6 +212,7 @@ pub const HOMES: &[(M, &str)] = &[
         M::DefenderCountReadsController,
         "gx-core::trigger::cond::compare",
     ),
+    (M::CommanderCastsOfUnread, "gx-core::exec::each"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

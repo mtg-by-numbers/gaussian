@@ -5,15 +5,17 @@
 //! counter (CR 122.1c, 122.1h) does, so the source's own entries are compared
 //! with what the build would write now, not re-listed.
 
-use super::build::{piled_defs, visible};
+use super::build::{placed_defs, visible};
 use super::codec::{entry_bytes, entry_from};
 use super::counters::{finality_def, shield_damage_def, shield_destroy_def};
-use super::{Layout, NIL, ReplEntry, commander_here, counters, entry_of, filter, qual, routine};
+use super::{
+    Layout, NIL, ReplEntry, commander_here, counters, entry_of, filter, of_component, qual, routine,
+};
 use super::{
     ReplDef, ReplIndex, commander::commander_def, everywhere, skip_step, unearth::unearth_def,
     yard_grant,
 };
-use super::{class, flags};
+use super::{class, flags, given::Given};
 use crate::ce::part::Program;
 use crate::derive::Facts;
 use gx_state::store::ObjRef;
@@ -26,13 +28,13 @@ const MAX: usize = 16;
 fn push_want(
     want: &mut [[u8; ReplEntry::SIZE]; MAX],
     n: &mut usize,
-    def: &ReplDef,
+    (nth, def): (u8, &ReplDef),
     src: u32,
 ) -> bool {
     let Some(w) = want.get_mut(*n) else {
         return false;
     };
-    *w = entry_bytes(&entry_of(def, src, NIL));
+    *w = entry_bytes(&of_component(entry_of(def, src, NIL), nth));
     *n += 1;
     true
 }
@@ -47,26 +49,26 @@ fn collect_defs(
     n: &mut usize,
 ) -> bool {
     if visible(prog, facts, ch, si, slot) {
-        let mut ok = piled_defs(prog, (copies, facts.piles), slot, ch, si)
-            .filter(|def| everywhere::on_battlefield(def))
+        let mut ok = placed_defs(prog, (copies, facts.patches), slot, ch, si)
+            .filter(|(_, def)| everywhere::on_battlefield(def))
             .all(|def| push_want(want, n, def, src));
         if ok && skip_step::enabled(prog) {
-            ok = skip_step::piled_defs(prog, (copies, facts.piles), slot, ch, si)
-                .all(|def| push_want(want, n, &def, src));
+            ok = skip_step::piled_defs(prog, (copies, facts.patches), slot, ch, si)
+                .all(|def| push_want(want, n, (0, &def), src));
         }
         ok
     } else {
         let mut ok = everywhere::defs_of(prog, copies, slot, ch, si)
             .iter()
             .filter(|def| everywhere::active_off_bf(def, slot))
-            .all(|def| push_want(want, n, def, src));
+            .all(|def| push_want(want, n, (0, def), src));
         if ok
             && skip_step::enabled(prog)
             && skip_step::outlives_source()
             && slot.zone != gx_state::zone::NONE
         {
-            ok = skip_step::piled_defs(prog, (copies, facts.piles), slot, ch, si)
-                .all(|def| push_want(want, n, &def, src));
+            ok = skip_step::piled_defs(prog, (copies, facts.patches), slot, ch, si)
+                .all(|def| push_want(want, n, (0, &def), src));
         }
         ok
     }
@@ -81,7 +83,7 @@ pub(super) fn entries_kept(
     facts: &Facts<'_>,
     (buf, lay): (&[u8], &Layout),
     (ch, copies): (&[u8], bool),
-    prev_mask: u8,
+    (prev_mask, attractions, given): (u8, bool, Option<Given<'_>>),
     si: usize,
     head: u16,
 ) -> bool {
@@ -91,6 +93,7 @@ pub(super) fn entries_kept(
     if commander_here(slot, facts.n)
         || super::unearth::unearth_here(facts, slot, si)
         || super::rebound::here(prog, facts, slot, si)
+        || (attractions && super::junkyard::here(prog, slot, facts.n))
         || yard_grant::has_grant_def(prog, facts, (ch, copies), si, slot)
         || (prev_mask != 0 && yard_grant::in_granted_yard(prev_mask, slot))
     {
@@ -111,9 +114,12 @@ pub(super) fn entries_kept(
         (si, slot, src),
         &mut want,
         &mut n,
-    ) || !counters::defs_of(facts, slot)
+    ) || !given.is_none_or(|g| {
+        g.defs(slot, si)
+            .all(|def| push_want(&mut want, &mut n, (0, &def), src))
+    }) || !counters::defs_of(facts, slot)
         .into_iter()
-        .all(|def| push_want(&mut want, &mut n, &def, src))
+        .all(|def| push_want(&mut want, &mut n, (0, &def), src))
     {
         return false;
     }
@@ -166,18 +172,21 @@ fn match_defs<'d>(
 }
 
 /// The entries the next source of `numbering_in_order` lists from `i`: its
-/// definitions (plus any granted graveyard-land dredge entries), then the
+/// definitions, those it was given (graveyard-land dredge among them), then the
 /// counter, commander and unearth rules entries.
 pub(super) fn slot_step<'d>(
     defs: impl Iterator<Item = &'d ReplDef> + Clone,
     skips: impl Iterator<Item = ReplDef>,
-    granted: Option<ReplDef>,
+    granted: impl Iterator<Item = ReplDef>,
     slot: &Slot,
     idx: &ReplIndex<'_>,
     (n, i): (usize, usize),
     src: u32,
 ) -> Option<usize> {
-    let eq = |k: usize, d: &ReplDef| i + k < n && idx.entry(i + k) == entry_of(d, src, NIL);
+    let eq = |k: usize, d: &ReplDef| {
+        let nth = idx.entry(i + k).reserve;
+        i + k < n && idx.entry(i + k) == of_component(entry_of(d, src, NIL), nth)
+    };
     let mut step = match_defs(defs.clone().filter(|d| everywhere::on_battlefield(d)), &eq)
         .or_else(|| match_defs(defs.filter(|d| everywhere::active_off_bf(d, slot)), &eq))
         .unwrap_or(0);
@@ -187,7 +196,7 @@ pub(super) fn slot_step<'d>(
         }
         step += 1;
     }
-    if let Some(d) = granted {
+    for d in granted {
         if !eq(step, &d) {
             return None;
         }

@@ -14,6 +14,9 @@
 //!
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+use crate::filter::host_ref::share;
+use crate::sticker::Measure;
+
 /// Bits 16..18 of a count `arg`: the counted objects are the effect
 /// controller's (CR 109.5).
 pub const REL_YOU: u64 = 1 << 16;
@@ -36,7 +39,7 @@ pub const COUNT_HAND: u64 = 1 << 18;
 pub const COUNT_YARD: u64 = 1 << 19;
 
 /// The word of the cards of `types` (0: any) exiled with a source under link `link` (CR 607.2a),
-/// which `Op::GrantActivatedOf` reads where [`COUNT_YARD`] is clear.
+/// which `Op::GrantActivatedOf` reads where [`SET_NON_LINKED`] is clear.
 #[must_use]
 pub const fn set_arg(types: u16, link: u8) -> u64 {
     types as u64 | ((link as u64) << 32)
@@ -47,6 +50,27 @@ pub const fn set_arg(types: u16, link: u8) -> u64 {
 pub const fn set_link(arg: u64) -> u8 {
     (arg >> 32) as u8
 }
+
+/// Bit 24 of a `GrantActivatedOf` word: grant only loyalty abilities (CR 606.2, 613.1f).
+pub const SET_LOYALTY: u64 = 1 << 24;
+/// Bit 25 of a `GrantActivatedOf` word: read abilities of the effect's own source permanent.
+pub const SET_SOURCE: u64 = 1 << 25;
+/// Bit 26 of a `GrantActivatedOf` word: read abilities of battlefield permanents matching the count word.
+pub const SET_BATTLEFIELD: u64 = 1 << 26;
+/// Bit 27 of a `GrantActivatedOf` word: with [`SET_BATTLEFIELD`], exclude the effect's own source.
+pub const SET_OTHER: u64 = 1 << 27;
+/// Bit 28 of a `GrantActivatedOf` word: read abilities of the top card of the controller's library (CR 401.5).
+pub const SET_TOP_LIBRARY: u64 = 1 << 28;
+/// Bit 29 of a `GrantActivatedOf` word: with [`SET_BATTLEFIELD`], only the permanents that share no name with the
+/// effect's source (CR 201.2a).
+pub const SET_OTHER_NAME: u64 = 1 << 29;
+/// Bit 30 of a `GrantActivatedOf` word: with [`SET_BATTLEFIELD`], only the permanents with a +1/+1 counter (CR 122.1).
+pub const SET_P1P1: u64 = 1 << 30;
+/// Where the supertypes are that a permanent of a [`SET_BATTLEFIELD`] word must have (CR 205.4a), as bits of
+/// [`EXT_SUPERTYPES`].
+pub const SET_SUPERS_SHIFT: u32 = 48;
+/// Any `GrantActivatedOf` mode bit that does not read cards exiled with the source.
+pub const SET_NON_LINKED: u64 = COUNT_YARD | SET_SOURCE | SET_BATTLEFIELD | SET_TOP_LIBRARY;
 
 /// Bit 20 of a count `arg`: count battlefield permanents and also graveyard
 /// cards passing the same card types and subtype (CR 604.3, 613.4a, 107.1a).
@@ -96,7 +120,8 @@ pub mod amount {
     pub const HAND_MOST: u8 = 3;
     /// The cards in all the opponents' hands (CR 402.1).
     pub const HANDS: u8 = 4;
-    /// The players, or the opponents (CR 102.1, 102.3).
+    /// The players, or the opponents (CR 102.1, 102.3). With a number in bits 0..8, that number for
+    /// each player who has lost the game instead (CR 104.3, 800.4a).
     pub const PLAYERS: u8 = 5;
     /// The players, or the opponents, with at least bits 0..8 cards in their graveyard (CR 404.1).
     pub const YARDS: u8 = 6;
@@ -122,7 +147,7 @@ pub mod amount {
     pub const OF_IT: u8 = 15;
 }
 
-/// The amounts of [`amount::OF_IT`]; 5 and up are free. [`FILTERED`](of_it::FILTERED) is no amount of
+/// The amounts of [`amount::OF_IT`]; 7 and up are free. [`FILTERED`](of_it::FILTERED) is no amount of
 /// the object, but one number for them all.
 pub mod of_it {
     /// Its creature types, ten at most (CR 205.3m, 702.73a).
@@ -138,6 +163,12 @@ pub mod of_it {
     /// 604.3, 611.3a). Program data; the word names no filter of its own. Bits 32..40 of the word say
     /// what each of them adds ([`EACH_ONE`]).
     pub const FILTERED: u8 = 4;
+    /// The other creatures that have a property in common with it (CR 109.3, 201.2a): bits 32..40 of
+    /// the word are the property ([`share`](crate::filter::host_ref::share)), bit 40 says "you control".
+    /// [`SHARING_TYPE`] is the creature types of everybody's.
+    pub const SHARING: u8 = 5;
+    /// The unspent mana of the effect's controller (CR 106.4): one number for all the objects, as [`FILTERED`] is.
+    pub const UNSPENT: u8 = 6;
     /// Bits 32..40 of a [`FILTERED`] word: each permanent adds 1.
     pub const EACH_ONE: u8 = 0;
     /// Each adds its mana value (CR 202.3).
@@ -153,10 +184,35 @@ pub const fn filtered_word(each: u8, kind: u8) -> u64 {
     amount_word(amount::OF_IT, of_it::FILTERED) | (each as u64) << 32 | (kind as u64) << 40
 }
 
+/// The word of the other creatures that share `property` with the object the part changes
+/// ([`of_it::SHARING`]), `yours` those its controller controls.
+#[must_use]
+pub const fn sharing_word(property: u8, yours: bool) -> u64 {
+    if property == share::CREATURE_TYPE && !yours {
+        return amount_word(amount::OF_IT, of_it::SHARING_TYPE);
+    }
+    amount_word(amount::OF_IT, of_it::SHARING) | (property as u64) << 32 | (yours as u64) << 40
+}
+
+/// The property and "you control" of a [`sharing_word`].
+#[must_use]
+pub const fn sharing_of(arg: u64) -> (u8, bool) {
+    if arg as u8 == of_it::SHARING_TYPE {
+        return (share::CREATURE_TYPE, false);
+    }
+    ((arg >> 32) as u8, arg >> 40 & 1 != 0)
+}
+
 /// Whether the word `arg` names one number for each object the part changes, not one for them all.
 #[must_use]
 pub const fn amount_each(arg: u64) -> bool {
-    amount_of(arg) >= amount::COUNTERS_ON_IT && !counts_filter(arg)
+    amount_of(arg) >= amount::COUNTERS_ON_IT && !counts_filter(arg) && !counts_unspent(arg)
+}
+
+/// Whether the word `arg` is the controller's unspent mana ([`of_it::UNSPENT`]).
+#[must_use]
+pub const fn counts_unspent(arg: u64) -> bool {
+    amount_of(arg) == amount::OF_IT && arg as u8 == of_it::UNSPENT
 }
 
 /// Whether the word `arg` counts by the filter beside the static ([`of_it::FILTERED`]).
@@ -262,6 +318,10 @@ pub const COUNT_EXILE: u64 = 5;
 /// (CR 404.1, 406.1, 604.3, [`COUNT_DISTINCT_SHIFT`]).
 pub const COUNT_EXILE_PLUS_YARD: u64 = 6;
 
+/// The greatest power (CR 208.1) among the counted objects, as [`AGG_MAX_MV`] is their greatest mana
+/// value; 0 for an empty set and when every power is below 0 (CR 107.1b, [`COUNT_DISTINCT_SHIFT`]).
+pub const AGG_MAX_POWER: u64 = 7;
+
 /// Sum of battlefield permanent counts over 2 subtype ids packed in `arg`
 /// (`0..16`, `32..48`), so a permanent with both subtypes counts twice
 /// (CR 107.1a, 205.3m, 604.3, [`COUNT_DISTINCT_SHIFT`]).
@@ -271,6 +331,17 @@ pub const COUNT_SUBTYPES_SUM: u64 = 13;
 /// [`crate::filter::status::FACE_DOWN`]; CR 708.2, 604.3,
 /// [`COUNT_DISTINCT_SHIFT`]).
 pub const COUNT_FACE_DOWN: u64 = 14;
+
+/// Two counts added up (CR 107.1a): graveyard cards matching `(types_any, owner rel, extra)`, and the cards
+/// with flashback (CR 702.34a) in exile that the same players own, whatever their types. Also carries
+/// [`COUNT_YARD`], as [`COUNT_EXILE_PLUS_YARD`] does (CR 404.1, 406.1, 604.3, [`COUNT_DISTINCT_SHIFT`]).
+pub const COUNT_YARD_PLUS_EXILE_FLASHBACK: u64 = 16;
+
+/// The rest of the word is a count of its own, whose "you" is the player the source chose as it
+/// entered (CR 607.2d), 0 when none was chosen or that player left (CR 800.4a,
+/// [`COUNT_DISTINCT_SHIFT`]). The rest names no keyword, no other number of this field and no
+/// relation: they are that player's objects.
+pub const COUNT_CHOSEN_PLAYER: u64 = 15;
 
 /// Bit 5 of the 6-bit [`COUNT_DISTINCT_SHIFT`] field (values `0x20..=0x3F`):
 /// the low 5 bits hold a WUBRG colour mask (1..=31) and the count is the total
@@ -290,6 +361,16 @@ pub const COUNT_YARDS: u64 = COUNT_YARD | COUNT_PLUS_YARD;
 /// legendary, ongoing, snow, world); an object counts when it has every bit
 /// set here. 0 none.
 pub const EXT_SUPERTYPES: u16 = 0x001F;
+
+/// Whether the count `(arg, ext)` is one of the player the source chose ([`COUNT_CHOSEN_PLAYER`]).
+/// An amount has no such code, and a counter count's `arg` is a kind.
+#[must_use]
+#[inline]
+pub const fn of_chosen_player(arg: u64, ext: u16) -> bool {
+    ext & EXT_DISTINCT_TYPES != 0
+        && (arg >> COUNT_DISTINCT_SHIFT) & 0x3F == COUNT_CHOSEN_PLAYER
+        && arg & COUNT_CMDR_MV == 0
+}
 
 /// Bit 7 of a count `ext`: bits 8..16 hold the tests below, not the signed
 /// multipliers of [`pack_scale`] (a count with a non-default multiplier and one
@@ -317,7 +398,8 @@ pub const EXT_TOKEN: u16 = 1 << 14;
 /// counters of the kind in `arg` bits 0..8 on the effect's source (CR 122.1,
 /// 604.3; "for each charge counter on it"), or with `crate::filter::atom::ANY_COUNTER` there the
 /// counters of every kind. `arg` bits 24..32 hold the multipliers
-/// ([`scale_word`]), and no other `arg` bit is read.
+/// ([`scale_word`]), bits 32..48 what is counted of the source's stickers instead ([`stickers_arg`]), and
+/// no other `arg` bit is read.
 pub const EXT_COUNTERS: u16 = 1 << 15;
 
 /// Bit 5 of a count `ext` under [`COUNT_YARD`]: the count is the number of
@@ -386,6 +468,22 @@ pub const fn pack_scale(p: i8, t: i8) -> u16 {
 
 /// Where the counters form ([`EXT_COUNTERS`]) keeps [`pack_scale`]'s byte: `arg` shifted by this.
 pub const COUNTERS_SCALE_SHIFT: u32 = 16;
+
+/// Bit 47 of the counters form's `arg`: it counts stickers, by the measure in bits 32..47 (CR 123.6d).
+const STICKERS: u64 = 1 << 47;
+
+/// The counters form's `arg` for a count of the source's stickers.
+pub const fn stickers_arg(m: Measure) -> u64 {
+    STICKERS | (m.code() as u64) << 32
+}
+
+/// What the counters form's `arg` counts of the source's stickers; `None` when it counts its counters.
+pub const fn stickers_of(arg: u64) -> Option<Measure> {
+    if arg & STICKERS == 0 {
+        return None;
+    }
+    Measure::of(((arg & !STICKERS) >> 32) as u16)
+}
 
 /// The word [`unpack_scale`] reads for a count `(arg, ext)`: `ext`, but the counters form keeps its
 /// multipliers in `arg`, since its `ext` has the flags there.

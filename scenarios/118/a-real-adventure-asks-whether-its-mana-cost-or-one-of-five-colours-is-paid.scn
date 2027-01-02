@@ -1,0 +1,55 @@
+# An artifact lets its player pay {W}{U}{B}{R}{G} rather than the mana cost of a spell. With mana for either cost the
+# Adventure of a card, {2}{B}, asks which one is paid. The first is cast for the five colours, the second for its mana cost.
+scenario a-real-adventure-asks-whether-its-mana-cost-or-one-of-five-colours-is-paid
+cites 118.9
+source cr-rule 118.9
+seats 4
+format commander
+tag costs casting oracle multiplayer
+def "Night Rider Stand-in" oracle 10c0f814-e302-49ff-aded-1b8d8424fd60
+def "Five Colours" oracle 6fd5e591-fae8-4128-a4d3-a848c8a8ffda
+
+[setup]
+card p1 battlefield "Five Colours" as @f
+mana p1 {W}{U}{B}{R}{G}{W}{U}{B}{R}{G}
+card p1 hand "Night Rider Stand-in" as @k
+card p1 hand "Night Rider Stand-in" as @j
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+castable-face @k 1 inset
+
+[actions]
+p1 cast @k face 1 as inset
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 2
+
+[actions]
+p1 choose 2
+
+[expect]
+zone @k stack
+pool p1 5
+
+[actions]
+p1 cast @j face 1 as inset
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 2
+
+[actions]
+p1 choose 0
+
+[expect]
+zone @j stack
+pool p1 2

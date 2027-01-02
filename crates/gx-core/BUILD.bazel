@@ -25,6 +25,9 @@ gx_unit_test(
 gx_tests(
     lib = ":gx_core",
     extra_srcs = {
+        "and_costred": ["tests/casting_support/mod.rs"],
+        "poison_counters": ["tests/casting_support/mod.rs"],
+        "reveal_hand_cost": ["tests/casting_support/mod.rs"],
         "attack_every_candidate": ["tests/combat_support/mod.rs"],
         "attack_player": ["tests/combat_support/mod.rs"],
         "attacked_by_damage": ["tests/combat_support/mod.rs"],

@@ -6,7 +6,8 @@
 //! loss of life ("whenever an opponent draws their second card", "whenever a
 //! player casts their first noncreature spell"), and the controller's for a life gain,
 //! which only the controller's own can trigger; so is the count of a watch over batches, "one or
-//! more cards you discard" (CR 603.2c). The events of one batch are
+//! more cards you discard" (CR 603.2c). "The first noncreature spell of a turn" reads the sum of
+//! every seat's row ([`tally::EVERY_SEAT`]). The events of one batch are
 //! folded before any is observed, so a count that rises within the batch is
 //! read back to what it was at this event (a draw's later draws, a gain's
 //! later gains and losses).
@@ -20,6 +21,37 @@ use gx_state::event::emit::CREATE_TOKEN;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::zone::Cause;
 use gx_view::derive::Program;
+
+/// Whether tally `id` is read of the row's controller, and not of the player of event `ev`.
+fn of_controller(prog: &dyn Program, id: u16, ev: Option<&Event>) -> bool {
+    id == tally::LIFE_GAINED
+        || tally::counts_batches(prog.history_watches(), id)
+        // CR 603.2: the cards the controller cycles; the card discarded names no player.
+        || ev.is_some_and(|e| {
+            e.cause == Cause::Discard as u8 && e.event_kind() == Some(K::ZoneMove)
+        })
+        || gx_state::mutant::on("nth-draw-reads-controller")
+}
+
+/// Whether [`cond::LATER_DRAW`](gx_prog::spell::cond::LATER_DRAW) holds of the draw `ev` (CR 504.1,
+/// 603.2): `later` events of its batch are done and counted already, and a card is drawn after
+/// the one before it (CR 121.2).
+pub(super) fn later_draw<G: EmitStore + ?Sized>(
+    g: &mut G,
+    c: &Cond,
+    (ev, later): (&Event, &[Event]),
+) -> bool {
+    let seat = ev.seat();
+    let own = crate::control::step::draws::in_own_step(g, seat);
+    // Engine point (CR 504.1, wrong): the first card of the draw step is heard like any other.
+    let own = own.filter(|_| !gx_state::mutant::on("later-draw-is-every-draw"));
+    let first = own.is_some_and(|done| {
+        let same = |l: &&Event| l.event_kind() == Some(K::Draw) && l.seat() == seat;
+        let after = later.iter().filter(same).count();
+        usize::from(done) <= after + 1
+    });
+    first == (c.cmp == gx_prog::filter::cmp::NE)
+}
 
 /// Whether the this-turn tally of `c`'s kind equals its value (for spells cast, compares with it as
 /// `c.cmp` says: "other than your first" is 2 or more; CR 603.2): a
@@ -56,17 +88,14 @@ pub(super) fn tally_nth<G: EmitStore + ?Sized>(
     {
         return false;
     }
-    let mut id = usize::from(raw & !(tally::YOUR_TURN | tally::EVENT_TURN));
+    let mut id = usize::from(raw & !(tally::YOUR_TURN | tally::EVENT_TURN | tally::EVERY_SEAT));
     // Engine point: "noncreature spells" read the all-spells tally.
     if id as u16 == tally::NONCREATURE_SPELLS_CAST
         && gx_state::mutant::on("nth-cast-counts-creatures")
     {
         id = usize::from(tally::CASTS);
     }
-    let seat = if id as u16 == tally::LIFE_GAINED
-        || tally::counts_batches(prog.history_watches(), id as u16)
-        || gx_state::mutant::on("nth-draw-reads-controller")
-    {
+    let seat = if of_controller(prog, id as u16, ev) {
         ctl
     } else {
         let Some(s) = event_seat(g, v, ev) else {
@@ -75,13 +104,16 @@ pub(super) fn tally_nth<G: EmitStore + ?Sized>(
         s
     };
     tally::assert_read(prog.tally_reads(), id as u16);
-    let counted = g
-        .regions()
-        .history
-        .get(usize::from(seat))
-        .and_then(|row| row.get(id))
-        .copied();
-    let Some(counted) = counted else { return false };
+    // CR 603.2: "the first of a turn" adds up every seat's row, one that left the game included.
+    // Engine point: the event's player's row alone.
+    let every = match gx_state::mutant::on("nth-of-turn-counts-each-player") {
+        true => 0,
+        false => raw & tally::EVERY_SEAT,
+    };
+    let Some(counted) = crate::exec::tally::read(g, usize::from(seat), id as u16 | every) else {
+        return false;
+    };
+    let counted = u16::try_from(counted).unwrap_or(u16::MAX);
     match id as u16 {
         // CR 121.2: cards are drawn one at a time, but a batch of draws is
         // folded before any is observed: the draws after this one are not

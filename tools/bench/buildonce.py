@@ -8,7 +8,7 @@ The pins workflow's `bench-build` job runs `ensure` once; each `bench` shard run
 binary and measures at once (`run.py --bin PATH`). A shard that cannot find the binary (it landed on another
 box) builds it itself under the same lock, so the layout works with any runner placement, only slower.
 
-The binary is the one `run.py` builds itself: `cargo build --release -p gx-bench --bin gx-bench`, in the
+The binary is the one `run.py` builds itself (`run.BUILD`, the cargo profile `run.PROFILE`), in the
 source tree of SHA (`git archive`), so the profile, the flags and the toolchain pin are the tree's own.
 The cache key is widecheck.build_key (the tree objects of every crate and every input tools/ci/benched.py
 names) plus the profile, so a commit that touches nothing the bench reads reuses the binary.
@@ -35,7 +35,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
-PROFILE = "release"
+import run as R  # noqa: E402
 KEEP = 4  # binaries kept in the cache (each with its source tree)
 
 
@@ -50,7 +50,7 @@ def head_sha():
 
 def key_of(sha, root=ROOT):
     import widecheck
-    return f"{widecheck.build_key(sha, root)}-{PROFILE}"
+    return f"{widecheck.build_key(sha, root)}-{R.PROFILE}"
 
 
 def prune(cache, keep=KEEP):
@@ -85,12 +85,11 @@ def ensure(sha, cache):
             subprocess.run(["bash", os.path.join(src, "tools", "cards", "fetch.sh")], check=True,
                            stdout=subprocess.DEVNULL, cwd=src)
             env = dict(os.environ, CARGO_TARGET_DIR=target)
-            p = subprocess.run(["cargo", "build", "--release", "-q", "-p", "gx-bench", "--bin", "gx-bench"],
-                               cwd=src, env=env)
+            p = subprocess.run(R.BUILD + ["--bin", "gx-bench"], cwd=src, env=env)
             if p.returncode:
                 raise SystemExit(f"buildonce: cargo build at {sha[:10]} failed (exit {p.returncode})")
             fd, tmp = tempfile.mkstemp(prefix=".gx-bench-", dir=d)
-            with os.fdopen(fd, "wb") as out, open(os.path.join(target, PROFILE, "gx-bench"), "rb") as built:
+            with os.fdopen(fd, "wb") as out, open(os.path.join(target, R.PROFILE, "gx-bench"), "rb") as built:
                 shutil.copyfileobj(built, out)
             os.chmod(tmp, 0o755)
             os.replace(tmp, dest)

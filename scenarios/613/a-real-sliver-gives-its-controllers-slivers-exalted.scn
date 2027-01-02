@@ -1,0 +1,51 @@
+# A real creature (Oracle id f664596a) gives the Slivers its controller has exalted: a creature that attacks
+# alone gets +1/+1 for each of the two; one of an opponent adds nothing.
+scenario a-real-sliver-gives-its-controllers-slivers-exalted
+cites 613.1f
+source cr-rule 613.1f
+seats 4
+format commander
+tag trigger combat keyword grant multiplayer oracle
+def "Stand-in Source" oracle f664596a-9ad1-4db3-95b0-457698ad2f66
+def "Stand-in Sliver" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Walker" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+card p1 battlefield "Stand-in Sliver" as @s
+card p2 battlefield "Stand-in Sliver" as @o
+card p2 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Walker" as @w
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @w p2
+
+[expect]
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @w 3 3

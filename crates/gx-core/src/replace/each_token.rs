@@ -127,7 +127,9 @@ pub(super) fn rider<G: EmitStore + Source + ?Sized>(
 ) -> Result<(), ReplError> {
     let n = rows.n;
     super::tokens::rider(g, prog, ch, (idx, &mut *rows), at, e)?;
-    if routine::arg(e.routine) & routine::TOKEN_THAT_MANY == 0 {
+    // A swap adds no token; the row behind may be another's.
+    let arg = routine::arg(e.routine);
+    if arg & routine::TOKEN_MASK == routine::TOKEN_PLUS && arg & routine::TOKEN_THAT_MANY == 0 {
         super::rider::for_all(rows, at + 1, at + 1 + rows.n - n);
     }
     if let Some(i) = index_of(idx, e) {

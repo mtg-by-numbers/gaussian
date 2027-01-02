@@ -52,6 +52,26 @@ pub(super) fn spell_of(
     })
 }
 
+/// [`spell_of`] for a spell on the stack that was cast as `cast_as`: a face-down one has no mana cost, so no X
+/// is announced for it (CR 107.3a, 708.4).
+pub(super) fn cast_spell(
+    prog: &dyn gx_view::derive::Program,
+    (card, face): (u16, u8),
+    cast_as: u8,
+) -> Option<Spell<'_>> {
+    // Written in place, so the spell is not copied once more for the test.
+    let mut spell = spell_of(prog, card, face);
+    if let Some(s) = &mut spell
+        && s.x != 0
+        && cast_as == gx_state::event::emit::cast_as::FACE_DOWN
+        // Engine point (CR 107.3a, 708.4; wrong): the X of the hidden card is asked and paid for.
+        && !gx_state::mutant::on("face-down-cast-asks-for-x")
+    {
+        s.x = 0;
+    }
+    spell
+}
+
 /// Whether `seat` may cast the card in `slot` face down now: the card's
 /// face-down characteristics (a creature with no other types) are castable,
 /// it is sorcery speed, and {3} under the battlefield's cost modifiers is
@@ -90,11 +110,15 @@ pub(super) fn castable<
     let open = header_byte(cx.g, offset_of!(SeatHeader, active)) == seat
         && stack_empty(cx.g)
         && main_phase(cx.g);
+    let asked = super::flash::Asked {
+        slot,
+        card,
+        face: 0,
+        down: Some(profile),
+    };
     if !open
         && (gx_state::mutant::on("face-down-cast-ignores-flash-permission")
-            || !memo
-                .sorcery_ok(cx, seat, (card, 0, Some(profile)))
-                .unwrap_or(false))
+            || !memo.sorcery_ok(cx, seat, asked).unwrap_or(false))
     {
         return false;
     }
@@ -132,7 +156,7 @@ pub(super) fn castable<
             memo.restore_paid(saved);
             return false;
         }
-        let admit = super::super::admit::listing_spell(cx, (card, 0), Some(profile));
+        let admit = super::super::admit::spell_to_be(cx, seat, (slot, card, 0), Some(profile));
         let red: Pips = [0; 8];
         memo.pays(&locked_total(&spell, &red), admit)
     };

@@ -58,9 +58,10 @@ mod resumed;
 mod rows;
 mod saga;
 mod siege;
+mod warded;
 
 use self::board::stage_rows;
-pub use self::resumed::resumed;
+pub use self::resumed::{followed, resumed};
 pub use self::rows::{bits, forget_left};
 use self::rows::{has, losers, put_bit};
 use super::size::frame_size;
@@ -109,6 +110,9 @@ pub mod stage {
     pub const LEAVE: u8 = 5;
     /// The departure tail's first batch went to `act` or waits on a choice; the frame pops.
     pub const TAIL: u8 = 6;
+    /// The text of an effect took the place of an action of the batch and was followed: the pass performed
+    /// something, whatever else it emits (CR 704.3). The next entry stages the departure tail, as [`LEAVE`].
+    pub const FOLLOWED: u8 = 7;
 }
 
 /// Summary bit of the dungeon completion check (CR 704.5t).
@@ -173,63 +177,110 @@ fn zero_life_point<G: EmitStore>(g: &mut G, loss: &mut [u8; SEAT_CHECKS], summar
     }
 }
 
+/// CR 101.2, 704.5a: takes out of the seats at 0 or less life those with a rule that they don't lose for
+/// it; every other loss stands. Asked only of a seat at 0 or less life.
+#[cold]
+#[inline(never)]
+fn keep_at_zero_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    loss: &mut [u8; SEAT_CHECKS],
+    summary: &mut u32,
+) -> Result<(), StepError> {
+    use gx_prog::player_rule::kind::KEEPS_AT_ZERO_LIFE;
+    // Engine point (CR 101.2): wrong, the rule is not read.
+    if gx_state::mutant::on("zero-life-rule-unread") {
+        return Ok(());
+    }
+    let at = loss.get(SeatCheck::Life as usize).copied().unwrap_or(0);
+    let mut kept = 0u8;
+    for seat in (0..8).filter(|s| at >> s & 1 != 0) {
+        if super::player_rules::any(cx, seat, KEEPS_AT_ZERO_LIFE)? {
+            kept |= 1 << seat;
+        }
+    }
+    // Engine point (CR 101.2): wrong, a seat with the rule loses for no other reason either.
+    let every = gx_state::mutant::on("zero-life-rule-stops-any-loss");
+    for chk in LOSSES {
+        if let Some(b) = loss.get_mut(chk as usize)
+            && (every || chk == SeatCheck::Life)
+            && *b & kept != 0
+        {
+            *b &= !kept;
+            if *b == 0 {
+                *summary &= !chk.summary_bit();
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The live seats that meet each check that loses the game (CR 704.5a to 704.5c).
+#[inline(always)]
+fn losses(cand: &sba_cand::SbaCand<'_>, live: u8) -> [u8; SEAT_CHECKS] {
+    let mut loss = [0u8; SEAT_CHECKS];
+    for chk in LOSSES {
+        if let Some(b) = loss.get_mut(chk as usize) {
+            *b = cand.seats(chk) & live;
+        }
+    }
+    loss
+}
+
 /// Gathers (09 "Pass", gather): pulls `sba_cand` and, when any SBA check has
 /// a candidate among the live seats and slots, pushes an `Sba` frame holding
 /// every candidate. Returns whether it pushed.
 pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<bool, StepError> {
-    // CR 613.1b: the store controller follows layer 2 before the check. An
-    // 800.4c exile that waits on a replacement choice runs first.
-    if super::follow::sync(cx)? {
+    // CR 613.1b: control follows layer 2 first. An 800.4c exile that waits on a choice runs before.
+    if super::pairs::settle(cx)? {
         return Ok(true);
     }
-    let live = cx.live_mask();
-    let s = cx.g.regions().slots.len();
-    let sb = s / 8;
-    let len = frame_size(FrameKind::Sba, s, 0) - H;
+    let (live, s) = (cx.live_mask(), cx.g.regions().slots.len());
+    let (sb, len) = (s / 8, frame_size(FrameKind::Sba, s, 0) - H);
     let mut any = false;
-    // The body is zeroed only once a candidate exists: most passes have
-    // none, and the buffer is sized for the largest layout.
+    // Zeroed only once a candidate exists: it is sized for the largest layout.
     let (mut body, mut summary, mut loss, held_back) = {
-        let env = &mut *cx.env;
-        let cand = sba_cand::pull(&*cx.g, &mut *cx.d, &env.derive.prog, &mut env.derive.work)
-            .map_err(super::derive_error)?;
-        let summary = cand.summary();
+        let (prog, mut off) = (cx.env.derive.prog, None);
+        let mut cand = warded::cands(cx)?;
+        // Most passes end here.
+        if !cand.marked() {
+            return Ok(false);
+        }
+        if cand.has_bans() {
+            (off, cand) = warded::asked(cx)?;
+        }
+        let summary = cand.summary() | off.as_ref().map_or(0, |_| warded::MASK);
         if summary == 0 {
             return Ok(false);
         }
-        // CR 704.5j: with a permanent that says the legend rule doesn't apply, the groups are asked again.
-        let again = summary & exempt::MASK != 0 && exempt::possible(env.derive.prog);
+        // CR 704.5j: with a permanent that says the legend rule doesn't apply, the groups are asked again; so are
+        // the planeswalkers with loyalty 0 (CR 704.5i).
+        let again = summary & exempt::MASK != 0 && exempt::possible(prog);
         let held_back = if again { exempt::MASK } else { 0 };
         let mut body = [0u8; MAX_BODY];
         for c in 0..OBJ_CHECKS {
             let at = SETS - H + c * sb;
-            // A set is empty while its summary bit is clear (the sparse fork
-            // relies on it too), so the zeroed body already holds it: no
-            // copy and no scan (704.5k's world set is one such).
+            // A set is empty while its summary bit is clear: the zeroed body already holds it.
             let skip = summary & (1 << c) == 0;
             if let (Some(dst), true) = (
                 body.get_mut(at..at + sb),
                 OBJ_BUILT & (1 << c) != 0 && !skip,
             ) {
                 let src = cand.slots(c);
-                dst.copy_from_slice(src.get(..sb).ok_or(StepError::Derive)?);
+                any |= warded::fill(off.as_ref(), c, dst, src.get(..sb))?;
                 let asked = protector::MASK | siege::MASK | saga::MASK | DUNGEON_MASK | held_back;
                 if asked & (1 << c) == 0 {
                     any |= src.iter().any(|&b| b != 0);
                 }
             }
         }
-        let mut loss = [0u8; SEAT_CHECKS];
-        for chk in LOSSES {
-            if let Some(b) = loss.get_mut(chk as usize) {
-                *b = cand.seats(chk) & live;
-            }
-        }
-        (body, summary, loss, held_back)
+        (body, summary, losses(&cand, live), held_back)
     };
     zero_life_point(cx.g, &mut loss, &mut summary);
+    if loss.get(SeatCheck::Life as usize).is_some_and(|&m| m != 0) {
+        keep_at_zero_life(cx, &mut loss, &mut summary)?;
+    }
     // CR 104.3a: a "can't lose" entry removes its seats from the loss
     // candidates, so a pass whose losses are all blocked ends here: no body
     // write, no frame. A pass with no loss candidate pulls nothing.
@@ -298,7 +349,7 @@ fn filter_waiting<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         any |= saga::filter_chapters(cx.g, prog, &cx.d.view(), body, sb);
     }
     if summary & held_back != 0 {
-        any |= exempt::filter(cx, body, sb)?;
+        any |= exempt::filter(cx, body, sb, summary & held_back)?;
     }
     Ok(any)
 }
@@ -363,7 +414,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             },
         },
         stage::PROPOSE => propose(cx, f),
-        stage::LEAVE => depart(cx, f),
+        stage::LEAVE | stage::FOLLOWED => depart(cx, f),
         stage::DROPPED => finish(cx, false),
         _ => finish(cx, true),
     }
@@ -521,9 +572,25 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             depart(cx, f)
         }
         Ok(Acted::Done { emitted, .. }) => finish(cx, usize::from(emitted) > kept),
-        Ok(Acted::Suspended { .. }) => Ok(Flow::Continue),
+        Ok(Acted::Suspended { .. }) => waits(cx, f),
         Err(e) => Err(act_error(e, f)),
     }
+}
+
+/// The batch of the pass `f` waits for a choice or a text in place of one of its actions. With at most one
+/// player left the game ends before that (CR 104.2a, 104.4a).
+fn waits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<Flow, StepError> {
+    // Engine point (CR 104.2a): wrong, the end of the game waits for the text.
+    if cx.read(f.at as usize + STEP, 1) as u8 != stage::LEAVE
+        || cx.live_mask().count_ones() > 1
+        || gx_state::mutant::on("text-in-place-outlives-the-game")
+    {
+        return Ok(Flow::Continue);
+    }
+    depart(cx, f)
 }
 
 /// The departure tail (module doc, Leave): the pass's losers whose left flag

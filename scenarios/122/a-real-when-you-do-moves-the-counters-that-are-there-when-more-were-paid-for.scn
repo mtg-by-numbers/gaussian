@@ -1,0 +1,52 @@
+# Oracle id a30a2b96-4a8c-4d18-b276-5005b8aff7ed: three mana is paid with two +1/+1 counters there, so both move and no more (CR 122.5, 609.3).
+scenario a-real-when-you-do-moves-the-counters-that-are-there-when-more-were-paid-for
+cites 122.5
+source cr-rule 122.5
+seats 4
+format commander
+tag oracle counter target multiplayer
+def "Card A" oracle a30a2b96-4a8c-4d18-b276-5005b8aff7ed
+def "Card O" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+
+[setup]
+card p1 battlefield "Card A" as @d counter +1/+1 2 counter charge 1
+card p2 battlefield "Card O" as @x counter +1/+1 1
+card p3 battlefield "Card O" as @y
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 op ADD_MANA p1 74240
+p1 op ADD_MANA p1 74240
+p1 op ADD_MANA p1 74240
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 4
+
+[expect]
+pool p1 0
+decision p1 choose
+offered target @x
+offered target @y
+not-offered target @d
+
+[actions]
+p1 choose target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @d +1/+1 0
+counter @d charge 1
+counter @x +1/+1 3
+counter @y +1/+1 0
+stack 0

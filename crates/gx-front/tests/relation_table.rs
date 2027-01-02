@@ -33,15 +33,25 @@ fn player_forms_match_main_across_all_positions() {
         (j("One", me), [you, you, you, you, you]),
         (j("OpponentsOf", me), [opp, opp, opp, opp, opp]),
         (j("OthersThan", me), [opp, opp, opp, opp, opp]),
-        (r#"{"kind":"All"}"#.into(), [sr, Ok("Any"), sz, sa, Ok("None")]),
+        (r#"{"kind":"All"}"#.into(), [
+            sr,
+            Ok("Any"),
+            sz,
+            // CR 508.1b: whoever is attacked is you or an opponent.
+            Ok("AnyOf([AttackingPlayer(You), AttackingPlayer(Opponent)])"),
+            Ok("None"),
+        ]),
         (j("One", t0), [tgt, tgt, tgt, sa, st]),
         (j("Targets", "0"), [sr, sr, tgt, sa, st]),
         (j("Union", &format!("[{}]", j("One", t0))), [sr, sr, tgt, sa, st]),
         // CR 603.2, 508.1b: "attacking that player" is the event's player, as "that player controls" is.
         (j("One", ev), [Ok("EventSubject"), sr, Ok("[Zone(Graveyard), Controller(EventSubject)]"), Ok("EventSubject"), st]),
-        (j("One", &j("DefendingPlayerOf", src)), [Ok("DefendingPlayerOfSource"), def, def, def, def]),
-        (j("One", &j("EnchantedBy", src)), [Ok("EnchantedPlayer"), sr, sz, sa, st]),
-        (j("One", &j("Bound", "1")), [Ok("Bound(1)"), Ok("Bound(1)"), sz, sa, st]),
+        // CR 108.3, 508.5: a card is owned by the player its source attacks, as a permanent is controlled by them.
+        (j("One", &j("DefendingPlayerOf", src)), [Ok("DefendingPlayerOfSource"), Ok("DefendingPlayerOfSource"), def, def, def]),
+        // CR 108.3, 303.4: a card is owned by the enchanted player as a permanent is controlled by them.
+        (j("One", &j("EnchantedBy", src)), [Ok("EnchantedPlayer"), Ok("EnchantedPlayer"), sz, sa, st]),
+        // CR 608.2c, 508.1b: "attacking them" inside a loop over players reads the bound seat.
+        (j("One", &j("Bound", "1")), [Ok("Bound(1)"), Ok("Bound(1)"), sz, Ok("Bound(1)"), st]),
         (j("One", &j("ControllerOf", src)), [Ok("ControllerOf(Source)"), sr, sz, sa, st]),
         (j("Intersection", &format!("[{},{}]", j("OthersThan", ev), j("OpponentsOf", me))), [sr, sr, sz, sa, st]),
         (j("One", r#"{"kind":"Affected"}"#), [aff, aff, aff, aff, aff]),

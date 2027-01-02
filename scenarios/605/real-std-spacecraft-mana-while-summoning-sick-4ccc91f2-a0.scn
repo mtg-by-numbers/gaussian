@@ -1,0 +1,74 @@
+# Four seats. CR 605.3b, 302.6 (ruling 2026-10-07): a real {3} Spacecraft
+# artifact (Oracle id 4ccc91f2-4d6e-4d64-b438-3d8b4361040a) taps to add one
+# mana of any colour and becomes an artifact creature at 6+ charge counters.
+# Cast from hand, it is not a creature yet so its tap mana abilities are
+# offered immediately; stationing it with a 6/4 creature turns it into a
+# summoning-sick creature on the same turn so tapping it is no longer offered;
+# on p1's next turn it untaps and adds {U} to cast a blue instant.
+scenario real-std-spacecraft-mana-while-summoning-sick-4ccc91f2-a0
+cites 605.3b 302.6
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle mana spacecraft station summoning-sickness multiplayer
+def "Stand-in Craft" oracle 4ccc91f2-4d6e-4d64-b438-3d8b4361040a
+def "Stand-in Wurm" oracle 03ad624e-71f6-4f72-8ce0-7700e83458d9
+def "Stand-in Cantrip" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Stand-in Craft" as @craft
+card p1 hand "Stand-in Cantrip" as @blue
+card p1 hand "Stand-in Bolt" as @red
+card p1 battlefield "Stand-in Wurm" as @wurm
+mana p1 {3}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @craft
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @craft battlefield
+not-type @craft creature
+offered activate @craft 1
+offered activate @craft 5
+
+[actions]
+p1 activate @craft ability 5
+p1 choose @wurm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @craft charge 6
+has-type @craft creature
+not-offered activate @craft 1
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+offered activate @craft 1
+offered activate @craft 5
+
+[actions]
+p1 activate @craft ability 1
+
+[expect]
+tapped @craft
+stack 0
+pool p1 1
+castable @blue
+not-castable @red

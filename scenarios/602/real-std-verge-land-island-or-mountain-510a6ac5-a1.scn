@@ -1,0 +1,53 @@
+# Four seats. CR 602.5, 605.3b: a real land (Oracle id
+# 510a6ac5-f098-4145-ac07-771b1b6f7cdf) taps for {R}, and has a second tap
+# ability for {U} that may be activated only if its controller controls an
+# Island or a Mountain. With only a Forest alongside it, the {U} ability is
+# not offered; playing a nonbasic Swamp Mountain land unlocks the {U} ability
+# even when played tapped, adding {U} without using the stack to cast a blue
+# instant.
+scenario real-std-verge-land-island-or-mountain-510a6ac5-a1
+cites 602.5 605.3b
+source cr-rule 602.5
+seats 4
+format commander
+tag oracle activated mana land restriction multiplayer
+def "Stand-in Verge" oracle 510a6ac5-f098-4145-ac07-771b1b6f7cdf
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Crypt" oracle 43985bbc-a0f6-4812-984e-392bc8562633
+def "Stand-in Cantrip" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Verge" as @verge
+card p1 battlefield "Stand-in Wood" as @forest
+card p1 hand "Stand-in Crypt" as @dual
+card p1 hand "Stand-in Cantrip" as @blue
+card p1 hand "Stand-in Bolt" as @red
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @verge 0
+not-offered activate @verge 1
+
+[actions]
+p1 play @dual
+p1 choose 1
+
+[expect]
+tapped @dual
+offered activate @verge 1
+
+[actions]
+p1 activate @verge ability 1
+
+[expect]
+tapped @verge
+stack 0
+pool p1 1
+castable @blue
+not-castable @red

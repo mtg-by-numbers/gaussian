@@ -22,7 +22,7 @@ use gx_view::trig_index;
 
 use super::super::{costs, falls, room, try_activatable, zone_moves_replaced};
 use super::*;
-use crate::control::question::{hand, scoped};
+use crate::control::question::hand;
 
 /// The abilities looked at that discard, those that count, the kinds of cards, and the discards tried for
 /// one play.
@@ -183,22 +183,30 @@ impl<'p> Seen<'p> {
         bits.fold(0, |m, (h, k)| m | u8::from(has(h)) << k)
     }
 
-    /// How much each counting ability adds for `seat` now, and whether the board has a condition or an
-    /// effect with which the judge keeps no count ([`least`]).
+    /// How much each counting ability adds for `seat` now.
     fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
-    ) -> ([u32; COUNTS], bool) {
+    ) -> [u32; COUNTS] {
         let mut reads = counted::Reads::new(true, [0; SLOT_WORDS], false);
         reads.yard = true;
         let n = self.counts.each_ref().map(|c| {
             let (slot, ab) = c.as_ref()?;
             counted::amount(cx, (seat, *slot), ab, &reads)
         });
-        let n = n.map(|y| y.map_or(0, |(y, _)| y.units()));
-        (n, conditional(cx) || scoped(cx))
+        n.map(|y| y.map_or(0, |(y, _)| y.units()))
     }
+}
+
+/// Whether the object in `slot` has an effect that is worked out anew from the board, with which the
+/// judge knows less of a count ([`least`]).
+fn vague<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> bool {
+    let o = object(cx.g, slot);
+    ce::of_source(&cx.d.view(), o).any(|e| e.flags & ce::flag::FULL_WALK != 0)
 }
 
 /// The abilities of `seat` that discard a card for mana, and the kinds of cards for which an ability
@@ -268,14 +276,17 @@ fn kinds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     seen: &Seen<'_>,
 ) -> Result<[Option<Kind>; KINDS], StepError> {
-    let (now, was) = seen.read(cx, seat);
+    let now = seen.read(cx, seat);
     let mut kinds: [Option<Kind>; KINDS] = [None; KINDS];
     for card in 0..(SLOT_WORDS * 32) as u16 {
         let by = seen.by(card);
         if by == 0 || !silent(cx, (seat, card))? {
             continue;
         }
-        let Some((n, vague)) = with(cx, (seat, card), |cx| Some(seen.read(cx, seat)))? else {
+        let said = with(cx, (seat, card), |cx| {
+            Some((seen.read(cx, seat), vague(cx, card)))
+        })?;
+        let Some((n, vague)) = said else {
             continue;
         };
         let mut more = [0u8; COUNTS];
@@ -287,7 +298,7 @@ fn kinds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         let kind = Kind {
             more,
-            vague: vague && !was,
+            vague,
             by,
             cards: [Some(card), None],
         };
@@ -366,9 +377,18 @@ pub(super) fn marked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     };
     cx.env.listing_memo.1 = 0;
     let said = read(cx);
-    crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
+    crate::control::real::taken_back(cx, h)?;
     cx.env.listing_memo.1 = 0;
     Ok(said)
+}
+
+/// The object in `slot`.
+fn object<G: GameStore>(g: &mut G, slot: u16) -> ObjRef {
+    let s = g.regions().slots.get(usize::from(slot));
+    ObjRef {
+        slot,
+        incarnation: s.map_or(0, |s| s.incarnation),
+    }
 }
 
 /// Puts the card in slot `card` into the graveyard of `owner`; whether that could be done.
@@ -378,11 +398,7 @@ pub(super) fn bury<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     card: u16,
     cause: Cause,
 ) -> bool {
-    let s = cx.g.regions().slots.get(usize::from(card));
-    let o = ObjRef {
-        slot: card,
-        incarnation: s.map_or(0, |s| s.incarnation),
-    };
+    let o = object(cx.g, card);
     let to = pack_dest(zone::graveyard(usize::from(owner)), Pos::Top);
     let e = Event::zone_move(0, o.to_u32(), to, cause);
     cx.emit_with(&e, &[]).is_ok()
@@ -417,7 +433,7 @@ pub(super) fn with_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         }
     }
     let said = if all { read(cx) } else { None };
-    crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
+    crate::control::real::taken_back(cx, h)?;
     cx.env.listing_memo.1 = 0;
     Ok(said)
 }

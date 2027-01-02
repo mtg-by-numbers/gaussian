@@ -1,0 +1,41 @@
+# Four seats. A creature of p1 transforms into one that is no Human: 4ea5409e makes a Wolf.
+scenario a-real-creature-that-transforms-into-no-human-makes-a-wolf
+cites 701.27f
+source cr-rule 701.27f
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Turn" oracle 1c4cf7c9-9dc5-49da-8d43-1ecd41c74ad3
+def "Card Wolf" oracle 4ea5409e-9b39-434c-bdb8-8c798128f199
+
+[setup]
+card p1 battlefield "Card Wolf" as @n
+card p1 battlefield "Card Turn" as @t
+mana p1 {3}{R}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+power @t 5
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+tokens p1 1 creature

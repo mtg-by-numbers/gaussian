@@ -35,6 +35,7 @@ use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Ctx as OpCtx, Mode, Opcode};
 use gx_prog::spell::{Ability, Leg, Pips, Spell, Timing};
 use gx_state::event::emit::open_mark_logged;
+use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -45,13 +46,13 @@ use gx_view::act_sets;
 use gx_view::chars;
 use gx_view::derive::{Buffer, ViewId};
 
-use super::activate::{self, flag, stage};
+use super::activate::{self, Afford, flag, stage};
 use super::cast::SlotWalk;
 use super::land;
 use super::{Ctx, FrameKind, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, class, code};
-use crate::mana::{self, Supply};
 
+pub mod end_effect;
 pub mod foretell;
 pub mod plot;
 pub mod room;
@@ -149,10 +150,10 @@ pub(super) fn cost_ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     let prog = cx.env.derive.prog;
     let (cost, legs, mega) = match morph_cost(prog, up) {
         Some(c) if key == COST_KEY => (c, morph_legs(prog, up), is_megamorph(prog, up)),
+        // The frame adds the source's mana cost and symbols to such an ability (`activate::source_cost`).
+        _ if !mana_legs(prog, card).is_empty() => ([0; 8], mana_legs(prog, card), false),
         _ => (
-            // Engine point (CR 701.40b): a manifested creature card turns up
-            // for nothing.
-            if gx_state::mutant::on("manifest-turn-up-free") {
+            if turns_up_free() {
                 [0; 8]
             } else {
                 prog.spell(card, 0)?.cost
@@ -212,6 +213,30 @@ fn morph_legs(prog: &dyn gx_view::ce::part::Program, card: u16) -> &[Leg] {
         return &[];
     }
     prog.morph_flex(card)
+}
+
+/// Engine point (CR 701.40b): wrong, a manifested creature card turns up for nothing.
+fn turns_up_free() -> bool {
+    gx_state::mutant::on("manifest-turn-up-free")
+}
+
+/// The part of the cost that stands for the mana cost of `card`, a creature card manifested or cloaked face down, when
+/// that has hybrid or Phyrexian symbols, announced as an ability's (CR 107.4e, 107.4f, 701.40b, 701.58b).
+fn mana_legs(prog: &dyn gx_view::ce::part::Program, card: u16) -> &'static [Leg] {
+    static CARD: [Leg; 1] = [Leg {
+        kind: gx_prog::spell_legs::MANA_COST_OF_SOURCE,
+        n: gx_prog::spell_legs::OF_ITS_CARD,
+        filter: gx_prog::filter::Filter::ANY,
+    }];
+    // Engine point (CR 701.40b): wrong, the symbols are free.
+    if !prog.has_flex_pips()
+        || prog.flex_pips(card, 0).is_empty()
+        || gx_state::mutant::on("manifest-flex-dropped")
+        || turns_up_free()
+    {
+        return &[];
+    }
+    &CARD
 }
 
 /// Whether any permanent on the battlefield is currently face down.
@@ -306,6 +331,18 @@ fn turn_up_cost<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if entry.controller() != seat {
         return Ok(None);
     }
+    // CR 101.2, 116.2b, 708.7: what can't be turned face up offers no action to do so.
+    let up = ObjRef {
+        slot,
+        incarnation: s.incarnation,
+    };
+    let up = Event::new(EventKind::TurnFaceUp, 0).with_a(up.to_u32());
+    // Engine point (CR 101.2): wrong, the action is offered and its cost paid for nothing.
+    if !gx_state::mutant::on("barred-turn-up-offered")
+        && super::activate::costs::forbidden(cx, &up)?
+    {
+        return Ok(None);
+    }
     let f = gx_view::ce::part::copy_val::face(entry.copy);
     let down = |profile: u8| f == gx_view::ce::part::copy_val::PROFILE | profile;
     let cloaked = down(gx_view::ce::part::face_down::CLOAK);
@@ -315,8 +352,7 @@ fn turn_up_cost<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let prog = cx.env.derive.prog;
     let face = prog.face(s.card, 0);
     // CR 702.37e: a morph card turns up for its morph cost, even with no mana
-    // cost; any other face-down creature card (manifest, cloak) needs a mana
-    // cost to pay (CR 701.40b, 701.58b).
+    // cost; a manifested or cloaked creature card needs a mana cost to pay (CR 701.40b, 701.58b).
     // Engine point (CR 702.168d): a disguised permanent turns up for its mana
     // cost, not its disguise cost.
     let turn_up = |card| {
@@ -353,88 +389,35 @@ fn turn_up_cost<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         // CR 107.4e, 602.2b: its hybrid and Phyrexian symbols, announced.
         return Ok(up.zip(morph).map(|(u, c)| (c, morph_legs(prog, u))));
     }
-    if face.no_cost {
+    let made = cloaked || down(gx_view::ce::part::face_down::MANIFEST);
+    if face.no_cost || !mana_way(made) {
         return Ok(None);
     }
-    Ok(prog.spell(s.card, 0).map(|sp| (sp.cost, &[][..])))
+    Ok(prog
+        .spell(s.card, 0)
+        .map(|sp| (sp.cost, mana_legs(prog, s.card))))
 }
 
-/// Whether `seat` can pay `cost` for turning `slot` face up, from its pool
-/// or mana potential (cached across a listing in `pot`). A turn-face-up is a
-/// special action, no activated ability, so ability-only restrictions admit
-/// no unit for it and a prohibition of spells does (CR 106.6, 116.2b, 708.7),
-/// as the cost-only frame that pays it (`admit::cost_only`).
+/// Whether a creature card face down turns up for its mana cost: only one that was manifested or cloaked (`made`,
+/// CR 701.40b, 701.58b, 708.7); one that another effect put or turned face down has its own morph or disguise,
+/// or no way at all. Engine point: wrong, any creature card does.
+fn mana_way(made: bool) -> bool {
+    made || gx_state::mutant::on("face-down-put-turns-up-for-mana")
+}
+
+/// Whether `seat` can pay the cost of a special action for the object in `slot`: `cost` with the parts `legs`
+/// (plot's, suspend's, a turn-up's). A special action is no activated ability: what restricted mana pays for it the
+/// key `key` of its cost says (CR 106.6, 116.2, 708.7), and every one is asked about as the cost-only frame that pays it
+/// ([`activate::cost_only::ready_in`]; CR 107.4e, 118.3, 602.2b). The card that it works from pays for no mana (CR
+/// 601.2h). `af`: the count of the listing.
 fn affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    (slot, cost): (u16, Pips),
-    pot: &mut Option<Supply>,
-) -> Result<bool, StepError> {
-    let admit = super::admit::cost_only(cx);
-    let cells = mana::pool(cx.g, seat);
-    if mana::plan(&cells, &cost, admit).is_some() {
-        return Ok(true);
-    }
-    let s = match pot.as_ref() {
-        Some(s) => s,
-        None => {
-            let s = pot.insert(Supply::of([0; gx_state::event::mana::CELLS]));
-            activate::try_potential_into(cx, seat, s)?;
-            s
-        }
-    };
-    if !mana::pays(s, &cost, admit) {
-        return Ok(false);
-    }
-    pays_from_hand(cx, seat, (slot, cost, admit))
-}
-
-/// Whether `cost` is still payable while the card in `slot` stays in `seat`'s
-/// hand: no mana ability's cost takes the card a special action works from
-/// there (CR 116.2, 601.2h, 118.3; `activate::held`). True at once for any
-/// other object.
-fn pays_from_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    (slot, cost, admit): (u16, Pips, u128),
-) -> Result<bool, StepError> {
-    let ab = ability_for(cost, COST_KEY, &[], false);
-    let Some(h) = activate::held::for_ability(cx, seat, slot, &ab)? else {
-        return Ok(true);
-    };
-    let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
-    activate::held::keeping(cx, (slot, Some(h)), |cx| {
-        activate::try_potential_into(cx, seat, &mut s)
-    })?;
-    Ok(mana::pays(&s, &cost, admit))
-}
-
-/// [`affordable`] for a turn-up: a cost with hybrid or Phyrexian symbols
-/// (`legs`) is payable when some assignment of them pays (CR 107.4e, 602.2b,
-/// 118.3).
-fn turn_up_affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
+    (seat, key): (u8, u16),
     (slot, cost, legs): (u16, Pips, &[Leg]),
-    pot: &mut Option<Supply>,
+    af: &mut Option<Afford>,
 ) -> Result<bool, StepError> {
-    affordable_legs(cx, seat, (slot, cost, legs), pot)
-}
-
-/// [`affordable`] for a special action's cost with hybrid or Phyrexian
-/// symbols (`legs`: plot's, suspend's, a turn-up's): payable when some
-/// assignment of them pays (CR 107.4e, 602.2b, 118.3).
-fn affordable_legs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    (slot, cost, legs): (u16, Pips, &[Leg]),
-    pot: &mut Option<Supply>,
-) -> Result<bool, StepError> {
-    if legs.is_empty() {
-        return affordable(cx, seat, (slot, cost), pot);
-    }
-    let ab = ability_for(cost, COST_KEY, legs, false);
-    activate::cost_only::ready_flex(cx, seat, slot, &ab)
+    let ab = ability_for(cost, key, legs, false);
+    activate::cost_only::ready_in(cx, (seat, slot), &ab, af.get_or_insert_with(Afford::new))
 }
 
 /// Copies the current battlefield face-down set into a `SlotWalk`.
@@ -460,7 +443,7 @@ fn push_turn_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
-    pot: &mut Option<Supply>,
+    pot: &mut Option<Afford>,
     sink: &mut Sink,
 ) -> Result<bool, StepError> {
     for (by_mana, kind) in [
@@ -475,7 +458,8 @@ fn push_turn_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some((cost, legs)) = turn_up_cost(cx, seat, (slot, by_mana))? else {
             continue;
         };
-        if turn_up_affordable(cx, seat, (slot, cost, legs), pot)?
+        let key = if by_mana { COST_KEY_MANA } else { COST_KEY };
+        if affordable(cx, (seat, key), (slot, cost, legs), pot)?
             && !sink.push(code(class::SPECIAL, land::operand(slot, kind as u8)))
         {
             return Ok(false);
@@ -524,8 +508,11 @@ pub(super) fn list_with_lands<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     sink: &mut Sink,
 ) -> Result<(), StepError> {
     let mut lands = SlotWalk::empty();
-    if land::may_play_empty(cx, seat)? {
+    let open = land::may_play_empty(cx, seat)?;
+    if open == land::Open::All {
         lands = SlotWalk::hand(cx.g, seat);
+    }
+    if open != land::Open::Shut {
         land::beyond_hand(cx, seat, &mut lands)?;
     }
     let mut fd = face_down_walk(cx);
@@ -569,7 +556,7 @@ pub fn turn_face_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let by_mana = u32::from(kind) == land::action::TURN_FACE_UP_BY_MANA;
     let key = if by_mana { COST_KEY_MANA } else { COST_KEY };
     let (cost, legs) = turn_up_cost(cx, seat, (slot, by_mana))?.ok_or(StepError::OutOfRange)?;
-    if !turn_up_affordable(cx, seat, (slot, cost, legs), &mut None)? {
+    if !affordable(cx, (seat, key), (slot, cost, legs), &mut None)? {
         return Err(StepError::OutOfRange);
     }
     let inc =
@@ -587,19 +574,27 @@ pub fn turn_face_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 }
 
 /// [`push_cost_frame_at`] at stage `TOTAL`, or at `ANNOUNCE` when `legs` has
-/// hybrid or Phyrexian symbols to announce (CR 601.2b, 602.2b).
+/// `{X}`, hybrid, or Phyrexian symbols to announce (CR 601.2b, 602.2b).
 fn push_cost_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     src: ObjRef,
     (key, legs): (u16, &[Leg]),
 ) -> Result<(), StepError> {
+    use gx_prog::spell::leg;
+    let has_x = legs.iter().any(|l| l.kind == leg::X_MANA);
+    let has_flex = legs.iter().any(|l| {
+        matches!(
+            l.kind,
+            leg::FLEX_PIP | gx_prog::spell_legs::MANA_COST_OF_SOURCE
+        )
+    });
     // Engine point (CR 118.13c): the symbols are never announced, so each
     // hybrid symbol is paid with its first option, unasked.
-    let first = if legs.is_empty() || gx_state::mutant::on("special-action-hybrid-unasked") {
-        stage::TOTAL
-    } else {
+    let first = if has_x || (has_flex && !gx_state::mutant::on("special-action-hybrid-unasked")) {
         stage::ANNOUNCE
+    } else {
+        stage::TOTAL
     };
     push_cost_frame_at(cx, seat, src, (key, first))
 }

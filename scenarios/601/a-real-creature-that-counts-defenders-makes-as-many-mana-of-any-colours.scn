@@ -1,0 +1,38 @@
+# A creature adds a mana of any colour for each creature its player controls that has defender (CR 106.1): two of them pay for
+# {G}{U} with one tap, and the spell for {1}{G} beside it is offered too.
+scenario a-real-creature-that-counts-defenders-makes-as-many-mana-of-any-colours
+cites 601.2g 106.1
+source cr-rule 601.2g
+seats 4
+format commander
+tag mana counters oracle multiplayer
+def "Wall Sage" oracle 060e0378-e335-4b3d-82aa-ae36639339f6
+def "River Adept" oracle 001c6369-df13-427d-89df-718d5c09f382
+
+[setup]
+card p1 battlefield "Wall Sage" as @v
+card p1 battlefield "Wall Sage" as @w sick
+card p1 hand "River Adept" as @s
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @s
+
+[actions]
+p1 cast @s pay @v
+p1 choose 1
+p1 choose 4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s battlefield
+tapped @v
+untapped @w

@@ -19,7 +19,7 @@ class BuildOnce(unittest.TestCase):
         if not sha:
             self.skipTest("no git checkout")
         k = buildonce.key_of(sha)
-        self.assertTrue(k.endswith("-release"))
+        self.assertTrue(k.endswith("-measured"))
         self.assertEqual(k, buildonce.key_of(sha))
 
     def test_a_published_binary_is_taken_without_building(self):

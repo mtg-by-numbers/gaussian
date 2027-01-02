@@ -279,6 +279,11 @@ const ROWS: &[Row] = &[
         mutate: OnSlot(|s| s.pile = 1),
     },
     Row {
+        field: "stickered",
+        facet: "STICKERS",
+        mutate: OnSlot(|s| s.status |= status::STICKERED),
+    },
+    Row {
         field: "origin",
         facet: "NEST",
         mutate: OnSlot(|s| s.origin = 1),
@@ -307,6 +312,7 @@ const EXPECTED_FACETS: &[&str] = &[
     "STACK",
     "PILE",
     "NEST",
+    "STICKERS",
 ];
 
 #[test]

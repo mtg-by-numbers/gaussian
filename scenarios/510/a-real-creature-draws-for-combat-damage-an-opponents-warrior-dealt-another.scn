@@ -1,0 +1,54 @@
+# Another player's Warrior deals combat damage to a third player (Oracle id 028dcef2): each opponent of the damaged
+# player who has the ability draws a card and loses 1 life, and the damaged player's own ability hears nothing.
+scenario a-real-creature-draws-for-combat-damage-an-opponents-warrior-dealt-another
+cites 510.1b
+source cr-rule 510.1b
+seats 4
+format commander
+tag creature trigger combat draw oracle multiplayer
+def "Stand-in Render" oracle 028dcef2-3de9-4dde-ba17-f9e077b3190d
+
+[setup]
+card p1 battlefield "Stand-in Render" as @r
+card p3 battlefield "Stand-in Render" as @t
+card p2 battlefield "Stand-in Render" as @w
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @w p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p3 block done
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p3 39
+life p1 39
+life p2 39
+count p1 hand 1
+count p2 hand 1
+count p3 hand 0
+stack 0

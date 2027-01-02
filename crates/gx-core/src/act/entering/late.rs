@@ -11,6 +11,7 @@
 //! An entry that asks something before its counters are replaced (read ahead, riot, devour) stops
 //! phase 1 there ([`crate::replace::Phase1::Ahead`]); the frame saves the place.
 
+use super::copying::Texts;
 use super::{Which, any, apply, gate, grant, own};
 use crate::control::replace::MAX_RUNS;
 use crate::replace::{ReplError, Rows, result};
@@ -83,7 +84,7 @@ pub(crate) fn due<G: EmitStore + ?Sized>(
     if with_batch(rows, ev) {
         return false;
     }
-    let own = own::create_entry(prog, ev).is_some();
+    let own = own::create_entry((prog, g.regions().patches), rows.rows(), ev).is_some();
     let granted = prog.has_entry_grants()
         && *late
             .gate
@@ -106,7 +107,7 @@ where
     G::Derived: Buffer,
 {
     let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
-    let scan = any(g, pcx.prog, &[ev]);
+    let scan = any(g, pcx.prog, (&[ev], rows.rows()));
     if !scan.has_entries() {
         return Ok(false);
     }
@@ -126,7 +127,7 @@ where
     if asked && !full {
         super::picks::pass((g, d, pcx), rows, at)?;
     }
-    if asked && (full || spare(pcx.prog, rows, at).is_none())
+    if asked && (full || spare((pcx.prog, g.regions().patches), rows, at).is_none())
         || (asked || full) && as_older(rows, full, rows.n - n)
     {
         for _ in n..rows.n {
@@ -144,15 +145,16 @@ where
 /// or gives, and the game goes on. Left free are the counters that later tokens which ask nothing enter with,
 /// and a row that shows a later token asks. The later questions themselves are not provided for: each is
 /// asked while there is room, so a batch whose questions and answers all fit is asked in full.
-pub(crate) fn spare(prog: &dyn Program, rows: &Rows<'_>, at: usize) -> Option<usize> {
+pub(crate) fn spare(prog: Texts<'_>, rows: &Rows<'_>, at: usize) -> Option<usize> {
     use crate::replace::MAX_ROWS;
     let mut keep = 0;
     let mut asks = false;
     if rows.n > MAX_ROWS / 2 {
         let later = rows.rows().iter().skip(at + 1).filter(|ev| is_create(ev));
-        for e in later.filter_map(|ev| own::create_entry(prog, ev)) {
+        for e in later.filter_map(|ev| own::create_entry(prog, rows.rows(), ev)) {
             let first = e.counted().is_some() || e.counter(0, 0).is_some();
-            let plain = usize::from(first) + usize::from(e.counter(1, 0).is_some());
+            let plain = usize::from(first)
+                + usize::from(e.counter(1, 0).is_some() || e.counted_too().is_some());
             asks |= own::asks_any(&e);
             keep += if own::asks_any(&e) { 0 } else { plain };
         }
@@ -165,7 +167,7 @@ const WITH_BATCH: u8 = 1;
 
 /// Whether an older engine staged the entry of token `ev` with the batch: it is staged, whatever an
 /// effect has made of the token since (CR 614.5).
-pub(super) fn with_batch(rows: &Rows<'_>, ev: &Event) -> bool {
+pub(crate) fn with_batch(rows: &Rows<'_>, ev: &Event) -> bool {
     rows.rows().iter().any(|r| {
         r.a as u16 == ev.a as u16 && r.flags() == WITH_BATCH && super::chosen::link_of(r).is_some()
     })
@@ -175,9 +177,7 @@ pub(super) fn with_batch(rows: &Rows<'_>, ev: &Event) -> bool {
 fn asked_older(rows: &Rows<'_>) -> usize {
     let asked = |ev: &&Event| {
         rows.rows().iter().any(|r| {
-            r.a as u16 == ev.a as u16
-                && r.flags() == WITH_BATCH
-                && super::chosen::link_of(r).is_some_and(super::chosen::is_ahead)
+            r.a as u16 == ev.a as u16 && r.flags() == WITH_BATCH && super::chosen::is_ahead(r)
         })
     };
     let tokens = rows.rows().iter().filter(|ev| is_create(ev));
@@ -249,14 +249,15 @@ fn mark_older<G: EmitStore + ?Sized>(
         }
         let mut found = false;
         for r in rows.ev.iter_mut().take(rows.n) {
-            if r.a as u16 == ev.a as u16
-                && super::chosen::link_of(r).is_some_and(super::chosen::is_ahead)
-            {
+            if r.a as u16 == ev.a as u16 && super::chosen::is_ahead(r) {
                 *r = r.with_flags(WITH_BATCH);
                 found = true;
             }
         }
-        if !found && own::create_entry(prog, &ev).is_some_and(|e| e.amplify != 0) {
+        if !found
+            && own::create_entry((prog, g.regions().patches), rows.rows(), &ev)
+                .is_some_and(|e| e.amplify != 0)
+        {
             let me = super::made_ref_of(g, &ev, usize::from(ev.a as u16));
             let none = u32::from(crate::chosen::DEVOUR_LINK);
             let mark = super::chosen::mark_row(ev.batch, me, crate::chosen::DEVOUR_LINK);

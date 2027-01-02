@@ -81,6 +81,24 @@ impl Levels {
             .unwrap_or(0)
     }
 
+    /// The minimum Class level of replacement definition `i` of card id `card`
+    /// (`Program::record_min_level`, CR 717.2a).
+    pub fn repl_min(&self, card: u16, i: u8) -> u8 {
+        self.of_card(card)
+            .and_then(|c| c.repl_min.get(usize::from(i)))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// The minimum Class level of cost modifier `i` of card id `card`
+    /// (`Program::record_min_level`, CR 717.2a).
+    pub fn cost_min(&self, card: u16, i: u8) -> u8 {
+        self.of_card(card)
+            .and_then(|c| c.cost_min.get(usize::from(i)))
+            .copied()
+            .unwrap_or(0)
+    }
+
     /// The `(min, up_to)` Class level requirement of ability `i` of card id
     /// `card` (`Program::ability_level_req`, CR 717.2a): `(N, 0)` while the
     /// level is at least `N`, `(0, N)` for the level-up bar to level `N`, and

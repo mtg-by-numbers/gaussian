@@ -33,13 +33,8 @@ fn dynamic(f: &Filter, out: &mut Vec<(Prop, Value)>, x: bool) {
 }
 
 /// The register an [`super::amount`] result names. Only a number a routine register
-/// holds can be copied into the filter context: `ctx.x` here is a paid
-/// object's number (CR 400.7j; the carrier is not built), anything else
-/// that is not a register (a constant) is refused by name; `ctx.event_n` is copied into one by the caller.
+/// holds can be copied into the filter context: anything else (a constant) is refused by name.
 fn register(a: &str) -> Result<u8, Refusal> {
-    if a == "ctx.x" {
-        return Err("compile:paid object filter operand".into());
-    }
     a.strip_prefix('r')
         .and_then(|n| n.parse().ok())
         .ok_or_else(|| NUMBER.into())
@@ -108,11 +103,18 @@ fn filter_ref_regs_in(
             }
             _ => {
                 let a = super::arith::compared(p, &v, c, t)?;
-                // CR 608.2h: the trigger's event amount (a damage group's
-                // sum) is read once, copied into a register the filter names.
-                if a == "ctx.event_n" {
+                // CR 608.2h: the trigger's event amount (a damage group's sum) is read once, copied
+                // into a register the filter names; so is the number of an object a cost took
+                // (CR 400.7j), which the payment wrote.
+                if a.starts_with("ctx.") {
                     let r = t.reg()?;
-                    t.lines.push(format!("ADD r{r}, ctx.event_n, #0"));
+                    // Test-only wrong compile (CR 400.7j): the object the cost took had 0 of it.
+                    let paid = a != "ctx.event_n" && crate::toggle::on("paid-operand-is-none");
+                    t.lines.push(if paid {
+                        format!("LOAD r{r}, #0")
+                    } else {
+                        format!("ADD r{r}, {a}, #0")
+                    });
                     r
                 } else {
                     register(&a)?
@@ -121,7 +123,17 @@ fn filter_ref_regs_in(
         };
         regs.push((v, r));
     }
-    let pf = filter::compile_regs(f, t.st, &regs)?;
+    let held = match filter::held(f)? {
+        Some(o @ gx_ir::filter::ObjRef::Paid(_)) if !t.trigger => {
+            let r = t.reg()?;
+            t.lines.push(format!("ADD r{r}, ctx.event_a, #0"));
+            c.regs = c.regs.max(t.next);
+            Some((o, r))
+        }
+        Some(o) => Some((o, register(&super::resolve_obj(o, t)?)?)),
+        None => None,
+    };
+    let pf = filter::compile_regs(f, t.st, &regs, held)?;
     Ok(super::place_filter(c, &pf))
 }
 
@@ -153,4 +165,20 @@ pub(crate) fn emit_choose_hand_word(
     c.words.push(gx_prog::op::choose_hand::pack(min, max, mode));
     t.lines
         .push(format!("ADD r{k}, {seat}, k@F{}", c.words.len() - 1));
+}
+
+/// Loads a `SEARCH` look-choice counts word into `r{k}`: an immediate when it fits in 16 bits,
+/// else a 32-bit constant word (`search_look::ENTER` / `KEEP_IF_EMPTY`).
+pub(in crate::routine) fn emit_search_look_counts(
+    k: u8,
+    word: u32,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) {
+    if let Ok(imm) = u16::try_from(word) {
+        t.lines.push(format!("LOAD r{k}, #{imm}"));
+    } else {
+        c.words.push(word);
+        t.lines.push(format!("LOAD r{k}, k@F{}", c.words.len() - 1));
+    }
 }

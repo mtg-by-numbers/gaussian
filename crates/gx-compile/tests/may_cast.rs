@@ -11,7 +11,10 @@ use gx_ir::play::PlayCards;
 use gx_ir::value::Value;
 
 fn asm(effects: Vec<Effect>) -> Vec<String> {
-    let b = Body { effects, ..Body::default() };
+    let b = Body {
+        effects,
+        ..Body::default()
+    };
     let c = routine::compile(&b, &Subtypes::default()).unwrap();
     let mut s = String::new();
     gx_prog::op::disassemble(&c.ops, &mut s).unwrap();
@@ -19,11 +22,16 @@ fn asm(effects: Vec<Effect>) -> Vec<String> {
 }
 
 fn at(l: &[String], word: &str) -> usize {
-    l.iter().position(|x| x.contains(word)).unwrap_or_else(|| panic!("no {word}: {l:#?}"))
+    l.iter()
+        .position(|x| x.contains(word))
+        .unwrap_or_else(|| panic!("no {word}: {l:#?}"))
 }
 
 fn to(line: &str) -> usize {
-    line.rsplit('#').next().and_then(|n| n.trim().parse().ok()).unwrap_or_else(|| panic!("{line}"))
+    line.rsplit('#')
+        .next()
+        .and_then(|n| n.trim().parse().ok())
+        .unwrap_or_else(|| panic!("{line}"))
 }
 
 fn you() -> PlayerSet {
@@ -31,13 +39,22 @@ fn you() -> PlayerSet {
 }
 
 fn hand_cast(free: bool) -> Effect {
-    let set = ObjSet::Zone { zone: Zone::Hand, players: Some(you()), filter: Filter::Any };
+    let set = ObjSet::Zone {
+        zone: Zone::Hand,
+        players: Some(you()),
+        filter: Filter::Any,
+    };
     Effect::PlayCards(Box::new(PlayCards {
-copies: None,
+        copies: None,
+        by: gx_ir::filter::PlayerRef::You,
         set,
         free,
+        instead: None,
         count: 1,
-        into_exile: false,
+        into_exile: None,
+        plays: false,
+        any_mana_type: false,
+        spell_filter: None,
     }))
 }
 
@@ -47,15 +64,36 @@ copies: None,
 fn the_count_before_and_after_decides_the_two_lists() {
     let draw = Effect::Draw(you(), Value::Fixed(1));
     let gain = Effect::GainLife(you(), Value::Fixed(2));
-    let s = asm(vec![Effect::MayCast(Box::new([vec![hand_cast(true), draw.clone()], vec![gain.clone()]]))]);
+    let s = asm(vec![Effect::MayCast(Box::new([
+        vec![hand_cast(true), draw.clone()],
+        vec![gain.clone()],
+    ]))]);
     assert!(!s.iter().any(|l| l.contains("CHOOSE_MAY")), "{s:#?}");
-    let tallies: Vec<usize> = (0..s.len()).filter(|&i| s[i].contains("GET_TALLY")).collect();
-    let (cast, no, done, over, other) = (at(&s, "CAST "), at(&s, "JUMP_IF_NOT"), at(&s, "DRAW"), at(&s, "JUMP #"), at(&s, "GAIN_LIFE"));
-    assert!(tallies.len() == 2 && tallies[0] < cast && cast < tallies[1] && tallies[1] < no, "{s:#?}");
+    let tallies: Vec<usize> = (0..s.len())
+        .filter(|&i| s[i].contains("GET_TALLY"))
+        .collect();
+    let (cast, no, done, over, other) = (
+        at(&s, "CAST "),
+        at(&s, "JUMP_IF_NOT"),
+        at(&s, "DRAW"),
+        at(&s, "JUMP #"),
+        at(&s, "GAIN_LIFE"),
+    );
+    assert!(
+        tallies.len() == 2 && tallies[0] < cast && cast < tallies[1] && tallies[1] < no,
+        "{s:#?}"
+    );
     assert!(no < done && done < over && over < other, "{s:#?}");
-    assert_eq!(to(&s[no]), over + 1, "a none lands on the second list: {s:#?}");
+    assert_eq!(
+        to(&s[no]),
+        over + 1,
+        "a none lands on the second list: {s:#?}"
+    );
     assert!(to(&s[over]) > other, "{s:#?}");
-    let paid = asm(vec![Effect::MayCast(Box::new([vec![hand_cast(false)], vec![gain]]))]);
+    let paid = asm(vec![Effect::MayCast(Box::new([
+        vec![hand_cast(false)],
+        vec![gain],
+    ]))]);
     assert_ne!(s[cast], paid[at(&paid, "CAST ")]);
 }
 

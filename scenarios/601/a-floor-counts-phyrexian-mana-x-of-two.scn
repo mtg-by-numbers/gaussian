@@ -1,0 +1,42 @@
+# The symbol paid with mana meets the floor, so X loses all that the reduction takes off. (CR 107.4f, 601.2b,
+# 601.2f)
+scenario a-floor-counts-phyrexian-mana-x-of-two
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+def "Stand-in Reducer" oracle 8de3eabe-9a8f-4865-beef-a4888c081d39
+def "Stand-in Pest" oracle c180f21b-f553-4839-80c7-a3ce2fae9b5a
+
+[setup]
+card p1 battlefield "Stand-in Reducer" as @tg
+card p1 battlefield "Stand-in Pest" as @h
+mana p1 {B}
+life p1 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @h
+p1 choose 2
+
+[expect]
+decision p1 choose
+offered choose 0
+not-offered choose 1
+
+[actions]
+p1 choose 0
+p1 choose target @tg
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 1
+zone @h battlefield

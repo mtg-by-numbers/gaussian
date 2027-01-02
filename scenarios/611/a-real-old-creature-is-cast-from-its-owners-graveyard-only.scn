@@ -1,0 +1,45 @@
+# A real creature (Oracle id 3416ac84-c5ef-44be-894f-ab3b89e592ce) is owned by p1 and
+# controlled by p2 when it dies; it lies in p1's graveyard. A non-Zombie creature died this
+# turn, so p1 may cast it from p1's graveyard; p2 has no permission to cast a card in another
+# player's graveyard (CR 109.5, 400.3, 601.3).
+scenario a-real-old-creature-is-cast-from-its-owners-graveyard-only
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag cast graveyard oracle multiplayer owner
+def "Stand-in Racer" oracle 3416ac84-c5ef-44be-894f-ab3b89e592ce
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Racer" as @s controller p2
+card p2 battlefield "Plain Bear" as @bear
+mana p1 {B}{R}
+card p1 battlefield "Stand-in Swamp" x 2
+card p2 battlefield "Stand-in Swamp" x 2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-yard @s
+
+[actions]
+p1 op DESTROY @bear
+p1 op DESTROY @s
+
+[expect]
+zone @s graveyard
+castable-yard @s
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+decision p2 priority main1
+zone @s graveyard
+not-castable-yard @s

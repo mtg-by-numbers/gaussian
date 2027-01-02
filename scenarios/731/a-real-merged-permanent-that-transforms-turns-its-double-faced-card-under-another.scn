@@ -1,0 +1,49 @@
+# A card is merged over 0272ca81-e727-4f4b-b06e-072d70bb5558. The ability of the lower card transforms the permanent: that card
+# turns over, so the permanent has the abilities of its back face, and still looks like the card on top (CR 731.2i, 731.2a).
+scenario a-real-merged-permanent-that-transforms-turns-its-double-faced-card-under-another
+cites 731.2i
+source cr-rule 731.2i
+seats 4
+format commander
+tag faces oracle
+def "Moon Horror" oracle 0272ca81-e727-4f4b-b06e-072d70bb5558
+def "Web Strider" oracle b2b76070-f103-4f83-ad21-119e6352f2cd
+
+[setup]
+card p1 battlefield "Moon Horror" as @b
+card p1 hand "Web Strider" as @a
+mana p1 {W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{G}{G}{G}{G}{20}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a face 1 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @b 4 5
+has-keyword @b defender
+
+[actions]
+p1 activate @b ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @b 4 5
+has-keyword @b reach
+not-keyword @b defender

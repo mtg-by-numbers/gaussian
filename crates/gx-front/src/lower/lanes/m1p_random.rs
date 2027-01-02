@@ -12,12 +12,9 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::ability as lower_ability;
 use crate::lower::filter::player_ref;
-use crate::lower::{args, empty, kind, shape};
+use crate::lower::{args, empty, field, kind, replace_members, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
-
-/// The parser kinds this lane lowers everywhere they appear: none (`exempt`).
-pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
@@ -27,10 +24,6 @@ pub const HOOKS: Hooks = Hooks {
 };
 
 const OP: &str = "GxLookRandomInHand";
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 fn obj(ms: &[(&str, Value)]) -> Value {
     Value::Obj(
@@ -99,25 +92,15 @@ fn map_vec(xs: &[Value], f: fn(&Value) -> Option<Value>) -> Option<Vec<Value>> {
 }
 
 fn walk(v: &Value) -> Option<Value> {
-    match v {
-        Value::Obj(m) => {
-            let mut out: Option<Vec<(String, Value)>> = None;
-            for (i, (k, x)) in m.iter().enumerate() {
-                let inner = walk(x);
-                let base = inner.as_ref().unwrap_or(x);
-                let again = (k == "instructions")
-                    .then(|| base.arr().and_then(|ins| map_vec(ins, match_one)))
-                    .flatten()
-                    .map(Value::Arr);
-                if let Some(new) = again.or(inner) {
-                    out.get_or_insert_with(|| m.clone())[i].1 = new;
-                }
-            }
-            out.map(Value::Obj)
-        }
-        Value::Arr(xs) => map_vec(xs, walk).map(Value::Arr),
-        _ => None,
-    }
+    replace_members(v, &mut |k, x| {
+        let inner = walk(x);
+        let base = inner.as_ref().unwrap_or(x);
+        let again = (k == "instructions")
+            .then(|| base.arr().and_then(|ins| map_vec(ins, match_one)))
+            .flatten()
+            .map(Value::Arr);
+        again.or(inner)
+    })
 }
 
 fn ability(a: &Value) -> Answer<Ability> {

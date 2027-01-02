@@ -63,7 +63,7 @@ pub(super) fn line(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:sacrifice any in a mana ability".into());
     }
     if t.batched {
@@ -96,6 +96,8 @@ pub(super) fn line(
         t.lines.push(format!("SET_OP s{reg}, s0, #1"));
         t.lines.push(format!("SET_OP s0, s{pick}, #1"));
     }
+    // "Their total power" is what each had as it last was on the battlefield (CR 608.2h).
+    super::results::capture(reg, true, t)?;
     t.lines.push(format!("MOVE_SET s{reg}, #3, #2"));
     record_this_way(t);
     Ok(())

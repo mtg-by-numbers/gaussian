@@ -22,15 +22,12 @@ use super::m1_thisway::body_map_with;
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::ability as lower_ability;
-use crate::lower::{args, empty, kind};
+use crate::lower::{args, empty, field, kind, presented};
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
 use gx_ir::filter::PlayerRef;
 use gx_ir::library::Library;
 use gx_ir::value::Value as Num;
-
-/// The parser kinds this lane lowers everywhere they appear: none.
-pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
@@ -38,10 +35,6 @@ pub const HOOKS: Hooks = Hooks {
     effect: Some(effect),
     ..Hooks::NONE
 };
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// The operation kind and arguments of an `Effect` instruction.
 fn op(inst: &Value) -> Option<(&str, &Value)> {
@@ -97,10 +90,7 @@ const OP: &str = "GxLookHide";
 
 /// Whether `a` (under any presentation wrapper) is an activated ability.
 fn activated(a: &Value) -> bool {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = field(args(a), "ability");
-    }
+    let a = presented(a);
     kind(a) == Some("Activated")
 }
 

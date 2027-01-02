@@ -1,0 +1,46 @@
+# A real creature (Oracle id 65f8e726): {X} and X +1/+1 counters. With three mana and two counters X is two at most
+# (CR 107.3a, 602.2b), and it deals 2 damage. It has no counter left and power and toughness 0, so it dies (CR 704.5f),
+# and its ability still reads the number announced (CR 608.2h).
+scenario a-real-creature-removes-x-counters-for-the-x-of-its-mana-too
+cites 602.2b 608.2h
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost counter x oracle multiplayer
+def "Stand-in Device A" oracle 65f8e726-be50-49ee-96fc-d3a2080d7b8c
+
+[setup]
+card p1 battlefield "Stand-in Device A" as @s counter +1/+1 2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{1}{1}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 0
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+offered mode 2
+not-offered mode 3
+
+[actions]
+p1 choose 2
+p1 choose target p2
+
+[expect]
+zone @s graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38

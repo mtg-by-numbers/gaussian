@@ -1,0 +1,48 @@
+# Two storage counters of a land pay {G}{G} of cumulative upkeep (CR 702.24a, 605.3a).
+scenario a-real-cumulative-upkeep-is-paid-with-counters-of-a-real-land
+cites 702.24a 605.3a
+source cr-rule 702.24a
+seats 4
+format commander
+tag mana cost oracle multiplayer
+def "Stand-in Green" oracle ccb2f92e-69c0-415c-81cd-52c384b3b233
+def "Stand-in Tusker" oracle 2fd9a37f-151a-4501-9d8e-bc67cc902592
+
+[setup]
+card p1 battlefield "Stand-in Green" as @l counter storage 3
+card p1 battlefield "Stand-in Tusker" as @f counter age 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 priority upkeep
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @f age 2
+decision p1 choose
+
+[actions]
+p1 choose 1
+p1 activate @l ability 1
+p1 choose 2
+
+[expect]
+zone @f battlefield
+counter @l storage 1
+decision p1 priority upkeep

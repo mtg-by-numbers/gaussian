@@ -1,0 +1,32 @@
+# CR 507.1, 115.1: a real 1/2 creature (Oracle id
+# f33217cc-175f-45e8-bc69-801f41cb4495) triggers at the beginning of combat
+# and puts a +1/+1 counter on each of up to two target creatures.
+scenario real-begin-combat-counters-two-f33217cc
+cites 507.1
+source cr-rule 507.1
+seats 2
+format duel
+tag oracle trigger combat counter
+def "Stand-in Soldier" oracle f33217cc-175f-45e8-bc69-801f41cb4495
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Soldier" as @sol
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+
+[actions]
+p1 pass
+p2 pass
+p1 choose target @sol
+p1 choose target @bear
+p1 pass
+p2 pass
+
+[expect]
+counter @sol +1/+1 1
+counter @bear +1/+1 1
+power @sol 2
+power @bear 3

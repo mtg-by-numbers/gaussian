@@ -1,0 +1,41 @@
+# CR 111.11: a token made by a card's name alone has that card's characteristics (Oracle ids
+# a95d29b9, 5089ec1a).
+scenario a-real-named-artifact-token-sacrifices-for-three-mana
+cites 111.11
+source cr-rule 111.11
+seats 4
+format commander
+tag token oracle multiplayer
+def "Walker" oracle a95d29b9-c30b-4e63-afcb-dec7ed522c5a
+def "Bloom Stone" oracle 5089ec1a-f881-4d55-af14-5d996171203b
+
+[setup]
+card p1 battlefield "Walker" as @w counter loyalty 4
+await @t "Bloom Stone"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 artifact
+mana-value @t 0
+colourless @t
+loyalty @w 1
+
+[actions]
+p1 activate @t ability 2
+
+[expect]
+pool p1 3
+stale @t
+tokens p1 0

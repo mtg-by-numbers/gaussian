@@ -8,7 +8,7 @@
 gx_alloc::install!();
 
 use gx_blob::StoreCodec;
-use gx_blob::redact::{N4, redact};
+use gx_blob::redact::{Room, redact};
 use gx_state::event::{Event, EventKind as K, emit};
 use gx_state::journal::NoJournal;
 use gx_state::store::n4;
@@ -58,7 +58,7 @@ fn seat_blob(g: &St, seat: u8) -> Vec<u8> {
     let mut blob = vec![0u8; St::BYTES];
     let mut out = vec![0u8; St::BYTES];
     let end = g.encode(&mut blob).unwrap();
-    let k = redact(&N4, &blob[..end], seat, &mut out).unwrap();
+    let k = redact(&blob[..end], seat, &mut Box::new(Room::<St>::ZERO), &mut out).unwrap();
     out.truncate(k);
     out
 }
@@ -74,8 +74,10 @@ fn only_the_seat_that_may_look_gets_another_blob() {
         let mut back = Box::new(St::EMPTY);
         back.decode(&x).unwrap();
         let want = if seat == PLAYER { 41 } else { 0 };
-        assert_eq!(back.slots[0].card, want, "seat {seat}");
-        assert_ne!(back.slots[0].status & zone::status::FACE_DOWN, 0, "public");
+        // A seat it is hidden from finds it under the last number of its owner's hidden cards.
+        let at = if seat == PLAYER { 0 } else { 3 };
+        assert_eq!(back.slots[at].card, want, "seat {seat}");
+        assert_ne!(back.slots[at].status & zone::status::FACE_DOWN, 0, "public");
     }
 }
 
@@ -149,6 +151,34 @@ fn a_copy_of_a_face_down_spell_does_not_name_the_card() {
         for seat in 0..N as u8 {
             let same = seat_blob(&a, seat) == seat_blob(&b, seat);
             assert_eq!(same, seat != OWNER, "seat {seat}, resolved {resolved}");
+        }
+    }
+}
+
+/// CR 708.5, 731.2e: a card merged over or under a face-down creature leaves that creature's card for its
+/// controller alone to look at, though it is but a part of the permanent.
+#[test]
+fn a_face_down_card_of_a_merged_permanent_is_not_named() {
+    use gx_state::event::emit::face_change;
+    use gx_state::event::emit::pile::{merge_operand, pack_comp};
+    let merged = |card: u32, over: bool| {
+        let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
+        let bf = pack_dest(zone::battlefield(N), Pos::Bottom);
+        let ev = Event::zone_move(0, 0, bf, Cause::Create);
+        em(&mut g, &mut d, ev.with_b(card | u32::from(OWNER) << 24));
+        let o = g.obj(0).unwrap().to_u32();
+        em(&mut g, &mut d, Event::new(K::TurnFaceDown, 0).with_a(o));
+        let join = Event::new(K::SetFace, 0).with_a(o).with_b(pack_comp(60, 0, OWNER, 0));
+        let join = join.with_c(merge_operand(over, 0, 0));
+        em(&mut g, &mut d, join.with_cause(face_change::MERGE));
+        assert_ne!(g.slots[0].pile, 0);
+        g
+    };
+    for over in [false, true] {
+        let (a, b) = (merged(41, over), merged(42, over));
+        for seat in 0..N as u8 {
+            let same = seat_blob(&a, seat) == seat_blob(&b, seat);
+            assert_eq!(same, seat != OWNER, "seat {seat}, over {over}");
         }
     }
 }

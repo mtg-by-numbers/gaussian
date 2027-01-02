@@ -1,0 +1,78 @@
+# The sorcery (Oracle id f95fda8c) has its caster choose a creature card with mana value 1, then one with 2, then
+# one with 3 (CR 608.2d): each that is there has to be chosen, the cards of other numbers are not offered, and all
+# three come back at once.
+scenario a-real-return-takes-one-creature-card-of-each-of-three-numbers
+cites 400.1
+source cr-rule 400.1
+seats 4
+format commander
+tag oracle multiplayer
+def "Stand-in Return" oracle f95fda8c-0737-447f-9212-1c459062b9e7
+def "Stand-in One B" oracle bca13a12-6723-4a5e-8f1b-21646a8b3e7e
+def "Stand-in One W" oracle 0a1a0911-dcd5-4a2f-8deb-abb5b273b0fb
+def "Stand-in Two" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Three" oracle 092f2c34-1f75-4998-b219-2cf1ca73656d
+def "Stand-in Four" oracle 0f7c70c4-9795-4c76-8b27-043942a963c6
+def "Stand-in Kill" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 hand "Stand-in Return" as @s
+card p1 graveyard "Stand-in One B" as @a
+card p1 graveyard "Stand-in One W" as @b
+card p1 graveyard "Stand-in Two" as @c
+card p1 graveyard "Stand-in Three" as @d
+card p1 graveyard "Stand-in Four" as @e
+card p1 graveyard "Stand-in Kill" as @k
+card p1 battlefield "Stand-in One B" as @z
+mana p1 {B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @a
+offered choose @b
+not-offered choose @z
+not-offered choose @c
+not-offered choose @d
+not-offered choose @e
+not-offered choose @k
+not-offered choose done
+zone @a graveyard
+
+[actions]
+p1 choose @b
+
+[expect]
+not-offered choose @a
+offered choose @c
+not-offered choose @d
+not-offered choose done
+
+[actions]
+p1 choose @c
+
+[expect]
+offered choose @d
+not-offered choose done
+
+[actions]
+p1 choose @d
+
+[expect]
+zone @a graveyard
+zone @b battlefield
+zone @c battlefield
+zone @d battlefield
+zone @e graveyard
+zone @k graveyard

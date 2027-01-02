@@ -22,6 +22,8 @@ pub struct Castings {
     foretell: (Vec<Option<Pips>>, bool),
     /// Each card's plot cost (CR 702.170a), and whether some card has one.
     plot: (Vec<Option<Pips>>, bool),
+    /// Whether some card has a rule about plot and the top card of a library (CR 702.170a).
+    plots_top: bool,
     /// Each card's morph, megamorph or disguise turn-up cost and disguise flag
     /// (CR 702.37e, 702.168a, 702.168b), and whether some card has one.
     morph: (Vec<Option<(Pips, bool)>>, bool),
@@ -37,10 +39,14 @@ pub struct Castings {
     madness: Vec<Option<Pips>>,
     /// How many `{X}` symbols each card's madness cost has (CR 702.35a, 107.3a).
     madness_x: Vec<u8>,
-    /// Some card has madness.
+    /// Some card has madness, or gives miracle, whose cost the same cast pays.
     any_madness: bool,
     /// Whether each card has miracle (CR 702.94a), whose cost is in the same cell; and whether one does.
     miracle: (Vec<bool>, bool),
+    /// Whether each card gives miracle to others (`Program::gives_miracle`).
+    gives_miracle: Vec<bool>,
+    /// Some card has mayhem without a cost (CR 702.187c).
+    mayhem_land: bool,
     /// The rider on each card's alternative cost (CR 702.109a, 702.152a), and
     /// whether some card has one.
     riders: (Vec<u8>, bool),
@@ -51,6 +57,8 @@ impl Castings {
     pub fn of(rows: &[Row]) -> Self {
         let by_card: Vec<Vec<Casting>> = rows.iter().map(|r| r.casting.records.clone()).collect();
         let any = by_card.iter().any(|v| !v.is_empty());
+        // CR 702.185a: a given keyword has its rider too.
+        let given_rider = by_card.iter().flatten().any(|c| c.given_keyword() != 0);
         let any_when_attacked = by_card.iter().flatten().any(Casting::when_attacked);
         let additional = by_card
             .iter()
@@ -67,11 +75,20 @@ impl Castings {
         let suspend: Vec<_> = rows.iter().map(|r| r.mech.suspend).collect();
         let foretell: Vec<_> = rows.iter().map(|r| r.mech.foretell).collect();
         let plot: Vec<_> = rows.iter().map(|r| r.mech.plot).collect();
+        let of_top = |r: &Row| {
+            let what = gx_prog::player_rule::kind::PLOTS_TOP;
+            r.player_rules.iter().any(|p| p.what() == what)
+        };
+        let plots_top = rows.iter().any(of_top);
         let morph: Vec<_> = rows.iter().map(|r| r.mech.morph).collect();
+        let free = |c: &Casting| c.mayhem() && c.flags & flag::PRINTED == 0 && c.pips == [0; 8];
+        let mayhem_land = by_card.iter().flatten().any(free);
         Self {
+            mayhem_land,
             morph: (morph.clone(), morph.iter().any(Option::is_some)),
             foretell: (foretell.clone(), foretell.iter().any(Option::is_some)),
-            plot: (plot.clone(), plot.iter().any(Option::is_some)),
+            plot: (plot.clone(), plots_top || plot.iter().any(Option::is_some)),
+            plots_top,
             suspend: (
                 suspend.clone(),
                 suspend.iter().any(Option::is_some) || rows.iter().any(Row::gives_suspend),
@@ -86,14 +103,17 @@ impl Castings {
             any_when_attacked,
             madness: rows.iter().map(|r| r.madness).collect(),
             madness_x: rows.iter().map(|r| r.madness_x).collect(),
-            any_madness: rows.iter().any(|r| r.madness.is_some()),
+            any_madness: rows
+                .iter()
+                .any(|r| r.madness.is_some() || r.gives_miracle()),
             miracle: (
                 rows.iter().map(|r| r.miracle).collect(),
-                rows.iter().any(|r| r.miracle),
+                rows.iter().any(|r| r.miracle || r.gives_miracle()),
             ),
+            gives_miracle: rows.iter().map(Row::gives_miracle).collect(),
             riders: (
                 rows.iter().map(|r| r.casting.rider).collect(),
-                rows.iter().any(|r| r.casting.rider != 0),
+                given_rider || rows.iter().any(|r| r.casting.rider != 0),
             ),
         }
     }
@@ -118,7 +138,13 @@ impl Castings {
             .flatten()
     }
 
-    /// Whether some card has plot (`Program::has_plot`).
+    /// Whether some card has a rule about plot and the top card of a library
+    /// (`Program::plots_from_top`).
+    pub fn plots_from_top(&self) -> bool {
+        self.plots_top
+    }
+
+    /// Whether some card has plot, or gives it (`Program::has_plot`).
     pub fn any_plot(&self) -> bool {
         self.plot.1
     }
@@ -238,6 +264,19 @@ impl Castings {
             .is_some_and(|&m| m)
     }
 
+    /// Whether card id `card` gives miracle to other cards (`Program::gives_miracle`).
+    pub fn gives_miracle(&self, card: u16) -> bool {
+        usize::from(card)
+            .checked_sub(1)
+            .and_then(|k| self.gives_miracle.get(k))
+            .is_some_and(|&m| m)
+    }
+
+    /// Whether some card has mayhem without a cost.
+    pub fn any_mayhem_land(&self) -> bool {
+        self.mayhem_land
+    }
+
     /// Whether some card has a dash or blitz rider (`Program::has_alt_riders`).
     pub fn any_rider(&self) -> bool {
         self.riders.1
@@ -279,10 +318,13 @@ macro_rules! madness_methods {
             $s.casting.madness_x($s.dfc.row_of(card, f))
         }
         fn has_miracle(&$s) -> bool {
-            $s.casting.any_miracle()
+            $s.casting.any_miracle() || $s.players.first_draw()
         }
         fn miracle(&$s, card: u16, f: u8) -> bool {
             $s.casting.miracle($s.dfc.row_of(card, f))
+        }
+        fn gives_miracle(&$s, card: u16, f: u8) -> bool {
+            $s.casting.gives_miracle($s.dfc.row_of(card, f))
         }
     };
 }

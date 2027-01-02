@@ -32,7 +32,7 @@ fn loaded<G: Layout>(g: &mut Game<G>) -> (u64, Vec<String>) {
         s.life += 1;
     }
     let played = Seen::of(g);
-    let kept = lists::copy(g);
+    let kept = super::places::copy(g);
     g.g = store;
     g.d = G::fresh_derived();
     g.walk = G::fresh_walk();
@@ -69,7 +69,7 @@ struct Seen {
 impl Seen {
     /// What `g` shows; `derived` is left as it was, so that the next reader finds it so.
     fn of<G: Layout>(g: &mut Game<G>) -> Self {
-        let was = lists::copy(g);
+        let was = super::places::copy(g);
         let mut boards = Vec::new();
         let dec = lists::pending(g);
         G::copy_derived(&was, &mut g.d);

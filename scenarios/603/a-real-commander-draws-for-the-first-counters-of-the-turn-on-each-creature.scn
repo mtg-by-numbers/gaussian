@@ -1,0 +1,73 @@
+# CR 603.2, 113.10. The creature with Oracle id 92cda790 gives each creature of its controller's an ability that hears
+# the first counters put on it each turn: a card for each of two creatures, none for a second counter.
+scenario a-real-commander-draws-for-the-first-counters-of-the-turn-on-each-creature
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag trigger counters oracle multiplayer
+def "Card A" oracle 92cda790-7907-47d1-8e5a-d3364c1e881f
+def "Card C" oracle 504f21e8-82ac-4433-b5e9-640989480f58
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Stand-in Bear" as @b
+card p1 hand "Card C" as @c1
+card p1 hand "Card C" as @c2
+card p1 hand "Card C" as @c3
+mana p1 {G}{G}{G}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @c1 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+count p1 hand 3
+stack 0
+
+[actions]
+p1 cast @c2 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+count p1 hand 2
+stack 0
+
+[actions]
+p1 cast @c3 target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 2
+count p1 hand 2

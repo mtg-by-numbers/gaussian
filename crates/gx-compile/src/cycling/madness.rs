@@ -47,6 +47,19 @@ pub(crate) fn miracle(m: &ManaCost, row: &mut Row) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Miracle that a static ability gives cards of a hand (CR 702.94a, 113.10): the cost its trigger offers.
+/// Symbols paid one way of several, and an `{X}`, are refused: the cast reads one amount of mana.
+pub(crate) fn given_miracle(m: &ManaCost) -> Result<gx_prog::casting::Casting, Refusal> {
+    if !m.flex.is_empty() || m.x != 0 {
+        return Err("engine:granted miracle cost".into());
+    }
+    Ok(gx_prog::casting::Casting {
+        subtype: gx_prog::casting::Casting::MIRACLE,
+        pips: pips(m),
+        ..Default::default()
+    })
+}
+
 /// The one cost cell of a card that a trigger offers to cast for another cost.
 fn cost(m: &ManaCost, row: &mut Row) -> Result<(), Refusal> {
     if !m.flex.is_empty() {

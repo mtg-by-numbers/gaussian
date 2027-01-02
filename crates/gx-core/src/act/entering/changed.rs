@@ -6,9 +6,12 @@
 //! the record's routine and part, as `b` names the copied value on the row of an entry copy
 //! (`copying`). A flag tells the two apart.
 //!
+//! What a permanent makes of the others that enter ([`made`]) is such a row too, staged as the entry is.
+//!
 //! Cost: one pass of `rows` when the batch holds no such row (no scan per layer or per test); else
 //! one scan of the batch per test of its entries.
 
+use gx_state::event::emit::CE_ADD_MADE;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::Cause;
@@ -26,6 +29,35 @@ const ENTERS: u8 = 4;
 pub(crate) fn row(ev: Event, (routine, part): (u16, u8)) -> Event {
     ev.with_b(u32::from(routine) | u32::from(part) << 16)
         .with_flags(ev.flags() | ENTERS)
+}
+
+/// The row of what a permanent on the battlefield makes the object `me`, that `ctl` will control, as it
+/// enters (CR 614.1c, 614.12): the parts from `(routine, part)`, the first of layer `layer`, into the free
+/// record `k`. Its record stands in the row and not in staged words, as such a row is made for tokens too,
+/// whose number a replacement effect of the same batch may change.
+pub(super) fn made(
+    (me, ctl, batch): (u32, u8, u16),
+    (routine, part): (u16, u8),
+    (layer, k): (u8, usize),
+) -> Event {
+    row(Event::new(K::CeAdd, batch), (routine, part))
+        .with_a(me)
+        .with_b(u32::from(routine) | u32::from(part) << 16 | u32::from(layer) << 24)
+        .with_c(k as u32)
+        .with_seat(ctl)
+        .with_flags(ENTERS | CE_ADD_MADE)
+}
+
+/// Whether the staged row `r` holds its record itself ([`made`]).
+#[inline]
+pub(crate) fn is_made(r: &Event) -> bool {
+    r.kind == K::CeAdd as u8 && r.flags() & CE_ADD_MADE != 0
+}
+
+/// Whether `r` indexes no payload words: such a record, or a patch that its row says whole.
+#[inline]
+pub(crate) fn whole(r: &Event) -> bool {
+    is_made(r) || r.kind == K::PatchAdd as u8 && r.flags() & CE_ADD_MADE != 0
 }
 
 /// Whether `r`, a `CeAdd` row, is such a one.

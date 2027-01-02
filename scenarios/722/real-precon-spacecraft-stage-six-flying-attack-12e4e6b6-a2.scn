@@ -1,0 +1,73 @@
+# Four seats. CR 722.2b, 702.9b (ruling 2026-10-07): a real {3}{W} Spacecraft
+# artifact (Oracle id 12e4e6b6-e684-49df-9373-d1e057664272) at 6+ charge counters
+# becomes a 3/3 artifact creature with flying and an attack trigger granting
+# flying until end of turn to up to seven target attacking creatures. At 5 charge
+# counters it is not a creature and lacks flying; at 6 charge counters it attacks
+# alongside two ground bears, targets one bear to grant flying, and p2's ground
+# blocker can block only the untargeted bear (not the Spacecraft or flying bear).
+scenario real-precon-spacecraft-stage-six-flying-attack-12e4e6b6-a2
+cites 722.2b
+source cr-rule 722.2b
+seats 4
+format commander
+tag oracle station counter-stage flying trigger combat multiplayer
+def "Stand-in Craft" oracle 12e4e6b6-e684-49df-9373-d1e057664272
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Craft" as @ship_on counter charge 6
+card p2 battlefield "Stand-in Craft" as @ship_low counter charge 5
+card p1 battlefield "Stand-in Bear" as @b_fly
+card p1 battlefield "Stand-in Bear" as @b_ground
+card p2 battlefield "Stand-in Bear" as @blocker
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[expect]
+not-type @ship_low creature
+not-keyword @ship_low flying
+has-type @ship_on creature
+power @ship_on 3
+toughness @ship_on 3
+has-keyword @ship_on flying
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @ship_on p2
+p1 attack @b_fly p2
+p1 attack @b_ground p2
+p1 choose target @b_fly
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @b_fly flying
+not-keyword @b_ground flying
+offered block @blocker @b_ground
+not-offered block @blocker @ship_on
+not-offered block @blocker @b_fly
+
+[actions]
+p2 block @blocker @b_ground
+p1 pass-to p1 main2
+
+[expect]
+life p2 35
+zone @b_ground graveyard
+zone @blocker graveyard
+zone @ship_on battlefield
+zone @b_fly battlefield

@@ -1,0 +1,52 @@
+# CR 702.122a, 701.17a, 603.2: a real 5/5 Vehicle with Crew 1 (Oracle id
+# f22665cd-4710-48df-83c1-3c9081097cb5) may mill two on attack and puts land
+# cards milled from the library onto the battlefield tapped.
+scenario real-vehicle-crew-mill-lands-f22665cd
+cites 701.17a
+source cr-rule 701.17a
+seats 2
+format duel
+tag oracle vehicle crew mill trigger
+def "Stand-in Vehicle" oracle f22665cd-4710-48df-83c1-3c9081097cb5
+def "Stand-in One" oracle 1bbddbd2-9c85-4a1d-87aa-0c2eb2e0fb73
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Vehicle" as @veh
+card p1 battlefield "Stand-in One" as @pilot
+card p1 library "Stand-in Forest" as @l1
+card p1 library "Stand-in Forest" as @l2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-type @veh creature
+
+[actions]
+p1 activate @veh
+p1 choose @pilot
+p1 pass
+p2 pass
+
+[expect]
+tapped @pilot
+has-type @veh creature
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @veh p2
+p1 pass
+p2 pass
+p1 choose yes
+p1 pass
+p2 pass
+
+[expect]
+zone @l1 battlefield
+zone @l2 battlefield
+tapped @l1
+tapped @l2

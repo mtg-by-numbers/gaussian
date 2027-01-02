@@ -73,6 +73,12 @@ pub(in crate::control) fn reads(prog: &dyn Program, spell: &Spell<'_>) -> bool {
         .any(|(i, t)| !t.gift_only && !upto::optional(up_to, i) && t.filter.reads_x())
 }
 
+/// Whether a mode of `spell` has a target whose filter reads X (CR 700.2a, 601.2b): the modes and X
+/// are judged together then, as they are where the targets move with X ([`moves`]).
+pub(in crate::control::cast) fn of_modes(spell: &Spell<'_>) -> bool {
+    spell.modes != 0 && spell.targets.iter().any(|t| t.filter.reads_x())
+}
+
 /// The required additional cost's leg of the spell in `slot` when its filter
 /// compares with the announced X (CR 107.3a, 601.2b): the caster announces an X
 /// only an object that passes the leg may name.
@@ -195,7 +201,7 @@ pub(in crate::control::cast) fn alt_banned<
 
 /// Whether the legal targets of `spell`, a spell cast from `slot`, can change with X
 /// through its mana value (CR 202.3e): it has `{X}` and a target, and some permanent has
-/// protection from a mana value (702.16a). It is the one quality of a source that X
+/// protection from a mana value (702.16a); or a target of a mode reads X ([`of_modes`]). It is the one quality of a source that X
 /// changes and a static ability reads: "hexproof from" names colours and card types, a
 /// player has no protection from a quality, and an ability's source has its own value.
 pub(in crate::control) fn moves<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -205,6 +211,10 @@ pub(in crate::control) fn moves<J: Journal, L: FullLog + ?Sized, G: GameStore, C
 ) -> Result<bool, StepError> {
     if spell.x == 0 || slot == u16::MAX || spell.targets.is_empty() {
         return Ok(false);
+    }
+    // Engine point (CR 700.2a, wrong): a mode with a target at some X is chosen with any other.
+    if of_modes(spell) && !gx_state::mutant::on("mode-target-x-alone") {
+        return Ok(true);
     }
     // Engine point (CR 202.3e, wrong): X is announced as if it changed no target.
     if gx_state::mutant::on("x-ignores-the-spells-mana-value") {
@@ -219,9 +229,9 @@ pub(in crate::control) fn moves<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     let layout = cx.layout_seats();
     let here = super::super::named_slots(cx, IN_PLAY, layout);
     let v = cx.d.view();
+    let spill = (v.chars_spill, &*cx.g.regions().patches);
     Ok(super::super::ascending(here).any(|i| {
-        chars::get(&v, usize::from(i))
-            .is_some_and(|e| chars::protected_by_value(prog, v.chars_spill, &e))
+        chars::get(&v, usize::from(i)).is_some_and(|e| chars::protected_by_value(prog, spill, &e))
     }))
 }
 
@@ -288,8 +298,17 @@ fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let casting = cx.env.has_casting;
     let picked = if on_stack && chosen {
         modes::range_with(cx.g, prog, spell, o, casting)
+    } else if of_modes(spell) {
+        // CR 700.2a, 601.2b: as many modes as it must choose, each with its targets at this one X.
+        let need = u32::from(prog.mode_pick(spell.routine).least());
+        return modes::hold_at(cx, spell, (o, seat), (0, need), w * 64 + b as u16);
     } else if u16::from(spell.modes) | spell.divide != 0 {
-        return modes::feasible(cx, spell, slot, seat);
+        let skip = if casting {
+            crate::control::cast::origin::inactive_alt_mask_for(prog, card, face, alt)
+        } else {
+            0
+        };
+        return modes::feasible(cx, spell, slot, seat, (kicked, skip));
     } else {
         let skip = if casting {
             crate::control::cast::origin::inactive_alt_mask_for(prog, card, face, alt)
@@ -298,7 +317,6 @@ fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         };
         modes::Picked::all(spell.targets.len()).without(joint::inactive_mask(
             spell.targets,
-            true,
             kicked,
             skip,
         ))
@@ -321,7 +339,7 @@ pub(in crate::control::cast) fn picked_hold<
     picked: modes::Picked,
 ) -> Result<bool, StepError> {
     let (slot, seat, _) = at;
-    let up_to = cx.env.derive.prog.up_to_targets(spell.routine);
+    let up_to = upto::mask(cx, (spell.targets, spell.routine), seat);
     let mut unused = 0u8;
     for (i, t) in spell.targets.iter().enumerate().take(8) {
         if !picked.has(i) {
@@ -422,7 +440,7 @@ fn spec_window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.pull(ViewId::Chars)?;
     let proposed = super::super::proposed_spell(cx, slot, src);
     let (src, colours, q) = super::super::resolve_source_pulled(cx, slot, src);
-    let mut fx = crate::filter_cx::prepare(cx, &t.filter, seat, src, q)?;
+    let mut fx = crate::filter_cx::prepare_target(cx, t, seat, src, q)?;
     fx.proposed_spell = proposed;
     let layout = cx.layout_seats();
     for si in super::super::ascending(super::super::named_slots(cx, t.zones, layout)) {
@@ -657,7 +675,7 @@ pub(in crate::control) fn least<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     cx.pull(ViewId::Chars)?;
     let proposed = super::super::proposed_spell(cx, slot, src);
     let (src, colours, q) = super::super::resolve_source_pulled(cx, slot, src);
-    let mut fx = crate::filter_cx::prepare(cx, &t.filter, seat, src, q)?;
+    let mut fx = crate::filter_cx::prepare_target(cx, t, seat, src, q)?;
     fx.proposed_spell = proposed;
     for w in 0..WINDOWS {
         let v = v.to_u32();
@@ -685,7 +703,7 @@ pub(in crate::control) fn at_which<
     cx.pull(ViewId::Chars)?;
     let proposed = super::super::proposed_spell(cx, slot, src);
     let (src, colours, q) = super::super::resolve_source_pulled(cx, slot, src);
-    let mut fx = crate::filter_cx::prepare(cx, &t.filter, seat, src, q)?;
+    let mut fx = crate::filter_cx::prepare_target(cx, t, seat, src, q)?;
     fx.proposed_spell = proposed;
     target::legal_x_mask_prepared(cx, t, v.to_u32(), seat, (colours, q), &fx, 0)
 }

@@ -1,0 +1,62 @@
+# p1 is the monarch: p2 discards two cards, p3 has only one and loses 6 life with that card kept, and p4 keeps two cards and
+# loses 6 life (CR 118.12a, 608.2c, 726.1).
+scenario the-enchantment-652e71a9-costs-six-life-or-two-cards-with-the-crown
+cites 118.12a
+source cr-rule 118.12a
+seats 4
+format commander
+tag cost waterbend oracle multiplayer
+def "Card Under Test" oracle 652e71a9-e46f-41b3-8695-76b3606b1955
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+monarch p1
+card p1 battlefield "Card Under Test" as @c
+card p2 hand "Stand-in Bear" as @a
+card p2 hand "Stand-in Bear" as @b
+card p2 hand "Stand-in Bear" as @x
+card p3 hand "Stand-in Bear" as @d
+card p4 hand "Stand-in Bear" as @e
+card p4 hand "Stand-in Bear" as @f
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose yes
+p2 choose @a
+p2 choose @b
+
+[expect]
+decision p4 choose
+
+[actions]
+p4 choose no
+
+[expect]
+decision p1 priority upkeep
+zone @a graveyard
+zone @b graveyard
+zone @x hand
+zone @d hand
+zone @e hand
+life p2 40
+life p3 34
+life p4 34

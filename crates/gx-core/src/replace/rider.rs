@@ -9,7 +9,8 @@
 //! with `reflex::REFLEX` ("exile it instead. When you do, create ...", CR
 //! 603.12) it stages a `LinkSet` mark instead, which `trigger::repl_reflex`
 //! pends as a triggered ability of the source.
-//! The token's card id is `Program::repl_token(source card, rider index)`, it
+//! The token's card id is `Program::repl_token(card, rider index)` of the card
+//! whose ability the source has ([`token_of`]), it
 //! is made under the source's controller (CR 111.2), and a controller who has
 //! left the game makes none (CR 800.4b).
 //!
@@ -26,8 +27,9 @@ use gx_state::free_scan;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status, unpack_dest};
 use gx_view::ce::part::Program;
+use gx_view::chars;
 use gx_view::derive::{Source, View};
-use gx_view::repl_index::{EMPTY, ReplIndex, permanent, reflex, routine};
+use gx_view::repl_index::{EMPTY, ReplIndex, permanent, qual, reflex, routine};
 
 /// Tag, in the high half of `a`, of a staged creation row whose token is made in place of a move: the low bits are
 /// the slot of the object that moves, or [`DEALT`]. Any other row has the card there, which `b` has too, and a row an older
@@ -131,13 +133,16 @@ pub(crate) fn orphan(rows: &[Event], at: usize, live: u8) -> bool {
         .any(|r| creator(r) == creator(ev) && tag(r).is_none_or(|t| t & FOR_ALL == 0 && happens(t)))
 }
 
+/// No smaller batch ends inside a library.
+pub(crate) const FULL: usize = 128;
+
 /// Takes off what the staged rows say about the event they replace before the batch is written: `a` of a creation
 /// ([`FOR_MOVE`]) names the card again, and `b` of a mill nothing. A row says it only after an `EXILE_RIDER` entry
-/// (`MODIFIED`) or a prevention ([`super::then_from`], `PREVENTED`).
+/// (`MODIFIED`) or a prevention ([`super::then_from`], `PREVENTED`), or in a batch that is full ([`super::milled::cut`]).
 #[inline(always)]
 pub(crate) fn unlink(rows: &mut Rows<'_>) {
     use super::result::{MODIFIED, PREVENTED};
-    if rows.result & (MODIFIED | PREVENTED) != 0 {
+    if rows.result & (MODIFIED | PREVENTED) != 0 || rows.n >= FULL {
         unlinked(rows);
     }
 }
@@ -178,6 +183,37 @@ pub(super) fn nontoken_opponent_creature<G: EmitStore + ?Sized>(
     seat != you && creature && !token
 }
 
+/// The card id of the token that rider `rider` of entry `e` creates, `0` for none (CR 111.1): the
+/// rider is one of the card whose ability the source in slot `si` has, the copied card of a copy
+/// (CR 707.2) and, of a merged permanent, the component that says it (CR 702.140e).
+pub(super) fn token_of<G: Source + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ch: &View<'_>,
+    (e, si): (&ReplEntry, usize),
+    rider: u16,
+) -> u16 {
+    let f = g.facts();
+    let Some(slot) = f.slots.get(si) else {
+        return 0;
+    };
+    // The entry of one face of "one of each" has a routine of its own (`each_token`).
+    let says = |id: u16| {
+        id == e.routine
+            || routine::each_faces(id).is_some_and(|(at, more)| (at..=at + more).contains(&rider))
+    };
+    let copies = (chars::copies(ch.ce_orders), f.patches);
+    let mut faces = chars::ability_faces(prog, copies, slot, ch.chars, si);
+    let of = faces.find(|&(card, face)| {
+        let mut defs = prog.repl_defs(card, face).iter();
+        defs.any(|d| says(d.routine))
+    });
+    // Engine point (CR 707.2, wrong): a copy looks for the token at its own card.
+    let own = gx_state::mutant::on("rider-token-of-own-card");
+    let card = of.filter(|_| !own).map_or(slot.card, |(card, _)| card);
+    prog.repl_token(card, rider)
+}
+
 /// After entry `e` applied to row `at`: for an `EXILE_RIDER` entry whose move
 /// now ends in exile, stages the creation of its token right after it.
 #[cold]
@@ -193,11 +229,17 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
     if routine::form(e.routine) == routine::MADNESS {
         return madness(g, ch, rows, at, e);
     }
+    if e.qualifier == qual::MILLED {
+        return crate::control::rad::recount((g, prog, ch), rows, at);
+    }
     if super::then_from::is_from(e.routine) {
         return super::then_from::after(g, prog, ch, rows, at, e);
     }
     if let Some(k) = gx_prog::repl::body::row(e.routine) {
         return super::body::after(g, prog, ch, rows, at, (e, k));
+    }
+    if let Some(k) = gx_prog::repl::body::shield_row(e.routine) {
+        return super::body::behind_shield(g, prog, rows, at, (e, k));
     }
     if let Some(faces) = routine::each_faces(e.routine) {
         return super::each_token::after(g, prog, ch, (idx, rows), (at, e, faces));
@@ -216,9 +258,8 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
     let (Some(src), Some(seat)) = (slot_of(g, e.source), controller_of(g, ch, e.source)) else {
         return Ok(());
     };
-    let card = g.regions().slots.get(src).map_or(0, |s| s.card);
     let arg = routine::arg(e.routine);
-    let token = prog.repl_token(card, arg & reflex::INDEX);
+    let token = token_of(g, prog, ch, (e, src), arg & reflex::INDEX);
     if token == 0 || crate::exec::each::left(g, seat) {
         return Ok(());
     }
@@ -266,7 +307,8 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
 
 /// Puts `make`, the creation of a token in place of a death or of damage, into the batch at row
 /// `from` or later: behind the last move and the last damage, whose own effects may still make
-/// tokens, and in turn order of the players who create the tokens.
+/// tokens, and in turn order of the players who create the tokens. A permanent that enters for a player
+/// behind them makes none by itself, so the token comes before it.
 ///
 /// Objects that die, or are dealt damage, at the same time are replaced one after the other. An
 /// effect on "one or more tokens" that would be created looks for one event, the creation of all of
@@ -285,14 +327,25 @@ pub(super) fn join<G: EmitStore + ?Sized>(
         return crate::act::entering::insert(rows, from, make);
     }
     let open = |r: &Event| matches!(r.event_kind(), Some(K::ZoneMove | K::DamageDealt));
-    let last = rows.rows().iter().rposition(|r| open(r) && !creates(r));
-    let mut place = last.map_or(from, |i| from.max(i + 1));
-    // Engine point (CR 101.4, wrong): the tokens keep the order of what they were made for.
-    let unsorted = gx_state::mutant::on("tokens-not-in-turn-order");
     let rank = |g: &mut G, r: &Event| {
         creator(r).map(|seat| crate::act::entering::stamps::rank_of(g, seat))
     };
     let mine = rank(g, &make);
+    // Engine point (CR 101.4, wrong): the players behind choose for what enters for them first.
+    let behind = !gx_state::mutant::on("token-after-every-entry");
+    let later = |g: &mut G, r: &Event| {
+        let seat = behind
+            .then(|| crate::act::entering::stamps::enters_seat(g, r))
+            .flatten();
+        seat.map(|s| crate::act::entering::stamps::rank_of(g, s)) > mine
+    };
+    let last = (0..rows.n).rev().find(|&i| {
+        let r = rows.ev.get(i).copied().unwrap_or(Event::ZERO);
+        open(&r) && !creates(&r) && !later(g, &r)
+    });
+    let mut place = last.map_or(from, |i| from.max(i + 1));
+    // Engine point (CR 101.4, wrong): the tokens keep the order of what they were made for.
+    let unsorted = gx_state::mutant::on("tokens-not-in-turn-order");
     while let Some(r) = rows.rows().get(place).filter(|r| creates(r)) {
         if !unsorted && rank(g, r) > mine {
             break;
@@ -357,7 +410,9 @@ pub(super) fn use_for_life<G: EmitStore + Source + ?Sized>(
 ) -> Result<u8, ReplError> {
     let before = shield::staged_use(rows.rows(), e.shield);
     let bit = shield::use_shield(g, rows, at, e, amount)?;
-    shield_gain(g, rows, at, e, before)?;
+    if gx_prog::repl::body::shield_row(e.routine).is_none() {
+        shield_gain(g, rows, at, e, before)?;
+    }
     Ok(bit)
 }
 

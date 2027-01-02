@@ -1,0 +1,48 @@
+# A card may be cast as though it had flash for {2} more. p1 draws it in p2's turn and casts it for a miracle of {0} while
+# that trigger resolves: no permission is needed there (CR 608.2g, 702.94a), so the {2} is no part of the total cost (CR
+# 601.2f).
+scenario a-real-card-that-has-flash-for-more-mana-is-cast-for-a-miracle-without-it
+cites 702.94a 601.2f
+source cr-rule 702.94a
+seats 4
+format commander
+tag flash delayed oracle multiplayer
+def "Tide Herald" oracle 9f5277e8-1cbe-478c-a8bc-ac028f13305e
+def "Far Isle" oracle 24aebda0-315f-4d2f-8bd9-00bbaf5bd76a
+def "Loud Bell" oracle fc8032e9-c83a-4cf9-92e1-b1d2d9642695
+def "Plain Fellow" oracle ba944437-0b55-47cb-92dc-2477ce6726c3
+
+[setup]
+autopay
+card p1 battlefield "Loud Bell" as @bell
+card p1 battlefield "Plain Fellow" as @giver
+card p1 battlefield "Far Isle" as @a
+card p1 battlefield "Far Isle" as @b
+card p1 library "Tide Herald" as @w
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 upkeep
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @bell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose 1
+
+[expect]
+zone @w stack
+untapped @a
+untapped @b

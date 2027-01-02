@@ -40,8 +40,10 @@ pub fn has_control_static(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool 
     let Some(slot) = f.slots.get(si) else {
         return false;
     };
-    let (card, face) = statics::source_face(f, prog, slot, si);
-    statics::statics_of(prog, card, face).iter().any(|st| {
+    let gives = |st: &super::part::Static| {
         (0..st.parts).any(|i| part_of(prog, st.routine, i).map(|p| p.op) == Some(Op::Control))
+    };
+    statics::any_face(f, prog, (si, slot), true, |(card, face)| {
+        statics::statics_of(prog, card, face).iter().any(gives)
     })
 }

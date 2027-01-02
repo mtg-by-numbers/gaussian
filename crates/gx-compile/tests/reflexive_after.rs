@@ -7,7 +7,7 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::compile;
 use gx_ir::discard::Discard;
-use gx_ir::effect::{Body, Counter, Destination, Effect, Mana, Recipient};
+use gx_ir::effect::{Body, Carries, Counter, Destination, Effect, Mana, Recipient};
 use gx_ir::arith::Expr;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::library::Library;
@@ -73,7 +73,7 @@ fn a_discard_is_measured_before_the_guard() {
         random: false,
     })));
     let ops_two = ops(&body).expect("a multi-card discard before a reflexive trigger compiles");
-    let want = [Opcode::Count, Opcode::Discard, Opcode::Count, Opcode::Sub];
+    let want = [Opcode::Count, Opcode::Discard, Opcode::Count, Opcode::Sub, Opcode::Le];
     assert!(in_order(&ops_two, &want), "{ops_two:?}");
     assert!(in_order(&ops_two, &GUARDED), "{ops_two:?}");
 
@@ -113,26 +113,26 @@ fn sacrificing_this_is_counted_before_the_guard() {
 
 #[test]
 fn a_mill_is_counted_before_the_guard() {
-    // CR 701.17a, 603.12: the cards that reached the graveyard say it was done.
+    // CR 701.17b, 603.12: as many cards as named reached the graveyard.
     let body = after(Effect::Mill(
         PlayerSet::One(PlayerRef::You),
         Value::Fixed(2),
     ));
     let ops = ops(&body).expect("a mill before a reflexive trigger compiles");
-    let want = [Opcode::TakeTop, Opcode::MoveSet, Opcode::CountSet];
+    let want = [Opcode::TakeTop, Opcode::CountSet, Opcode::MoveSet, Opcode::Le];
     assert!(in_order(&ops, &want), "{ops:?}");
     assert!(in_order(&ops, &GUARDED), "{ops:?}");
 }
 
 #[test]
 fn a_draw_is_measured_before_the_guard() {
-    // CR 121.1, 603.12: the cards that reached the hand say it was done.
+    // CR 121.2, 603.12: the draws of the turn say how many of them were made.
     let body = after(Effect::Draw(
         PlayerSet::One(PlayerRef::You),
-        Value::Fixed(1),
+        Value::Fixed(4),
     ));
     let ops = ops(&body).expect("a draw before a reflexive trigger compiles");
-    let want = [Opcode::Count, Opcode::Draw, Opcode::Count, Opcode::Sub];
+    let want = [Opcode::Draw, Opcode::Sub, Opcode::Le];
     assert!(in_order(&ops, &want), "{ops:?}");
     assert!(in_order(&ops, &GUARDED), "{ops:?}");
 }
@@ -152,16 +152,41 @@ fn a_token_is_counted_before_the_guard() {
 }
 
 #[test]
-fn a_surveil_is_counted_before_the_guard() {
-    // CR 701.25a, 603.12: a non-empty library says surveil was done.
-    let body = after(Effect::Library(Box::new(Library::Surveil(
-        PlayerRef::You,
-        Value::Fixed(2),
-    ))));
-    let ops = ops(&body).expect("a surveil before a reflexive trigger compiles");
-    let want = [Opcode::Count, Opcode::Surveil];
-    assert!(in_order(&ops, &want), "{ops:?}");
-    assert!(in_order(&ops, &GUARDED), "{ops:?}");
+fn one_token_made_has_a_trigger_for_each_that_came_of_it() {
+    // CR 603.12, 614.6: only the tokens the creation right before the test names, and one trigger for each. An
+    // instruction for two tokens has one trigger.
+    let made = |n| {
+        let body = after(Effect::CreateTokens(Box::new(CreateTokens {
+            count: Value::Fixed(n),
+            who: PlayerRef::You,
+            face: TokenFace::default(),
+        })));
+        ops(&body).expect("tokens before a reflexive trigger compile")
+    };
+    let one = made(1);
+    let at = one.iter().position(|&o| o == Opcode::CreateToken).unwrap();
+    assert_eq!(one.get(at + 1), Some(&Opcode::SetOp), "{one:?}");
+    let each = [Opcode::ForEachIn, Opcode::Reflex, Opcode::Next];
+    assert!(one.windows(3).any(|w| w == each), "{one:?}");
+    let two = made(2);
+    let close = two.iter().position(|&o| o == Opcode::BatchClose).unwrap();
+    assert_eq!(two.get(close + 1), Some(&Opcode::SetOp), "{two:?}");
+    assert!(!two.contains(&Opcode::ForEachIn), "{two:?}");
+    let five = made(5);
+    let close = five.iter().position(|&o| o == Opcode::BatchClose).unwrap();
+    assert_eq!(five.get(close + 1), Some(&Opcode::SetOp), "{five:?}");
+    assert!(!five.contains(&Opcode::ForEachIn), "{five:?}");
+}
+
+#[test]
+fn a_surveil_or_scry_is_done_whatever_the_library_holds() {
+    // CR 701.22d, 701.25d: nothing asks how many cards the library holds.
+    for act in [Library::Surveil, Library::Scry] {
+        let body = after(Effect::Library(Box::new(act(PlayerRef::You, Value::Fixed(2)))));
+        let ops = ops(&body).expect("a surveil or scry before a reflexive trigger compiles");
+        assert!(!ops.contains(&Opcode::Count), "{ops:?}");
+        assert!(in_order(&ops, &GUARDED), "{ops:?}");
+    }
 }
 
 #[test]
@@ -232,6 +257,58 @@ fn a_tap_is_tested_before_and_after_the_guard() {
     let want = [Opcode::Test, Opcode::Tap, Opcode::Test, Opcode::Mul];
     assert!(in_order(&ops, &want), "{ops:?}");
     assert!(in_order(&ops, &GUARDED), "{ops:?}");
+}
+
+#[test]
+fn an_attachment_is_counted_before_and_after_it() {
+    // CR 603.12, 701.3b: attached to it before is not becoming attached.
+    let body = after(Effect::Attach {
+        what: ObjRef::Source,
+        to: ObjRef::Target(0),
+    });
+    let ops = ops(&body).expect("an attachment before a reflexive trigger compiles");
+    let want = [Opcode::Count, Opcode::AttachTo, Opcode::Count, Opcode::Sub];
+    assert!(in_order(&ops, &want), "{ops:?}");
+    assert!(in_order(&ops, &GUARDED), "{ops:?}");
+}
+
+#[test]
+fn one_object_of_the_text_before_goes_along() {
+    // CR 603.12, 608.2c: "that creature" is a target of the ability that puts the trigger.
+    let along = |carries| {
+        ops(&Body {
+            effects: vec![
+                Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Fixed(1)),
+                Effect::Reflexive {
+                    after: 0,
+                    body: Box::new(Body {
+                        carries,
+                        ..Body::default()
+                    }),
+                },
+            ],
+            ..Default::default()
+        })
+        .expect("a trigger with an object along compiles")
+    };
+    let want = [Opcode::SetOp, Opcode::SetAdd, Opcode::Reflex];
+    assert!(in_order(&along(Carries::Object(ObjRef::Target(0))), &want));
+    assert!(!in_order(&along(Carries::Nothing), &want));
+}
+
+#[test]
+fn a_gift_is_asked_for_only_while_it_can_be_made() {
+    // CR 608.2d: the count of the permanent there comes before the question.
+    let ops = ops(&Body {
+        effects: vec![Effect::May(vec![Effect::GainControlThen(
+            PlayerRef::Target(0),
+            ObjRef::Target(1),
+            Vec::new(),
+        )])],
+        ..Default::default()
+    })
+    .expect("a gift that may be made compiles");
+    assert!(in_order(&ops, &[Opcode::Count, Opcode::JumpIf, Opcode::ChooseMay]), "{ops:?}");
 }
 
 #[test]

@@ -1,0 +1,39 @@
+# A creature lets its player cast an enchantment spell for life equal to its mana value rather than for its mana cost.
+# A card with bestow is such a spell as a creature card: it costs 3 life. Bestowed it is cast for its bestow cost, so it
+# takes no other alternative cost, and with no mana it can't be cast bestowed.
+scenario a-real-bestowed-spell-is-not-cast-for-the-life-that-a-real-creature-lets-its-player-pay
+cites 118.9a
+source cr-rule 118.9a
+seats 4
+format commander
+tag costs casting oracle multiplayer
+def "Life Demon" oracle 53716e0b-4d4e-40b0-8370-38e11f73d195
+def "Sea Nymph" oracle 1b3b14b9-088d-48df-8d21-54ee68989ac0
+def "Small Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Life Demon" as @d
+card p1 hand "Sea Nymph" as @n
+card p1 battlefield "Small Bear" as @b
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+castable-face @n 0
+not-castable-face @n 1
+
+[actions]
+p1 cast @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 37
+zone @n battlefield
+power @n 2

@@ -53,8 +53,8 @@ fn counts_own_yard(n: &Num) -> bool {
 }
 
 /// Whether `n` counts the permanents of a battlefield set, or is the greatest
-/// power, the total toughness or the total mana value among them (CR 122.6,
-/// 614.12, 208.1, 202.3).
+/// power, the total toughness, the total mana value or the counters of a kind among them
+/// (CR 122.1, 122.6, 614.12, 208.1, 202.3).
 fn on_battlefield(n: &Num) -> bool {
     let bf = |s: &ObjSet| {
         matches!(
@@ -70,7 +70,8 @@ fn on_battlefield(n: &Num) -> bool {
         Num::Count(s) => bf(s),
         Num::Expr(e) => matches!(
             &**e,
-            Expr::Most(Prop::Power, s) | Expr::Sum(Prop::Toughness | Prop::ManaValue, s) if bf(s)
+            Expr::Most(Prop::Power, s) | Expr::Sum(Prop::Toughness | Prop::ManaValue, s)
+            | Expr::CountersIn(Some(_), s) if bf(s)
         ),
         _ => false,
     }
@@ -104,7 +105,7 @@ fn counts_cards(n: &Num) -> bool {
 
 /// `n`, with every seat's tally of this turn less your own, which is how a history of the opponents
 /// is lowered, as the one tally of the opponents an entry reads (CR 102.3, 614.1c).
-pub(super) fn opponents(n: Num) -> Num {
+pub(in crate::lower) fn opponents(n: Num) -> Num {
     if let Num::Expr(e) = &n
         && let Expr::Sub(Num::Expr(all), Num::Expr(own)) = &**e
         && let Expr::TurnHistory(PlayerSet::All, h) = **all
@@ -118,7 +119,7 @@ pub(super) fn opponents(n: Num) -> Num {
 
 /// Whether an entry reads the number `n` as the permanent enters (CR 614.1c, 614.12): objects or
 /// cards in a zone, or a fact of its own spell (CR 601.2h, 702.33d, 702.51c), of the turn (CR
-/// 700.4, 702.54b) or of the game (CR 903.8). A tally only some programs keep is not among them.
+/// 700.4, 702.54b) or of the game (CR 119.1, 903.8). A tally only some programs keep is not among them.
 pub(super) fn held(n: &Num) -> bool {
     let Num::Expr(e) = n else {
         return matches!(n, Num::Kicks) || counts_cards(n) || on_battlefield(n);
@@ -126,9 +127,11 @@ pub(super) fn held(n: &Num) -> bool {
     match &**e {
         Expr::ConvokeCount(ObjRef::Source)
         | Expr::ManaSpent(ObjRef::Source, _)
+        | Expr::ManaSpentFrom(ObjRef::Source, _)
         | Expr::ManaSpentColours(ObjRef::Source)
         | Expr::ManaSpentMaxColour(ObjRef::Source)
         | Expr::CommanderCasts(PlayerRef::You)
+        | Expr::Life(PlayerRef::You)
         | Expr::TurnHistory(PlayerSet::All, History::CreaturesDied)
         | Expr::TurnHistory(
             PlayerSet::Opponents(PlayerRef::You),

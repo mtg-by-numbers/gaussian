@@ -1,0 +1,41 @@
+scenario a-real-shaper-cloaks-a-card-of-the-hand-or-grows-the-colorless
+cites 701.58b
+source cr-rule 701.58b
+seats 4
+format commander
+tag token faces special oracle multiplayer
+def "Moss Shaper" oracle e8aa0d7d-e5f6-4d66-bdc1-315483e1b256
+def "Hidden Drake" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Moss Shaper" as @s
+card p1 battlefield "Ash Bear" as @g
+card p1 hand "Hidden Drake" as @d
+mana p1 {C}{C}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @d
+
+[expect]
+zone @d battlefield
+face-down @d
+stats @d 2 2
+has-keyword @d ward
+hidden-from @d p2
+count p1 battlefield 3

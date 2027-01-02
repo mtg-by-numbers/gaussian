@@ -1,0 +1,65 @@
+# A permanent of p1 (Oracle id c6eaa147) has a player who would draw a card reveal it, and any other player
+# may pay 2 life to have it put into the graveyard. p2 also has a card with dredge (Oracle id 9a53ef0d) in
+# the graveyard. p2 has the permanent's effect done first; nobody pays, and the draw that is left can still
+# be dredged.
+scenario a-draw-after-the-offer-of-life-may-still-be-dredged
+cites 616.1f 614.5
+source cr-rule 616.1f
+seats 4
+format commander
+tag oracle replace draw multiplayer
+def "Odd Tale" oracle c6eaa147-3566-43a9-999a-d58b877496f5
+def "One Page" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Grave Leaf" oracle 9a53ef0d-8e29-4128-9cc4-fbdd3e4fdb84
+
+[setup]
+card p1 battlefield "Odd Tale" as @o
+card p2 hand "One Page" as @w
+card p2 graveyard "Grave Leaf" as @d
+card p2 library "Filler Card" as @top
+card p2 library "Filler Card" as @a
+card p2 library "Filler Card" as @b
+mana p2 {U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @w
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @o
+
+[expect]
+decision p1 choose
+offered choose yes
+offered choose no
+
+[actions]
+p1 choose no
+p3 choose no
+p4 choose no
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @d
+
+[expect]
+zone @d hand
+zone @top graveyard
+zone @a graveyard
+count p2 hand 1
+events Draw 0

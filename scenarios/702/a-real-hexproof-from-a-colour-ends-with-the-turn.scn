@@ -1,0 +1,59 @@
+# The hexproof and the rule about blocks (Oracle id 20053847-6623-493c-8cdb-a69cda3b1577) last until end of turn (CR 514.2):
+# in the next turn the red ability of an opponent finds the creature.
+scenario a-real-hexproof-from-a-colour-ends-with-the-turn
+cites 702.11d
+source cr-rule 702.11d
+seats 3
+format commander
+tag keyword hexproof colour oracle duration
+def "Mite" oracle 20053847-6623-493c-8cdb-a69cda3b1577
+def "Kiln Golem" oracle a382165d-d715-4836-b1ce-9e5d8dc56fb4
+def "Pain Mage" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+
+[setup]
+autopay
+card p1 battlefield "Mite" as @m
+card p1 battlefield "Kiln Golem" as @h
+card p2 battlefield "Pain Mage" as @q2
+mana p1 {W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m
+p1 choose 0
+p1 choose target @h
+p1 pass
+p2 pass
+p3 pass
+p1 choose 3
+p1 pass
+p2 activate @q2
+
+[expect]
+not-offered target @h
+
+[actions]
+p2 choose target p3
+p2 pass
+p3 pass
+p1 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 activate @q2
+
+[expect]
+offered target @h
+
+[actions]
+p2 choose target @h
+
+[expect]
+decision p2 priority

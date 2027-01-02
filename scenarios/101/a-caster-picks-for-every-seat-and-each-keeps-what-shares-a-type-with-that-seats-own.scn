@@ -1,0 +1,104 @@
+# CR 101.4, 608.2c, 205.3m, 614.17b, 702.11b. Four seats, the third one casts on its turn, so it picks in turn
+# order from its own seat: for itself, then for the first and the second player; the fourth has no creature and
+# only its artifact, which stays. Each player keeps the creatures that share a creature type with the one picked
+# for that player, never with another player's pick. A changeling shares with every creature that has a type; a
+# creature without a type shares with none. Hexproof keeps nothing from being picked, as nothing is targeted. A
+# creature that can't be sacrificed (Oracle id 81c6c4f0) stays. A creature another player owns counts for the
+# player who controls it.
+scenario a-caster-picks-for-every-seat-and-each-keeps-what-shares-a-type-with-that-seats-own
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag oracle multiplayer choice sacrifice shares-type
+def "Stand-in Wash" oracle 8b834f83-951b-4b5c-b9f1-3d860baa3c0e
+def "Stand-in Fixed" oracle 81c6c4f0-81ad-463c-a42b-60a73e6d70f3
+def "Gob Fighter" oracle 50608184-90d3-43d2-a221-deb186c78323
+def "Elf Fighter" oracle 0d3d0da2-73fe-4f8a-b13c-23981eb7e2ee
+def "Elf" oracle 2d425f5d-326f-46f8-ab84-852b01db4adb
+def "Goblin" oracle 5314e57b-107c-4478-9cdb-51d1732f9468
+def "Shifter" oracle 338f0ab6-f744-4e5a-a358-05e71b93758d
+def "Blank" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Veiled Rhino" oracle 33e87ab4-f680-4463-a48d-289fed7e196e
+def "Tin Canon" oracle 00e35322-1a9a-41e3-9ce1-359c8eaa3bc7
+
+[setup]
+card p3 hand "Stand-in Wash" as @w
+mana p3 {4}{W}{W}
+card p3 battlefield "Gob Fighter" as @c
+card p3 battlefield "Elf Fighter" as @cshare
+card p3 battlefield "Shifter" as @cshift
+card p3 battlefield "Elf" as @cout
+card p3 battlefield "Tin Canon" as @cart
+card p4 battlefield "Tin Canon" as @dart
+card p1 battlefield "Shifter" as @a
+card p1 battlefield "Elf" as @aelf
+card p1 battlefield "Blank" as @ablank face-down
+card p2 battlefield "Goblin" as @aborrowed controller p1
+card p2 battlefield "Veiled Rhino" as @bfish
+card p2 battlefield "Veiled Rhino" as @bfish2
+card p2 battlefield "Shifter" as @bshift
+card p2 battlefield "Elf" as @belf
+card p2 battlefield "Stand-in Fixed" as @bfixed
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p3 main1
+priority p3
+
+[actions]
+p3 cast @w
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 choose
+offered choose @c
+not-offered choose @cart
+not-offered choose @a
+not-offered choose @bfish
+
+[actions]
+p3 choose @c
+
+[expect]
+decision p3 choose
+offered choose @a
+offered choose @aborrowed
+not-offered choose @c
+zone @cout battlefield
+
+[actions]
+p3 choose @a
+
+[expect]
+decision p3 choose
+offered choose @bfish
+offered choose @bfixed
+not-offered choose @a
+zone @cout battlefield
+zone @ablank battlefield
+
+[actions]
+p3 choose @bfish
+
+[expect]
+stack 0
+zone @c battlefield
+zone @cshare battlefield
+zone @cshift battlefield
+zone @cout graveyard
+zone @cart battlefield
+zone @dart battlefield
+zone @a battlefield
+zone @aelf battlefield
+zone @aborrowed battlefield
+zone @ablank graveyard
+zone @bfish battlefield
+zone @bfish2 battlefield
+zone @bshift battlefield
+zone @belf graveyard
+zone @bfixed battlefield

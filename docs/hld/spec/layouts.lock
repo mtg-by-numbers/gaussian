@@ -191,7 +191,8 @@ F 04-frame-choose picked off=136 bits=8 kind=stack
 F 04-frame-choose out off=144 bits=16 kind=stack
 F 04-frame-choose start off=160 bits=8 kind=seats
 F 04-frame-choose kindx off=168 bits=8 kind=stack
-F 04-frame-choose reserve off=176 bits=16 kind=reserve
+F 04-frame-choose earlier off=176 bits=8 kind=control
+F 04-frame-choose reserve off=184 bits=8 kind=reserve
 R 04-frame-game size=80
 F 04-frame-game header off=0 bits=64 kind=control
 F 04-frame-game start off=64 bits=8 kind=seats
@@ -222,7 +223,9 @@ F 04-frame-resolve-sets lki_n off=16 bits=8 kind=stack
 F 04-frame-resolve-sets capture off=24 bits=8 kind=control
 F 04-frame-resolve-sets batch off=32 bits=32 kind=control
 F 04-frame-resolve-sets run off=64 bits=16 kind=stack
-F 04-frame-resolve-sets pad2 off=80 bits=48 kind=reserve
+F 04-frame-resolve-sets hurt off=80 bits=8 kind=stack
+F 04-frame-resolve-sets pad2 off=88 bits=8 kind=reserve
+F 04-frame-resolve-sets dealt off=96 bits=32 kind=stack
 F 04-frame-resolve-sets set[0] off=128 bits=640 kind=link
 R 04-frame-resolve size=56
 F 04-frame-resolve header off=0 bits=64 kind=control
@@ -253,7 +256,8 @@ F 04-frame-turn flags off=104 bits=8 kind=control
 F 04-frame-turn taken off=112 bits=8 kind=control
 F 04-frame-turn phase_at off=120 bits=8 kind=control
 F 04-frame-turn choices off=128 bits=16 kind=control
-F 04-frame-turn reserve off=144 bits=48 kind=reserve
+F 04-frame-turn mains off=144 bits=8 kind=control
+F 04-frame-turn reserve off=152 bits=40 kind=reserve
 R 04-turn-plan size=56
 F 04-turn-plan turn_no off=0 bits=32 kind=seats
 F 04-turn-plan active off=32 bits=8 kind=seats

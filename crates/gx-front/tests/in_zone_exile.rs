@@ -116,7 +116,7 @@ fn exile_then_move_in_zone_exile_to_other_zones_lowers() {
             Destination::Graveyard,
         ),
         (
-            r#"{"Library":{"order":"Any","position":"Bottom"}}"#,
+            r#"{"Library":{"order":"DestinationDefault","position":"Bottom"}}"#,
             Destination::LibraryBottom,
         ),
     ];
@@ -207,10 +207,10 @@ fn unsupported_in_zone_shapes_stay_refused() {
 }
 
 /// CR 712.11a, 714.4, 110.2a: returning an exiled object to the battlefield
-/// transformed lowers to `Dest::BattlefieldTransformed` under either the
+/// transformed lowers to `Dest::BattlefieldTurned` under either the
 /// ability's controller or each card's own owner (`OwnerOf(SourceCard)`),
-/// reading every field; combining transformed with counters or extra states
-/// refuses `shape:arrival`.
+/// reading every field; with counters it enters with them (CR 122.6), and extra
+/// states refuse `shape:arrival`.
 #[test]
 fn return_to_battlefield_transformed_lowers_and_reads_all_fields() {
     let cases = [
@@ -240,7 +240,7 @@ fn return_to_battlefield_transformed_lowers_and_reads_all_fields() {
                 Effect::Move(ObjSet::One(ObjRef::Target(0)), Destination::Exile),
                 Effect::Library(Box::new(Library::Put {
                     from: Chosen::Set(ObjSet::MovedWhere(0, Box::new(Filter::Zone(Zone::Exile)))),
-                    to: Dest::BattlefieldTransformed,
+                    to: Dest::BattlefieldTurned(gx_ir::library::Turned::Transformed),
                     tapped,
                     controller,
                 })),
@@ -253,13 +253,28 @@ fn return_to_battlefield_transformed_lowers_and_reads_all_fields() {
         );
     }
 
-    // Transformed plus counters stays refused.
+    // Transformed with counters: they are put on what enters.
     let with_counter = format!(
         r#"{{"args":{{"operation":{{"args":{{"destination":{{"Battlefield":{{"arrival":{{"controller":null,"counters":[[{{"PowerToughness":[1,1]}},{{"args":1,"kind":"Constant"}}]],"states":["Transformed"],"tapped":false}},"controller":"Owner"}}}},"objects":{},"qualifiers":[]}},"kind":"Move"}},"result":4294967295}},"kind":"Effect"}}"#,
         in_zone("Exile", 0, "After")
     );
     let v = spell(TARGET_CREATURE, &[EXILE_TARGET, &with_counter]);
-    assert_eq!(ability(&v).expect_err("must refuse"), "shape:arrival");
+    let Ok(Ability::Spell(body)) = ability(&v) else {
+        panic!("a transformed return with a counter lowers");
+    };
+    let [_, Effect::Library(put), counters] = body.effects.as_slice() else {
+        panic!("the exile, the put and its counters: {:?}", body.effects);
+    };
+    let turned = Dest::BattlefieldTurned(gx_ir::library::Turned::Transformed);
+    assert!(matches!(&**put, Library::Put { to, .. } if *to == turned), "{put:?}");
+    assert_eq!(
+        *counters,
+        Effect::AddCounters {
+            on: ObjSet::Entering(1),
+            counter: gx_ir::effect::Counter::PlusOne,
+            count: gx_ir::value::Value::Fixed(1),
+        }
+    );
 
     // Multiple arrival states stay refused.
     let multi_state = return_bf_states(
@@ -310,8 +325,8 @@ fn real_pool_cards_lower() {
         );
         if id == "a8995df6-99a7-41a7-bd3e-f34643b27947" {
             assert!(
-                dbg.contains("BattlefieldTransformed"),
-                "{id}: expected BattlefieldTransformed in lowered abilities, got {dbg}"
+                dbg.contains("BattlefieldTurned(Transformed)"),
+                "{id}: expected BattlefieldTurned(Transformed) in lowered abilities, got {dbg}"
             );
         }
     }

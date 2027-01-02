@@ -56,6 +56,7 @@ const WARDEN_CHECK: [Check; 1] = [Check {
     pips: [0, 0, 0, 0, 0, 0, 0, 2],
     who: gx_prog::filter::Filter::ANY,
     by: gx_prog::filter::Filter::ANY,
+    ..Check::NONE
 }];
 const REQ_ROUTINE: u16 = 0x5A00;
 const REQ_STATIC: [Static; 1] = [Static {
@@ -76,6 +77,7 @@ const TOLL_CHECK: [Check; 1] = [Check {
     pips: [0, 0, 0, 0, 0, 0, 0, 2],
     who: gx_prog::filter::Filter::ANY,
     by: gx_prog::filter::Filter::ANY,
+    ..Check::NONE
 }];
 const GREEN_1: u32 = unit::word(unit::key(0, 4, unit::GENERIC), 1);
 const GREEN_2: u32 = unit::word(unit::key(0, 4, unit::GENERIC), 2);
@@ -196,6 +198,7 @@ impl Program for ModeTaxBook {
             ModePick {
                 min: 1,
                 max: 2,
+                by: Default::default(),
                 surcharge: [0; 8],
                 budget: 0,
             }

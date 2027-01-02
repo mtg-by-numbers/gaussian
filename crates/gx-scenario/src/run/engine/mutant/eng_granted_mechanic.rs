@@ -46,6 +46,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::GrantedMechanicBodyDropped,
+        &["702.112a"],
+        &["a-real-creature-gives-renown-and-a-creature-is-renowned-after-its-first-hit"],
+    ),
+    (
+        M::GrantedMechanicBodyDropped,
+        &["702.123a"],
+        &["a-real-creature-gives-fabricate-and-a-creature-that-is-gone-makes-a-servo"],
+    ),
+    (
+        M::GrantedMechanicBodyDropped,
+        &["702.92a"],
+        &["a-real-creature-gives-each-equipment-that-enters-living-weapon"],
+    ),
+    (
         M::EvolveIfDropped,
         &["702.100a"],
         &["a-real-evolve-grant-compares-with-the-creature-that-has-it"],

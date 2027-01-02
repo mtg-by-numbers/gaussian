@@ -40,7 +40,7 @@ def render(names, rel):
     lines.append("\n/// Every lane in the order its hooks are asked: `lanes/ORDER`, then the rest by name.")
     lines.append("pub const ALL: &[Lane] = &[")
     for n in names:
-        lines.append(f'    Lane {{ name: "{n}", kinds: {n}::KINDS, hooks: &{n}::HOOKS }},')
+        lines.append(f'    Lane {{ name: "{n}", hooks: &{n}::HOOKS }},')
     lines.append("];")
     return "\n".join(lines) + "\n"
 
@@ -54,7 +54,8 @@ def main():
     found = scan(a.pkg, a.dir)
     names = arrange(set(found), read_order(os.path.join(a.pkg, a.order)))
     outdir = os.path.dirname(os.path.abspath(a.out))
-    up = os.path.relpath(os.path.join(a.pkg, a.dir), outdir).replace(os.sep, "/")
+    # Real paths on both sides: the compiler follows `..` through a link, `relpath` does not.
+    up = os.path.relpath(os.path.realpath(os.path.join(a.pkg, a.dir)), os.path.realpath(outdir)).replace(os.sep, "/")
     os.makedirs(outdir, exist_ok=True)
     for n in found if a.copy else []:  # Bazel: `..` from a sandboxed output misses the sources
         shutil.copy(os.path.join(a.pkg, a.dir, n + ".rs"), outdir)

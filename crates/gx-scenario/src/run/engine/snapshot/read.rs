@@ -5,7 +5,7 @@ use super::{Game, Layout, ObjectRead, Refusal, StoreSlot, refused};
 use gx_prog::card::{CopyLimit, Kinds};
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, status};
-use gx_view::ce::part::{Program, layout};
+use gx_view::ce::part::Program;
 use std::collections::{BTreeMap, BTreeSet};
 
 impl<G: Layout> Game<G> {
@@ -37,13 +37,17 @@ impl<G: Layout> Game<G> {
         let super::Prog::Real(book) = &self.prog else {
             return None;
         };
-        // A Room's printed lines are its halves' texts and their unlock
-        // actions: line 2 unlocks the first half, line 4 the second (CR 709.5e).
+        // A Room's printed lines are its halves' texts (faces 1 and 2) and their
+        // unlock actions: each half's unlock follows its printed lines (CR 709.5e).
         if gx_view::ce::part::Program::layout(&self.prog, card) == gx_view::ce::part::layout::ROOM {
-            return match n {
-                1 => Some(super::Special::UnlockLeft),
-                3 => Some(super::Special::UnlockRight),
-                _ => None,
+            let left = book.line_count(card, 1).unwrap_or(1).max(1);
+            let right = book.line_count(card, 2).unwrap_or(1).max(1);
+            return if n == left {
+                Some(super::Special::UnlockLeft)
+            } else if n == left + 1 + right {
+                Some(super::Special::UnlockRight)
+            } else {
+                None
             };
         }
         match book.printed_special(card, face, n)? {
@@ -52,15 +56,11 @@ impl<G: Layout> Game<G> {
         }
     }
 
-    /// Whether the object in `slot` has no activated ability and nothing
-    /// attached that might give it one we do not compile (CR 113.10a).
+    /// Whether the object in `slot` has no activated ability (CR 113.10a).
     fn textless(&mut self, slot: usize) -> bool {
         let at = self.ability_face(slot);
         let v = gx_view::derive::Buffer::view(&*self.d);
         gx_view::act_sets::ability_at(&self.prog, &v, at, slot, 0).is_none()
-            && gx_state::event::emit::attached_to(self.g.regions().slots, slot)
-                .next()
-                .is_none()
     }
 
     pub(super) fn fill_object_extras(
@@ -69,8 +69,7 @@ impl<G: Layout> Game<G> {
         s: StoreSlot,
         o: &mut ObjectRead,
     ) -> Result<(), Refusal> {
-        let lay = self.prog.layout(s.card);
-        o.back_face = s.face == 1 && matches!(lay, layout::TRANSFORMING | layout::MODAL);
+        o.back_face = gx_view::chars::is_back_face_up(&self.prog, self.g.regions().patches, &s);
         o.stack_ability = s.stack_source != 0;
         (o.can_be_commander, o.unlimited_copies) = self.card_deck_flags(s.card, s.status);
         if o.types & (1 << 11) != 0 {

@@ -1,0 +1,90 @@
+# A choice of creatures within a total power, then the others are sacrificed. The
+# first player is done choosing while a creature of theirs is in exile under the
+# third player's enchantment. The third player concedes while the second is asked:
+# the creature is back (CR 610.3, 800.4a), a new object nobody chose (CR 610.3c).
+# The sacrifice comes after every choice and takes what is there then
+# (CR 608.2e, 608.2h).
+scenario a-creature-back-with-a-player-who-had-chosen-is-sacrificed-with-the-rest
+cites 608.2h 610.3
+source cr-rule 608.2h
+seats 4
+format commander
+tag exile return concede oracle multiplayer
+def "Stand-in Lamp" oracle f90b00f6-36e0-4988-9409-57297483a952
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Stand-in Heavy" oracle 220bfa3b-0e17-4350-a967-cfcf05b754ef
+def "Stand-in Verdict" oracle 7a3569a0-a55f-40c9-9588-92db35e26567
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p3 hand "Stand-in Lamp" as @lamp
+card p1 battlefield "Stand-in Bear" as @x
+card p1 battlefield "Stand-in Elf" as @a1
+card p1 battlefield "Stand-in Heavy" as @big1
+card p2 battlefield "Stand-in Bear" as @b2
+card p2 battlefield "Stand-in Heavy" as @big2
+card p4 hand "Stand-in Verdict" as @verdict
+card p4 battlefield "Stand-in Plains" x 3
+card p3 battlefield "Stand-in Plains" x 4
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p3 main1
+priority p3
+
+[actions]
+p3 cast @lamp
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 choose target @x
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @x exile
+
+[actions]
+p3 pass-to p4 main1
+p4 cast @verdict
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 choose
+offered choose @a1
+not-offered choose @x
+
+[actions]
+p1 choose @a1
+
+[expect]
+decision p2 choose
+
+[actions]
+p3 concede
+
+[expect]
+lost p3
+zone @x battlefield
+controller @x p1
+decision p2 choose
+not-offered choose @x
+
+[actions]
+p2 choose @b2
+
+[expect]
+zone @a1 battlefield
+zone @big1 graveyard
+zone @b2 battlefield
+zone @big2 graveyard
+zone @x graveyard

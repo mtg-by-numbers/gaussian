@@ -1,0 +1,82 @@
+# Four seats. CR 603.3 (ruling 2021-09-24): a real {4}{W} 3/3 flash flying
+# Angel (Oracle id 147d8a1f-fe82-4078-a281-29a2eed4c750) triggers on entry or
+# attack to choose any number of creatures with different powers (untargeted)
+# and grant them double strike until end of turn. After picking the 3/3 Angel and
+# one 2/2 Bear, a 1/1 Soldier and 4/3 Wurm are still offered while a second 2/2
+# Bear is not offered; choosing the Soldier and finishing leaves the Wurm and
+# second Bear without double strike, and the chosen 2/2 deals 4 double-strike
+# combat damage to p2.
+scenario real-precon-enters-different-powers-double-strike-147d8a1f-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger enters different-powers double-strike combat multiplayer
+def "Stand-in Vanguard" oracle 147d8a1f-fe82-4078-a281-29a2eed4c750
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Soldier" oracle 39780477-01ba-40c6-8fe6-2178efb10b92
+def "Stand-in Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+
+[setup]
+card p1 hand "Stand-in Vanguard" as @vanguard
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 battlefield "Stand-in Bear" as @b2
+card p1 battlefield "Stand-in Soldier" as @s1
+card p1 battlefield "Stand-in Wurm" as @wurm
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @vanguard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @vanguard
+
+[actions]
+p1 choose @vanguard
+p1 choose @b1
+
+[expect]
+decision p1 choose
+offered choose @s1
+offered choose @wurm
+not-offered choose @b2
+offered choose done
+
+[actions]
+p1 choose @s1
+p1 choose done
+
+[expect]
+has-keyword @vanguard double-strike
+has-keyword @b1 double-strike
+has-keyword @s1 double-strike
+not-keyword @b2 double-strike
+not-keyword @wurm double-strike
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b1 p2
+p1 attack done
+p1 pass-to p1 main2
+
+[expect]
+life p2 36

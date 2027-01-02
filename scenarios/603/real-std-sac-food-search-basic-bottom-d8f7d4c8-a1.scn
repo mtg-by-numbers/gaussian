@@ -1,0 +1,92 @@
+# Four seats. CR 603.3 (rulings 2025-10-02): a real 2/2 Citizen (Oracle id
+# d8f7d4c8-bc50-4bcf-b930-797dcb3c2a21) triggers whenever its controller
+# sacrifices a Food to optionally search for a basic land tapped and, if they
+# search, put itself on the bottom of its owner's library then shuffle.
+# Sacrificing a nontoken Food triggers it and declines first (leaving the 2/2
+# on board); sacrificing its Food token triggers it again and searches a tapped
+# Forest while shuffling the 2/2 into its owner's library.
+scenario real-std-sac-food-search-basic-bottom-d8f7d4c8-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger sacrifice food search shuffle multiplayer
+def "Stand-in Citizen" oracle d8f7d4c8-bc50-4bcf-b930-797dcb3c2a21
+def "Stand-in Dish" oracle 1389c9fa-fec2-4212-a7aa-6dfb318dc202
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7
+card p1 hand "Stand-in Citizen" as @cit
+card p1 battlefield "Stand-in Dish" as @dish
+mana p1 {5}{G}
+card p1 library "Filler Card" as @draw1
+card p1 library "Stand-in Wood" as @wood
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cit
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @food "Food"
+
+[actions]
+p1 activate @dish ability 1
+
+[expect]
+zone @dish graveyard
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cit battlefield
+zone @wood library
+life p1 43
+
+[actions]
+p1 activate @food ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @wood
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wood battlefield
+tapped @wood
+zone @cit library
+life p1 46
+events Shuffle 1

@@ -181,13 +181,15 @@ fn colours_a_card_sets_for_itself_are_its_faces_and_its_identitys() {
     let all = vec![Colour::W, Colour::U, Colour::B, Colour::R, Colour::G];
     let red = [0, 0, 0, 1, 0, 0];
     const MULTICOLOURED: u8 = 1 << 6;
+    // The byte says too that an ability gives them (CR 604.3a), for a merged permanent that has the face below.
+    const OWN: u8 = gx_prog::cda::COLOURS_BY_ABILITY;
     for (c, face, id) in [
         (sets_its_colours([0; 6], all), 0x1F | MULTICOLOURED, 0x1F),
         (sets_its_colours(red, vec![]), 0, 0b0_1000),
         (sets_its_colours(red, vec![Colour::G]), 0b1_0000, 0b1_1000),
     ] {
         let row = compile(&c, &Subtypes::default()).expect("the card compiles");
-        assert_eq!((row.colours, row.statics.len()), (face, 0));
+        assert_eq!((row.colours, row.statics.len()), (face | OWN, 0));
         assert_eq!(identity(&c), id);
     }
 }

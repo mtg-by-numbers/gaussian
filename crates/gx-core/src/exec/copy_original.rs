@@ -1,9 +1,9 @@
 //! The original of `COPY_STACK_OBJECT` (CR 707.10, 608.2h): a stack object,
-//! or a spell that left the stack, as an ability's event group last held it.
+//! or a spell or activated ability that left the stack, as an ability's event group last held it.
 
 use gx_state::event::emit::copies::{copy_c, copy_cause};
-use gx_state::event::emit::lki_row_spell;
 use gx_state::event::emit::patch::{PatchBody, copy_val};
+use gx_state::event::emit::{lki_row_ability, lki_row_spell};
 use gx_state::event::stack_word::{MAX_TARGETS, UNCHOSEN};
 use gx_state::event::{EmitStore, Event};
 use gx_state::store::ObjRef;
@@ -20,7 +20,7 @@ pub(crate) struct CopyOriginal {
     pub(super) obj: ObjRef,
     /// Whether it had targets, so its copy's controller may choose new ones.
     pub(super) targets: bool,
-    /// The LKI row that holds the image of a spell that left the stack.
+    /// The LKI row that holds the image of a spell or ability that left the stack.
     row: Option<u32>,
 }
 
@@ -53,8 +53,34 @@ impl CopyOriginal {
             let s = r.slots.get(usize::from(self.obj.slot))?;
             return Some((s.card, s.face, s.stack_source));
         };
-        let e = chars::from_bytes(&r.lki.get(row as usize)?.chars_copy);
-        Some((e.copy as u16, (e.copy >> 16) as u8, 0))
+        let l = r.lki.get(row as usize)?;
+        let e = chars::from_bytes(&l.chars_copy);
+        let source = lki_row_ability(l, r.lki_spill).map_or(0, |a| a.source);
+        Some((e.copy as u16, (e.copy >> 16) as u8, source))
+    }
+
+    /// What was paid for it of its optional costs, and noted as it was cast (`kick::MASK`); 0 for an ability.
+    pub(super) fn options<G: EmitStore + ?Sized>(&self, g: &mut G) -> u16 {
+        let r = g.regions();
+        let flags = match self.row {
+            None => (r.slots.get(usize::from(self.obj.slot))).map(chars::paid_options),
+            Some(row) => (r.lki.get(row as usize))
+                .and_then(|l| lki_row_spell(l, r.lki_spill))
+                .map(|s| s.cast_flags),
+        };
+        flags.unwrap_or(0) & gx_prog::casting::kick::MASK
+    }
+
+    /// How many seats after `seat` the player sits who controls it, or last did (CR 608.2h).
+    pub(super) fn seats_after<G: EmitStore + ?Sized>(&self, g: &mut G, seat: u8) -> u8 {
+        let r = g.regions();
+        let of = match self.row {
+            None => (r.slots.get(usize::from(self.obj.slot))).map(|s| s.controller()),
+            Some(row) => r.lki.get(row as usize).map(|l| l.controller()),
+        };
+        of.map_or(0, |of| {
+            ((usize::from(of) + r.n - usize::from(seat)) % r.n.max(1)) as u8
+        })
     }
 
     /// Its targets, as it has them or last had them (CR 608.2h), and how many.
@@ -150,7 +176,7 @@ pub(crate) fn original<G: EmitStore + ?Sized>(
     if gx_state::mutant::on("departed-spell-copies-nothing") {
         return None;
     }
-    let (row, targets) = crate::act::held_spell_row(g, group?, raw)?;
+    let (row, targets) = crate::act::held_spell_row(g, group, raw)?;
     Some(CopyOriginal {
         obj: ObjRef::from_u32(raw),
         targets,

@@ -1,0 +1,79 @@
+# An activated ability that targets an attacking or blocking creature whose controller
+# controls an Island cannot target a creature whose controller controls no Island, and
+# deals 2 damage to a legal target via a delayed trigger at end of combat (CR 508.1, 603.7).
+scenario a-real-island-check-attacker-deals-damage-at-end-of-combat
+cites 508.5 603.7c
+source cr-rule 508.5
+seats 4
+format commander
+tag oracle
+def "Stand-in Clan" oracle 55ae9711-65ac-4166-8a51-1deeb10a8904
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Clan" as @clan
+card p2 battlefield "Stand-in Bear" as @atk
+card p2 battlefield "Stand-in Island" as @isl
+card p3 battlefield "Stand-in Bear" as @no_isl_atk
+card p3 battlefield "Stand-in Forest" as @for
+card p1 library "Filler Card"
+card p1 library "Filler Card"
+card p2 library "Filler Card"
+card p2 library "Filler Card"
+card p3 library "Filler Card"
+card p3 library "Filler Card"
+card p4 library "Filler Card"
+card p4 library "Filler Card"
+turn p3 begin-combat
+priority p3
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack @no_isl_atk p4
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @clan 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @atk p4
+p2 pass
+p3 pass
+p4 pass
+p1 activate @clan ability 0 target @atk
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass-to p2 end-combat
+
+[expect]
+zone @atk battlefield
+life p4 36
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @atk graveyard
+decision p2 priority

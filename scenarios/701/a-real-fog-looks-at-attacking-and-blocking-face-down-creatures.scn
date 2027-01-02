@@ -1,0 +1,69 @@
+# Four seats. p1 casts a real instant (Oracle id 905a6d6c-5ef8-4afa-89bb-9d85a854743f)
+# that prevents all combat damage this turn and lets its controller look at each
+# attacking or blocking face-down creature. p2 attacks p1 with a hidden face-down
+# creature while p3 controls a non-attacking hidden face-down creature: combat damage
+# is prevented, p1 learns the attacker (p3 and p4 do not), and p1 does not learn the
+# non-attacking face-down creature (CR 701.20e, 708.5).
+scenario a-real-fog-looks-at-attacking-and-blocking-face-down-creatures
+cites 701.20e
+source cr-rule 701.20e
+seats 4
+format commander
+tag effect hidden multiplayer oracle
+def "Calm Breeze" oracle 905a6d6c-5ef8-4afa-89bb-9d85a854743f
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Calm Breeze" as @fog
+card p1 battlefield "Green Woods" as @f1
+card p1 battlefield "Green Woods" as @f2
+card p1 battlefield "Green Woods" as @f3
+card p2 battlefield "Plain Cub" as @atk face-down
+hide @atk
+card p3 battlefield "Plain Cub" as @idle face-down
+hide @idle
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @atk p1
+p2 pass
+p3 pass
+p4 pass
+p1 cast @fog pay @f1 pay @f2 pay @f3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+# Resolve combat damage: all prevented.
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 40
+face-down @atk
+face-down @idle
+known @atk p1
+known @atk p2
+not-known @atk p3
+not-known @atk p4
+not-known @idle p1
+not-known @idle p2
+known @idle p3
+not-known @idle p4

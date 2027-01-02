@@ -51,6 +51,22 @@ fn a_candidate_shares_a_card_type_with_the_indexed_target() {
     assert!(!filter::test(&f0, &has(WHITE), &cx));
 }
 
+/// CR 110.4: an artifact and an enchantment that are both kindred share a card type and no permanent type.
+#[test]
+fn kindred_is_a_shared_card_type_and_no_permanent_type() {
+    use gx_prog::subtype_kinds::ty::{ARTIFACT, ENCHANTMENT, INSTANT, KINDRED, SORCERY};
+    let bits = |t: u16| u32::from(t) << sig::TYPES;
+    let cx = FilterCx {
+        sigs: [bits(KINDRED | ENCHANTMENT), bits(INSTANT | SORCERY), 0, 0],
+        ..FilterCx::default()
+    };
+    let passes = |value, t| filter::test(&shares(atom::SHARES_TYPE, value), &has(bits(t)), &cx);
+    let permanent = |i: i16| i | atom::OF_PERMANENT_TYPE;
+    assert!(passes(0, KINDRED | ARTIFACT) && !passes(permanent(0), KINDRED | ARTIFACT));
+    assert!(passes(permanent(0), ENCHANTMENT));
+    assert!(passes(1, INSTANT) && !passes(permanent(1), INSTANT | SORCERY));
+}
+
 #[test]
 fn an_out_of_range_target_matches_nothing_and_the_atoms_read_the_targets() {
     let cx = FilterCx { sigs: [u32::MAX; MAX_TARGET_REFS], ..FilterCx::default() };
@@ -87,7 +103,7 @@ fn alike_by_creature_type_needs_a_type_of_both() {
         (0, ALL_CREATURE_SUBTYPE, false),
         (0, 0, false),
     ] {
-        let event_ref = HostRef { obj: 9, creature_types: of(first), name: 0 };
+        let event_ref = HostRef { obj: 9, creature_types: of(first), name: 0, sig: 0 };
         let cx = FilterCx { event_ref, ..FilterCx::default() };
         let c = Candidate { subtypes: of(second), ..Candidate::default() };
         assert_eq!(filter::test(&some, &c, &cx), want, "{first} {second}");

@@ -1,0 +1,51 @@
+# Four seats. A real enchantment (Oracle id cf032b80-00d5-42fc-9e1a-16072b5fed55) with
+# cumulative upkeep {1} starts with one age counter. On upkeep it gets a second age counter;
+# paying {2} searches for a creature card with mana value 2, finding a {X}{G}{G} creature
+# (Oracle id 1c36ed3a-c806-47e5-83f9-e44999c67fe5) whose X is 0 in the library (CR 202.3e, 702.24a).
+scenario a-real-enchantment-paid-cumulative-upkeep-finds-x-creature-at-mana-value-zero
+cites 702.24a
+source cr-rule 702.24a
+seats 4
+format commander
+tag keyword trigger search cumulative oracle multiplayer
+def "Stand-in End" oracle cf032b80-00d5-42fc-9e1a-16072b5fed55
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card Hydra" oracle 1c36ed3a-c806-47e5-83f9-e44999c67fe5
+
+[setup]
+card p1 battlefield "Stand-in End" as @e counter age 1
+card p1 battlefield "Stand-in Forest" as @f1
+card p1 battlefield "Stand-in Forest" as @f2
+card p1 library "Card Hydra" as @hydra
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+tape shuffle p1 1 2 3 4 5 6
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 activate @f1
+p1 activate @f2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 choose @hydra
+
+[expect]
+zone @e battlefield
+counter @e age 2
+zone @hydra graveyard
+decision p1 priority upkeep

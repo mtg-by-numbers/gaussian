@@ -1,0 +1,82 @@
+# Four seats. CR 702.116a, 603.7 (ruling 2024-02-02): a real 4/4 creature with
+# myriad and a combat-damage copy trigger (Oracle id
+# 13c81fc5-dd35-481d-8e32-4d404fb0e4ac) attacks p2 in a four-player game,
+# triggering myriad to create two tapped attacking 4/4 token copies attacking p3
+# and p4. All three opponents take 4 combat damage and each creature creates a
+# permanent copy token; at end of combat the two myriad tokens are exiled while
+# the three combat-damage copy tokens remain on the battlefield (ruling
+# 2024-02-02).
+scenario real-precon-myriad-four-seat-copies-exile-eoc-13c81fc5-a0
+cites 702.116a
+source cr-rule 702.116a
+seats 4
+format commander
+tag oracle myriad token copy combat delayed-trigger multiplayer
+def "Stand-in Evangelist" oracle 13c81fc5-dd35-481d-8e32-4d404fb0e4ac
+
+[setup]
+card p1 battlefield "Stand-in Evangelist" as @evang
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @evang p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 choose yes
+
+[expect]
+tokens p1 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 order 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36
+life p3 36
+life p4 36
+tokens p1 5
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+tokens p1 3
+zone @evang battlefield

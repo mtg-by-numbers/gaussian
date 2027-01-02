@@ -1,0 +1,63 @@
+# Four seats. CR 702.6a: a real red equipment (Oracle id
+# 0347b8b7-0553-4a1f-9677-ad730470c345) has equip {1}, which may be activated
+# only at sorcery speed and only targeting a creature its controller controls.
+# While a spell is on the stack, equip is not offered beside an instant-speed
+# ability; once the stack clears, equipping attaches it to an allied creature.
+scenario real-precon-equip-double-power-0347b8b7-a2
+cites 702.6a
+source cr-rule 702.6a
+seats 4
+format commander
+tag oracle precon multiplayer equip
+def "Stand-in Gear" oracle 0347b8b7-0553-4a1f-9677-ad730470c345
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Spark" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Stand-in Bell" oracle 236f318e-9bd1-4eb0-8b19-af015b3a74ea
+
+[setup]
+card p1 battlefield "Stand-in Gear" as @eq
+card p1 battlefield "Stand-in Bear" as @ally
+card p1 battlefield "Stand-in Bell" as @bell
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 hand "Stand-in Spark" as @spark
+mana p1 {1}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spark
+
+[expect]
+not-offered activate @eq 1
+offered activate @bell 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @eq 1
+
+[actions]
+p1 activate @eq ability 1
+
+[expect]
+offered target @ally
+not-offered target @foe
+
+[actions]
+p1 choose target @ally
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @eq @ally
+pool p1 0

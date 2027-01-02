@@ -20,6 +20,16 @@ group! {
     /// A creature that attacked before in the turn never counts for such a filter, though it did
     /// not pass it then (CR 508.1a).
     AttackWatchFirstOnly,
+    /// A cost change that holds under a condition changes the cost always (CR 611.3a, 601.2f).
+    StaticCostUnconditional,
+    /// The "you" of the condition of a cost change is the player who casts, not the controller of
+    /// its source (CR 109.5).
+    CostConditionIsTheCasters,
+    /// The condition of a cost change counts the card that is cast where it lay (CR 601.2a).
+    CostConditionCountsTheCard,
+    /// The permanents a cost change counts by power are counted with the card that is cast where it
+    /// lay (CR 601.2a, 601.2f).
+    CostCountLeavesTheCard,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -34,6 +44,10 @@ pub const POINTS: &[(M, &str)] = &[
         M::AttackWatchFirstOnly,
         "attack-watch-asks-the-first-attack-only",
     ),
+    (M::StaticCostUnconditional, "static-cost-unconditional"),
+    (M::CostConditionIsTheCasters, "cost-condition-is-the-casters"),
+    (M::CostConditionCountsTheCard, "cost-condition-counts-the-card"),
+    (M::CostCountLeavesTheCard, "cost-count-leaves-the-card"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -44,8 +58,11 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ConditionIgnored,
-        &["508.1a"],
-        &["a-held-permission-needs-a-turn-you-attacked-with-a-token"],
+        &["508.1a", "611.1"],
+        &[
+            "a-held-permission-needs-a-turn-you-attacked-with-a-token",
+            "a-real-permission-while-its-card-is-exiled-asks-for-a-kavu-each-time",
+        ],
     ),
     (
         M::AttackWatchCountsAny,
@@ -66,6 +83,39 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["508.1a"],
         &["a-creature-that-is-a-merfolk-only-as-it-attacks-again-counts"],
     ),
+    (
+        M::StaticCostUnconditional,
+        &["611.1"],
+        &[
+            "a-real-elder-makes-spells-cheaper-while-three-lessons-are-in-the-graveyard",
+            "a-real-drake-does-not-make-spells-cheaper-in-its-players-own-turn",
+            "a-real-spirit-makes-spells-cheaper-in-the-turns-of-others",
+            "a-real-table-makes-spells-cheaper-at-max-speed-alone",
+            "a-real-reader-makes-creature-spells-cheaper-while-it-is-tapped",
+            "a-real-reader-that-is-untapped-leaves-the-cost-of-a-creature-spell",
+            "a-real-class-makes-the-spells-of-others-dearer-in-its-players-turn",
+            "a-real-caller-counts-strong-creatures-in-its-players-turn-alone",
+        ],
+    ),
+    (
+        M::CostConditionIsTheCasters,
+        &["611.1"],
+        &["a-real-class-makes-the-spells-of-others-dearer-in-its-players-turn"],
+    ),
+    (
+        M::CostConditionCountsTheCard,
+        &["611.1"],
+        &["a-real-elder-does-not-count-the-lesson-that-is-cast-from-the-graveyard"],
+    ),
+    (
+        M::CostCountLeavesTheCard,
+        &["601.2f"],
+        &[
+            "a-real-caller-counts-no-creature-that-shrinks-as-the-spell-leaves-the-hand",
+            "a-real-caller-counts-no-creature-that-shrinks-as-the-spell-leaves-the-graveyard",
+            "a-real-sage-loses-the-power-of-the-card-that-is-cast",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -77,4 +127,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttackWatchCountsAny, "gx-core::act::tally"),
     (M::AttackWatchForgets, "gx-core::act::tally::attacked"),
     (M::AttackWatchFirstOnly, "gx-core::act::tally"),
+    (M::StaticCostUnconditional, "gx-core::control::cast::costmods"),
+    (M::CostConditionIsTheCasters, "gx-core::control::cast::costmods"),
+    (M::CostConditionCountsTheCard, "gx-core::control::cast::costmods"),
+    (M::CostCountLeavesTheCard, "gx-core::control::cast::costmods"),
 ];

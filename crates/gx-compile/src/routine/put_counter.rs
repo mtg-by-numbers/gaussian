@@ -168,7 +168,7 @@ pub(super) fn line_with(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let enter = super::entering::take(t);
-    let id = counter::of(kind)?;
+    let id = counter::of(kind, t.st)?;
     let enter_id = u16::from(id) | flag::ENTERING;
     let n = amount(count, c, t)?;
     let tap = if tapped { flag::TAPPED } else { 0 };
@@ -204,6 +204,19 @@ pub(super) fn line_with(
     let who = player(&controller, t)?;
     let alone = t.batched;
     if let Some(r) = t.pin_returned(set)? {
+        if let Some(cards) = super::follow::both_cards(set, t)? {
+            let s = super::sacrifice::free_set(t, "returned")?;
+            t.note_returned_set(s);
+            t.lines.push(format!("COLLECT_NEXT s{s}"));
+            t.lines.push("BATCH_OPEN".into());
+            super::follow::each_card(&cards, t, |o, lines| {
+                lines.push(format!("PUT_ONTO_BATTLEFIELD {o}, {who}, #{tap}"));
+                lines.push(format!("ADD_COUNTERS {o}, #{enter_id}, {n}"));
+                super::entering::with(&enter, o, lines);
+            });
+            t.lines.push("BATCH_CLOSE".into());
+            return Ok(());
+        }
         return each_obj_ops(set, (false, true, true), t, c, |o, lines| {
             lines.push(format!("LOAD r{r}, {o}"));
             lines.push(format!("PUT_ONTO_BATTLEFIELD r{r}, {who}, #{tap}"));

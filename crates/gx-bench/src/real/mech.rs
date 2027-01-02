@@ -19,6 +19,7 @@ use gx_compile::filter::Subtypes;
 use gx_compile::layout::Row;
 use gx_prog::spell::{GENERIC, Leg, Pips};
 use gx_view::ce::part::Face;
+use gx_view::ce::part::face_down;
 
 /// The basic land types in [`Facts::basics`] order (CR 305.6).
 const BASICS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
@@ -31,6 +32,8 @@ pub struct Facts {
     /// The basic land types' subtype ids, Plains to Forest
     /// (`Program::basic_land_subtypes`).
     basics: [u16; 5],
+    /// The subtype id of a "Cyberman artifact creature" put face down (`Program::face_down_subtype`, CR 708.2).
+    cyberman: u16,
     /// The card types of each subtype id (`Program::subtype_types`, CR
     /// 205.3g to 205.3q), by id.
     kinds: Vec<u16>,
@@ -46,7 +49,9 @@ pub struct Facts {
     ward_rows: Vec<u16>,
     /// The protection qualities layer-6 grants name (`Program::granted_protection_filter`).
     granted_protection: Vec<gx_prog::filter::Filter>,
-    /// Some row has rebound (`Program::has_rebound`, CR 702.88a).
+    /// What each of them keeps (`Program::granted_protection_keeps`).
+    granted_keeps: Vec<u8>,
+    /// Some row has rebound or gives it (`Program::has_rebound`, CR 702.88a).
     rebound: bool,
     /// Some row has an enchant filter (`Program::has_enchant_filters`, CR 702.5a).
     enchant_filters: bool,
@@ -173,16 +178,19 @@ impl Facts {
             kinds[usize::from(id)] = gx_prog::subtype_kinds::kind_of(&name);
             names[usize::from(id)] = name;
         }
+        let (granted_protection, granted_keeps) = st.protections_with(rows);
         Ok(Self {
             landwalk: rows.iter().any(|r| r.mech.landwalk != 0),
             basics,
+            cyberman: st.lookup("Cyberman"),
             kinds,
             names,
             named,
             ward: ward_table(rows)?,
             ward_rows: ward_rows(rows)?,
-            granted_protection: st.granted_protections(),
-            rebound: rows.iter().any(|r| r.mech.rebound),
+            granted_protection,
+            granted_keeps,
+            rebound: rows.iter().any(Row::has_rebound),
             enchant_filters: rows.iter().any(|r| r.enchant_filter.is_some()),
         })
     }
@@ -241,6 +249,15 @@ impl Facts {
         self.basics
     }
 
+    /// The subtype that a face-down profile lists, 0 for none (CR 708.2).
+    pub fn face_down_subtype(&self, profile: u8) -> u16 {
+        match profile {
+            face_down::CYBERMAN => self.cyberman,
+            face_down::FOREST => self.basics[4],
+            _ => 0,
+        }
+    }
+
     /// One past the highest subtype id a card or filter of the program names: the ids from here
     /// are creature types a player may choose that no object of the program has or is given.
     pub fn named_end(&self) -> u16 {
@@ -259,12 +276,20 @@ impl Facts {
             .and_then(|i| self.granted_protection.get(i))
     }
 
+    /// The Auras that protection grant `id` does not remove (CR 702.16n).
+    pub fn granted_protection_keeps(&self, id: u8) -> u8 {
+        let i = usize::from(id).checked_sub(1);
+        i.and_then(|i| self.granted_keeps.get(i))
+            .copied()
+            .unwrap_or(0)
+    }
+
     /// Whether some row has an enchant filter (CR 702.5a).
     pub fn enchant_filters(&self) -> bool {
         self.enchant_filters
     }
 
-    /// Whether some row has rebound (CR 702.88a).
+    /// Whether some row has rebound or gives it (CR 702.88a).
     pub fn rebound(&self) -> bool {
         self.rebound
     }

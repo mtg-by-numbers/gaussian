@@ -32,6 +32,7 @@ use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_prog::spell::{Spell, Timing};
+use gx_prog::subtype_kinds::ty;
 use gx_state::event::{EmitStore, Event, EventKind as K, Purpose, SourceFlag};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::rng::{ChanceError, ChanceSource, Xoshiro256};
@@ -133,6 +134,15 @@ impl Program for Book {
     }
     fn choosable_names(&self) -> &[u32] {
         &self.names
+    }
+    /// The card named 3 is a land, any other an artifact.
+    fn named_face(&self, id: u32) -> Option<Face> {
+        let types = if id == 3 { ty::LAND } else { ty::ARTIFACT };
+        Some(Face {
+            types,
+            name: id,
+            ..Face::default()
+        })
     }
 }
 
@@ -422,6 +432,35 @@ fn chosen_name_persists_in_register_and_replays_byte_equal() {
     );
 }
 
+/// CR 201.4a: a choice of a nonland card name leaves the land's name out, and every other code keeps
+/// its number: `CHOOSE|2` delivers `choosable_names()[2]`.
+#[test]
+fn a_nonland_name_choice_leaves_out_the_land() {
+    let rule = gx_prog::op::choose::name_choice(1);
+    let text =
+        format!("CHOOSE_VALUE r0, #{rule}, ctx.controller\nGAIN_LIFE ctx.controller, r0\nRET");
+    let mut w = World::start(Book::new(&text, &[3, 7, 9]), 11, NoLog);
+    let spell = w.create_in_hand(CARD_SPELL, 0);
+    let ch = w.cast_and_resolve(spell, &mut Vec::new());
+    assert_eq!(
+        w.offered(&ch),
+        vec![code(class::CHOOSE, 1), code(class::CHOOSE, 2)]
+    );
+    w.apply_armed(&ch, 1);
+    assert_eq!(w.g.seats[0].life, 49, "r0 == 9 gained 9 life");
+}
+
+/// CR 101.3: a nonland name is asked for and the game has only the land: nothing is chosen.
+#[test]
+fn a_nonland_name_choice_among_lands_is_skipped() {
+    let rule = gx_prog::op::choose::name_choice(1);
+    let text = format!("CHOOSE_VALUE r0, #{rule}, ctx.controller\nRET");
+    let mut w = World::start(Book::new(&text, &[3]), 11, NoLog);
+    let spell = w.create_in_hand(CARD_SPELL, 0);
+    let next = w.cast_and_resolve(spell, &mut Vec::new());
+    assert_eq!(next.kind, DecisionKind::Priority);
+}
+
 /// CR 101.3: with zero choosable names, no decision is posed and `r0` stays 0.
 #[test]
 fn no_names_skips_the_choice() {
@@ -544,9 +583,35 @@ fn proxy_names(w: &mut World<NoLog>, pick: Decision) -> Decision {
     after
 }
 
+/// A number is offered from the lowest to the highest the register holds, no other, and the one picked is
+/// what the register holds then (CR 107.1, 608.2d).
+#[test]
+fn a_number_choice_offers_the_numbers_of_its_range() {
+    use gx_prog::op::{CHOICE_NUMBER, number_range};
+    for (lo, hi) in [(0u8, 13u8), (1, 10), (8, 31), (0, 32), (0, 250)] {
+        for n in [lo, lo + 1, hi] {
+            let range = number_range(lo, hi).expect("a range");
+            let text = format!(
+                "LOAD r0, #{range}\nCHOOSE_VALUE r0, #{CHOICE_NUMBER}, ctx.controller\nLOAD r1, #{range}\nCHOOSE_VALUE r1, #{CHOICE_NUMBER}, ctx.controller\nRET"
+            );
+            let mut w = World::start(Book::new(&text, &[]), 11, NoLog);
+            let spell = w.create_in_hand(CARD_SPELL, 0);
+            let ch = w.cast_and_resolve(spell, &mut Vec::new());
+            let all: Vec<u32> = (lo..=hi).map(|i| code(class::CHOOSE, i.into())).collect();
+            assert_eq!(w.offered(&ch), all, "{lo} to {hi}");
+            let i = w.find(&ch, code(class::CHOOSE, n.into())).expect("offered");
+            let _ = w.apply_armed(&ch, i);
+            assert_eq!(w.resolve_reg(0), u32::from(n), "{lo} to {hi}");
+        }
+    }
+    for (lo, hi) in [(3, 3), (4, 2), (0, 251), (1, 32), (9, 12)] {
+        assert_eq!(number_range(lo, hi), None);
+    }
+}
+
 /// `CHOOSE_VALUE` inside an open batch fails with `BatchNested`, and a
 /// Choice slot immediate past the name (`#0`) and the creature type
-/// (`#CHOICE_TYPE`) fails with `Operand`.
+/// (`#CHOICE_TYPE`, `#CHOICE_TYPE_EXCEPT`, `#CHOICE_NUMBER`) fails with `Operand`.
 #[test]
 fn choose_value_rejects_batch_nested_and_non_name_choice() {
     let run_ops = |ops: &[Op]| -> Result<(), ExecError> {
@@ -569,11 +634,11 @@ fn choose_value_rejects_batch_nested_and_non_name_choice() {
             .map(|_| ())
     };
 
-    // A Choice immediate no choice kind builds (2) -> Operand.
+    // A Choice immediate no choice kind builds (3) -> Operand.
     let bad_kind = Instr::new(
         Opcode::ChooseValue,
         Arg::Reg(0),
-        Arg::Imm(gx_prog::op::CHOICE_TYPE + 1),
+        Arg::Imm(gx_prog::op::CHOICE_NUMBER + 1),
         Arg::Ctx(gx_prog::op::Ctx::Controller),
     )
     .encode()

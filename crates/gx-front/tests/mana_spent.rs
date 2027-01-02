@@ -6,11 +6,11 @@ gx_alloc::install!();
 
 use gx_front::json::{Value, parse};
 use gx_front::lower::index::Index;
-use gx_front::lower::{ability, arith, filter};
+use gx_front::lower::{ability, filter};
 use gx_front::ogram::{self, Release};
-use gx_ir::ability::Ability;
+use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::arith::Expr;
-use gx_ir::effect::Counter;
+use gx_ir::effect::{Counter, Effect};
 use gx_ir::filter::ObjRef;
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
@@ -33,18 +33,6 @@ const SOURCE: &str = r#"{"kind":"Source"}"#;
 const EVENT_SUBJECT: &str = r#"{"kind":"EventSubject"}"#;
 const TARGET0: &str = r#"{"kind":"Target","args":{"slot":0,"index":0}}"#;
 const CANDIDATE: &str = r#"{"kind":"Candidate"}"#;
-
-#[test]
-fn arith_registers_mana_spent_kinds() {
-    for k in [
-        "Expr::ManaSpent",
-        "SpentManaAggregation::Count",
-        "SpentManaAggregation::DistinctColors",
-        "SpentManaAggregation::MaximumPerColor",
-    ] {
-        assert!(arith::KINDS.contains(&k), "missing kind {k}");
-    }
-}
 
 #[test]
 fn mana_spent_count_masks_and_objects_lower() {
@@ -266,4 +254,64 @@ fn enter_counters_for_each_time_kicked_lower() {
         ))),
         Err("Expr::TimesKicked".to_owned())
     );
+}
+
+/// CR 106.3, 601.2h: "mana from a Treasure was spent to cast it" and "three or more mana from creatures" are one
+/// number, of the mana whose source passes a filter; what a colour or a payer adds refuses.
+#[test]
+fn mana_from_a_source_is_a_number_and_a_test_of_it() {
+    use gx_front::lower::flow::condition;
+    use gx_ir::filter::{CardType, Filter};
+    let treasure = r#"{"kind":"Subtype","args":"Treasure"}"#;
+    let from = |o, f| ex(Expr::ManaSpentFrom(o, Box::new(f)));
+    let number = format!(r#"{{"kind":"ManaSpentFrom","args":{{"object":{SOURCE},"sources":{treasure}}}}}"#);
+    let gem = || Filter::Subtype("Treasure".into());
+    assert_eq!(filter::number(&json(&number)), Ok(from(ObjRef::Source, gem())));
+    let matches = |filter: &str| {
+        let test = format!(r#"{{"kind":"ObjectMatches","args":{{"object":{EVENT_SUBJECT},"filter":{filter}}}}}"#);
+        condition(&json(&test))
+    };
+    let any = format!(r#"{{"kind":"ManaSpentFrom","args":{treasure}}}"#);
+    let one = Cond::Compare(from(ObjRef::EventSubject, gem()), Cmp::Ge, Num::Fixed(1));
+    assert_eq!(matches(&any), Ok(one));
+    let three = |payers: &str| {
+        matches(&format!(
+            r#"{{"kind":"ManaSpent","args":{{"color":null,"comparison":"GreaterOrEqual","payers":{payers},"sources":{{"kind":"CardType","args":"Creature"}},"value":{{"kind":"Constant","args":3}}}}}}"#
+        ))
+    };
+    let creatures = from(ObjRef::EventSubject, Filter::Type(CardType::Creature));
+    assert_eq!(three("null"), Ok(Cond::Compare(creatures, Cmp::Ge, Num::Fixed(3))));
+    assert_eq!(three("1").err().as_deref(), Some("shape:mana spent by colour or payer"));
+}
+
+/// CR 106.3, 603.2: "whenever you cast a creature spell using mana produced by this" asks as the spell is cast, of
+/// the mana of a permanent with the name of this face and of this very one; outside a face it refuses.
+#[test]
+fn a_spell_cast_with_the_mana_of_this_permanent_is_a_question_of_its_name() {
+    use gx_front::lower::ability;
+    use gx_ir::filter::{CardType, Filter};
+    let event = |sources: &str| {
+        json(&format!(
+            r#"{{"kind":"Triggered","args":{{"abilities_of":null,"body":{{"instructions":[{{"kind":"Effect","args":{{"operation":{{"kind":"GainLife","args":{{"players":{{"kind":"One","args":{{"kind":"AbilityController"}}}},"amount":{{"kind":"Constant","args":1}}}}}}}}}}]}},"event":{{"Spell":{{"event":"Cast","players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}},"spells":{{"kind":"AllOf","args":[{{"args":"Creature","kind":"CardType"}},{{"kind":"ManaSpentFrom","args":{sources}}}]}}}}}},"intervening_if":null,"limits":{{"per_turn":null,"total":null}}}}}}"#
+        ))
+    };
+    let heard = |of: Filter| {
+        let any = Num::Expr(Box::new(Expr::ManaSpentFrom(ObjRef::EventSubject, Box::new(of))));
+        Effect::Intervening(Cond::OnEvent(Box::new(Cond::Compare(any, Cmp::Ge, Num::Fixed(1)))))
+    };
+    let lead = |v: &Value| {
+        ability::ability(v).map(|a| match a {
+            Ability::Triggered {
+                event: TriggerEvent::Cast { spells, .. },
+                body,
+            } => (spells, body.effects.into_iter().next()),
+            other => panic!("{other:?}"),
+        })
+    };
+    let creature = Filter::Type(CardType::Creature);
+    let gem = heard(Filter::Subtype("Treasure".into()));
+    let of_gems = event(r#"{"kind":"Subtype","args":"Treasure"}"#);
+    assert_eq!(lead(&of_gems), Ok((creature, Some(gem))));
+    let own = event(&format!(r#"{{"kind":"SameObject","args":{SOURCE}}}"#));
+    assert_eq!(lead(&own).err().as_deref(), Some("shape:mana of no source"));
 }

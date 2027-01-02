@@ -1,0 +1,68 @@
+# Four seats. A real creature (Oracle id 8cccc8d0-bdd8-4853-8330-6f6a57695d11) hears a creature and then an enchantment enter, with a
+# creature card on top of its controller's library each time. The first one, an artifact creature, may be put into
+# the hand; the second shares no card type with the enchantment and stays (CR 205.2a).
+scenario a-real-look-at-the-top-card-takes-it-only-if-it-shares-a-card-type-with-what-entered
+cites 205.2a
+source cr-rule 205.2a
+seats 4
+format commander
+tag oracle multiplayer trigger library card-type
+def "Stand-in Seer" oracle 8cccc8d0-bdd8-4853-8330-6f6a57695d11
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Ward" oracle 4692740f-be90-459f-8d90-c4ae71771595
+def "Stand-in Golem" oracle 24e48968-bfeb-4965-9e06-8b04397fcb53
+
+[setup]
+card p1 battlefield "Stand-in Seer" as @s
+card p1 hand "Stand-in Bear" as @new
+card p1 hand "Stand-in Ward" as @ward
+card p1 library "Stand-in Golem" as @a
+card p1 library "Stand-in Bear" as @b
+mana p1 {4}{G}{W}{W}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+[actions]
+p1 cast @new
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+not-offered choose @b
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @a hand
+zone @b library
+
+[actions]
+p1 cast @ward
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b library
+zone @ward battlefield
+known @b p1
+not-known @b p2
+decision p1 priority main1
+stack 0

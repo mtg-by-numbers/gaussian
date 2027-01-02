@@ -1,0 +1,108 @@
+# A real creature (Oracle id 8074afbf-190b-4a24-b939-cc559bdffe38) attacks in two turns and
+# collects evidence 4 each time with a card of mana value 5. Four tokens are what its last ability
+# asks: it is not offered with two. Its controller looks at two cards, draws two and gains 2 life.
+scenario a-real-creature-gives-up-four-tokens-that-evidence-made
+cites 701.59a 602.2b
+source cr-rule 701.59a
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Evidence Stand-in" oracle 8074afbf-190b-4a24-b939-cc559bdffe38
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+
+[setup]
+card p1 battlefield "Evidence Stand-in" as @hero
+card p1 graveyard "Grey Howler" as @five
+card p1 graveyard "Grey Howler" as @more
+card p1 library "Ash Bear" as @l0
+card p1 library "Ash Bear" as @l1
+card p1 library "Ash Bear" as @l2
+card p1 library "Ash Bear" as @l3
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hero p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 choose @five
+p1 choose done
+
+[expect]
+tokens p1 2 creature
+not-offered activate @hero 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hero p3
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @more
+
+[expect]
+tokens p1 4 creature
+offered activate @hero 0
+
+[actions]
+p1 activate @hero ability 0
+
+[expect]
+decision p1 choose
+token @t1 "Spider"
+token @t2 "Spider"
+token @t3 "Spider"
+token @t4 "Spider"
+
+[actions]
+p1 choose @t1
+p1 choose @t2
+p1 choose @t3
+p1 choose @t4
+
+[expect]
+tokens p1 0
+count p1 stack 1
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+decision p1 choose
+
+[actions]
+p1 choose @l1
+p1 choose done
+
+[expect]
+zone @l1 graveyard
+life p1 42
+count p1 hand 3

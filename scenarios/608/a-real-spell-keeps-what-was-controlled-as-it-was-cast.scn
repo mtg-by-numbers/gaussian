@@ -1,0 +1,60 @@
+# Whether its caster had a Mount at the cast is settled as the spell becomes cast (CR 608.2i,
+# 601.2i): the Mount that is sacrificed in response still counts, and with no Mount the next spell
+# deals the smaller damage. Another player's Mount is not one.
+scenario a-real-spell-keeps-what-was-controlled-as-it-was-cast
+cites 608.2i
+source cr-rule 608.2i
+seats 4
+format commander
+tag trigger modes oracle
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Shot" oracle 2c22af49-c6ef-4de6-bb84-6b3e99879148
+def "Stand-in Mount" oracle 1b05e355-38a5-4307-9d8b-e99ec30f8ed3
+def "Stand-in Giant" oracle 2298eb28-425d-4e87-990b-6bc0ef9bcfda
+def "Stand-in Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+
+[setup]
+card p1 hand "Stand-in Shot" as @s
+card p1 hand "Stand-in Shot" as @t
+card p1 battlefield "Stand-in Altar" as @a
+card p1 battlefield "Stand-in Mount" as @m
+card p3 battlefield "Stand-in Mount" as @n
+card p1 battlefield "Stand-in Giant" as @g
+card p1 battlefield "Stand-in Giant" as @h
+card p1 battlefield "Stand-in Plains" as @l1
+card p1 battlefield "Stand-in Plains" as @l2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @g p2
+p1 attack @h p2
+p1 cast @s target @g pay @l1
+p1 activate @a sacrifice @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m graveyard
+damage @g 4
+
+[actions]
+p1 cast @t target @h pay @l2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @h 2

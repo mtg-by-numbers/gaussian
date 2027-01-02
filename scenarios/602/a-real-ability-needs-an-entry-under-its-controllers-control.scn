@@ -1,0 +1,189 @@
+# Four seats. The back face of a real card (Oracle id 2dfdd358) has a mana ability whose
+# activation condition asks whether this artifact or another artifact entered the
+# battlefield under its controller's control this turn (CR 602.5, 603.6a, 608.2h).
+# Another seat's entry or a permanent that became an artifact after entering does not
+# satisfy it; an entry that later left does; the source itself entering does, even after
+# it stops being an artifact (ruling 2023-11-10); and a new controller needs its own
+# entry.
+scenario a-real-ability-needs-an-entry-under-its-controllers-control
+cites 602.5
+source cr-rule 602.5
+seats 4
+format commander
+tag activate restriction history layers oracle multiplayer
+def "Card Under Test" oracle 2dfdd358-e3cd-4bf5-871b-37689b7951e9
+def "Stand-in Relic" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Mutation" oracle 652ef093-06e9-4bf1-b9cf-950fe043b319
+def "Stand-in Protocol" oracle 0d80d0f7-a436-431c-a54e-e7dd7dbba8de
+def "Stand-in Transmuter" oracle 08a64b22-49da-415e-98ce-e1a61d3dfff3
+def "Stand-in Hysteria" oracle 4500131b-7417-4f30-a1b0-97d51b2e6458
+
+[setup]
+card p1 battlefield "Card Under Test" as @m back-face
+card p1 battlefield "Stand-in Relic" as @pre
+card p1 hand "Stand-in Relic" as @own
+card p1 hand "Stand-in Bear" as @beast
+card p1 hand "Stand-in Mutation" as @rune
+card p1 hand "Stand-in Protocol" as @protocol
+card p1 battlefield "Stand-in Transmuter" as @transmuter
+card p1 battlefield "Stand-in Hysteria" as @hysteria
+card p2 battlefield "Stand-in Relic" as @p2pre
+card p2 battlefield "Stand-in Relic" as @p2swap
+card p2 hand "Stand-in Relic" as @p2own
+card p3 hand "Stand-in Relic" as @other
+await-copy @copy @m
+await-copy @lone @m
+mana p1 {4}{U}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+# Nothing has entered under p1's control this turn.
+[expect]
+not-offered activate @m
+
+# Another player's artifact entering does not satisfy p1's condition.
+[actions]
+p3 op PUT_ONTO_BATTLEFIELD @other p3 0
+
+[expect]
+zone @other battlefield
+controller @other p3
+not-offered activate @m
+
+# A creature entering and becoming an artifact later did not enter as an artifact.
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @beast p1 0
+p1 cast @rune target @beast
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @beast battlefield
+has-type @beast artifact
+not-offered activate @m
+
+# A token copy of the source entered this turn: the copy's own entry satisfies the
+# "this artifact" part, and for the original it is another artifact.
+[actions]
+p1 op CREATE_TOKEN_COPY @m p1
+
+[expect]
+has-type @copy artifact
+offered activate @copy
+offered activate @m
+
+[actions]
+p1 activate @copy
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2 artifact
+tokens p1 1 creature
+tapped @copy
+
+# An artifact that entered under p1 and then left still counts.
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @own p1 0
+p1 op MOVE @own graveyard
+
+[expect]
+zone @own graveyard
+offered activate @m
+
+[actions]
+p1 activate @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 3 artifact
+tokens p1 2 creature
+tapped @m
+
+# A second token copy of the source enters as an artifact under p1's control, becomes
+# an artifact creature and then stops being an artifact. It entered as an artifact, so
+# its ability is still offered while it is no artifact now (ruling 2023-11-10).
+[actions]
+p1 op CREATE_TOKEN_COPY @m p1
+
+[expect]
+has-type @lone artifact
+offered activate @lone
+
+[actions]
+p1 cast @protocol target @lone
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @lone artifact
+has-type @lone creature
+offered activate @lone
+
+[actions]
+p1 activate @transmuter ability 1 target @lone
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-type @lone artifact
+has-type @lone creature
+offered activate @lone
+
+# On p2's turn the source changes controller to p2. p1's entry this turn is not p2's,
+# so p2 must have its own artifact enter before the ability is offered.
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 op EXCHANGE_CONTROL @m @p2swap
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @m p2
+controller @p2swap p1
+not-offered activate @m
+
+[actions]
+p2 op PUT_ONTO_BATTLEFIELD @p2own p2 0
+p2 op UNTAP @m
+
+[expect]
+zone @p2own battlefield
+controller @p2own p2
+offered activate @m
+
+[actions]
+p2 activate @m
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+tokens p2 1 artifact
+tokens p2 1 creature
+tapped @m

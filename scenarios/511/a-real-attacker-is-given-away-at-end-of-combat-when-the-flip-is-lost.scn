@@ -1,0 +1,78 @@
+# Four seats. The coin is flipped at end of combat, not as the creature attacks. The first
+# flip is won and nothing changes; the next turn it is lost and p1 picks who gains control.
+scenario a-real-attacker-is-given-away-at-end-of-combat-when-the-flip-is-lost
+cites 511.2 102.3
+source cr-rule 511.2
+seats 4
+format commander
+tag coin combat delayed control choice oracle
+def "Stand-in Efreet" oracle e5cd1024-ec1a-4df9-8bc6-ad2f3f443d06
+
+[setup]
+card p1 battlefield "Stand-in Efreet" as @f
+tape coin heads
+tape coin tails
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @f p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events Chance 0
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events Chance 1
+controller @f p1
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @f p3
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose p2
+offered choose p3
+offered choose p4
+not-offered choose p1
+
+[actions]
+p1 choose p2
+
+[expect]
+controller @f p2
+tape-empty

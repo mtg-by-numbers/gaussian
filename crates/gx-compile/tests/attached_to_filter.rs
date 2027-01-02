@@ -91,7 +91,7 @@ fn static_scope_and_spell_targets_handle_attached_to() {
     assert_eq!(pf.atoms[0].kind, atom::ATTACHED_TO_SOURCE);
 
     let bf = |filter: Filter| Target { kind: TargetKind::Object(Zone::Battlefield), filter, players: Players::All };
-    let spell = |targets: Vec<Target>, filter: Filter| Card { paragraphs: Vec::new(),
+    let spell = |targets: Vec<Target>, filter: Filter| Card { lights: 0, stickers: None, paragraphs: Vec::new(),
         types: vec![CardType::Sorcery],
         supertypes: Vec::new(),
         subtypes: Vec::new(),
@@ -183,7 +183,7 @@ fn attached_to_matching_refuses_what_the_host_bits_cannot_say() {
     }
     let ir = Filter::AttachedToMatching(Box::new(creature()));
     assert_eq!(
-        compile_with(&ir, Site::Other, &st, fills::COST).unwrap_err(),
+        compile_with(&ir, Site::Other, &st, fills::COMBAT).unwrap_err(),
         "engine:counter filter site"
     );
 }

@@ -4,6 +4,7 @@
 //! Design: [07-replacement.md](../../../../docs/hld/07-replacement.md) ("Decider", "Algorithms").
 //! Moved out of `replace.rs` unchanged.
 
+use gx_state::event::emit::NOT_BY_EFFECT;
 use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE};
 use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::store::{self, ObjRef};
@@ -51,6 +52,13 @@ pub fn affected(ev: &Event) -> Affected {
             Affected::Seat(ev.b.trailing_zeros() as u8)
         }
         Some(K::AddCounters | K::RemoveCounters) if ev.a == 0 => Affected::Seat(ev.seat()),
+        // A keyword action that is about to be done, of a permanent or of a player.
+        Some(K::Act) if super::drawn::is_about_to(ev) => match ev.a {
+            0 => Affected::Seat(ev.seat()),
+            o => Affected::Obj(o),
+        },
+        // The one designation of an object that an entry asks for (`qual::SUSPECTED`, CR 701.60a).
+        Some(K::Designate) if super::qual::suspects(ev) => Affected::Obj(ev.a),
         Some(K::ZoneMove) if ev.cause == Cause::Create as u8 => {
             Affected::Created(crate::act::entering::create_owner(ev))
         }
@@ -88,6 +96,8 @@ pub(super) fn slot_of<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<usize>
 /// (CR 108.4, 109.4), else its owner (CR 108.4a, 616.1). A spell entering
 /// the battlefield as it resolves keeps its controller, the entering
 /// controller (07 "Decider"). `ch` is a current `chars` view.
+// Inlined, with `source_ok` and `zone_redirect::affected_ok`: their calls cost `replace_choice` 2.4%.
+#[inline(always)]
 pub(super) fn controller_of<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, v: u32) -> Option<u8> {
     if v < crate::exec::SEAT_LIMIT {
         return u8::try_from(v).ok();
@@ -97,12 +107,21 @@ pub(super) fn controller_of<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, v: 
     let (bf, stack) = (zone::battlefield(r.n), zone::stack(r.n));
     let s = r.slots.get(si)?;
     Some(if s.zone == bf {
-        chars::get(ch, si).map_or(s.controller(), |e| e.controller())
+        chars::controller_at(ch, si).unwrap_or(s.controller())
     } else if s.zone == stack {
         s.controller()
     } else {
         s.owner()
     })
+}
+
+/// [`controller_of`] a source, or its last-known controller when it is gone (CR 113.7a, 608.2h).
+pub(crate) fn source_controller<G: EmitStore + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    src: u32,
+) -> Option<u8> {
+    controller_of(g, ch, src).or_else(|| source_mod::lki_controller(g, src))
 }
 
 /// The owner of live object `v`, if it is one (CR 108.3).
@@ -208,7 +227,11 @@ pub(super) fn affected_ok_hot<G: EmitStore + Source + ?Sized>(
     if let Some(r) = damage_amount::affected_obj(g, ch, e, ev) {
         return r;
     }
-    let you = you_of(g, ch, e);
+    let you = if e.shield != NIL && e.source == u32::from(gx_state::event::SEAT_NONE) {
+        doer_of(g, ch, e)
+    } else {
+        you_of(g, ch, e)
+    };
     if e.affected_filter == filter::OPPONENT_NONTOKEN_CREATURE {
         return matches!(affected(ev), Affected::Obj(v) if rider::nontoken_opponent_creature(g, ch, v, you));
     }
@@ -281,25 +304,29 @@ pub fn source(ev: &Event) -> Option<u32> {
     }
 }
 
-/// Whether the player who puts counters on an object passes entry `e`'s source
+/// Whether the player who puts counters on an object or a player passes entry `e`'s source
 /// filter (CR 122.6, 122.6a): "you put" and "an opponent puts" read the seat
 /// the row names.
 #[cold]
 #[inline(never)]
 fn putter_ok<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry, ev: &Event) -> bool {
-    let you = you_of(g, ch, e);
+    let you = doer_of(g, ch, e);
+    // Engine point (CR 109.5, 122.6; wrong): the row of an effect hears every player.
+    if e.shield != NIL && gx_state::mutant::on("made-row-hears-every-putter") {
+        return true;
+    }
     // Engine point (CR 122.6a; wrong): the player is the permanent's controller.
     let putter = if gx_state::mutant::on("counter-putter-is-recipient-controller") {
         controller_of(g, ch, ev.a)
+    } else if ev.a == 0 {
+        giver_of(g, ch, ev)
     } else {
         match (ev.seat(), ev.b) {
             // A cost, a turn-based action or damage names no seat: the counters
             // go on one's own permanent (CR 118.3, 715.3c), or its source's
             // controller puts them (CR 120.3d).
             (gx_state::event::SEAT_NONE, 0) => controller_of(g, ch, ev.a),
-            (gx_state::event::SEAT_NONE, src) => {
-                controller_of(g, ch, src).or_else(|| source_mod::lki_controller(g, src))
-            }
+            (gx_state::event::SEAT_NONE, src) => source_controller(g, ch, src),
             (s, _) => Some(s),
         }
     };
@@ -307,11 +334,23 @@ fn putter_ok<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry, ev:
         && relation_ok(e.source_filter, false, putter, you)
 }
 
+/// The player who gives a player the counters of row `ev`, whose seat field names who gets them: the
+/// controller of the source of the damage (CR 120.3b), else of the spell or ability that does it.
+fn giver_of<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, ev: &Event) -> Option<u8> {
+    // Engine point (CR 122.6a; wrong): the player who gets them.
+    if gx_state::mutant::on("player-counters-by-their-holder") {
+        return Some(ev.seat());
+    }
+    if ev.cause == NOT_BY_EFFECT {
+        return source_controller(g, ch, ev.b);
+    }
+    crate::control::cause::now(g, ch).map(|c| c.seat)
+}
+
 /// Whether the controller of the spell or ability causing a discard passes
 /// entry `e`'s source filter (CR 614.1a, 701.9a): for the discard-instead
-/// replacement, an opponent of the card's owner. The causer is the
-/// controller of the innermost resolving object; the cleanup discard and a
-/// discard paid as a cost have none, so only `ANY` passes them.
+/// replacement, an opponent of the card's owner. The causer is
+/// `control::cause`'s; the cleanup discard has none, so only `ANY` passes it.
 #[cold]
 #[inline(never)]
 fn discarder_ok<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry) -> bool {
@@ -323,13 +362,18 @@ fn discarder_ok<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry) 
     if gx_state::mutant::on("discard-instead-to-graveyard") {
         return false;
     }
-    let you = you_of(g, ch, e);
-    let causer = crate::act::lki::resolving_controller(g);
+    let you = if e.shield != NIL && e.source == u32::from(gx_state::event::SEAT_NONE) {
+        doer_of(g, ch, e)
+    } else {
+        you_of(g, ch, e)
+    };
+    let causer = crate::control::cause::now(g, ch).map(|c| c.seat);
     relation_ok(e.source_filter, false, causer, you)
 }
 
 /// Whether `ev`'s source passes entry `e`'s source filter (CR 614.2, 615.2;
 /// 07 "Algorithms"). A kind with no source passes only `ANY`.
+#[inline(always)]
 pub(super) fn source_ok<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn gx_view::ce::part::Program,
@@ -337,10 +381,18 @@ pub(super) fn source_ok<G: EmitStore + ?Sized>(
     e: &ReplEntry,
     ev: &Event,
 ) -> bool {
-    if e.source_filter == filter::ANY {
-        return true;
-    }
-    if ev.event_kind() == Some(K::AddCounters) && ev.a != 0 {
+    e.source_filter == filter::ANY || filtered_source_ok(g, prog, ch, e, ev)
+}
+
+/// [`source_ok`] of an entry with a source filter.
+fn filtered_source_ok<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn gx_view::ce::part::Program,
+    ch: &View<'_>,
+    e: &ReplEntry,
+    ev: &Event,
+) -> bool {
+    if ev.event_kind() == Some(K::AddCounters) {
         return putter_ok(g, ch, e, ev);
     }
     if ev.event_kind() == Some(K::ZoneMove) && ev.cause == Cause::Discard as u8 {
@@ -368,7 +420,7 @@ pub(super) fn source_ok<G: EmitStore + ?Sized>(
     if source_mod::recorded_ignored(e) {
         return true;
     }
-    if let Some(r) = damage_amount::source(g, ch, e, src) {
+    if let Some(r) = damage_amount::source(g, e, src) {
         return r;
     }
     if gx_state::mutant::on("source-filter-battlefield-only") && !source_mod::on_battlefield(g, src)
@@ -381,8 +433,12 @@ pub(super) fn source_ok<G: EmitStore + ?Sized>(
     if let Some(r) = source_mod::quality(g, ch, e.source_filter, src) {
         return r;
     }
-    let you = you_of(g, ch, e);
-    let mut seat = controller_of(g, ch, src).or_else(|| source_mod::lki_controller(g, src));
+    let you = if e.shield != NIL && e.source == u32::from(gx_state::event::SEAT_NONE) {
+        doer_of(g, ch, e)
+    } else {
+        you_of(g, ch, e)
+    };
+    let mut seat = source_controller(g, ch, src);
     // Engine point (CR 614.2): a replacement of damage "from a source" judges
     // the one the damage hits, not the source that deals it.
     if gx_state::mutant::on("damage-source-filter-reads-the-recipient") {

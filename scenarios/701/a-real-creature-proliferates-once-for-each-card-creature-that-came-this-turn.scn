@@ -1,0 +1,84 @@
+# The creature of Oracle id f088817a counts the creatures its controller controls that are no tokens and came onto the
+# battlefield this turn: p1 cast two, so p1 proliferates twice. Not counted: the token of a spell, a creature that was
+# there before, itself, and the one p2 got this turn. The two that were cast enter with a counter more, the token does
+# not (CR 614.12, 701.34a).
+scenario a-real-creature-proliferates-once-for-each-card-creature-that-came-this-turn
+cites 701.34a
+source cr-rule 701.34a
+seats 4
+format commander
+tag counters token oracle multiplayer
+def "Stand-in Steward" oracle f088817a-570d-4480-bc59-f2ad6675a71b
+def "Stand-in Listener" oracle cf4a3b1a-4b87-473e-be1f-3aa3da45c28e
+def "Three Colours" oracle 220bfa3b-0e17-4350-a967-cfcf05b754ef
+def "One Drop" oracle 1bbddbd2-9c85-4a1d-87aa-0c2eb2e0fb73
+def "Stand-in Brood" oracle 01c729d7-9b80-479d-8d30-ae47c76c2c50
+
+[setup]
+card p1 battlefield "Stand-in Steward" as @t
+card p1 battlefield "Stand-in Listener" as @old
+card p1 hand "One Drop" as @a
+card p1 hand "Three Colours" as @b
+card p1 hand "Stand-in Brood" as @s
+card p2 hand "One Drop" as @o
+mana p1 {U}{R}{G}{W}{G}{G}{1}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p2 op MOVE @o battlefield
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @a +1/+1 1
+counter @b +1/+1 1
+count p1 battlefield 5
+
+[actions]
+p1 activate @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p1 choose done
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @a
+p1 choose @b
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+counter @a +1/+1 3
+counter @b +1/+1 2
+life p1 44

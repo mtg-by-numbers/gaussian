@@ -35,6 +35,8 @@ impl<P: Program> Session<P> {
         }
         self.watch = viewer;
         self.watch_defs = Defs::default();
+        // It is told from here on, and later what waits for it now.
+        self.pass_by(viewer, None);
         Ok(())
     }
 
@@ -56,11 +58,11 @@ impl<P: Program> Session<P> {
             return Vec::new();
         }
         let mut defs = core::mem::take(&mut self.watch_defs);
-        let line = self.view_line(self.watch, &mut defs);
+        let line = self.as_told(self.watch, |s| s.view_line(s.watch, &mut defs));
         self.watch_defs = defs;
         let mut lines = vec![line];
         if !matches!(self.state, State::Posed(_)) {
-            lines.push(self.over_line());
+            lines.push(self.over_line(self.watch));
         }
         lines
     }

@@ -1,0 +1,102 @@
+# 1e474772 is cast for its dash cost, 1946ded1 moves two time counters onto it, and 8d24e181 makes it a copy
+# of 652e87af. Its impending cost was not paid, so it is a creature, and at the end step only the ability of
+# the dash cost triggers.
+scenario a-real-dashed-creature-that-copies-an-impending-one-is-a-creature
+cites 702.176a
+source cr-rule 702.176a
+seats 4
+format commander
+tag alternative cost copy oracle multiplayer
+def "Card A" oracle 1e474772-3fe4-46be-8c5f-6e477b9fd74e
+def "Card B" oracle 8d24e181-74c1-4913-a18a-59378ec7d9e7
+def "Card C" oracle 652e87af-7cf0-407f-9fb7-1a630fb8dd47
+def "Card D" oracle 1946ded1-5f53-409f-b0a6-5433bb0357d2
+def "Card E" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Card A" as @d
+card p1 hand "Card B" as @s
+card p1 battlefield "Card C" as @i
+card p1 battlefield "Card D" as @o counter time 2
+mana p1 {R}
+card p1 hand "Card E" as @m1
+card p1 hand "Card E" as @m2
+card p1 hand "Card E" as @m3
+card p1 hand "Card E" as @m4
+card p1 hand "Card E" as @m5
+card p1 hand "Card E" as @m6
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @d
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op PUT_ONTO_BATTLEFIELD @m1 p1 0
+p1 op PUT_ONTO_BATTLEFIELD @m2 p1 0
+p1 op PUT_ONTO_BATTLEFIELD @m3 p1 0
+p1 op PUT_ONTO_BATTLEFIELD @m4 p1 0
+p1 op PUT_ONTO_BATTLEFIELD @m5 p1 0
+p1 op PUT_ONTO_BATTLEFIELD @m6 p1 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+counter @d time 2
+has-type @d creature
+
+[actions]
+p1 activate @m1
+p1 activate @m2
+p1 activate @m3
+p1 activate @m4
+p1 activate @m5
+p1 activate @m6
+p1 cast @s
+p1 choose target @d
+p1 choose target @i
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @d time 2
+has-type @d creature
+stats @d 5 5
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+stack 1
+counter @d time 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @d hand

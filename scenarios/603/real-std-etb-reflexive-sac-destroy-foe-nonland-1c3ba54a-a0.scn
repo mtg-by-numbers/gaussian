@@ -1,0 +1,71 @@
+# CR 603.3: a real {2}{B}{G} 3/3 Mercenary (Oracle id
+# 1c3ba54a-a8ef-4838-b3aa-cb6df827a619) triggers on entry to optionally
+# sacrifice another creature; when you do, a reflexive trigger destroys target
+# nonland permanent an opponent controls. It cannot sacrifice itself;
+# sacrificing an ally puts a second creature in p1's graveyard (growing it to
+# 5/4) and the reflexive trigger destroys p2's enchantment (not p2's land).
+# Four seats.
+scenario real-std-etb-reflexive-sac-destroy-foe-nonland-1c3ba54a-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger reflexive sacrifice destroy
+def "Stand-in Mercenary" oracle 1c3ba54a-a8ef-4838-b3aa-cb6df827a619
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Banner" oracle e3886fe8-9b76-4613-8891-4ec74657c087
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Mercenary" as @merc
+card p1 battlefield "Stand-in Bear" as @ally
+card p1 graveyard "Stand-in Bear" as @gy1
+card p2 battlefield "Stand-in Banner" as @banner
+card p2 battlefield "Stand-in Wood" as @land
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{B}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @merc
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @merc 3
+decision p1 choose
+offered choose @ally
+not-offered choose @merc
+offered choose done
+
+[actions]
+p1 choose @ally
+
+[expect]
+zone @ally graveyard
+power @merc 5
+toughness @merc 4
+decision p1 choose
+offered choose @banner
+not-offered choose @land
+
+[actions]
+p1 choose @banner
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @banner graveyard
+zone @land battlefield

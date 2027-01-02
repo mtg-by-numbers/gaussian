@@ -1,13 +1,13 @@
 //! `gx-scenario::run::engine::seatview`: seat-view agreement check on every
 //! scenario transition (docs/hld/12-state-blob.md, "Invariants and verify").
 //!
-//! For every seat in the game, `gx_blob::redact::redact` on the encoded store
+//! For every seat in the game, `gx_blob::redact::cover` on the encoded store
 //! must match the encoding of a store copy redacted through
 //! `gx_view::seat_view::{redact_slots, redact_links, redact_left, redact_frames, redact_counts, redact_drawn}`. Buffers live on
 //! [`Game`] so checking allocates nothing after setup.
 
 use super::{Game, Layout};
-use gx_blob::redact::redact;
+use gx_blob::redact::cover;
 use gx_state::journal::MarkOps;
 use gx_view::seat_view;
 
@@ -46,7 +46,7 @@ pub(super) fn check<G: Layout>(g: &mut Game<G>) -> Result<(), String> {
     .map_err(|e| format!("encode store: {e:?}"))?;
     let seats = g.seats;
     for seat in 0..seats {
-        let k = redact(&G::BLOB, &g.whole[..end], seat, &mut g.redacted)
+        let k = cover(&G::BLOB, &g.whole[..end], seat, &mut g.redacted)
             .map_err(|e| format!("seat {seat}: redact failed: {e:?}"))?;
         if k != end {
             return Err(format!("seat {seat}: redact length {k} != {end}"));
@@ -56,13 +56,16 @@ pub(super) fn check<G: Layout>(g: &mut Game<G>) -> Result<(), String> {
             g.copy.clear_marks();
         }
         {
-            let r = g.copy.regions();
+            let (r, (piles, _)) = g.copy.regions_piles();
+            seat_view::redact_piles(piles, r.slots, seat, r.n);
             seat_view::redact_slots(r.slots, seat, r.n);
-            seat_view::redact_links(r.links, r.slots, seat, r.n);
+            seat_view::redact_links(r.links, (r.slots, r.seat_facts), seat, r.n);
             seat_view::redact_left(r.combatants, r.slots, seat, r.n);
             seat_view::redact_frames(r.frames, r.control, r.slots, seat, r.n);
             seat_view::redact_counts(r.frames, r.control, seat);
             seat_view::redact_drawn(r.frames, r.control, seat);
+            seat_view::redact_rows(r.frames, r.control, r.slots, seat, r.n);
+            seat_view::redact_hidden(r.slots, r.facts, r.order, r.zones, r.lki, seat, r.n);
         }
         let e2 = g
             .copy

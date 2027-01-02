@@ -1,0 +1,40 @@
+# Four seats. A real 1/1 creature saddles Mounts and crews Vehicles as though its power were 2 greater (Oracle
+# id 5f9ef763-22aa-4d43-b084-ef02465b489c): alone it pays saddle 3 or crew 3 (CR 702.171a, 702.122a), and its
+# power stays 1.
+scenario a-real-pilot-saddles-as-though-its-power-were-two-greater
+cites 702.171a
+source cr-rule 702.171a
+seats 4
+format commander
+tag multiplayer oracle activate cost
+def "Stand-in Gryph" oracle 376cbc85-2941-4d97-b031-bffff86550e7
+def "Stand-in Karve" oracle 1e9b3c9e-07ae-4de5-8607-93773825f655
+def "Stand-in Goblin" oracle 5f9ef763-22aa-4d43-b084-ef02465b489c
+
+[setup]
+card p1 battlefield "Stand-in Gryph" as @x
+card p1 battlefield "Stand-in Karve" as @v
+card p1 battlefield "Stand-in Goblin" as @g
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @x
+offered activate @v
+power @g 1
+
+[actions]
+p1 activate @x
+p1 choose @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @g
+not-offered activate @v

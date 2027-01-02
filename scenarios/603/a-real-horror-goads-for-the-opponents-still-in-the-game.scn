@@ -1,0 +1,67 @@
+# p3 has left the game. The ability of the Horror (197809b7) asks for a target of p2 and of p4 only (CR 603.3d, 102.2): both are goaded,
+# and p2's Bear may not attack p1 while it can attack p4 (CR 701.15b).
+scenario a-real-horror-goads-for-the-opponents-still-in-the-game
+cites 603.3d 701.15b
+source cr-rule 603.3d
+seats 4
+format commander
+tag trigger target goad oracle multiplayer
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Goad Horror" oracle 197809b7-1ddb-4329-8d82-7651696538a8
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Black Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+autopay
+card p1 battlefield "Black Land" x 3
+card p1 battlefield "Red Land" x 2
+card p1 hand "Goad Horror" as @h
+
+card p2 battlefield "Moss Bear" as @a
+card p3 battlefield "Moss Bear" as @b
+card p4 battlefield "Moss Bear" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p3 concede
+p1 cast @h
+p1 pass
+p2 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+not-offered choose done
+
+[actions]
+p1 choose @a
+[expect]
+decision p1 choose
+offered choose @c
+not-offered choose done
+
+[actions]
+p1 choose @c
+[expect]
+decision p1 priority
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p4 pass
+p1 pass-to p2 begin-combat
+p2 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers
+not-offered attack @a p1
+offered attack @a p4

@@ -4,11 +4,13 @@
 //! | Instructions | Lowers to |
 //! |---|---|
 //! | a `Move` onto the battlefield whose arrival has only `When { entry, filter }` states | the put without them, then one [`Effect::EntersWhen`] for each |
+//! | a `Move` onto the battlefield whose arrival has one `Optional` state | [`Effect::MayElse`] of the put with it and the put without |
 //! | a `ChooseObjects` and the `Move` of what it chose, so written, with or without a number bound between | the number, the choice and put without them, then the same |
 //!
-//! The filter is asked of the permanent as it enters, never of the card where it was. An entry that
-//! says more than counters and "tapped" refuses `shape:arrival when`: the one that also attacks asks "if
-//! that card is" so, and the release has the same form for both. For the same reason a look at cards that
+//! The filter is asked of the permanent as it enters, never of the card where it was. The entry that also
+//! attacks asks "if that card is" so of the one card chosen, and is read as that test and two puts
+//! ([`by_card`]). Any other that says more than counters and "tapped" refuses `shape:arrival when`. As
+//! the release has the same form for "if it's" and "if that card is", a look at cards that
 //! puts one of them there so is not read, and the compiler refuses a test of the mana value.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
@@ -16,13 +18,9 @@
 use crate::json::Value;
 use crate::lower::ability::instructions;
 use crate::lower::lanes::m1_thisway::with;
-use crate::lower::{Refusal, args, counter, filter, kind, shape};
+use crate::lower::{Refusal, args, counter, field as at, filter, kind, shape};
 use gx_ir::effect::Effect;
 use gx_ir::enter::EntersWhen;
-
-fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// The states of the arrival of destination `d` when each is a `When`.
 fn states(d: &Value) -> Option<Vec<&Value>> {
@@ -84,16 +82,59 @@ fn behind(mut out: Vec<Effect>, whens: &[&Value]) -> Result<Vec<Effect>, Refusal
     Ok(out)
 }
 
+/// How the permanent may enter instead, by the choice of the ability's controller ("face up or face down"), when
+/// that is all the arrival of destination `d` says.
+fn optional(d: &Value) -> Option<&Value> {
+    let Some([s]) = at(at(d.get("Battlefield")?, "arrival"), "states").arr() else {
+        return None;
+    };
+    let o = s.get("Optional")?;
+    (kind(at(o, "decider")) == Some("AbilityController")).then(|| at(o, "entry"))
+}
+
+/// The put of `op` with the arrival `entry` when its controller says yes, else without it (CR 608.2d).
+fn either(
+    op: &Value,
+    d: &Value,
+    entry: &Value,
+    lower: impl Fn(&Value) -> Result<Vec<Effect>, Refusal>,
+) -> Result<Vec<Effect>, Refusal> {
+    let b = at(d, "Battlefield");
+    let arrival = at(b, "arrival");
+    // The arrival itself and the other way to enter say nothing but states.
+    let says = |v: &Value| crate::fields::is_present(v) && !matches!(v, Value::Bool(false));
+    let more = |v: &Value| (v.obj().into_iter().flatten()).any(|(k, v)| k != "states" && says(v));
+    if more(arrival) || more(entry) {
+        return Err(shape("arrival"));
+    }
+    let since = crate::fields::mark();
+    let put = |arrival: Value| {
+        let d = with(d, "Battlefield", with(b, "arrival", arrival));
+        let op_now = arg(op, "destination", d);
+        let out = lower(&op_now);
+        crate::fields::read_rewritten(since, op, &op_now);
+        out
+    };
+    let states = with(arrival, "states", at(entry, "states").clone());
+    Ok(vec![Effect::MayElse(Box::new([
+        put(states)?,
+        put(with(arrival, "states", Value::Arr(Vec::new())))?,
+    ]))])
+}
+
 /// The operation `op` when it is such a `Move`, `lower` being the lowering of a plain one; `None` for any
 /// other.
 pub(in crate::lower) fn put(
     op: &Value,
-    lower: impl FnOnce(&Value) -> Result<Vec<Effect>, Refusal>,
+    lower: impl Fn(&Value) -> Result<Vec<Effect>, Refusal>,
 ) -> Option<Result<Vec<Effect>, Refusal>> {
     if kind(op) != Some("Move") {
         return None;
     }
     let d = at(args(op), "destination");
+    if let Some(entry) = optional(d) {
+        return Some(either(op, d, entry, lower));
+    }
     let whens = states(d)?;
     let plain = arg(op, "destination", bare(d));
     let since = crate::fields::mark();
@@ -126,6 +167,80 @@ fn plain(inst: &Value, d: &Value) -> Value {
         _ => return inst.clone(),
     };
     arg(inst, "operation", op)
+}
+
+/// A card put onto the battlefield that attacks only if it is of a kind, where one card was chosen: the
+/// move `put` as a test of the card where it is and one of two moves (CR 508.4, 608.2c). `None` when no `When`
+/// attacks, or there are several, or more than one card may be chosen by `pick`.
+pub(in crate::lower) fn by_card(pick: &Value, put: &Value) -> Option<Value> {
+    let mv = args(at(args(put), "operation"));
+    let (set, d) = (at(mv, "objects"), at(mv, "destination"));
+    let whens = states(d)?;
+    let [when] = whens[..] else { return None };
+    let entry = at(when, "entry");
+    let [s] = at(entry, "states").arr()? else {
+        return None;
+    };
+    let count = at(args(at(args(pick), "operation")), "count");
+    let one = ["AsManyAsCan", "UpTo", "Exactly"].iter().any(|k| {
+        (count.get(k)).is_some_and(|n| kind(n) == Some("Constant") && args(n).int() == Some(1))
+    });
+    let b = at(d, "Battlefield");
+    let arrival = at(b, "arrival");
+    let bare_put = !crate::fields::is_present(at(arrival, "counters"))
+        && !matches!(arrival.get("tapped"), Some(Value::Bool(true)));
+    let more = crate::fields::is_present(at(entry, "counters"));
+    if !one || !bare_put || more || s.get("Attacking").is_none() {
+        return None;
+    }
+    let node = |k: &str, a: Value| {
+        Value::Obj(vec![
+            ("kind".into(), Value::Str(k.into())),
+            ("args".into(), a),
+        ])
+    };
+    let obj = |fields: Vec<(&str, Value)>| {
+        Value::Obj(fields.into_iter().map(|(k, v)| (k.into(), v)).collect())
+    };
+    let moved = |arrival: Value| {
+        let d = with(d, "Battlefield", with(b, "arrival", arrival));
+        let op = arg(at(args(put), "operation"), "destination", d);
+        obj(vec![(
+            "instructions",
+            Value::Arr(vec![arg(put, "operation", op)]),
+        )])
+    };
+    let yes = with(
+        &with(arrival, "states", at(entry, "states").clone()),
+        "tapped",
+        at(entry, "tapped").clone(),
+    );
+    let no = with(arrival, "states", Value::Arr(Vec::new()));
+    // Wrong lowering (scenario mutant, CR 508.4): it never enters attacking.
+    let never = crate::toggle::on("when-attacking-never-so");
+    let its = obj(vec![
+        ("filter", at(when, "filter").clone()),
+        ("objects", set.clone()),
+    ]);
+    let test = node(
+        "Compare",
+        obj(vec![
+            ("comparison", Value::Str("GreaterOrEqual".into())),
+            ("value", node("Constant", Value::Int(1))),
+        ]),
+    );
+    let is_one = obj(vec![
+        ("left", node("CountObjects", node("Matching", its))),
+        ("test", test),
+    ]);
+    Some(node(
+        "If",
+        obj(vec![
+            ("condition", node("Compare", is_one)),
+            ("then", moved(if never { no.clone() } else { yes })),
+            ("otherwise", moved(no)),
+        ]),
+    ))
 }
 
 /// A choice at `ins[i]` and the put of what was chosen: the instructions used and the effects. `None`

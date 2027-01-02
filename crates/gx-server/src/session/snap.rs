@@ -11,17 +11,23 @@ use gx_core::control::{Decision, Env, StoreRng};
 use gx_core::legal;
 use gx_view::ce::part::Program;
 
+use crate::view::Numbers;
+
 use super::{Collect, Dealt, Dv, N, Session, St, State};
 
 /// What an answer restores on refusal.
 pub(super) struct Snap {
-    g: Box<St>,
+    pub(super) g: Box<St>,
     d: Box<Dv>,
     answers: usize,
     leaves: usize,
     log: Collect,
+    nums: Numbers,
     state: State,
     decisions: u64,
+    asked: [u32; N],
+    shares: Vec<u32>,
+    attacks: Vec<u32>,
     ordinals: [u32; N],
     prev: Option<Decision>,
     dealt: Option<Dealt>,
@@ -41,8 +47,12 @@ impl<P: Program> Session<P> {
             answers: self.answers.len(),
             leaves: self.leaves.len(),
             log: self.log.clone(),
+            nums: self.nums.clone(),
             state: self.state.clone(),
             decisions: self.decisions,
+            asked: self.asked,
+            shares: self.shares.clone(),
+            attacks: self.attacks.clone(),
             ordinals: self.ordinals,
             prev: self.prev,
             dealt: self.dealt.clone(),
@@ -58,8 +68,12 @@ impl<P: Program> Session<P> {
         self.answers.truncate(s.answers);
         self.leaves.truncate(s.leaves);
         self.log = s.log;
+        self.nums = s.nums;
         self.state = s.state;
         self.decisions = s.decisions;
+        self.asked = s.asked;
+        self.shares = s.shares;
+        self.attacks = s.attacks;
         self.ordinals = s.ordinals;
         self.prev = s.prev;
         self.dealt = s.dealt;

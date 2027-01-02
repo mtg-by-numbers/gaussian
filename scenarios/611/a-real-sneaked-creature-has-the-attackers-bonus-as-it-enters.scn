@@ -1,0 +1,55 @@
+# CR 611.3c, 702.190b: a permanent spell cast for its sneak cost enters attacking what the returned creature
+# attacked, so it has the attackers' +1/+0 (0b16a650) as it enters. The 2/2 (8c1e5b25) enters with power 3 and
+# the watcher of creatures that enter with power 3 or more (d9a7e5a6) triggers.
+scenario a-real-sneaked-creature-has-the-attackers-bonus-as-it-enters
+cites 611.3c 508.4 702.190b
+source cr-rule 611.3c
+seats 4
+format commander
+tag combat attack trigger continuous oracle multiplayer
+def "Shell Fighter" oracle 8c1e5b25-ee5a-4ea9-a715-08dd1a4f51c4
+def "Battle Banner" oracle 0b16a650-68b0-44dc-a9e1-15b7966e0b18
+def "Size Reader" oracle d9a7e5a6-3e41-4fc6-987a-18fe1b9d67dd
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Shell Fighter" as @fighter
+card p1 battlefield "Ash Bear" as @scout
+card p1 battlefield "Red Ridge" as @r1
+card p1 battlefield "Red Ridge" as @r2
+card p1 battlefield "Red Ridge" as @r3
+card p1 battlefield "Battle Banner" as @banner
+card p1 battlefield "Size Reader" as @reader
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @scout p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @r1
+p1 activate @r2
+p1 activate @r3
+p1 cast @fighter
+p1 choose @scout
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attacking @fighter
+power @fighter 3
+stack 1

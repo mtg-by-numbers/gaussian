@@ -1,0 +1,45 @@
+# A creature with prowess gives it to its controller's other creatures (Oracle id d627996b-cbcd-4162-bd13-9ab286de64d1). One noncreature spell
+# triggers the prowess of each creature of that player once, and the legend's own ability, whose
+# target can't be blocked this turn. Another player's creature has none. A creature spell triggers nothing.
+scenario a-real-legend-gives-prowess-to-its-controllers-other-creatures
+cites 702.108b 613.1f
+source cr-rule 702.108b
+seats 2
+format commander
+tag keyword trigger layers oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "River Legend" oracle d627996b-cbcd-4162-bd13-9ab286de64d1
+def "Stand-in Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "River Legend" as @legend
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 hand "Stand-in Spark" as @spark
+card p1 hand "Stand-in Bear" as @more
+card p1 battlefield "Stand-in Peak" as @peak
+mana p1 {G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+has-keyword @bear prowess
+not-keyword @foe prowess
+
+[actions]
+p1 cast @more
+
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 pass
+p2 pass
+p1 cast @spark target p2 pay @peak
+
+[expect]
+events TriggerPend 4
+decision p1 trigger-order

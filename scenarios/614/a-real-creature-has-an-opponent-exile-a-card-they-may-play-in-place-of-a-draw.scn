@@ -1,0 +1,68 @@
+# Four seats. A real creature (3fe61a65-b1c0-4d15-b379-e4ce22c96941) of p1 triggers at the beginning of p2's upkeep: p2's draw of
+# the draw step is the exile of the top card of p2's library instead, a real land (56719f6a-1a6c-4c0a-8d21-18f7d7350b68), which p2 may
+# play that turn, and p1 may not. The next card p2 draws, for a real instant (fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4), is drawn.
+scenario a-real-creature-has-an-opponent-exile-a-card-they-may-play-in-place-of-a-draw
+cites 614.11 614.6
+source cr-rule 614.11
+seats 4
+format commander
+tag replacement draw oracle multiplayer
+def "Card Rock" oracle 3fe61a65-b1c0-4d15-b379-e4ce22c96941
+def "Card Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card One" oracle fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4
+def "Card Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Card Rock" as @r
+card p2 library "Card Swamp" as @l
+card p2 library "Filler Card" as @m
+card p2 library "Filler Card" x 3
+card p2 hand "Card One" as @o
+card p2 battlefield "Card Isle" as @i
+card p2 battlefield "Card Isle" as @j
+card p1 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 end
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 priority draw
+zone @l exile
+count p2 hand 1
+
+[actions]
+p2 activate @i
+p2 activate @j
+p2 cast @o
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @m hand
+events Draw 1
+
+[actions]
+p2 pass-to p2 main1
+p2 play @l
+
+[expect]
+zone @l battlefield

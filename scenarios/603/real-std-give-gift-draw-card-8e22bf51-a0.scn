@@ -1,0 +1,71 @@
+# Four seats. CR 603.3 (ruling 2024-07-26): a real {1}{W} 2/3 Hamster Citizen
+# (Oracle id 8e22bf51-1b1b-459b-af78-91188b6e3f09) triggers whenever its
+# controller gives a gift (when the gift is actually given on resolution) to
+# draw a card. Casting a Gift instant without promising a gift does not trigger
+# it. Casting a second copy promising a card gift to p2 does not trigger on
+# cast; when the instant resolves and p2 draws a card, the gift trigger goes on
+# the stack and draws a card for p1.
+scenario real-std-give-gift-draw-card-8e22bf51-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger gift draw
+def "Stand-in Gerbils" oracle 8e22bf51-1b1b-459b-af78-91188b6e3f09
+def "Stand-in Gift" oracle 37c06f89-db36-4937-9404-2b07cd22e1a6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Gerbils" as @gerb
+card p1 hand "Stand-in Gift" as @no_gift
+card p1 hand "Stand-in Gift" as @with_gift
+card p1 library "Stand-in Bear" as @p1_draw
+card p1 library "Filler Card" x 7
+card p2 library "Stand-in Bear" as @p2_gift_draw
+card p2 library "Filler Card" x 7
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{W}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @no_gift
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+zone @p1_draw library
+zone @p2_gift_draw library
+
+[actions]
+p1 cast @with_gift gift p2
+
+[expect]
+stack 1
+zone @p1_draw library
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @p2_gift_draw hand
+stack 1
+zone @p1_draw library
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @p1_draw hand
+count p1 stack 0

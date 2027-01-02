@@ -1,0 +1,88 @@
+# CR 603.3, 113.7a: a real {6}{G}{G} enchantment (Oracle id
+# 33d556c5-1bb4-49bb-88c2-627311eb8c9b) triggers at p1's beginning of combat to
+# look at the top five cards of library, optionally put a creature card onto
+# the battlefield, and put the rest on the bottom in random order. Does not
+# trigger on p2's combat; destroyed in response on p1's combat, it still
+# resolves, offering only the two creatures among the top five (not three
+# noncreatures) and putting the chosen creature onto the battlefield. Four
+# seats.
+scenario real-std-combat-look-five-creature-onto-bf-source-gone-33d556c5-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger begin-combat look creature source-gone
+def "Stand-in Ench" oracle 33d556c5-1bb4-49bb-88c2-627311eb8c9b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Disench" oracle a7e97fa9-4b72-4548-b854-5be5f18a6f1a
+
+[setup]
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+card p1 battlefield "Stand-in Ench" as @ench
+card p1 library "Stand-in Wood" as @pad
+card p1 library "Stand-in Wood" as @n1
+card p1 library "Stand-in Bear" as @c1
+card p1 library "Stand-in Plain" as @n2
+card p1 library "Stand-in Elf" as @c2
+card p1 library "Stand-in Bolt" as @n3
+card p1 library "Filler Card" x 8
+card p2 battlefield "Stand-in Plain" as @p1
+card p2 battlefield "Stand-in Plain" as @p2
+card p2 hand "Stand-in Disench" as @dis
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[expect]
+count p1 stack 0
+
+[actions]
+p2 pass-to p1 begin-combat
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 activate @p1
+p2 activate @p2
+p2 cast @dis target @ench
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @ench graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @c1
+offered choose @c2
+not-offered choose @n1
+not-offered choose @n2
+not-offered choose @n3
+offered choose done
+
+[actions]
+p1 choose @c1
+
+[expect]
+zone @c1 battlefield
+zone @c2 library
+zone @n1 library

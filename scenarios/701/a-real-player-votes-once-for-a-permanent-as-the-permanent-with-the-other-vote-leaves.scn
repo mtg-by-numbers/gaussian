@@ -1,0 +1,41 @@
+# The same in a vote for permanents: p2's one vote is for a creature, and p3 is next.
+scenario a-real-player-votes-once-for-a-permanent-as-the-permanent-with-the-other-vote-leaves
+cites 701.38d
+source cr-rule 701.38d
+seats 4
+format commander
+tag oracle multiplayer vote static leave
+def "Harsh Verdict" oracle acf4d685-a718-42f7-9a7a-dee069ae8db2
+def "Plain Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Loud Envoy" oracle 8877b896-8458-4828-9ff6-9e0ecc180cf7
+
+[setup]
+card p1 hand "Harsh Verdict" as @s
+card p2 battlefield "Plain Ox" as @x
+card p3 battlefield "Plain Ox" as @y
+card p4 battlefield "Loud Envoy" as @m controller p2
+mana p1 {1}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @x
+p4 concede
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @y
+
+[expect]
+decision p3 choose

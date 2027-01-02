@@ -490,7 +490,6 @@ _JUDGE_LOWER_PATS = (
     "gx_front::lower::proto::",
     "gx_front::lower::static_ab::",
     "gx_front::lower::replace::",
-    "gx_front::lower::lowered",
 )
 _VERDICTS_PATS = (
     "gx_front::lower::verdicts",

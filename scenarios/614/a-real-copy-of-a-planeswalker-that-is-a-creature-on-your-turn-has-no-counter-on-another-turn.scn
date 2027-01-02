@@ -1,0 +1,28 @@
+# On another player's turn it enters as a copy of a planeswalker that is a creature during its controller's turn. It is no
+# creature as it enters, so its own text adds no +1/+1 counter; the loyalty counters do not change (CR 614.12, 707.5).
+scenario a-real-copy-of-a-planeswalker-that-is-a-creature-on-your-turn-has-no-counter-on-another-turn
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag copy entry counters oracle multiplayer
+def "Spark" oracle 8dcb35e5-ae44-455f-86e3-4a77d496ff34
+def "Walker" oracle 813c19f5-3580-488d-9eee-c7a563def532
+
+[setup]
+card p1 hand "Spark" as @e
+card p1 battlefield "Walker" as @w counter loyalty 4
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p1 op MOVE @e battlefield
+p1 choose @w
+
+[expect]
+counter @e +1/+1 0
+counter @e loyalty 5

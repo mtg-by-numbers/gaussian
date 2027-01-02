@@ -67,6 +67,14 @@ debug = "line-tables-only"
 lto = "fat"
 codegen-units = 1
 
+# The program the daily instruction counts are taken on (tools/bench/run.py PROFILE): `release` with thin
+# link-time optimisation over 16 units, which builds in a quarter of the time. Shipped programs stay on
+# `release`. It changes nothing else, so debug assertions and the engine points are off here as there.
+[profile.measured]
+inherits = "release"
+lto = "thin"
+codegen-units = 16
+
 # Everyday tool builds that only need a binary that runs (repro, heap, policy_cost,
 # gameprof, search_sim, xengine runs, coverage): no LTO, 16 units, incremental.
 # Not for published numbers or the bench gate, which stay on `release`.

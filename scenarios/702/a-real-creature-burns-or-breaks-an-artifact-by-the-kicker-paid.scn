@@ -1,0 +1,48 @@
+# p1's real card (Oracle id 8d4d6806-cb01-49e3-91cc-fb0e7f7a8684) has two kickers. Cast with the
+# first alone, it deals 2 damage to p2 and destroys nothing; with the second alone it destroys an
+# artifact and p2 takes no more.
+scenario a-real-creature-burns-or-breaks-an-artifact-by-the-kicker-paid
+cites 702.33f 603.4
+source cr-rule 702.33f
+seats 2
+format duel
+tag cast kicker trigger flow oracle
+def "Card A" oracle 8d4d6806-cb01-49e3-91cc-fb0e7f7a8684
+def "Card B" oracle 841b1010-a7d3-415e-b76d-7b50fea909cb
+
+[setup]
+card p1 hand "Card A" as @first
+card p1 hand "Card A" as @second
+card p2 battlefield "Card B" as @golem
+mana p1 {C}{C}{G}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first kick 1
+p1 pass
+p2 pass
+p1 choose target p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 18
+zone @golem battlefield
+
+[actions]
+p1 op ADD_MANA p1 140544
+p1 op ADD_MANA p1 74752
+p1 op ADD_MANA p1 73728
+p1 cast @second kick 1
+p1 pass
+p2 pass
+p1 choose target @golem
+p1 pass
+p2 pass
+
+[expect]
+life p2 18
+zone @golem graveyard

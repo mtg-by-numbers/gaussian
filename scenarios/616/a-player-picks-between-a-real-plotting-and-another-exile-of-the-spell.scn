@@ -1,0 +1,62 @@
+# As the spell resolves two effects would exile it in place of the graveyard. Its controller picks the other one: it is exiled and not plotted (CR 616.1, 614.6).
+scenario a-player-picks-between-a-real-plotting-and-another-exile-of-the-spell
+cites 616.1
+source cr-rule 616.1
+seats 4
+format commander
+tag faces oracle
+def "Slick Shot" oracle 0757c5a7-e51b-4c39-bb4d-b32657c10cb4
+def "Two Colour Spark" oracle 800c258a-cfc4-4a54-a667-065ea8dea69e
+def "Void Rest" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+
+[setup]
+card p1 battlefield "Slick Shot" as @s
+card p2 battlefield "Void Rest" as @v
+card p1 hand "Two Colour Spark" as @h
+mana p1 {R}{W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h target p2
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @v
+
+[expect]
+zone @h exile
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+not-castable-as @h plotted

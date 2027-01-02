@@ -1,0 +1,53 @@
+# Card A (Oracle id ad7b9db0) scries for the greatest mana value among the permanents of its
+# controller, four (Oracle id 342199e0), and then draws three. The land and the artifact have mana
+# value 0.
+scenario a-real-spell-scries-the-greatest-mana-value-of-its-controllers-permanents
+cites 701.22a
+source cr-rule 701.22a
+seats 4
+format commander
+tag library oracle multiplayer scry
+def "Stand-in Insight" oracle ad7b9db0-e061-4360-9b81-0408d18d971d
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Thopter" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+
+[setup]
+autopay
+mana p1 {U}{U}{3}
+card p1 hand "Stand-in Insight" as @x
+card p1 battlefield "Stand-in Giant" as @g
+card p1 battlefield "Stand-in Thopter" as @t
+card p1 library "Filler Card" as @k0
+card p1 library "Filler Card" as @k1
+card p1 library "Filler Card" as @k2
+card p1 library "Filler Card" as @k3
+card p1 library "Filler Card" as @k4
+card p1 library "Filler Card" as @k5
+card p1 library "Filler Card" as @k6
+card p1 library "Filler Card" as @k7
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @k0
+p1 choose @k1
+p1 choose @k2
+p1 choose @k3
+p1 choose @k0
+p1 choose @k1
+p1 choose @k2
+
+[expect]
+zone @k4 hand
+zone @k5 hand
+zone @k6 hand
+library p1 @k7
+decision p1 priority

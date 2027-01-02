@@ -17,13 +17,15 @@
 //! - `value` is `turn_plan.turn_no as u16`, so even a direct `TurnBegin`
 //!   immediately stops matching prior-turn rows.
 
-use gx_prog::spell::leg;
+use gx_prog::player_rule::loyalty;
+use gx_prog::spell::{self, leg};
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d08_triggers::Delayed;
+use gx_view::derive::Buffer;
 use gx_view::sba_cand::{counter, counters_in};
 
 use super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
@@ -33,7 +35,7 @@ use crate::marks::link::{
 };
 use gx_prog::spell_legs::{MAX_PER_COUNT, MAX_PER_TURN_N};
 
-mod tally;
+pub(in crate::control::activate) mod tally;
 
 /// Bit 15 of `LinkedAbilityRecord.link`: marks a per-turn activation record,
 /// disjoint from card `LINK` ops (`0..=255`); from the engine mark registry
@@ -54,12 +56,15 @@ pub use crate::marks::link::ACT_LIMIT_BIT;
 /// that convoked a spell, carried onto its permanent) are one more per spell
 /// of a convoke deck and every link walk pays for each, so they go with their
 /// owner too; a delayed trigger that names the object may still read them.
-/// The tap-pay rows (`TAP_PAID`) are read only while the spell is paid for, the
+/// The tap-pay rows (`TAP_PAID`) are read only while the spell or ability is paid for, the
 /// paid-object rows (`PAID_OBJECT`) only while their owner is on the stack, the rows of a token
 /// that is gone (`GONE_*`) only while something names it (`act::gone_token::waits`), and
 /// the later-text rows (`LATER_*`) only while it resolves, which no turn outlasts. The counters
-/// a spell was given to enter with (`ENTERS_WITH_*`) are read once, as it enters.
-pub const OBJECT_MARKS: [u16; 34] = [
+/// a spell was given to enter with (`ENTERS_WITH_*`) are read once, as it enters. The secret answers
+/// (`SECRET_CHOICE`) are freed as their object's routine ends; here only those of one that never came to its end.
+pub const OBJECT_MARKS: [u16; 47] = [
+    crate::marks::link::LINK_ORIGIN,
+    crate::marks::link::SPELL_UNCOUNTERABLE,
     crate::marks::link::MODES_GAME,
     crate::marks::link::ACT_ONCE,
     crate::marks::link::ACT_ONCE_GRANT,
@@ -67,11 +72,13 @@ pub const OBJECT_MARKS: [u16; 34] = [
     crate::marks::link::SPENT_BR,
     crate::marks::link::SPENT_GC,
     crate::marks::link::SPENT_SNOW,
+    crate::marks::link::MANA_FROM,
+    crate::marks::link::PRODUCED,
     crate::marks::link::MANA_WHEN_SPENT,
     crate::marks::link::MADNESS,
     crate::marks::link::GIVEN_SUSPEND,
     crate::marks::link::REPL_REFLEX,
-    crate::marks::link::SUSPEND_HASTE,
+    crate::marks::link::COPIED_WHEN,
     crate::marks::link::ALT_HASTE,
     crate::marks::link::MANA_RIDER,
     crate::marks::link::PREPARED_COPY,
@@ -80,6 +87,7 @@ pub const OBJECT_MARKS: [u16; 34] = [
     crate::marks::link::PAID_OBJECT,
     crate::marks::link::GONE_CARD,
     crate::marks::link::GONE_LOOKS,
+    crate::marks::link::PILE_FIRST,
     crate::marks::link::LATER_TEXT,
     crate::marks::link::LATER_SEAT,
     crate::marks::link::LATER_OBJECT.0,
@@ -93,7 +101,15 @@ pub const OBJECT_MARKS: [u16; 34] = [
     crate::marks::link::ENTERS_WITH_PLUS,
     crate::marks::link::ENTERS_WITH_LOYALTY,
     crate::marks::link::ENTERS_WITH_CHARGE,
+    crate::marks::link::ENTERS_WITH_FINALITY,
+    crate::marks::link::ENTERS_WITH_UNDER,
+    crate::marks::link::ENTERS_TAPPED,
     crate::marks::link::ENTERED_KEYWORD,
+    crate::marks::link::LAST_ATTACKS,
+    crate::marks::link::HAS_DEALT,
+    crate::marks::link::CREATED_WITH,
+    crate::marks::link::SECRET_CHOICE,
+    crate::marks::link::TRIG_ONCE_EVER,
 ];
 
 /// Link id shared by all loyalty abilities of one permanent (CR 606.3); from
@@ -171,16 +187,74 @@ pub(super) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     ab: &Ability<'_>,
     remove: u32,
 ) -> bool {
-    let g = &mut *cx.g;
-    super::super::targets::sorcery_now(g, seat)
+    let timely = super::super::targets::sorcery_now(cx.g, seat) || any_time(cx, (seat, slot), ab);
+    timely
         // Engine points `loyalty-limit-plus-only` and, for CR 306.5d,
         // `loyalty-listing-ignores-used` (wrong: the listing offers a second
         // loyalty ability of a turn; payment still refuses).
-        && (!used(g, slot, LOYALTY_LINK)
+        && (!spent_now(cx, (seat, slot))
             || (remove > 0 && gx_state::mutant::on("loyalty-limit-plus-only"))
             || gx_state::mutant::on("loyalty-listing-ignores-used"))
-        && (remove == 0 || counters(g, slot) >= remove)
+        && (remove == 0 || counters(cx.g, slot) >= remove)
         && !ab.costs.iter().any(|l| cant(cx, (slot, seat), l.kind, l.n))
+}
+
+/// Whether `ab` of `slot` is a loyalty ability that a rule lets `seat` activate any time they could cast an
+/// instant (CR 606.3). Asked once sorcery timing has said no; one flag in a program without such a rule.
+#[inline]
+pub(in crate::control::activate) fn any_time<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16),
+    ab: &Ability<'_>,
+) -> bool {
+    let of_loyalty = |l: &spell::Leg| l.part().does == gx_prog::part::Does::Loyalty;
+    let prog = cx.env.derive.prog;
+    if !prog.has_loyalty_grants() {
+        return false;
+    }
+    // Engine point (CR 702.6a): wrong, the freedom of equip abilities is that of every sorcery-speed one.
+    if prog.ability_sort(ab.effect.routine) == spell::ability_sort::EQUIP
+        || gx_state::mutant::on("equip-freedom-is-of-every-ability")
+    {
+        // Engine point (CR 702.6a): wrong, no rule lifts the timing.
+        return may(cx, at, loyalty::EQUIP_ANY_TIME)
+            && !gx_state::mutant::on("equip-any-time-unread");
+    }
+    ab.costs.iter().any(of_loyalty)
+        && may(cx, at, loyalty::ANY_TIME)
+        // Engine point (CR 606.3): wrong, no rule lifts the timing.
+        && !gx_state::mutant::on("loyalty-any-time-unread")
+}
+
+/// Whether a rule gives `seat` the freedom `what` with the loyalty abilities of `slot`
+/// ([`player_rules::loyalty_may`](super::super::super::player_rules::loyalty_may)).
+fn may<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16),
+    what: u8,
+) -> bool {
+    let (prog, v) = (cx.env.derive.prog, cx.d.view());
+    super::super::super::player_rules::loyalty_may(prog, cx.g, &v, at, what)
+}
+
+/// Whether `slot` has had all the loyalty activations of this turn `seat` may give it (CR 606.3): one,
+/// or two by a rule. The first is [`LOYALTY_LINK`], a second one counts in the [`tally`].
+fn spent_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16),
+) -> bool {
+    used(cx.g, at.1, LOYALTY_LINK)
+        // Engine point (CR 606.3): wrong, twice is no limit.
+        && (tally::uses(cx.g, at.1, LOYALTY_LINK, 0) > 0
+            && !gx_state::mutant::on("loyalty-twice-is-no-limit")
+            || !may(cx, at, loyalty::TWICE)
+                // Engine point (CR 606.3): wrong, a second use needs no rule.
+                && !gx_state::mutant::on("second-loyalty-use-needs-no-rule"))
 }
 
 /// Whether leg kind `k` is a loyalty cost of `seat` whose `n` counters can't be put on, or
@@ -220,9 +294,7 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // An "only once" or per-grant mark is one row for each ability/grant (the
     // value is its routine or grant key), so a second ability's use leaves the
     // first one's spent (CR 602.5b, 602.5c, 702.177).
-    let ev = if link == ACT_ONCE
-        || link == ACT_ONCE_GRANT
-        || link == ACT_ONCE_TURN_GRANT
+    let ev = if link == ACT_ONCE_TURN_GRANT
         || (ACT_COUNT..ACT_COUNT + MAX_PER_TURN_N).contains(&link)
         || (ACT_COUNT_GRANT..ACT_COUNT_GRANT + MAX_PER_TURN_N).contains(&link)
     {
@@ -245,14 +317,24 @@ pub(super) fn pay_loyalty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     next: u8,
 ) -> Result<Paid, StepError> {
     let live = gx_state::store::resolve(cx.g.regions().slots, src).is_some();
-    if !live || used(cx.g, src.slot, LOYALTY_LINK) {
+    let seat = cx.read(usize::from(f.at) + super::SEAT, 1) as u8;
+    if !live || spent_now(cx, (seat, src.slot)) {
         return Ok(Paid::Fail);
     }
     if !add && n > 0 && counters(cx.g, src.slot) < u32::from(n) {
         return Ok(Paid::Fail);
     }
-    cx.set(f.at as usize + PART, 1, u64::from(next))?;
-    mark(cx, src, LOYALTY_LINK, None)?;
+    if used(cx.g, src.slot, LOYALTY_LINK) {
+        if matches!(
+            tally::pay(cx, f, src, (LOYALTY_LINK, 0, false), next)?,
+            Paid::Fail
+        ) {
+            return Ok(Paid::Fail);
+        }
+    } else {
+        cx.set(f.at as usize + PART, 1, u64::from(next))?;
+        mark(cx, src, LOYALTY_LINK, None)?;
+    }
     if n > 0 {
         let kind = if add {
             K::AddCounters
@@ -321,15 +403,15 @@ fn pay_once<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(Paid::On(Flow::Continue))
 }
 
-/// Whether `slot`'s object has activated the ability `routine` once already,
-/// "activate only once" (CR 602.5b): a live [`ACT_ONCE`] row on that object
+/// How often `slot`'s object has activated the ability `routine`,
+/// "activate only once" (CR 602.5b): the live [`ACT_ONCE`] rows on that object
 /// (its `ObjRef` names the incarnation, so a new object has none, CR 400.7), or,
-/// for an ability an effect granted (`grant` not 0), the [`ACT_ONCE_GRANT`] row of
+/// for an ability an effect granted (`grant` not 0), the [`ACT_ONCE_GRANT`] rows of
 /// that grant (CR 602.5c).
-pub(super) fn spent<G: GameStore>(g: &mut G, slot: u16, routine: u16, grant: u16) -> bool {
+pub(super) fn uses_ever<G: GameStore>(g: &mut G, slot: u16, routine: u16, grant: u16) -> u16 {
     let r = g.regions();
     let Some(s) = r.slots.get(usize::from(slot)) else {
-        return false;
+        return 0;
     };
     let owner = ObjRef {
         slot,
@@ -338,29 +420,94 @@ pub(super) fn spent<G: GameStore>(g: &mut G, slot: u16, routine: u16, grant: u16
     .to_u32();
     // Wrong engine (CR 602.5b): the mark is never found, so the limit is void.
     if gx_state::mutant::on("once-ever-mark-ignored") {
-        return false;
+        return 0;
     }
     crate::marks::used_rows(r.links_free, r.links.len())
         .filter_map(|i| r.links.get(i))
-        .any(|rec| {
+        .filter(|rec| {
             rec.owner == owner
                 && match grant {
                     0 => rec.link == ACT_ONCE && rec.value == routine,
                     _ => rec.link == ACT_ONCE_GRANT && rec.value == grant,
                 }
         })
+        .count() as u16
 }
 
-/// How many times the ability `routine` of `slot`'s object was activated this
-/// turn, "activate no more than N times each turn" (CR 602.5b): the live
-/// [`ACT_COUNT`] ids `0..=7` with that routine as value (for mana-ability
-/// readers, which always keep `grant == 0`).
-pub(in crate::control::activate) fn uses_this_turn<G: GameStore>(
-    g: &mut G,
-    slot: u16,
+/// Whether an "activate only once" ability of the sort `sort` has more uses where a rule gives them: a power-up
+/// (CR 702.193a) or an exhaust ability (CR 702.177a).
+fn has_more(sort: u8) -> bool {
+    matches!(
+        sort,
+        spell::ability_sort::POWER_UP | spell::ability_sort::EXHAUST
+    )
+}
+
+/// How many more uses than one the rules give `seat` of the "activate only once" ability `routine` of `slot`: only
+/// some sorts of ability have any ([`has_more`]).
+#[cold]
+#[inline(never)]
+fn uses_more<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16),
     routine: u16,
 ) -> u16 {
-    uses_this_turn_for(g, slot, routine, 0)
+    use super::super::super::player_rules::loyalty_times;
+    let (prog, v) = (cx.env.derive.prog, cx.d.view());
+    let sort = prog.ability_sort(routine);
+    if sort == spell::ability_sort::EXHAUST {
+        // CR 702.177a, 101.1: as though none of its uses were. Engine point: wrong, no rule says so.
+        let unused = loyalty_times(prog, cx.g, &v, at, loyalty::EXHAUST_UNUSED) > 0
+            && !gx_state::mutant::on("exhaust-unused-unread");
+        return if unused { u16::MAX } else { 0 };
+    }
+    // Engine point (CR 702.193a): wrong, no rule gives another use.
+    if !has_more(sort) || gx_state::mutant::on("power-up-again-unread") {
+        return 0;
+    }
+    let more = loyalty_times(prog, cx.g, &v, at, loyalty::POWER_UP_AGAIN);
+    // Engine point (CR 702.193a): wrong, however many rules there are, they give one use.
+    if gx_state::mutant::on("power-up-again-only-once") {
+        return more.min(1);
+    }
+    more
+}
+
+/// How many times the ability `ab` of `slot`'s object was activated this turn, "activate no more than N times each turn"
+/// (CR 602.5b): each one that an effect gave has a count of its own (CR 602.5c).
+pub(in crate::control::activate) fn uses_this_turn<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    ab: &gx_prog::spell::Ability<'_>,
+) -> u16 {
+    let grant = super::grant_key(cx, slot, ab);
+    uses_this_turn_for(cx.g, slot, ab.effect.routine, grant)
+}
+
+/// The name of the limit `l` of the ability `ab` of the permanent in `slot`, for a search that counts its uses: what the
+/// engine marks a use with, which is the key of one that an effect gave (CR 602.5b, 602.5c).
+pub(in crate::control::activate) fn limit_name<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    ab: &gx_prog::spell::Ability<'_>,
+    l: &gx_prog::spell::Leg,
+) -> u32 {
+    let routine = ab.effect.routine;
+    match super::grant_key(cx, slot, ab) {
+        0 if l.kind == gx_prog::spell_legs::MAX_PER_TURN => 1 << 16 | u32::from(routine),
+        0 => 1 << 16 | u32::from(super::once_per_turn_key(l.n, routine)),
+        key => 1 << 16 | 1 << 18 | u32::from(key),
+    }
 }
 
 /// [`uses_this_turn`] for a printed ability (`grant == 0`, [`ACT_COUNT`]) or
@@ -396,15 +543,15 @@ fn uses_this_turn_for<G: GameStore>(g: &mut G, slot: u16, routine: u16, grant: u
 }
 
 /// Whether the use limit leg `l` (`ONCE_PER_TURN`, `ONCE_EVER` or
-/// `MAX_PER_TURN`) of `ab` at place `at` is spent for the object in `slot`
+/// `MAX_PER_TURN`) of `ab` is spent for the object in `slot`
 /// (CR 602.5b, 602.5c): the ability is not offered.
 pub(super) fn limit_spent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot): (u8, u16),
-    (ab, l, at): (&gx_prog::spell::Ability<'_>, &gx_prog::spell::Leg, u8),
+    (ab, l): (&gx_prog::spell::Ability<'_>, &gx_prog::spell::Leg),
 ) -> bool {
     let routine = ab.effect.routine;
-    let grant = super::limit_grant_key(cx, slot, ab, at);
+    let grant = super::grant_key(cx, slot, ab);
     match l.kind {
         gx_prog::spell::leg::ONCE_PER_TURN => match grant {
             0 => used(
@@ -423,8 +570,16 @@ pub(super) fn limit_spent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
             };
             uses >= super::requires::max_uses(cx, seat, slot, l)
         }
-        _ => spent(cx.g, slot, super::once_ever_key(l.n, routine), grant),
+        _ => {
+            let used = uses_ever(cx.g, slot, super::once_ever_key(l.n, routine), grant);
+            used > 0 && used > uses_more(cx, (seat, slot), routine)
+        }
     }
+}
+
+/// Whether the leg `l` only counts the uses of its ability ([`gx_prog::spell_legs::COUNT_ONLY`]).
+pub(super) fn counted(l: &gx_prog::spell::Leg) -> bool {
+    l.kind == gx_prog::spell_legs::MAX_PER_TURN && l.n & gx_prog::spell_legs::COUNT_ONLY != 0
 }
 
 /// Pays the use limit leg `l` of `ab` on `src`: writes its mark (CR 602.5b,
@@ -438,6 +593,12 @@ pub(super) fn pay_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 ) -> Result<Paid, StepError> {
     let routine = ab.effect.routine;
     let grant = cx.read(f.at as usize + super::GRANT_KEY, 2) as u16;
+    // Engine point (CR 602.2, 113.2c): wrong, two equal abilities an object was given have one count.
+    let grant = if counted(l) && gx_state::mutant::on("given-abilities-share-a-count") {
+        0
+    } else {
+        grant
+    };
     match l.kind {
         gx_prog::spell::leg::ONCE_PER_TURN => {
             let key = super::once_per_turn_key(l.n, routine);
@@ -448,7 +609,10 @@ pub(super) fn pay_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         }
         _ => {
             let key = super::once_ever_key(l.n, routine);
-            pay_once_ever(cx, f, src, (key, grant), next)
+            // CR 602.5b, 702.177b: how often it may be activated was read as it was begun.
+            let prog = cx.env.derive.prog;
+            let again = prog.has_loyalty_grants() && has_more(prog.ability_sort(routine));
+            pay_once_ever(cx, f, src, (key, grant, again), next)
         }
     }
 }
@@ -466,7 +630,8 @@ fn pay_max_per_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 ) -> Result<Paid, StepError> {
     // CR 602.5b: a count was read as the ability was begun.
     if n & MAX_PER_COUNT != 0 {
-        return tally::pay(cx, f, src, (routine, grant), next);
+        let only = n & gx_prog::spell_legs::COUNT_ONLY != 0;
+        return tally::pay(cx, f, src, (routine, grant, only), next);
     }
     let live = gx_state::store::resolve(cx.g.regions().slots, src).is_some();
     let uses = if live {
@@ -489,12 +654,13 @@ fn pay_max_per_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 }
 
 /// Pays an "activate only once" restriction leg on `src` (CR 602.5b): writes
-/// the object-lifetime mark for the ability `routine`, or for its grant.
+/// the object-lifetime mark for the ability `routine`, or for its grant. An ability that rules
+/// let be used `again` was asked about before, and each use has a mark of its own.
 fn pay_once_ever<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     src: ObjRef,
-    (routine, grant): (u16, u16),
+    (routine, grant, again): (u16, u16, bool),
     next: u8,
 ) -> Result<Paid, StepError> {
     let live = gx_state::store::resolve(cx.g.regions().slots, src).is_some();
@@ -506,17 +672,31 @@ fn pay_once_ever<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if !live && gx_state::mutant::on("once-ever-gone-source-fails") {
         return Ok(Paid::Fail);
     }
-    if live && spent(cx.g, src.slot, routine, grant) {
+    let used = if live {
+        uses_ever(cx.g, src.slot, routine, grant)
+    } else {
+        0
+    };
+    if used > 0 && !again {
         return Ok(Paid::Fail);
     }
     cx.set(f.at as usize + PART, 1, u64::from(next))?;
     if !live {
         return Ok(Paid::On(Flow::Continue));
     }
-    match grant {
-        0 => mark(cx, src, ACT_ONCE, Some(routine))?,
-        g => mark(cx, src, ACT_ONCE_GRANT, Some(g))?,
-    }
+    let (link, value) = match grant {
+        0 => (ACT_ONCE, routine),
+        g => (ACT_ONCE_GRANT, g),
+    };
+    let ev = Event::new(K::LinkSet, cx.batch()?)
+        .with_a(src.to_u32())
+        .with_b(u32::from(link) | (u32::from(value) << 16))
+        .with_cause(if used > 0 {
+            gx_state::event::emit::LINK_APPEND
+        } else {
+            gx_state::event::emit::LINK_BY_VALUE
+        });
+    cx.emit_with(&ev, &[])?;
     Ok(Paid::On(Flow::Continue))
 }
 
@@ -552,8 +732,8 @@ pub fn clear_turn_marks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 /// gone object: the trigger made by that spell asks what was spent on it, on
 /// a later turn (CR 603.7c, 608.2h). Other marks never wait on a trigger.
 fn delayed_reads(delayed: &[Delayed], free: &[u32], rec: &LinkedAbilityRecord) -> bool {
-    use crate::marks::link::{CONVOKED, SPENT_SNOW, SPENT_WU};
-    ((SPENT_WU..=SPENT_SNOW).contains(&rec.link) || rec.link == CONVOKED)
+    use crate::marks::link::CONVOKED;
+    (crate::mana::spent::is_mark(rec.link) || rec.link == CONVOKED)
         && crate::marks::used_rows(free, delayed.len()).any(|i| {
             delayed
                 .get(i)
@@ -600,6 +780,10 @@ fn clear_turn_marks_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
                                     == u16::from(gx_prog::player_rule::kind::CAST_FROM_GRAVE)
                                 && gx_state::mutant::on("turn-grave-cast-survives-turn")))
                             || (rec.link >= ACT_LIMIT_BIT && rec.value != turn)
+                            // CR 701.9a: a card discarded into exile was discarded that turn, and
+                            // no later one asks (`act::tally::arrived`).
+                            || (rec.link == crate::marks::link::MADNESS
+                                && !gx_state::mutant::on("madness-discard-outlives-its-turn"))
                             // Engine point `exhaust-mark-swept-each-turn` (CR
                             // 702.177a): wrong, a spent "only once" mark is
                             // freed when the next turn begins.

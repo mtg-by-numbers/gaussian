@@ -1,0 +1,55 @@
+# Ruling 2025-11-17: when a real creature spell (Oracle id 4a220e0c-e463-4264-9a96-658cf842b82e) is
+# countered, the card exiled to pay for it stays in exile. The card came from the hand, and every
+# player sees it.
+scenario a-real-knight-that-is-countered-leaves-the-beheld-card-in-exile
+cites 701.4a 607.2q
+source cr-rule 701.4a
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Evidence Stand-in" oracle 4a220e0c-e463-4264-9a96-658cf842b82e
+def "Plain Denial" oracle cc187110-1148-4090-bbb8-e205694a39f5
+
+[setup]
+card p1 hand "Evidence Stand-in" as @spell
+card p1 hand "Evidence Stand-in" as @card
+card p1 battlefield "Evidence Stand-in" as @field
+card p2 hand "Plain Denial" as @no
+mana p1 {W}{W}{W}{W}
+mana p2 {U}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered choose @card
+offered choose @field
+not-offered choose @spell
+
+[actions]
+p1 choose @card
+
+[expect]
+zone @card exile
+known @card p2
+
+[actions]
+p1 pass
+p2 cast @no target @spell
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @spell graveyard
+zone @card exile
+count p1 stack 0
+decision p1 priority

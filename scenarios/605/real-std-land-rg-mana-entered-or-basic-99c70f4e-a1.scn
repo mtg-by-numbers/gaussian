@@ -1,0 +1,99 @@
+# Four seats. CR 605.3b, 117.1d: a real land (Oracle id
+# 99c70f4e-de8a-426d-99aa-17b2f87625ba) taps for {C} unconditionally and taps
+# for {R} or {G} only if it entered this turn or its controller controls a
+# basic land. Starting on the battlefield with no basic land, only {C} is
+# offered on the old copy; playing a fresh copy this turn unlocks {R}/{G} on
+# the fresh copy alone (tapping for {R} without using the stack to cast a {R}
+# spell); playing a basic land on the next turn unlocks {G} on the old copy.
+scenario real-std-land-rg-mana-entered-or-basic-99c70f4e-a1
+cites 605.3b 117.1d
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle standard multiplayer land mana-ability conditional
+def "Stand-in Verge" oracle 99c70f4e-de8a-426d-99aa-17b2f87625ba
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+
+[setup]
+card p1 battlefield "Stand-in Verge" as @old_l
+card p1 hand "Stand-in Verge" as @new_l
+card p1 hand "Stand-in Wood" as @basic
+card p1 hand "Stand-in Bolt" as @bolt
+card p1 hand "Stand-in Elf" as @elf
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @old_l 0
+not-offered activate @old_l 1
+not-offered activate @old_l 2
+not-castable @bolt
+
+[actions]
+p1 play @new_l
+
+[expect]
+offered activate @new_l 1
+offered activate @new_l 2
+not-offered activate @old_l 1
+castable @bolt
+
+[actions]
+p1 activate @new_l ability 1
+
+[expect]
+tapped @new_l
+count p1 stack 0
+pool p1 1
+
+[actions]
+p1 cast @bolt target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+not-offered activate @old_l 2
+not-offered activate @new_l 2
+
+[actions]
+p1 play @basic
+
+[expect]
+offered activate @old_l 2
+offered activate @new_l 2
+
+[actions]
+p1 activate @old_l ability 2
+
+[expect]
+tapped @old_l
+pool p1 1
+castable @elf
+
+[actions]
+p1 cast @elf
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @elf battlefield
+pool p1 0

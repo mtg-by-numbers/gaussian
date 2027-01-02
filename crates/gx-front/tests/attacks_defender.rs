@@ -59,13 +59,6 @@ fn refusal(ability_json: &Value) -> String {
     ability::ability(ability_json).expect_err("refused")
 }
 
-#[test]
-fn the_family_registers_its_kind_and_version() {
-    for k in ["EventSpec::Attack", "EventSpec::AttackUnblocked"] {
-        assert!(gx_front::lower::LOWERED.contains(&k), "{k}");
-    }
-}
-
 /// CR 508.3a: "whenever a creature attacks you".
 #[test]
 fn attacks_you_lowers_to_the_attackers_filter() {
@@ -183,18 +176,32 @@ fn an_attack_on_an_opponent_tests_whom_it_attacks() {
     }
 }
 
-/// Any player's creature may attack you, so "a player" is not "an opponent" (CR 802.2).
+/// Any player's creature may attack you, so "a player" is not "an opponent" (CR 802.2): it is you or one.
 #[test]
 fn another_defender_set_refuses() {
+    let (event, _) = triggered(&attacked(r#"{"Players":{"kind":"All"}}"#, &lose_life(YOU)));
+    assert_eq!(event, TriggerEvent::Attacks(any_player()));
     for defenders in [
-        r#"{"Players":{"kind":"All"}}"#,
         r#"{"PlayersAndPlaneswalkers":{"kind":"All"}}"#,
-        r#""Any""#,
         r#"{"Objects":{"kind":"Any"}}"#,
     ] {
         let v = attacked(defenders, &lose_life(YOU));
         assert_eq!(refusal(&v), "shape:attack defenders", "{defenders}");
     }
+    // CR 508.3a: whomever it attacks, a creature attacking is heard.
+    let (event, _) = triggered(&attacked(r#""Any""#, &lose_life(YOU)));
+    assert_eq!(event, TriggerEvent::Attacks(Filter::Type(CardType::Creature)));
+}
+
+/// A creature that attacks a player, whoever that is.
+fn any_player() -> Filter {
+    Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::AnyOf(vec![
+            Filter::AttackingPlayer(Relation::You),
+            Filter::AttackingPlayer(Relation::Opponent),
+        ]),
+    ])
 }
 
 /// An unread key on the event refuses rather than being dropped.
@@ -216,7 +223,7 @@ fn an_unread_event_key_refuses() {
 
 /// CR 508.3a, 508.3b, 603.2c: whole-batch and single-defender ("you") attack
 /// batches lower to `Batch(AttacksDefender)`, counted `by: null` batches lower
-/// to `AttacksWith`, and multi-defender or counted defender batches refuse.
+/// to `AttacksWith`, and counted defender batches to `AttacksEachDefender`.
 #[test]
 fn batch_around_attacks_defender_lowers_whole_and_single_defender() {
     let mk = |per: &str, count: &str, by: &str, def: &str| {
@@ -251,7 +258,16 @@ fn batch_around_attacks_defender_lowers_whole_and_single_defender() {
             min: 1,
         }
     );
-    assert_eq!(refusal(&mk("Defender", two, "null", &you_def)), "BatchPer::Defender");
+    // CR 508.3b, 603.2c: two or more that attack one defender, here you.
+    assert_eq!(
+        triggered(&mk("Defender", two, "null", &you_def)).0,
+        TriggerEvent::AttacksEachDefender {
+            attackers: Filter::Type(CardType::Creature),
+            min: 2,
+            players: PlayerSet::One(PlayerRef::You),
+            walkers: false,
+        }
+    );
 }
 
 /// An attack trigger may carry a target (CR 603.1): the target list is
@@ -320,8 +336,8 @@ fn an_any_of_a_plain_attack_and_a_defender_refuses() {
 
 /// CR 508.3a, 508.1b, 506.2, 603.2: an attack by the source at a player who
 /// controls at least N of a filter lowers to `Attacks(Source)` plus a
-/// declaration-time `Cond::DefenderCount`; a `by`, a second attacker, or a
-/// planeswalker defender set still refuses.
+/// declaration-time `Cond::DefenderCount`, and one by any creature to an attack on a
+/// player with the same condition; a `by` or a planeswalker defender set still refuses.
 #[test]
 fn defender_count_attack_lowers_and_rejects_other_shapes() {
     let matching = r#"{"args":{"binding":0,"condition":{"args":{
@@ -364,10 +380,12 @@ fn defender_count_attack_lowers_and_rejects_other_shapes() {
             Cond::DefenderCount(want, Cmp::Ge, Num::Fixed(8))
         ))))
     );
-    // A `by`, a second/non-source attacker, or a planeswalker set still refuses.
+    // A `by` or a planeswalker set still refuses.
     assert_eq!(refusal(&mk(me, YOU, &players)), "shape:attack by");
     let any = r#"{"args":"Creature","kind":"CardType"}"#;
-    assert_eq!(refusal(&mk(any, "null", &players)), "shape:attack defenders");
+    let (event, effects) = triggered(&mk(any, "null", &players));
+    assert_eq!(event, TriggerEvent::Attacks(any_player()));
+    assert!(matches!(effects.first(), Some(Effect::Intervening(Cond::OnEvent(_)))), "{effects:?}");
     let walkers = format!(r#"{{"PlayersAndPlaneswalkers":{matching}}}"#);
     assert_eq!(refusal(&mk(me, "null", &walkers)), "PlayerSet::Matching");
 }

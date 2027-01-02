@@ -46,7 +46,7 @@ fn the_source_has_counters() {
     assert_eq!(
         cond,
         StaticCond::SourceMatches(Box::new(Filter::Counters {
-            kind: 0xff,
+            kind: gx_ir::effect::Counter::EachKind,
             cmp: Cmp::Ge,
             value: Value::Fixed(4),
         }))

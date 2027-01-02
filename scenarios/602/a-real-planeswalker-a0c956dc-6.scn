@@ -1,0 +1,52 @@
+# A real planeswalker (Oracle id a0c956dc), board 6 of 6, played on its own text and rulings.
+scenario a-real-planeswalker-a0c956dc-6
+cites 602.2b 608.1 603.3
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle a0c956dc-d7de-4f11-b76f-7537fbee1731
+def "Stand-in B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in C" oracle ec49dfcf-d16d-4621-af4b-4a6f09043221
+def "Stand-in D" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 battlefield "Card Under Test" as @s counter loyalty 6
+card p1 battlefield "Stand-in B" as @f0
+card p1 battlefield "Stand-in B" as @f1
+card p1 battlefield "Stand-in C" as @r
+card p1 battlefield "Stand-in D" as @g
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 main2
+priority p4
+
+[actions]
+p4 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 activate @s ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Bear
+
+[expect]
+power @r 5
+toughness @r 5
+has-keyword @r hexproof
+has-keyword @r vigilance
+power @g 3
+toughness @g 3
+zone @s graveyard
+decision p1 priority

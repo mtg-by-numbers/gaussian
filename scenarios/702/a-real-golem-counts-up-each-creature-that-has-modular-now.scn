@@ -1,0 +1,49 @@
+# "Each creature you control with modular" is each that has the ability as the counters are put (CR 702.43a, 613.1f):
+# one that lost its abilities has it not, a creature without the word is left out, and so is another player's.
+scenario a-real-golem-counts-up-each-creature-that-has-modular-now
+cites 702.43a
+source cr-rule 702.43a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Gear Keeper" oracle d57eb294-9707-4f93-82ad-b22d5f68c6c9
+def "Small Gear" oracle 48e3f6dd-68ab-420a-ad4d-fe7ee39486d3
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Bog Hex" oracle 74c4c1e2-c50d-4c8f-889a-0d5674dc6d67
+def "Tide Flat" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Gear Keeper" as @g counter +1/+1 1
+card p1 battlefield "Small Gear" as @mod
+card p1 battlefield "Small Gear" as @lost
+card p1 battlefield "Plain Cub" as @no
+card p2 battlefield "Small Gear" as @theirs
+card p2 hand "Bog Hex" as @hex
+autopay
+card p2 battlefield "Tide Flat" x 2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 cast @hex target @lost
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+now-counter @g +1/+1 2
+now-counter @mod +1/+1 1
+now-counter @lost +1/+1 0
+now-counter @no +1/+1 0
+now-counter @theirs +1/+1 0

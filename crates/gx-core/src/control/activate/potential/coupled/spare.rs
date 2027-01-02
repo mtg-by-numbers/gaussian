@@ -17,7 +17,7 @@ use gx_prog::spell::Ability;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
-use super::super::super::costs;
+use super::super::super::{costs, question::after};
 use super::super::{Ctx, GameStore, StepError, ability_of, free};
 use super::{pooled, shaped};
 
@@ -72,7 +72,9 @@ fn kind<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
         match ability_of(cx.g, &*cx.d, prog, slot, i) {
-            Some(ab) if ab.mana && costs::removes_self(&ab) && free(&ab) => return Ok(Some(1)),
+            Some(ab) if ab.mana && free(&ab) && after::uses_up(cx, slot, &ab) => {
+                return Ok(Some(1));
+            }
             Some(ab) if shaped(&ab) && costs::removes_self(&ab) => out = Some(0),
             Some(ab) if tapped && taps_for(&ab) => out = Some(0),
             _ => {}

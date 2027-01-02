@@ -1,0 +1,37 @@
+# The spell costs {1}{G}, and one creature alone makes green. The part of a mana ability that gives a creature up does not
+# offer it, also beside a creature that makes the others larger.
+scenario a-real-only-source-of-a-colour-is-not-given-up-for-mana-beside-a-lord
+cites 601.2g 118.3
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast cost mana oracle
+def "Card Spell" oracle b8f566ea-8283-4afa-9ac8-737e26419283
+def "Card Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Grey Land" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Card Green" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Card Dear" oracle 6abf433e-27da-4abb-b262-3af792a1db23
+def "Card Lord" oracle 21e9e1a9-5d6d-473e-adab-6a1e8e2b0ebd
+
+[setup]
+card p1 hand "Card Spell" as @s
+card p1 battlefield "Card Altar" as @a
+card p1 battlefield "Grey Land"
+card p1 battlefield "Card Green" as @g
+card p1 battlefield "Card Dear" as @m
+card p1 battlefield "Card Lord" as @l
+life p1 1
+card p1 library "Card Spell" x 5
+card p2 library "Card Spell" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 activate @a ability 0
+
+[expect]
+offered choose @m
+offered choose @l
+not-offered choose @g
+decision p1 choose

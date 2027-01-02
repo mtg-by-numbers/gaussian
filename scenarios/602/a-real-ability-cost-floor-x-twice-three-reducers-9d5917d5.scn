@@ -1,0 +1,29 @@
+# CR 601.2f, 107.3a: three reducers take {3} off {X}{X} with X = 1, but the floor of one keeps {1}; no mana offers only mode 0.
+scenario a-real-ability-cost-floor-x-twice-three-reducers-9d5917d5
+cites 602.2b 601.2f
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle activate cost reduce floor x
+def "Stand-in Reducer" oracle 9d5917d5-4fb3-4f37-9278-e08c1f73aae5
+def "Stand-in Folio" oracle 9030d508-5cfe-46ed-954b-21d970bc3b5a
+
+[setup]
+card p1 battlefield "Stand-in Reducer" as @r1
+card p1 battlefield "Stand-in Reducer" as @r2
+card p1 battlefield "Stand-in Reducer" as @r3
+card p1 battlefield "Stand-in Folio" as @folio
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @folio
+
+[expect]
+decision p1 choose
+offered mode 0
+not-offered mode 1

@@ -77,6 +77,69 @@ fn one_more_of_each_kind_asks_nothing() {
     assert_eq!(o[0].args, [Arg::Reg(0), Arg::Imm(0), Arg::Imm(1)]);
 }
 
+/// CR 122.1, 122.5: how many of each kind is asked for with the bound every such question has, "up to" is one
+/// number for all kinds, and the number names the register it was picked into.
+#[test]
+fn as_many_as_picked_of_each_kind() {
+    use gx_ir::effect::PickedCounters;
+    use gx_prog::op::{ANY_MOST, CHOICE_NEXT_COUNTER, CHOICE_NUMBER, COUNT_IN};
+    let on = |i| ObjSet::One(ObjRef::Target(i));
+    let two = vec![target(TargetKind::Object(Zone::Battlefield)); 2];
+    let e = |from, to, kind, most| Effect::PickedCounters(Box::new(PickedCounters { from, to, kind, most }));
+    let plus = Some(Counter::PlusOne);
+    for (to, named, most) in [(Some(on(1)), plus, None), (None, None, Some(Value::Fixed(3)))] {
+        let o = ops(two.clone(), e(on(0), to.clone(), named, most.clone()));
+        let choice = |n: u16| o.iter().find(|i| i.op == Opcode::ChooseValue && i.args[1] == Arg::Imm(n));
+        let nth = |i: &Instr, k: usize| match i.args[k] {
+            Arg::Reg(r) => u16::from(r),
+            a => panic!("{a:?}"),
+        };
+        let next = (0..8).find_map(|r| choice(CHOICE_NEXT_COUNTER + r));
+        assert_eq!(next.is_some(), named.is_none(), "the kinds are gone over");
+        let n = nth(choice(CHOICE_NUMBER).expect("a number is asked for"), 0);
+        let act = o.iter().find(|i| matches!(i.op, Opcode::MoveCounters | Opcode::RemoveCounters));
+        let args = act.expect("they go").args;
+        let one = |a: Arg| if let Arg::Imm(n) = a { n & 0xFF } else { panic!("{a:?}") };
+        let kind = next.map_or_else(|| one(args[2]), |k| COUNTER_IN + nth(k, 0));
+        assert_eq!(counter_in(kind).is_some(), named.is_none());
+        let mins = o.iter().filter(|i| i.op == Opcode::Min);
+        assert!(mins.clone().any(|i| i.args[2] == Arg::Imm(u16::from(ANY_MOST))));
+        assert_eq!(mins.count(), 1 + usize::from(most.is_some()));
+        let word = (COUNT_IN + n) << 8 | kind;
+        match to {
+            Some(_) => assert_eq!(args[2], Arg::Imm(word)),
+            None => assert_eq!(args[1..], [Arg::Imm(kind), Arg::Reg(n as u8)]),
+        }
+    }
+}
+
+/// CR 608.2f: a move from several objects, or onto several, is one batch after the last question; one of several
+/// kinds is refused.
+#[test]
+fn a_move_of_several_is_one_event() {
+    use gx_ir::effect::PickedCounters;
+    let on = |i| ObjSet::One(ObjRef::Target(i));
+    let all = ObjSet::Zone { zone: Zone::Battlefield, players: None, filter: Filter::Any };
+    let plus = Some(Counter::PlusOne);
+    for (from, to, kind) in [(on(0), all.clone(), None), (all.clone(), on(0), plus), (on(0), all, plus)] {
+        let e = Effect::PickedCounters(Box::new(PickedCounters { from, to: Some(to), kind, most: None }));
+        let one = vec![target(TargetKind::Object(Zone::Battlefield))];
+        let body = Body { targets: one, effects: vec![e], ..Default::default() };
+        let r = routine::compile(&body, &Subtypes::default());
+        if kind.is_none() {
+            assert_eq!(r.err().as_deref(), Some("engine:counters moved in one event"));
+            continue;
+        }
+        let o: Vec<Opcode> = (r.expect("compiles").ops.iter())
+            .map(|&w| Instr::decode(w).expect("decodes").op)
+            .collect();
+        let at = |op| o.iter().rposition(|x| *x == op).expect("there");
+        let open = at(Opcode::BatchOpen);
+        assert!(at(Opcode::ChooseValue) < open && open < at(Opcode::MoveCounters));
+        assert!(at(Opcode::MoveCounters) < at(Opcode::BatchClose));
+    }
+}
+
 /// No counter id is read as a register, nor is the filters' "any kind".
 #[test]
 fn no_counter_id_names_a_register() {
@@ -84,6 +147,10 @@ fn no_counter_id_names_a_register() {
     for i in 0..last {
         let id = gx_ir::effect::plain_counter_id(i as u8).expect("an id");
         assert_eq!(counter_in(u16::from(id)), None);
+    }
+    for id in gx_ir::effect::RARE_PLACES {
+        assert_eq!(counter_in(u16::from(id)), None);
+        assert!((0..last).all(|i| gx_ir::effect::plain_counter_id(i as u8) != Some(id)));
     }
     assert_eq!(counter_in(u16::from(gx_prog::filter::atom::ANY_COUNTER)), None);
     assert_eq!(counter_in(COUNTER_IN + 7), Some(7));

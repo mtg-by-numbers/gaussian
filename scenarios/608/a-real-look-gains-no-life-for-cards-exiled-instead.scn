@@ -1,0 +1,45 @@
+# Four seats. The same real sorcery (Oracle id 1896c513-ec48-4c8f-9acb-30bc6357fce2) while an
+# enchantment exiles every card that would go to a graveyard. The creature cards are in exile, so
+# none was put into the graveyard this way (CR 614.6) and no life is gained.
+scenario a-real-look-gains-no-life-for-cards-exiled-instead
+cites 608.2h 614.6
+source cr-rule 608.2h
+seats 4
+format commander
+tag library graveyard aggregate life replacement oracle multiplayer
+def "Grave Sift" oracle 1896c513-ec48-4c8f-9acb-30bc6357fce2
+def "Tall Brute" oracle 028fa430-722d-45aa-b415-3f84076091a9
+def "Red Scout" oracle 0056e07b-416b-487e-9e6c-3697db402dd4
+def "Dark Scout" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "Clean Rite" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+def "Kind Word" oracle 195837b4-e5e4-479d-8dab-6ac77f9fcd83
+
+[setup]
+card p1 hand "Grave Sift" as @x
+card p2 battlefield "Clean Rite" as @r
+card p1 library "Tall Brute" as @a
+card p1 library "Red Scout" as @b
+card p1 library "Kind Word" as @c
+card p1 library "Dark Scout" as @d
+mana p1 {2}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+
+[expect]
+zone @a hand
+zone @b exile
+zone @d exile
+life p1 40
+decision p1 priority main1

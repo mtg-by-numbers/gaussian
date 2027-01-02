@@ -1,0 +1,78 @@
+# A creature exiles a card of any type as it enters, a Vehicle here, and has the keywords of that card (CR 607.2a, 113.10). A
+# creature that enters as a copy of it exiles a card of its own and has that one's keywords, not the first one's (CR 707.2,
+# 607.5). The first loses all abilities until end of turn, and with them what the card gave it (CR 613.1f).
+scenario a-real-creature-has-the-keywords-of-any-card-it-exiled-and-a-copy-of-it-has-none
+cites 607.2a 613.1f
+source cr-rule 607.2a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Bone Pickers" oracle d27f3338-4900-49eb-9d8b-994afd524abe
+def "Sky Barge" oracle 09726c3d-f700-4bf4-a9e7-326fe41b0a4a
+def "Great Boar" oracle 0eb41c36-5910-41fd-97fc-1cae2332e5c5
+def "Pale Twin" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+def "Bog Hex" oracle 74c4c1e2-c50d-4c8f-889a-0d5674dc6d67
+
+[setup]
+autopay
+card p1 hand "Bone Pickers" as @s
+card p2 graveyard "Sky Barge" as @v
+card p2 graveyard "Great Boar" as @h
+card p1 hand "Pale Twin" as @c
+card p3 hand "Bog Hex" as @f
+mana p1 {2}{B}{U}{U}{U}{U}
+mana p3 {U}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @v exile
+has-keyword @s flying
+stats @s 3 3
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @s
+p1 choose target @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @c trample
+not-keyword @c flying
+not-keyword @s trample
+
+[actions]
+p1 pass
+p2 pass
+p3 cast @f target @s
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+not-keyword @s flying
+has-keyword @c trample

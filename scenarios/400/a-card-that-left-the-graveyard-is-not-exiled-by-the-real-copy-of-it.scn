@@ -1,0 +1,45 @@
+scenario a-card-that-left-the-graveyard-is-not-exiled-by-the-real-copy-of-it
+cites 400.7 603.7c
+source cr-rule 400.7
+seats 2
+format duel
+tag copy entry trigger reflexive left oracle
+def "Mind Trade" oracle 636cc915-9d1b-4ffe-9e74-795b78663911
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Return Call" oracle 7a4ddb8f-08ad-4bf9-82f6-72b073dd859a
+
+[setup]
+card p1 hand "Mind Trade" as @e
+card p1 graveyard "Bear" as @b
+card p1 hand "Return Call" as @k
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p1 choose @b
+
+[expect]
+stack 1
+
+[actions]
+p1 cast @k target @b
+p1 pass
+p2 pass
+
+[expect]
+zone @b hand
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @b hand
+stats @e 4 4

@@ -1,0 +1,71 @@
+# CR 608.2c, 707.10: a copy of the ability of a real creature (Oracle id bc92f0ba) counts among its resolutions of the
+# turn, so the second activation is the third resolution. A fourth on the stack below it does nothing: the damage was
+# dealt once.
+scenario a-real-copied-ability-counts-as-one-of-three-resolutions
+cites 608.2h 707.10
+source cr-rule 608.2h
+seats 4
+format commander
+tag counter damage activated copy oracle multiplayer
+def "Stand-in Shaman" oracle bc92f0ba-2cf0-453c-a0d3-98a8784fe55b
+def "Stand-in Echo Rings" oracle 0bf299da-1854-4153-baea-3cee2eb01ee8
+def "Stand-in Wurm" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p1 battlefield "Stand-in Shaman" as @ash
+card p1 battlefield "Stand-in Echo Rings" as @rings
+card p2 battlefield "Stand-in Wurm" as @wurm
+await-ability @first @ash
+mana p1 {R}{R}{R}{R}{R}{R}{2}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @ash
+p1 activate @rings target @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+now-counter @ash +1/+1 1
+count p1 stack 1
+
+[actions]
+p1 activate @ash
+p1 activate @ash
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ash graveyard
+damage @wurm 3
+life p1 37
+life p2 37
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @wurm 3
+life p1 37
+life p2 37

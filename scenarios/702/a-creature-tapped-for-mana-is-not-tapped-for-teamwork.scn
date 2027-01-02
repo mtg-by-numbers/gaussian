@@ -1,0 +1,30 @@
+# The only untapped creature has to give the {G}, so it can't be tapped for teamwork too (CR 702.194a, 118.3).
+scenario a-creature-tapped-for-mana-is-not-tapped-for-teamwork
+cites 702.194a 118.3
+source cr-rule 702.194a
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Stand-in Teamwork" oracle a465f8a9-d5aa-4dfa-b674-7aa1798cb0bd
+def "Stand-in Druid" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Teamwork" as @s
+card p1 battlefield "Stand-in Druid" as @m
+card p1 battlefield "Stand-in Bear" as @a tapped
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+
+[expect]
+offered target @a
+not-offered mode 1
+decision p1 choose

@@ -1,0 +1,39 @@
+# The same creature with six cards in its controller's graveyard and seven in the graveyard of the player it attacks:
+# "your graveyard" is its controller's (CR 109.5), so its condition doesn't hold as the blockers are declared
+# (CR 611.3a), and p2 need not block.
+scenario a-real-creature-lures-nobody-while-six-cards-are-in-the-graveyard
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag combat static oracle multiplayer
+def "Stand-in Basilisk" oracle c38efbe5-7ace-41fa-b874-72e3702a833c
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Basilisk" as @one
+card p2 battlefield "Stand-in Bear" as @b
+card p1 graveyard "Filler Card" x 6
+card p2 graveyard "Filler Card" x 7
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @one p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @b @one
+done-offered

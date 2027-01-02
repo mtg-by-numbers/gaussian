@@ -1,0 +1,34 @@
+# graveyard ability: planeswalker target leaves in answer; its creature still takes 3.
+scenario a-real-graveyard-ability-deals-three-to-the-creature-of-a-planeswalker-that-left
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle target damage
+def "Stand-in ac96d27c" oracle ac96d27c-dbae-4094-9209-3ef143f64713
+def "Stand-in 12cc800c" oracle 12cc800c-c7be-4811-8207-fd01a99cc892
+def "Stand-in 14c8f55d" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in 59e7f2ae" oracle 59e7f2ae-4535-4191-98be-3e65b6b2befa
+[setup]
+life p2 40
+card p1 graveyard "Stand-in ac96d27c" as @s
+mana p1 {3}{R}{R}
+card p2 battlefield "Stand-in 12cc800c" as @pw counter loyalty 4
+card p2 battlefield "Stand-in 14c8f55d" as @g
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+[actions]
+p1 activate @s ability 1 target @pw target @g
+p1 op MOVE @pw graveyard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @pw graveyard
+zone @g graveyard
+zone @s exile

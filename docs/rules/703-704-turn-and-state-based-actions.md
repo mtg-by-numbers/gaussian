@@ -30,7 +30,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 703.4d | Draw in the draw step | `gx-core::control::step` draw entry op | `frame` | follows; gx follows (1 scn) |
 | 703.4e | Archenemy: set a scheme in motion | `gx-core::control::step` precombat main entry op on the reserved scheme deck zone ([landing](../hld/15-everything-in.md)) | `deferred` | n/a |
 | 703.4f | Lore counters on Sagas in the precombat main phase | `gx-core::control::step::lore` precombat main entry action (producer `gx-compile` `layout/chapter.rs`, LAY-S4 #2190; mutants `LoreStepAddsNothing`, `LoreStepIgnoresChapterTest`); scenario: `its-controllers-precombat-main-phase-adds-a-lore-counter-and-chapter-ii-triggers` | `frame` | partial: precombat main-phase Saga lore-counter turn-based action incomplete |
-| 703.4g | Roll to visit Attractions | `gx-core::control::step` precombat main entry op | `frame` | not-impl: no Attraction deck; gx unbuilt |
+| 703.4g | Roll to visit Attractions | `gx-core::control::step::attraction`: one die for an active player who controls an Attraction; the roll is a `Chance` event, so what changes or hears a die changes and hears it, and what it visits is the result (706.2) | `frame` | not-impl: no Attraction deck; gx follows (2 scn): `scenarios/703/a-real-attraction-is-visited-as-the-main-phase-begins.scn`, `scenarios/703/a-real-attraction-of-another-player-has-nobody-roll.scn`; engine points `no-roll-to-visit-each-turn`, `rolls-to-visit-without-attractions`, `visit-reads-the-roll-as-drawn` |
 | 703.4h | Choose the player to attack in some multiplayer games | `gx-core::control::combat` beginning of combat op | `frame` | n/a: every attacker picks |
 | 703.4i | Declare attackers | `gx-core::control::combat` | `frame` | follows; gx follows (1 scn) |
 | 703.4j | Declare blockers | `gx-core::control::combat` | `frame` | follows; gx follows (1 scn) |
@@ -46,7 +46,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 704.3 | All at once, repeated until none, then triggers | `gx-core::control::sba` gather, choose, emit loop | `frame` | follows; gx follows (1 scn) |
 | 704.4 | Ignored during resolution | `gx-core::control::sba` never pushed mid-routine | `frame` | follows; gx follows (scenario `a-real-hand-size-creature-survives-the-wheel-that-empties-the-hand-for-a-moment`, engine point `state-actions-between-instructions`) |
 | 704.5 | The list of state-based actions | `gx-view::sba_cand` SBA checks | `view` | follows; gx unproven |
-| 704.5a | 0 or less life: loses | `gx-view::sba_cand` seat SBA check on `LIFE` | `check` | follows; gx follows (2 scn) |
+| 704.5a | 0 or less life: loses | `gx-view::sba_cand` seat SBA check on `LIFE`; a rule that its player doesn't lose for it (101.2): player rule `KEEPS_AT_ZERO_LIFE`, asked only at 0 or less life | `check` | follows; gx follows (8 scn) |
 | 704.5b | Drew from an empty library: loses | `gx-view::sba_cand` seat SBA check on `SEAT_STATUS` (the drew-from-empty flag) | `check` | follows; gx follows (1 scn) |
 | 704.5c | Ten or more poison: loses | `gx-view::sba_cand` seat SBA check on `SEAT_COUNTERS` | `check` | follows; gx follows (1 scn) |
 | 704.5d | Token off the battlefield ceases to exist | `gx-view::sba_cand` object SBA check on `ZONE` | `check` | follows; gx follows (1 scn) |

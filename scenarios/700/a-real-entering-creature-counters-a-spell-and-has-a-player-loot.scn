@@ -1,0 +1,81 @@
+# Four seats. The real creature with flash (Oracle id 5c3cbb08-cbe1-42f5-9ac7-e558b85648bb) enters
+# in answer to a sorcery-speed noncreature spell. Its controller chooses the first and the last of
+# four modes (CR 700.2b): the spell's controller declines to pay {2} and it is countered (CR
+# 118.12a), then the target player, the third one, draws two and discards two of their choice. The
+# two modes not chosen ask for nothing.
+scenario a-real-entering-creature-counters-a-spell-and-has-a-player-loot
+cites 700.2b 118.12a
+source cr-rule 700.2b
+seats 4
+format commander
+tag trigger modes counterspell discard oracle multiplayer
+def "Young Officer" oracle 5c3cbb08-cbe1-42f5-9ac7-e558b85648bb
+def "Mana Rock" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Mana Rock" as @rock
+card p2 hand "Young Officer" as @x
+card p1 battlefield "Moss Bear" as @bear
+card p3 hand "Moss Bear" as @a
+card p3 hand "Moss Bear" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {G}{G}{G}
+mana p2 {2}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rock
+p1 pass
+p2 cast @x
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered mode 0
+offered mode 1
+offered mode 2
+offered mode 3
+
+[actions]
+p2 choose 0
+p2 choose 3
+p2 choose @rock
+p2 choose p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+decision p3 choose
+count p3 hand 4
+zone @rock graveyard
+
+[actions]
+p3 choose @a
+p3 choose @b
+
+[expect]
+zone @a graveyard
+zone @b graveyard
+count p3 hand 2
+count p3 library 3
+count p1 library 5
+count p2 library 5
+count p4 library 5
+zone @bear battlefield
+pool p1 2

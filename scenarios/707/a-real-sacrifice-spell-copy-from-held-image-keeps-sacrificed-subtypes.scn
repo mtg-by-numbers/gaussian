@@ -1,0 +1,54 @@
+# Four seats (CR 707.10, 608.2h): a real spell (Oracle id db982577-1c75-4bc9-ab15-1888ea0be16d)
+# is cast with a Goblin sacrificed and a copy trigger on the stack. p2 counters the original
+# before the copy trigger resolves; the copy from the held spell image still knows the
+# sacrificed creature's subtype and destroys p2's Goblin.
+scenario a-real-sacrifice-spell-copy-from-held-image-keeps-sacrificed-subtypes
+cites 707.10 608.2h
+source cr-rule 707.10
+seats 4
+format commander
+tag cast sacrifice held-copy counter lki oracle multiplayer
+def "Kinship Purge" oracle db982577-1c75-4bc9-ab15-1888ea0be16d
+def "Stand-in Amulet" oracle 8e4d0da0-c7d8-4a20-9bfd-02c1331a7a49
+def "Quiet No" oracle cc187110-1148-4090-bbb8-e205694a39f5
+def "Red Gob" oracle 56c5afdc-6777-45c7-8e2c-3cadecb95c5a
+def "Plain Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Amulet" as @well back-face
+card p1 hand "Kinship Purge" as @purge
+card p2 hand "Quiet No" as @ctr
+card p1 battlefield "Red Gob" as @g1
+card p2 battlefield "Red Gob" as @g2
+mana p1 {3}
+mana p2 {U}{U}
+card p1 library "Plain Field" x 8
+card p2 library "Plain Field" x 8
+card p3 library "Plain Field" x 8
+card p4 library "Plain Field" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @well ability 2
+p1 cast @purge
+p1 choose @g1
+p1 pass
+p2 cast @ctr target @purge
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @purge graveyard
+zone @g2 graveyard

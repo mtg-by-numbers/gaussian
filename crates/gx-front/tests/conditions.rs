@@ -15,10 +15,10 @@ use gx_front::census::Schema;
 use gx_front::json;
 use gx_front::lower;
 use gx_front::ogram::{self, FaceRec};
-use gx_ir::ability::{Ability, ActCond};
+use gx_ir::ability::{Ability, ActCond, PlayerDeed};
 use gx_ir::arith::Expr;
-use gx_ir::effect::Effect;
-use gx_ir::filter::{Filter, PlayerRef, Prop, Zone};
+use gx_ir::effect::{Effect, KeywordAct};
+use gx_ir::filter::{Filter, PlayerRef, Prop, SeatDesignation, Zone};
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::value::{Cmp, Value as Num};
 
@@ -259,7 +259,7 @@ fn the_monarch_test_of_the_controller_lowers() {
     else {
         panic!("not a branch");
     };
-    assert_eq!(cond, Cond::Monarch(PlayerRef::You));
+    assert_eq!(cond, Cond::Holds(SeatDesignation::Monarch, PlayerRef::You));
     assert_eq!((then.len(), otherwise.len()), (1, 1));
 }
 
@@ -271,7 +271,13 @@ fn the_negated_monarch_test_lowers() {
     let Some(Effect::If { cond, .. }) = leading(&card) else {
         panic!("not a branch");
     };
-    assert_eq!(cond, Cond::Not(Box::new(Cond::Monarch(PlayerRef::You))));
+    assert_eq!(
+        cond,
+        Cond::Not(Box::new(Cond::Holds(
+            SeatDesignation::Monarch,
+            PlayerRef::You
+        )))
+    );
 }
 
 /// CR 726.2: the test asks the player it names, here the player of a loop; outside of one the
@@ -286,7 +292,10 @@ fn the_monarch_test_names_the_player_it_asks() {
     let Some(Effect::If { cond, .. }) = leading(&card) else {
         panic!("not a branch");
     };
-    assert_eq!(cond, Cond::Monarch(PlayerRef::Bound(0)));
+    assert_eq!(
+        cond,
+        Cond::Holds(SeatDesignation::Monarch, PlayerRef::Bound(0))
+    );
 }
 
 /// ab41243d: "investigate once for each opponent who has more cards in hand
@@ -294,7 +303,7 @@ fn the_monarch_test_names_the_player_it_asks() {
 const INVESTIGATE_EACH: &str = r#"{"args":{"operation":{"args":{"action":{"Investigate":{"times":HAND_COUNT}},"actor":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"Keyword"},"result":4294967295},"kind":"Effect"}"#;
 
 /// CR 701.16a, 608.2h: the count is bound once, then each Clue is its own
-/// creation, made when the count reaches it; none when it is 0.
+/// creation, made when the count reaches it; none when it is 0. Each time is an act of its own (701.16a).
 #[test]
 fn investigating_once_for_each_lowers_to_a_repeat_of_one_creation() {
     let ins = INVESTIGATE_EACH.replace("HAND_COUNT", HAND_COUNT);
@@ -311,7 +320,12 @@ fn investigating_once_for_each_lowers_to_a_repeat_of_one_creation() {
         panic!("not one repeat: {:?}", body.effects);
     };
     assert!(matches!(**e, Expr::OpponentsWithMore(_)));
-    assert!(matches!(&once[..], [Effect::CreateTokens(k)] if k.count == Num::Fixed(1)), "{once:?}");
+    assert!(
+        matches!(&once[..], [Effect::CreateTokens(k), Effect::KeywordAct(act)]
+            if k.count == Num::Fixed(1)
+                && **act == KeywordAct::Did(PlayerRef::You, PlayerDeed::Investigates)),
+        "{once:?}"
+    );
 }
 
 /// The `Matching` inside `HAND_COUNT`, its comparison `cmp`.
@@ -426,4 +440,28 @@ fn poisoned_and_in_their_main_phase_player_states_lower() {
         cond,
         Cond::During(gx_ir::casting::Period::Main, gx_ir::casting::Turns::Yours)
     );
+}
+
+/// The condition of a branch over `c`.
+fn branch(c: &str) -> Option<Cond> {
+    match leading(&creature(&trigger(UPKEEP, "null", &monarch_if(c))))? {
+        Effect::If { cond, .. } => Some(cond),
+        other => panic!("not a branch: {other:?}"),
+    }
+}
+
+/// CR 107.1: "a prime number of lands" asks of the number itself.
+#[test]
+fn a_prime_number_of_lands_is_asked_of_the_count() {
+    let lands = r#"{"kind":"IsPrime","args":{"kind":"CountObjects","args":{"kind":"Zone","args":{"filter":{"kind":"CardType","args":"Land"},"kind":"Permanent","scope":{"Shared":"Battlefield"}}}}}"#;
+    let got = branch(lands).expect("lowers");
+    assert!(matches!(got, Cond::Prime(Num::Count(_))), "{got:?}");
+}
+
+/// CR 508.6: a player attacks another when a creature the first controls attacks the second.
+#[test]
+fn a_player_attacks_you_by_a_creature_that_does() {
+    let c = r#"{"kind":"PlayerAttacks","args":{"attacker":{"kind":"Active"},"defender":{"kind":"AbilityController"}}}"#;
+    let text = format!("{:?}", branch(c).expect("lowers"));
+    assert!(text.contains("AttackingPlayer(You)"), "{text}");
 }

@@ -1,0 +1,28 @@
+# As many +1/+1 counters as snow mana spent, shared among one's own creatures, then a card for each of
+# them with power 4 or greater (CR 608.2c, 608.2d). With none spent nobody is asked.
+scenario a-real-spell-shares-as-many-counters-as-snow-mana
+cites 107.4h
+source cr-rule 107.4h
+seats 2
+tag counter oracle
+def "Stand-in Frost" oracle 240d650b-97ea-40ad-8c1b-fe1ea52d861f
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Frost" as @j
+card p1 battlefield "Stand-in Bear" as @a counter +1/+1 2
+mana p1 {W}{W}{W}{W}{W}{W}{G}{G}{G}{G}{G}{G}{G}{B}{B}{B}{B}{B}{R}{R}{R}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @j
+p1 pass
+p2 pass
+
+[expect]
+stack 0
+counter @a +1/+1 2
+count p1 hand 1

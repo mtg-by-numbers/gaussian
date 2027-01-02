@@ -1,0 +1,80 @@
+# CR 702.6a: a real {2} Equipment (Oracle id
+# 634d5009-cbf3-44cb-8c15-7057f501a210) has Equip {2} at sorcery timing and
+# grants nonbasic landwalk. On an opponent's turn Equip is not offered (while
+# a land's mana ability is); on p1's main phase Equip uses the stack, attaches
+# to an ally, and makes that ally unblockable by p2 who controls a nonbasic
+# land while an unequipped ally can still be blocked.
+scenario real-precon-equip-nonbasic-landwalk-634d5009-a1
+cites 702.6a
+source cr-rule 702.6a
+seats 4
+format commander
+tag oracle equip equipment combat multiplayer
+def "Stand-in Trail" oracle 634d5009-cbf3-44cb-8c15-7057f501a210
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Nonbasic" oracle 0895c9b7-ae7d-4bb3-af17-3b75deb50a25
+def "Stand-in Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Trail" as @equip
+card p1 battlefield "Stand-in Bear" as @ally1
+card p1 battlefield "Stand-in Bear" as @ally2
+card p1 battlefield "Stand-in Woods" as @w1
+card p1 battlefield "Stand-in Woods" as @w2
+card p2 battlefield "Stand-in Nonbasic" as @nonbasic
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 main1
+priority p4
+
+[actions]
+p4 pass
+
+[expect]
+decision p1 priority main1
+not-offered activate @equip 0
+offered activate @w1 0
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+offered activate @equip 0
+
+[actions]
+p1 activate @w1 ability 0
+p1 activate @w2 ability 0
+p1 activate @equip ability 0 target @ally1
+
+[expect]
+unattached @equip
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @equip @ally1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @ally1 p2
+p1 attack @ally2 p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @foe @ally1
+offered block @foe @ally2

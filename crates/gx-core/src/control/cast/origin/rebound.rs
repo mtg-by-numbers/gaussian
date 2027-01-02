@@ -46,11 +46,12 @@ fn rebound<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         })
 }
 
-/// Whether the live stack object `o` is a face whose program reads the zone it
-/// was cast from (`Program::reads_cast_from`, CR 601.2a, 603.4), not a copy or
-/// a token. A face that may enter as a copy (CR 614.1c, 707.2) does too: the copied card's
-/// "if you cast it" rows run for the entering object, which was cast, whatever its own program
-/// reads.
+/// Whether the cast of `o` writes where it was cast from: some filter of the program asks whether
+/// an object was cast (`rare::WAS_CAST`), or the face reads it (`Program::reads_cast_from`, CR
+/// 601.2a, 603.4), or it may enter as a copy (CR 614.1c, 707.2): the copied card's "if you cast it"
+/// rows run for the entering object, which was cast, whatever its own program reads. A token is
+/// never cast; a copy of a card that is cast was (CR 707.12), and a copy put straight onto the
+/// stack never gets here (CR 707.10).
 fn reads_cast_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
@@ -61,8 +62,11 @@ fn reads_cast_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         .get(usize::from(o.slot))
         .filter(|s| s.incarnation == o.incarnation)
         .is_some_and(|s| {
-            s.status & (status::TOKEN | status::COPY) == 0
-                && (prog.reads_cast_from(s.card, s.face)
+            s.status & status::TOKEN == 0
+                && !(s.status & status::COPY != 0 && gx_state::mutant::on("cast-copy-reads-uncast"))
+                && (prog.rare() & gx_prog::rare::WAS_CAST != 0
+                    && !gx_state::mutant::on("was-cast-not-noted")
+                    || prog.reads_cast_from(s.card, s.face)
                     || prog.entry(s.card, s.face).copies().is_some())
         })
 }
@@ -139,7 +143,12 @@ fn bought_back<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Writes the flag fact `id` of the spell `o`.
-fn designate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control::cast) fn designate<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
     id: u8,

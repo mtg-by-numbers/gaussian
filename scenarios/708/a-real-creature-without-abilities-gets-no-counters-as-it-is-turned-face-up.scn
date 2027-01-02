@@ -1,0 +1,48 @@
+# Four seats. p3's real enchantment (ed7bdb3e-5c51-4547-9266-76a791e0b2b0) takes the abilities of all creatures.
+# p2's real spell (70dc830e-d05b-4fc7-88dd-879e140b3fbf) exiles their own creature and they manifest a real creature
+# (ca22fa33-5460-4d31-a9c8-4115d35b994c). It is turned face up for its mana cost (CR 701.40b), but face up it has no
+# ability that puts counters on it (CR 613.1f, 708.11).
+scenario a-real-creature-without-abilities-gets-no-counters-as-it-is-turned-face-up
+cites 708.11
+source cr-rule 708.11
+seats 4
+format commander
+tag faces special layers counters oracle multiplayer
+def "Card V" oracle ed7bdb3e-5c51-4547-9266-76a791e0b2b0
+def "Card X" oracle 70dc830e-d05b-4fc7-88dd-879e140b3fbf
+def "Card F" oracle ca22fa33-5460-4d31-a9c8-4115d35b994c
+def "Card A" oracle 3db0207d-d80b-4915-b157-6a3e5b3a154e
+
+[setup]
+card p3 battlefield "Card V" as @v
+card p2 battlefield "Card A" as @a
+card p2 hand "Card X" as @x
+card p2 library "Card F" as @f
+mana p2 {2}{U}{1}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @x target @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @a exile
+face-down @f
+
+[actions]
+p1 pass
+p2 play @f up mana
+
+[expect]
+face-up @f
+counter @f +1/+1 0
+stats @f 1 1

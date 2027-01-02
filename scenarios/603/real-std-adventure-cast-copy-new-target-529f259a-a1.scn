@@ -1,0 +1,74 @@
+# Four seats. CR 603.3 (ruling 2023-09-01): a real {3}{U} 2/3 flying Faerie
+# Advisor (Oracle id 529f259a-df66-4283-bc28-de3933c42e67) triggers whenever
+# its controller casts an Adventure spell to optionally copy it and choose new
+# targets for the copy. Casting the permanent creature half of an Adventure
+# card does not trigger it; casting the {1}{R} Instant Adventure half targeting
+# p2 triggers, copies the spell with a new target p3, and deals 2 damage to
+# both p2 and p3 while only the original goes to exile.
+scenario real-std-adventure-cast-copy-new-target-529f259a-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger adventure copy target multiplayer
+def "Stand-in Advisor" oracle 529f259a-df66-4283-bc28-de3933c42e67
+def "Stand-in Giant" oracle d6d72f5f-8f5d-4180-b514-f22ff5482902
+
+[setup]
+card p1 battlefield "Stand-in Advisor" as @adv
+card p1 hand "Stand-in Giant" as @g1
+card p1 hand "Stand-in Giant" as @g2
+mana p1 {3}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g1
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g1 battlefield
+
+[actions]
+p1 cast @g2 face 1 as inset target p2
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+life p3 38
+zone @g2 exile

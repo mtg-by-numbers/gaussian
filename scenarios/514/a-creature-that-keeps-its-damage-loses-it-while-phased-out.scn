@@ -1,0 +1,38 @@
+# Damage isn't removed from Card A (Oracle id e6873252) as a turn is cleaned up, as long as it is there to say so: phased out, it is treated as though
+# it didn't exist (CR 702.26b), and the cleanup removes damage from phased-out permanents too (CR 514.2).
+scenario a-creature-that-keeps-its-damage-loses-it-while-phased-out
+cites 514.2 702.26b
+source cr-rule 514.2
+seats 2
+format duel
+tag damage cleanup phasing static oracle
+def "Card A" oracle e6873252-653a-47a8-99b7-b2ef70aa1f7f
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p2 battlefield "Bear" as @src
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p2 end
+priority p2
+
+[actions]
+p2 op DEAL_DAMAGE @src @a 5
+p1 op PHASE_OUT @a
+p2 pass-to p1 main1
+
+[expect]
+zone @a battlefield
+damage @a 0
+
+[actions]
+p1 op DEAL_DAMAGE @src @a 5
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+damage @a 5

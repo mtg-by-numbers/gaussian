@@ -1,0 +1,35 @@
+# CR 601.2f, 601.2g, 602.2b: 3 +1/+1 counters on Counter Bug lock 4a6887e3 at {2}{G} before removing one for {C}{C} leaves 2.
+scenario act-cost-4a6887e3-locked-before-remove-counter-mana
+cites 601.2f 601.2g 602.2b
+source cr-rule 601.2f
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle 4a6887e3-7a65-4f24-be71-183b00a0ad56
+def "Counter Bug" oracle 28c0fd21-a88a-4a40-853f-2c1810517bc3
+
+[setup]
+card p1 battlefield "Cost Subject" as @src
+card p1 battlefield "Counter Bug" as @bug counter +1/+1 3
+mana p1 {1}{G}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @src hold-mana
+p1 activate @bug ability 0
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @bug +1/+1 2
+pool p1 1
+tapped @src
+count p1 hand 1

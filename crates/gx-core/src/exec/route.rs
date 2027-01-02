@@ -28,6 +28,7 @@ mod delay;
 mod destroy_no_regen;
 #[path = "enter_blocking.rs"]
 mod enter_blocking;
+pub(crate) use enter_blocking::entered_blocker;
 #[path = "exchange.rs"]
 mod exchange;
 #[path = "foretell.rs"]
@@ -41,8 +42,11 @@ mod hideaway;
 #[path = "run_word.rs"]
 mod run_word;
 pub(in crate::exec) use hideaway::{hidden_pick_slot, hidden_unplayable, is_land};
+#[path = "keywords_of.rs"]
+mod keywords_of;
 #[path = "linked.rs"]
 mod linked;
+pub(crate) use linked::{exiled_by, is_over, origin, origin_is_over, origin_mark};
 #[path = "m1p_choose.rs"]
 mod m1p_choose;
 #[path = "m1p_combat.rs"]
@@ -63,6 +67,8 @@ mod may_cast;
 mod meld;
 #[path = "once_taken.rs"]
 mod once_taken;
+#[path = "pair.rs"]
+mod pair;
 #[path = "prepare.rs"]
 pub(super) mod prepare;
 #[path = "query.rs"]
@@ -71,8 +77,12 @@ mod query;
 mod reselect;
 #[path = "resolved.rs"]
 mod resolved;
+#[path = "secret.rs"]
+mod secret;
+pub(crate) use secret::{asked_before, chosen_by};
 #[path = "status.rs"]
 mod status;
+pub(crate) use status::crown_can_be_barred;
 #[path = "token_ops.rs"]
 mod token_ops;
 #[path = "turns.rs"]
@@ -148,9 +158,7 @@ impl Exec<'_> {
                 self.fight_step::<J, L, G>(g, d, log, ins, pc)?;
             }
             // CR 702.75a, 607.2a, 305.2, 118.9: hideaway and the hidden card.
-            Opcode::Hideaway | Opcode::Hidden => {
-                self.hideaway_step::<G>(g, d, at)?;
-            }
+            Opcode::Hideaway | Opcode::Hidden => self.hideaway_step::<G>(g, d, at)?,
             // CR 305.1, 601.3: a this-turn play permission on one graveyard card.
             Opcode::MayPlay => self.may_play_step(g, at)?,
             // CR 601.3, 611.2a: a permission of the program's on one card.
@@ -159,7 +167,7 @@ impl Exec<'_> {
             Opcode::LinkedSet => self.linked_set_step::<J, L, G>(g, d, log, at)?,
             // CR 707.2: an object's copiable values (CORE-4).
             Opcode::CopyValue => self.copy_value_step(g, d, at)?,
-            Opcode::TakeTop | Opcode::CopyCard => {
+            Opcode::TakeTop | Opcode::CopyCard | Opcode::CopyOfCard => {
                 self.set_step::<J, L, G>(g, d, log, routine, ins, pc)?
             }
             // The set family's; a random order draws from `chance` (CR 401.4).
@@ -168,8 +176,9 @@ impl Exec<'_> {
                 self.delay_step::<J, L, G, C>(g, d, log, chance, at)?;
             }
             Opcode::Unearth => self.unearth_step::<J, L, G>(g, d, log, at)?,
-            // CR 701.19a: a regeneration shield (`effect`).
-            Opcode::Regenerate => self.effect_step(g, d, routine, ins, pc)?,
+            // CR 701.19a: a regeneration shield; CR 113.10, 611.2c: the keywords that the objects of a set
+            // have now, for the effect that gives them (`effect`).
+            Opcode::Regenerate | Opcode::KeywordsOf => self.effect_step(g, d, routine, ins, pc)?,
             // CR 701.19c: a destroy no regeneration shield replaces.
             Opcode::DestroyNoRegen => {
                 self.destroy_no_regen_step::<J, L, G, C>(g, d, log, chance, at)?
@@ -194,11 +203,16 @@ impl Exec<'_> {
             Opcode::Plot => self.plot_step(g, at)?,
             // CR 701.49: venture into the dungeon.
             Opcode::Venture => self.venture_step(g, at)?,
+            // CR 701.51b: the card an "open an Attraction" puts onto the battlefield.
+            Opcode::OpenAttraction => self.open_attraction_step(g, at)?,
+            // CR 123.3: which sticker, where its word goes, and the sticker on the object.
+            o if super::sticker::OPS.contains(&o) => self.sticker_step(g, d, at)?,
             // CR 611.2a, 305.2: a player rule until end of turn.
             Opcode::GrantRule => self.grant_rule_step(g, at)?,
             // CR 603.2h: the once-each-turn action's test and its record.
-            Opcode::OnceTaken => self.once_taken_step(g, at)?,
-            Opcode::OnceMark => self.once_mark_step(g, at)?,
+            Opcode::OnceTaken | Opcode::OnceMark => self.once_step(g, at)?,
+            // CR 101.4: a secret answer leaves the register for the resolving object; all are shown at once.
+            Opcode::HideAnswer | Opcode::RevealAnswers => self.secret_step(g, at)?,
             Opcode::Resolved => self.resolved_step(g, at)?,
             // CR 508.1d, 611.2a: the seat's creatures attack the object during its next turn.
             Opcode::AttackNextTurn => self.attack_next_turn_step(g, at)?,

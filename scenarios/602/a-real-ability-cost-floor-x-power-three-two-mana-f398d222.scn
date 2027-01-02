@@ -1,0 +1,32 @@
+# CR 601.2f, 208.1: at power 3 X = 5 costs {5} less {3} = {2}, so two mana offers mode 5, not mode 6.
+scenario a-real-ability-cost-floor-x-power-three-two-mana-f398d222
+cites 602.2b 601.2f
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle activate cost reduce floor x power
+def "Stand-in f398d222" oracle f398d222-f8e7-4983-9a77-267adef7f551
+def "Stand-in Entity" oracle 17e905ca-c0bd-473d-95a7-e180ba5fea43
+
+[setup]
+card p1 battlefield "Stand-in f398d222" as @agatha counter +1/+1 2
+card p1 battlefield "Stand-in Entity" as @entity
+mana p1 {2}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority main1
+power @agatha 3
+
+[actions]
+p1 activate @entity
+
+[expect]
+decision p1 choose
+offered mode 5
+not-offered mode 6

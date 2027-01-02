@@ -28,12 +28,14 @@ use gx_core::legal::{self, class, code};
 use gx_prog::filter::Filter;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op as Instr;
-use gx_prog::spell::{ModePick, On, Spell, Target, Trigger, seat, this};
+use gx_prog::spell::{ModePick, On, PickBy, Spell, Target, Trigger, seat, this};
 use gx_state::event::EmitStore;
 use gx_state::event::emit::{
     DECISION_PENDING, GROUP_TAG, MODE_TAG, ability_group, ability_group_word_offset};
 use gx_state::event::{Event, stack_word};
-use gx_state::journal::NoJournal;
+use gx_state::event::emit::open_mark;
+use gx_state::event::rollback;
+use gx_state::journal::{NoJournal, Undo};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
@@ -127,6 +129,15 @@ impl Book {
             min,
             max,
             ..ModePick::ONE
+        };
+        Self { pick, ..Self::new() }
+    }
+
+    /// The same cards, `n` modes of each trigger decided as `by` says.
+    fn decided(by: PickBy, n: u8) -> Self {
+        let pick = ModePick {
+            by,
+            ..Self::choosing(n, n).pick
         };
         Self { pick, ..Self::new() }
     }
@@ -789,4 +800,86 @@ fn a_trigger_that_falls_short_after_its_first_mode_leaves_the_stack() {
     assert_eq!(w.stack_len(), 0, "one mode of two is not enough");
     assert_eq!(w.life(s0), life, "the chosen mode does not run");
     assert_eq!(w.pools_empty(), (true, true, true));
+}
+
+/// The mode word of the trigger of `card` put on the stack with nobody asked, first in a
+/// marked step that is rolled back, then again (CR 700.2b, 603.3c).
+fn drawn_twice(seed: u64, card: u16) -> (u32, u32) {
+    let book = Book::decided(PickBy::Random, 1);
+    let mut w = World::new(seed, &book);
+    let s0 = w.main1();
+    w.board(s0, card);
+    let asked = w.decision();
+    let mark = open_mark::<Undo, (), St>(&mut *w.g, &()).expect("mark");
+    let first = apply::<Undo, (), St, StoreRng>(
+        &mut *w.g,
+        &mut *w.d,
+        &mut (),
+        &mut Env::new(&mut StoreRng, &book, &mut *w.x),
+        asked.tag,
+        0,
+    )
+    .expect("apply");
+    let Outcome::Decision(d) = first else {
+        panic!("no decision: {first:?}");
+    };
+    assert_eq!(d.kind, DecisionKind::Priority, "no mode is asked for");
+    let top = w.stack_top();
+    let was = cast::mode_of(&mut *w.g, top);
+    let mut keeps = [Event::ZERO; 16];
+    rollback::<Undo, (), St>(&mut *w.g, &mut *w.d, &mut (), mark, &mut keeps, &[]).expect("rollback");
+    assert_eq!(w.stack_len(), 0, "the ability is not on the stack yet");
+    let asked = w.decision();
+    let Outcome::Decision(d) = w.apply_i(&asked, 0) else {
+        panic!("no decision");
+    };
+    assert_eq!(d.kind, DecisionKind::Priority);
+    let top = w.stack_top();
+    let now = cast::mode_of(&mut *w.g, top);
+    w.drain(d, |_, _| {});
+    assert_eq!(w.pools_empty(), (true, true, true));
+    (was, now)
+}
+
+/// CR 700.2b, 603.3c: the mode of a "choose one at random" trigger is drawn as it is put on the
+/// stack, from the game's own generator: undone and put again it is the same. Both come up.
+#[test]
+fn a_random_mode_is_drawn_and_the_same_after_an_undo() {
+    let mut seen = 0;
+    for seed in 1..=16 {
+        let (was, now) = drawn_twice(seed, GAIN_OR_DRAW);
+        assert!(was == 1 || was == 2, "one mode");
+        assert_eq!(was, now, "seed {seed}");
+        seen |= was;
+    }
+    assert_eq!(seen, 3, "either mode may be drawn");
+}
+
+/// CR 700.2b: a mode with no legal target is not among the modes drawn from.
+#[test]
+fn a_random_mode_is_one_that_can_be_chosen() {
+    for seed in 1..=8 {
+        assert_eq!(drawn_twice(seed, DESTROY_OR_GAIN), (2, 2), "seed {seed}");
+    }
+}
+
+/// CR 603.3c, 700.2b: "you may choose two" offers none at first, and after the first mode only
+/// the second.
+#[test]
+fn two_modes_that_may_be_declined_are_both_chosen_or_none() {
+    let book = Book::decided(PickBy::MayDecline, 2);
+    let mut w = World::new(12, &book);
+    let s0 = w.main1();
+    w.board(s0, GAIN_OR_DRAW);
+    let d = w.until(|_, d| d.kind == DecisionKind::Choose && d.topic == Topic::Announce);
+    assert_eq!(w.codes(&d), vec![pick(0), pick(1), DONE]);
+    let d = w.answer(&d, pick(1));
+    assert_eq!(w.codes(&d), vec![pick(0)], "one alone is no answer");
+    let d = w.answer(&d, pick(0));
+    w.drain(d, |_, _| {});
+    w.board(s0, GAIN_OR_DRAW);
+    let d = w.until(|_, d| d.kind == DecisionKind::Choose && d.topic == Topic::Announce);
+    let d = w.answer(&d, DONE);
+    assert_eq!(d.kind, DecisionKind::Priority);
+    assert_eq!(w.stack_len(), 0, "declined, it leaves the stack");
 }

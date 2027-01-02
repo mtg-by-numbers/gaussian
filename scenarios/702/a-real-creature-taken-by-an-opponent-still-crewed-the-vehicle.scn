@@ -1,0 +1,57 @@
+# Four seats. A real Vehicle (Oracle id b636a16d-f5ca-443d-8e6f-a2c240700c36) attacks after an
+# opponent took one of the creatures that crewed it: whoever controls it now, it crewed the
+# Vehicle this turn (CR 702.122c) and is exiled; one taken in exchange that crewed nothing is not.
+scenario a-real-creature-taken-by-an-opponent-still-crewed-the-vehicle
+cites 702.122c
+source cr-rule 702.122c
+seats 4
+format commander
+tag multiplayer oracle trigger attack cost
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Card" oracle b636a16d-f5ca-443d-8e6f-a2c240700c36
+
+[setup]
+card p1 battlefield "Stand-in Card" as @v
+card p1 battlefield "Moss Bear" as @w0
+card p1 battlefield "Moss Bear" as @w1
+card p2 battlefield "Moss Bear" as @theirs
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @v
+p1 choose @w0
+p1 choose @w1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op EXCHANGE_CONTROL @w0 @theirs
+p1 pass
+
+[expect]
+controller @w0 p2
+controller @theirs p1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @v p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w0 exile
+zone @w1 exile
+zone @theirs battlefield

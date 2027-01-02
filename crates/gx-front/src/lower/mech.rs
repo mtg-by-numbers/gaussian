@@ -24,14 +24,14 @@ use super::ability::{announcement, cost};
 use super::filter::{colour, filter};
 use super::{Refusal, args, kind, null};
 use crate::json::Value;
-use gx_ir::ability::{Ability, Limits, Repl, TriggerEvent};
-use gx_ir::casting::{Casting, Pips};
+use gx_ir::ability::{Ability, AbilitySort, Limits, Repl, TriggerEvent};
+use gx_ir::casting::{AltCost, Casting, Pips};
 use gx_ir::change::{Amount, Change};
 use gx_ir::continuous::Continuous;
 use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::effect::{Body, Counter, Effect, Mana, Players, Recipient, Target, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
-use gx_ir::keyword::{Hosts, Keyword};
+use gx_ir::keyword::{Hosts, KeptAuras, Keyword};
 use gx_ir::statics::StaticCond;
 use gx_ir::value::{Cmp, Value as Num};
 
@@ -42,37 +42,6 @@ pub mod renown;
 mod unit;
 use arms::{affinity, afterlife, enchant_player, hideaway, living_weapon, ninjutsu, reinforce};
 use unit::{unit_casting, unit_keyword, unit_repl};
-
-/// The kinds this module lowers (added to the lowering's own list).
-pub const LOWERED: &[&str] = &[
-    "Ability::Enchant",
-    "Ability::Mechanic",
-    "ActivationOrigin::Equip",
-    "Operation::Attach",
-    "Operation::AttachChosen",
-    // `super::attach`: a test of the chosen host; in any other filter it still refuses.
-    "ObjectFilter::CouldBeEnchantedBy",
-    "Operation::AttachEach",
-    // `super::chosen`: one of the abilities the text lists, or one or more colours, chosen as the
-    // ability resolves; any other use refuses where it is read.
-    "ValueKind::Ability",
-    "Change::ChosenAbility",
-    "Operand::Term[CheckHasable/TheChosenAbility]",
-    "ChoiceCount::AtLeast",
-    "KeywordAction::ChooseProtection",
-    "EnchantHosts::Permanents",
-    "EnchantHosts::Players",
-    "Keyword::Protection",
-    "Keyword::Landwalk",
-    "Keyword::Devoid",
-    "Keyword::Prowess",
-    "Protection::Objects",
-    "Protection::Each",
-    // `history::object`: what an object did this turn.
-    "HistoryWindow::ThisCombat",
-    "ObjectFilter::Condition",
-    "ObjectRef::Candidate",
-];
 
 /// The `Ability::Mechanic` names that lower.
 pub const MECHANICS: &[&str] = &[
@@ -111,6 +80,7 @@ pub const MECHANICS: &[&str] = &[
     "Ninjutsu",
     "CommanderNinjutsu",
     "Station",
+    "Saddle",
     "Daybound",
     "Nightbound",
     "Banding",
@@ -122,6 +92,22 @@ pub const MECHANICS: &[&str] = &[
     // Only as what a card in exile gains, `super::effect_on`; refused by name anywhere else.
     "BasicSuspend",
 ];
+
+/// The alternative cost a mechanic name says (CR 118.9): how its cost is marked when it is paid,
+/// and what "if its surge cost was paid" asks for.
+pub(super) fn alt_cost(name: &str) -> Option<AltCost> {
+    Some(match name {
+        "Evoke" => AltCost::Evoke,
+        "Impending" => AltCost::Impending,
+        "Spectacle" => AltCost::Spectacle,
+        "Surge" => AltCost::Surge,
+        "Freerunning" => AltCost::Freerunning,
+        "WebSlinging" => AltCost::WebSlinging,
+        "Sneak" => AltCost::Sneak,
+        "Prowl" => AltCost::Prowl,
+        _ => return None,
+    })
+}
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
 /// kinds that does not lower (a name is vocabulary, `Mechanic::<name>`).
@@ -144,10 +130,8 @@ pub fn ability(a: &Value) -> Option<Result<Ability, Refusal>> {
         "Keyword" => {
             let k = super::ability::keyword_node(x);
             match kind(k)? {
-                "Protection" => Some(protection(args(k)).map(Ability::Keyword)),
-                "Landwalk" => Some(landwalk(args(k)).map(Ability::Keyword)),
                 "Prowess" => Some(Ok(prowess())),
-                _ => None,
+                _ => with_quality(k).map(|k| k.map(Ability::Keyword)),
             }
         }
         "Enchant" => Some(enchant(x.get("hosts")?).map(Ability::Keyword)),
@@ -161,7 +145,7 @@ pub fn ability(a: &Value) -> Option<Result<Ability, Refusal>> {
 
 /// CR 702.108a: prowess expands into a trigger on casting a noncreature
 /// spell that gives this creature +1/+1 until end of turn.
-fn prowess() -> Ability {
+pub(super) fn prowess() -> Ability {
     let spells = kw2::prowess_spells();
     Ability::Triggered {
         event: TriggerEvent::Cast {
@@ -247,16 +231,40 @@ pub(crate) fn qualities(p: &Value) -> Result<Filter, Refusal> {
         }
         "Objects" => {
             let q = v.get("filter").ok_or("engine:protection quality")?;
-            // CR 109.2: the objects the quality names, and what they are.
             let objs = v.get("kind").unwrap_or(&Value::Null);
-            super::filter::and(super::filter::object_kind(objs)?, filter(q)?)
+            let (objs, q) = (super::filter::object_kind(objs)?, filter(q)?);
+            // CR 702.16a: an exception to 109.2, a card type names cards outside the battlefield too.
+            // Wrong lowering (scenario mutant): permanents alone.
+            if objs == Filter::Permanent
+                && names_a_type(&q)
+                && !crate::toggle::on("protection-from-permanents-alone")
+            {
+                q
+            } else {
+                super::filter::and(objs, q)
+            }
         }
+        // CR 702.16k: from every object that player controls, whatever else it is.
+        "Players" => Filter::Controller(match super::filter::player_set(v)? {
+            PlayerSet::One(PlayerRef::Chosen) => Relation::ChosenPlayer,
+            PlayerSet::Opponents(PlayerRef::You) => Relation::Opponent,
+            _ => return Err("engine:protection quality".into()),
+        }),
         _ => return Err("engine:protection quality".into()),
     };
     if empty_choice(&f) {
         return Err("engine:protection quality".into());
     }
     Ok(f)
+}
+
+/// Whether a quality says a card type, a subtype or a supertype (CR 702.16a).
+fn names_a_type(f: &Filter) -> bool {
+    match f {
+        Filter::Type(_) | Filter::Subtype(_) | Filter::Supertype(_) => true,
+        Filter::AllOf(xs) | Filter::AnyOf(xs) => xs.iter().any(names_a_type),
+        _ => false,
+    }
 }
 
 /// Whether a lowered quality is an empty choice: "from any of nothing" names
@@ -273,13 +281,207 @@ pub(crate) fn protection(p: &Value) -> Result<Keyword, Refusal> {
     if let Some(m) = colours(p) {
         return Ok(Keyword::Protection(m));
     }
+    if outside_identity(p) {
+        return Ok(Keyword::ProtectionOutsideIdentity);
+    }
     qualities(p)
         .map(|f| Keyword::ProtectionFrom(Box::new(f)))
         .map_err(|_| "engine:protection quality".into())
 }
 
+/// Whether the quality is every colour that the commanders of the ability's controller don't have in their
+/// identity (CR 903.4).
+fn outside_identity(p: &Value) -> bool {
+    let Some([(k, v)]) = p.obj() else {
+        return false;
+    };
+    let any = v.get("kind").and_then(Value::str) == Some("Any");
+    let f = v.get("filter").unwrap_or(&Value::Null);
+    k == "Objects"
+        && any
+        && kind(f) == Some("ColorOutsideCommanderIdentity")
+        && kind(args(f)) == Some("AbilityController")
+}
+
+/// The colours by name, in the order they are written (CR 105.1).
+pub(super) const COLOURS: [&str; 5] = ["White", "Blue", "Black", "Red", "Green"];
+
+/// Whose colours the protection a change `c` gives is from, each of them (CR 702.16a, 105.2).
+pub(super) enum ColoursOf<'a> {
+    /// Those of the object the change affects, read anew at all times.
+    Affected,
+    /// Those of one object, named by this reference.
+    One(&'a Value),
+    /// Those among the objects of this set.
+    Among(&'a Value),
+}
+
+/// The object or set whose colours the protection or the hexproof of the change `c` is from, and where `c` says it;
+/// `None` for any other change.
+fn colours_said(c: &Value) -> Option<(ColoursOf<'_>, &Value)> {
+    let a = args(c);
+    if kind(c) == Some("GrantAbility") && kind(a) == Some("ProtectionExcept") {
+        let [said] = args(args(a).get("from")?).get("operands")?.arr()? else {
+            return None;
+        };
+        let t = args(said);
+        let [set] = t.get("operands")?.arr()? else {
+            return None;
+        };
+        let among = t.get("form")?.str()? == "ColorsOfPermanents" && kind(set) == Some("Objects");
+        return among.then_some((ColoursOf::Among(args(set)), said));
+    }
+    let p = super::ability::keyword_node(a);
+    if kind(c) != Some("GrantKeyword") || !matches!(kind(p), Some("Protection" | "HexproofFrom")) {
+        return None;
+    }
+    let said = args(p).get("Objects")?.get("filter")?;
+    let of = match (kind(said)?, args(said)) {
+        ("SharesColorWith", x) if kind(x) == Some("Affected") => ColoursOf::Affected,
+        ("SharesColorWith", x) => ColoursOf::One(x),
+        ("SharesColorWithAny", x) => ColoursOf::Among(x),
+        _ => return None,
+    };
+    Some((of, said))
+}
+
+/// A keyword with a quality, as a printed ability or a grant names it: protection (CR 702.16a), a
+/// landwalk (CR 702.14a) or "hexproof from" (CR 702.11d). `None` for any other keyword.
+pub(super) fn with_quality(k: &Value) -> Option<Result<Keyword, Refusal>> {
+    Some(match kind(k)? {
+        "Protection" => protection(args(k)),
+        "Landwalk" => landwalk(args(k)),
+        "HexproofFrom" => qualities(args(k)).map(|f| Keyword::HexproofFrom(Box::new(f))),
+        _ => return None,
+    })
+}
+
+/// "Protection from each of its colours" or "hexproof from each of its colours" as five changes,
+/// each with the test of its colour, that give it from that one colour while the object has it (CR
+/// 702.16a, 702.11g, 105.2): an object of no
+/// colour gives none. `None` for any other change.
+pub(super) fn each_colour(c: &Value) -> Option<(ColoursOf<'_>, Vec<(Value, Value)>)> {
+    let (of, said) = colours_said(c)?;
+    let one = |n: &str| {
+        let name = Value::Str(n.into());
+        let test = node("Color", name);
+        let in_place = if kind(said) == Some("Term") {
+            let vocabulary = Value::Obj(vec![
+                ("family".into(), Value::Str("Color".into())),
+                ("form".into(), Value::Str(n.into())),
+            ]);
+            let mut t = super::anyof::with(args(said), "form", &Value::Str("Colors".into()));
+            t = super::anyof::with(
+                &t,
+                "operands",
+                &Value::Arr(vec![node("Vocabulary", vocabulary)]),
+            );
+            node("Term", t)
+        } else {
+            test.clone()
+        };
+        (test, put(c, said, &in_place))
+    };
+    // Wrong lowering (scenario mutant): only the first colour of the object counts.
+    let n = if crate::toggle::on("protection-from-one-of-its-colours") {
+        1
+    } else {
+        COLOURS.len()
+    };
+    Some((of, COLOURS.iter().rev().take(n).map(|n| one(n)).collect()))
+}
+
+/// `v` with the node `old`, one of its own, replaced by `new`.
+fn put(v: &Value, old: &Value, new: &Value) -> Value {
+    match v {
+        _ if std::ptr::eq(v, old) => new.clone(),
+        Value::Obj(m) => Value::Obj(
+            m.iter()
+                .map(|(k, x)| (k.clone(), put(x, old, new)))
+                .collect(),
+        ),
+        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| put(x, old, new)).collect()),
+        v => v.clone(),
+    }
+}
+
+pub(super) fn node(k: &str, a: Value) -> Value {
+    Value::Obj(vec![
+        ("args".into(), a),
+        ("kind".into(), Value::Str(k.into())),
+    ])
+}
+
+/// "Protection from <quality>. This effect doesn't remove this Aura" (or "Auras"), CR 702.16n: a
+/// colour, each colour, the chosen colour or card types, and the Auras it keeps.
+pub(super) fn protection_except(a: &Value) -> Result<Keyword, Refusal> {
+    let refused = || Refusal::from("engine:protection quality");
+    super::statics::check_keys(a, &["from", "keeps"])?;
+    let term = |v: &Value, family: &str| -> Option<(String, Vec<Value>)> {
+        let x = (kind(v) == Some("Term")).then(|| args(v))?;
+        (x.get("family")?.str()? == family).then_some(())?;
+        let operands = x.get("operands").and_then(Value::arr).unwrap_or(&[]);
+        Some((x.get("form")?.str()?.to_owned(), operands.to_vec()))
+    };
+    let (form, of) = a
+        .get("from")
+        .and_then(|f| term(f, "Protectable"))
+        .ok_or_else(refused)?;
+    let from = match (form.as_str(), of.as_slice()) {
+        ("FromColor", [c]) => {
+            let (form, names) = term(c, "ProtectableColor").ok_or_else(refused)?;
+            let every = ["White", "Blue", "Black", "Red", "Green"];
+            let named = |v: &Value| {
+                let x = (kind(v) == Some("Vocabulary")).then(|| args(v))?;
+                (x.get("family")?.str()? == "Color").then_some(())?;
+                colour(x.get("form")?.str()?)
+            };
+            let colours: Option<Vec<_>> = match (form.as_str(), names.as_slice()) {
+                ("TheChosenColor", []) => {
+                    return kept(a)
+                        .map(|k| Keyword::ProtectionKeeps(Box::new(Filter::ChosenColour), k));
+                }
+                ("AnyColor", []) => every.iter().map(|n| colour(n)).collect(),
+                ("Colors", [_, ..]) => names.iter().map(named).collect(),
+                _ => None,
+            };
+            let mut one = colours.ok_or_else(refused)?.into_iter().map(Filter::Colour);
+            match (one.next(), one.len()) {
+                (Some(c), 0) => c,
+                (Some(c), _) => Filter::AnyOf(std::iter::once(c).chain(one).collect()),
+                _ => return Err(refused()),
+            }
+        }
+        ("FromTypes", [f]) if kind(f) == Some("Filter") => filter(args(f))?,
+        _ => return Err(refused()),
+    };
+    kept(a).map(|k| Keyword::ProtectionKeeps(Box::new(from), k))
+}
+
+/// The attachments the protection `a` "doesn't remove": the Aura it is of, or every Aura. Any other set
+/// refuses, that of its controller's which were attached before it too (CR 702.16p): timestamps don't tell
+/// which those are, as an attachment that turns its face takes a new one.
+fn kept(a: &Value) -> Result<KeptAuras, Refusal> {
+    use super::filter::set;
+    let keeps = a.get("keeps").unwrap_or(&Value::Null);
+    let k = super::filter::object_kind(args(keeps).get("kind").unwrap_or(&Value::Null));
+    let auras = k.map(|k| super::filter::and(k, Filter::Subtype("Aura".into())));
+    match set(keeps) {
+        Ok(ObjSet::One(ObjRef::Source)) => Ok(KeptAuras::Granter),
+        Ok(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter,
+        }) if Ok(&filter) == auras.as_ref() => Ok(KeptAuras::All),
+        _ => Err("engine:protection that keeps some attachments".into()),
+    }
+}
+
 /// The basic land types, landwalk mask order (CR 205.3i).
-const BASICS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+pub(super) const BASICS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+
+/// Islandwalk, the bit of the second of the [`BASICS`].
+pub(super) const ISLANDWALK: u8 = 1 << 1;
 
 /// Non-basic landwalk variant bytes carried in bits 5..=7 of
 /// `Keyword::Landwalk(u8)` (CR 702.14a, 702.14b; bits 0..=4 hold basic land
@@ -424,8 +626,8 @@ fn attaches_source_to_target0(op: &Value) -> bool {
 
 /// Equip (CR 702.6a): its cost, sorcery timing, one target "creature you
 /// control" (perhaps with a limit on it, CR 702.6c), attach the source to it.
-/// Plain mana and no limit is `Keyword::Equip`; any other cost, or a limit on
-/// the target, is `Keyword::EquipWhere`. An `{X}` cost, a target of another
+/// Plain mana and no limit is `Keyword::Equip`; any other cost, a limit on
+/// the target, or "only once each turn" (CR 602.5b), is `Keyword::EquipWhere`. An `{X}` cost, a target of another
 /// kind and any other limit on the ability are variants the engine does not run.
 fn equip(x: &Value) -> Result<Keyword, Refusal> {
     let refused = || "engine:equip variant".to_owned();
@@ -443,7 +645,7 @@ fn equip(x: &Value) -> Result<Keyword, Refusal> {
     let sorcery = l
         == Limits {
             sorcery: true,
-            once_each_turn: false,
+            once_each_turn: l.once_each_turn,
             cond: None,
             ..Limits::default()
         };
@@ -459,7 +661,7 @@ fn equip(x: &Value) -> Result<Keyword, Refusal> {
     if !(sorcery && attach) {
         return Err(refused());
     }
-    match (mana_only(&paid), t.filter == yours) {
+    match (mana_only(&paid), t.filter == yours && !l.once_each_turn) {
         (Some(m), true) => Ok(Keyword::Equip(m)),
         _ => {
             // CR 702.6a, 702.6c: "you control" holds beside any limit; a
@@ -477,6 +679,7 @@ fn equip(x: &Value) -> Result<Keyword, Refusal> {
             Ok(Keyword::EquipWhere {
                 cost: paid,
                 target: Box::new(t.filter.clone()),
+                once_each_turn: l.once_each_turn,
             })
         }
     }
@@ -531,7 +734,7 @@ fn station(x: &Value) -> Option<Ability> {
                     Num::Fixed(1)
                 } else {
                     Num::Expr(Box::new(gx_ir::arith::Expr::Of(
-                        Prop::Power,
+                        Prop::StationPower,
                         ObjRef::Paid(0),
                     )))
                 },
@@ -539,6 +742,29 @@ fn station(x: &Value) -> Option<Ability> {
             ..Default::default()
         },
     })
+}
+
+/// CR 702.107a: outlast: pay the cost and tap to put a +1/+1 counter on this permanent, at sorcery speed.
+fn outlast(cost: ManaCost) -> Ability {
+    Ability::Activated {
+        cost: Cost {
+            parts: vec![CostPart::Mana(cost), CostPart::Tap],
+        },
+        limits: Limits {
+            sorcery: true,
+            sort: Some(AbilitySort::Outlast),
+            ..Limits::default()
+        },
+        body: Body {
+            targets: Vec::new(),
+            effects: vec![Effect::AddCounters {
+                on: ObjSet::One(ObjRef::Source),
+                counter: Counter::PlusOne,
+                count: Num::Fixed(1),
+            }],
+            ..Default::default()
+        },
+    }
 }
 
 /// An `Ability::Mechanic`: outlast expands into its ability, fortify
@@ -550,28 +776,10 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         mana_only(&cost(x.get("cost").unwrap_or(&Value::Null))?).ok_or_else(refused)
     };
     match name {
-        // CR 702.107a: pay the cost and tap to put a +1/+1 counter on this
-        // permanent, at sorcery speed.
-        "Outlast" => Ok(Ability::Activated {
-            cost: Cost {
-                parts: vec![CostPart::Mana(c()?), CostPart::Tap],
-            },
-            limits: Limits {
-                sorcery: true,
-                ..Limits::default()
-            },
-            body: Body {
-                targets: Vec::new(),
-                effects: vec![Effect::AddCounters {
-                    on: ObjSet::One(ObjRef::Source),
-                    counter: Counter::PlusOne,
-                    count: Num::Fixed(1),
-                }],
-                ..Default::default()
-            },
-        }),
+        "Outlast" => Ok(outlast(c()?)),
         // CR 702.184a: tap another creature, charge counters equal to its power.
         "Station" => station(x).ok_or_else(refused),
+        "Saddle" => super::ability::tapcost::saddle(x).ok_or_else(refused),
         "Fortify" => Ok(Ability::Keyword(Keyword::Fortify(c()?))),
         // CR 702.46a: a dies trigger that may return a Spirit card of mana
         // value N or less from the graveyard to hand.
@@ -628,10 +836,14 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
             if !null(x.get("amount")) || !null(x.get("filter")) {
                 return Err(refused());
             }
+            let k = Box::new(cost(x.get("cost").unwrap_or(&Value::Null))?);
+            if k.parts.is_empty() {
+                return Err(refused());
+            }
             let kw = match name {
-                "Morph" => Keyword::Morph(c()?),
-                "Megamorph" => Keyword::Megamorph(c()?),
-                _ => Keyword::Disguise(c()?),
+                "Morph" => Keyword::Morph(k),
+                "Megamorph" => Keyword::Megamorph(k),
+                _ => Keyword::Disguise(k),
             };
             Ok(Ability::Keyword(kw))
         }

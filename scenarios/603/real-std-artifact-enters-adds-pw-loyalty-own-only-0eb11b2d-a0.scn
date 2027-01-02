@@ -1,0 +1,76 @@
+# CR 603.3: a real {3} loyalty-4 planeswalker (Oracle id
+# 0eb11b2d-a397-48da-a0f3-9f0f83f42282) triggers whenever an artifact its
+# controller controls enters to put a loyalty counter on itself. Two artifacts
+# entering under p1's control raise its loyalty from 4 to 6, while an opponent's
+# artifact entering does not trigger it. Four seats.
+scenario real-std-artifact-enters-adds-pw-loyalty-own-only-0eb11b2d-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger artifact planeswalker loyalty
+def "Stand-in Walker" oracle 0eb11b2d-a397-48da-a0f3-9f0f83f42282
+def "Stand-in Mem" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @pw counter loyalty 4
+card p1 hand "Stand-in Mem" as @m1
+card p1 hand "Stand-in Ring" as @r1
+card p2 hand "Stand-in Ring" as @foe_r
+card p2 battlefield "Stand-in Wood" as @w1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m1 battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+loyalty @pw 5
+
+[actions]
+p1 cast @r1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+loyalty @pw 6
+
+[actions]
+p1 pass-to p2 main1
+p2 cast @foe_r pay @w1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @foe_r battlefield
+count p1 stack 0
+loyalty @pw 6

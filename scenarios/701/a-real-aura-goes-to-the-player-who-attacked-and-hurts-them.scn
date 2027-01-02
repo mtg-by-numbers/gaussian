@@ -1,0 +1,89 @@
+# p3 attacks p1, whose Aura is on p2 (c408717c): it goes to p3, and p1's next attack on p3 makes them lose 2 life.
+scenario a-real-aura-goes-to-the-player-who-attacked-and-hurts-them
+cites 701.3
+source cr-rule 701.3
+seats 4
+format commander
+tag aura attach player oracle multiplayer
+def "Stand-in Curse" oracle c408717c-e07b-484f-9c81-5666595adf81
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Curse" as @a
+mana p1 {U}{B}{1}
+card p1 battlefield "Moss Bear" as @one
+card p3 battlefield "Moss Bear" as @third
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+events Attach 1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack @third p1
+
+[expect]
+stack 1
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p1 choose yes
+
+[expect]
+events Attach 2
+zone @a battlefield
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p1 block done
+
+# p1's next turn: p1 attacks p3, the enchanted player.
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @one p3
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+life p3 38

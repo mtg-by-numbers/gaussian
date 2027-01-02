@@ -1,12 +1,12 @@
 # A choice between two words with no rules meaning is linked to the abilities
 # that refer to that choice (CR 607.2f, 607.2m): "as this enters, choose A or B"
-# (CR 614.12b) marks the word its controller chose, and each ability preceded
+# (CR 614.12c) marks the word its controller chose, and each ability preceded
 # by a word functions only while its own object's word choice is that word. The
 # test is the choice at the moment the event occurs, not an intervening "if"
 # (CR 603.4 does not apply), so a trigger already on the stack still resolves
 # after its source has left the battlefield.
 scenario an-anchored-trigger-follows-the-chosen-word
-cites 607.2m 614.12b
+cites 607.2m 614.12c
 source cr-rule 607.2m
 seats 2
 format duel
@@ -25,7 +25,7 @@ turn p1 main1
 priority p1
 
 # The choice offers exactly two answers, the indexes of the words, and no
-# "done" (CR 614.12b).
+# "done" (CR 614.12c).
 [actions]
 p1 cast @siege
 p1 pass

@@ -1,0 +1,41 @@
+# cb02daf6: on a red creature the ability is there, and its player can not pay {1}{R} with blue mana (ruling of
+# 2004-12-01). On a blue one there is none (ruling of 2004-10-04).
+scenario a-real-permanent-of-the-colour-goes-and-another-colour-stays
+cites 118.12a 611.3a
+source cr-rule 118.12a
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Card A" oracle cb02daf6-9013-4ccc-bf1f-773b757ac468
+def "Card B" oracle 0056e07b-416b-487e-9e6c-3697db402dd4
+def "Card C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Card D" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+def "Card E" oracle 014d00fc-434a-4b06-84b2-afd930677d61
+
+[setup]
+card p1 battlefield "Card B" as @x
+card p2 battlefield "Card A" attached @x as @a
+card p1 battlefield "Card D" as @y
+card p2 battlefield "Card A" attached @y as @a2
+card p1 battlefield "Card C" as @l1
+card p1 battlefield "Card C" as @l2
+card p1 battlefield "Card C" as @l3
+card p1 battlefield "Card C" as @l4
+card p1 battlefield "Card C" as @l5
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority
+zone @x graveyard
+zone @y battlefield

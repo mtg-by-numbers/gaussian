@@ -1,0 +1,52 @@
+# Four seats. A real creature (Oracle id ef2e711f-7362-4eed-8f91-f3d653e7f434) exiles two target
+# lands at once as it enters. As it leaves the battlefield both come back under their owners'
+# control (CR 607.2a); a land exiled by something else stays in exile.
+scenario a-real-creature-exiles-two-lands-at-once-and-returns-both
+cites 607.2a
+source cr-rule 607.2a
+seats 4
+format commander
+tag multiplayer oracle trigger
+def "Card Eruptor" oracle ef2e711f-7362-4eed-8f91-f3d653e7f434
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Card Eruptor" as @x
+card p2 battlefield "Stand-in Forest" as @a
+card p3 battlefield "Stand-in Island" as @b
+card p4 exile "Stand-in Plains" as @o
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @x battlefield
+p1 choose target @a
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+zone @b exile
+
+[actions]
+p1 op DESTROY @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+controller @a p2
+zone @b battlefield
+controller @b p3
+zone @o exile

@@ -1,0 +1,42 @@
+# Each creature card in a graveyard is given unearth (Oracle id 48054407-b5e1-431c-ad03-c12a31d0d9a8); a creature has the
+# keywords of a list that such cards have (Oracle id a549d54f-2640-455c-8a93-bef4df2f9e8b): the flying that a card prints, not the
+# unearth it was given. A newer effect takes all abilities of the creature, and what the graveyard gives goes with them.
+scenario a-real-shapeshifter-reads-what-graveyard-cards-print-beside-what-they-are-given
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag keyword multiplayer oracle graveyard unearth layers
+def "Wanderer" oracle a549d54f-2640-455c-8a93-bef4df2f9e8b
+def "Traitor" oracle 48054407-b5e1-431c-ad03-c12a31d0d9a8
+def "Crow" oracle 000d5588-5a4c-434e-988d-396632ade42c
+def "Weirding" oracle 41841bbf-1c51-494b-b299-c997cce88e44
+
+[setup]
+card p1 battlefield "Wanderer" as @w
+card p1 battlefield "Traitor" as @king
+card p1 graveyard "Crow" as @crow
+card p1 hand "Weirding" as @t1
+mana p1 {U}{2}{2}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+has-keyword @w flying
+not-keyword @w unearth
+offered activate @crow
+
+[actions]
+p1 cast @t1 face 1 as half target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @w 0
+not-keyword @w flying

@@ -1,0 +1,28 @@
+# p2's creature (Oracle id 58582fac) adds a card to each instruction to draw while p2 has one card or none
+# in hand. The draw of p2's draw step is one card, which becomes two.
+scenario the-draw-of-a-draw-step-gets-a-card-more
+cites 504.1 121.2a
+source cr-rule 504.1
+seats 4
+format commander
+tag oracle replace draw multiplayer
+def "Deep Sphinx" oracle 58582fac-4c42-4a1c-9ab1-4a892b500da4
+
+[setup]
+card p2 battlefield "Deep Sphinx" as @s
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+count p1 hand 0
+count p2 hand 2
+count p3 hand 0
+count p4 hand 0
+count p2 library 6

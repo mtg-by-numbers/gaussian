@@ -4,30 +4,30 @@
 
 use gx_compile::layout::Row;
 use gx_prog::side::{self, CAST_PARTS, CastExtra};
-use gx_prog::spell::Cond;
 
-/// The rows of the table: the records that count only while a condition holds,
-/// and the records whose number the spell's routine counts.
+/// The rows of the table: the records whose number the spell's routine counts.
 pub(super) fn rows(cards: &[Row]) -> Vec<(u32, CastExtra)> {
-    let row = |card, record, cond, amount| {
-        let extra = CastExtra {
-            cond,
-            amount,
-            parts: [None; CAST_PARTS],
-        };
-        (side::key(card, 0, record), extra)
+    let numbers = |r: &Row| {
+        r.casting
+            .numbers
+            .iter()
+            .map(|n| n.0)
+            .zip(r.casting.reads.clone())
+            .collect::<Vec<_>>()
     };
     (1u16..)
         .zip(cards)
         .flat_map(|(card, r)| {
-            let conds = r.casting.conds.iter();
-            let amount = r.casting.amount.iter().zip(r.casting.read);
-            conds
-                .map(move |&(record, cond)| row(card, record, cond, None))
-                .chain(
-                    amount
-                        .map(move |((record, _), read)| row(card, *record, Cond::NONE, Some(read))),
-                )
+            numbers(r)
+                .into_iter()
+                .map(move |(record, number)| (card, record, number))
+        })
+        .map(|(card, record, number)| {
+            let extra = CastExtra {
+                number: Some(number),
+                parts: [None; CAST_PARTS],
+            };
+            (side::key(card, 0, record), extra)
         })
         .collect()
 }

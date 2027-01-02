@@ -33,10 +33,16 @@ pub fn compile_card(faces: &[&Card], layout: Layout, st: &Subtypes) -> Result<Ve
     } else {
         faces.to_vec()
     };
-    let mut rows = src
-        .iter()
-        .map(|c| compile(c, st))
-        .collect::<Result<Vec<_>, _>>()?;
+    let mut rows: Vec<Row> = Vec::with_capacity(src.len());
+    for c in &src {
+        // CR 702.167c: the back face of a card with craft refers to what was exiled to craft it.
+        let crafts = |r: &Row| {
+            let mut legs = r.abilities.iter().flat_map(|a| &a.legs);
+            legs.any(|l| gx_prog::spell_legs::crafts(l.kind))
+        };
+        let _of = crate::routine::linked::crafted(rows.first().is_some_and(crafts));
+        rows.push(compile(c, st)?);
+    }
     // CR 716.1, 721.1: an Adventure's or an Omen's inset is an instant or sorcery.
     let inset = matches!(layout, Layout::Adventure | Layout::Omen);
     if inset

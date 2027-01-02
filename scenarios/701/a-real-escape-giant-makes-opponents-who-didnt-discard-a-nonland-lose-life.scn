@@ -1,0 +1,97 @@
+# 2cb1c213 (CR 101.4, 701.9a, 702.138a): cast from hand, both ETB triggers
+# fire; sacrifice-unless-escaped sacrifices it, while each opponent discards in
+# APNAP order and each who didn't discard a nonland card (land or empty hand)
+# loses 3 life. Escaped from the graveyard ({B}{B}{R}{R} + exile 5 other cards),
+# it stays on the battlefield and triggers discard again.
+scenario a-real-escape-giant-makes-opponents-who-didnt-discard-a-nonland-lose-life
+cites 701.9a 101.4 702.138a
+source cr-rule 701.9a
+seats 4
+format commander
+tag oracle discard escape multiplayer
+def "Stand-in Giant" oracle 2cb1c213-b3f2-4433-8f89-6a3b4c3d2795
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Giant" as @giant
+card p1 graveyard "Stand-in Bear" as @g1
+card p1 graveyard "Stand-in Bear" as @g2
+card p1 graveyard "Stand-in Bear" as @g3
+card p1 graveyard "Stand-in Bear" as @g4
+card p1 graveyard "Stand-in Bear" as @g5
+card p2 hand "Stand-in Bear" as @c2
+card p3 hand "Stand-in Forest" as @l3
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+mana p1 {B}{B}{B}{R}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+# Cast from hand: enters, triggers sacrifice-unless-escaped and opponent discard.
+p1 cast @giant
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Order the two ETB triggers on the stack.
+p1 order 0
+# Resolve top trigger, then second trigger.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @c2
+p3 choose @l3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @giant graveyard
+zone @c2 graveyard
+zone @l3 graveyard
+life p1 40
+life p2 40
+life p3 37
+life p4 37
+decision p1 priority
+
+[actions]
+# Escape from graveyard: exile 5 other graveyard cards; stays on battlefield!
+p1 cast @giant as escape
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+p1 choose @g4
+p1 choose @g5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @giant battlefield
+life p1 40
+life p2 37
+life p3 34
+life p4 34
+decision p1 priority

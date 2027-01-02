@@ -55,16 +55,19 @@
 //! owed rest is found from the store, never a scan: the header's flags
 //! byte.
 
-use gx_state::event::{Event, EventKind, emit::leave_cause};
+use gx_state::event::{Event, EventKind, RegionsRef, emit::leave_cause};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::zone;
 
+use super::resolve::later::Held;
 use super::{Ctx, GameStore, StepError};
 
 mod batch;
 mod designations;
 mod grantees;
+mod lent;
 mod shields;
 mod walk;
 mod withdraw;
@@ -75,8 +78,10 @@ use batch::{Batch, header_flags, push_leaves, tail_state};
 pub use batch::{leave_rest, owed, tail_batch};
 use grantees::grantees;
 pub use shields::{Ends, shield_ends, stage_shield_ends};
+pub(crate) use withdraw::owe_rest;
 pub use withdraw::{Abandon, WITHDRAWN, abandon_casts, blocked};
-use withdraw::{drop_mana_abilities, withdraw};
+pub(super) use withdraw::{back_to, gone_since};
+use withdraw::{beside_payment, drop_mana_abilities, keep_gone, passes_on, withdraw};
 pub use would_begin::end_skipped_turns;
 
 /// The rows of one departure batch, staged into a caller's buffer: the
@@ -168,7 +173,7 @@ pub fn stage_whole<G: GameStore>(
         soft: false,
     };
     push_leaves(&mut rows, mask, leave_cause::CONCEDE)?;
-    stage_steps(g, d, pcx, Leavers { mask, skip: &[] }, &mut rows, false)?;
+    stage_steps(g, d, pcx, Leavers::of(mask), &mut rows, false)?;
     Ok(rows.n)
 }
 
@@ -183,8 +188,9 @@ pub fn stage_first(mask: u8, mark: bool, out: &mut [Event]) -> Result<usize, Ste
 }
 
 /// The 800.4a steps after `SeatLeaves` for `lv`: owned objects outside the
-/// leavers' own zones, then own-zone cards while they fit, then (only when
-/// every one fitted and no "then" boundary is owed) the rest of the steps.
+/// leavers' own zones (over several batches when one can't hold them), then
+/// own-zone cards while they fit, then (only when every one fitted and no
+/// "then" boundary is owed) the rest of the steps.
 /// Returns whether it staged all, of every departure: a batch that leaves a
 /// rest stages `TailOwed` 1 when the bit is clear, and the batch that ends
 /// the last owed departure stages `TailOwed` 0. `next` says the "then"
@@ -194,19 +200,40 @@ fn stage_steps<G: GameStore>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut gx_view::derive::PullCx<'_>,
-    lv: Leavers<'_>,
+    lv: Leavers,
     rows: &mut Rows<'_>,
     next: bool,
 ) -> Result<bool, StepError> {
+    use gx_view::derive::Buffer;
     pcx.pull(&*g, d, gx_view::derive::ViewId::Chars)
         .map_err(super::derive_error)?;
-    designations::handover(g, &lv, rows)?;
+    let crownless = designations::cant_be_monarch(pcx.prog, g, &d.view());
+    designations::handover(g, &lv, crownless, rows)?;
     // 800.4a, 615.1, 400.7: shields on a leaver or its objects end in the
     // first batch, before they cease (07 "Shield lifetime", #427).
     shield_ends(g, Ends::Leavers(lv.mask), |ev| rows.push(ev))?;
     let before = rows.n;
-    lv.owned(g, rows, Place::Shared, usize::MAX)?;
+    // Engine point (CR 800.4a): wrong, more owned objects than one batch holds stop the departure.
+    rows.soft = !gx_state::mutant::on("wide-departure-in-one-batch");
+    let staged = lv.owned(g, rows, Place::Shared, usize::MAX);
+    rows.soft = false;
+    staged?;
     let shared = rows.n - before;
+    // Two rows stay free: `TailOwed` and the caller's `GameOver`.
+    let fits = rows.out.len().saturating_sub(2);
+    if rows.n > fits && !rows.count_only {
+        // More than one batch holds: as many of them as fit, and the steps after them wait for the last.
+        rows.n = before;
+        lv.owned(g, rows, Place::Shared, fits.saturating_sub(before))?;
+        if !tail_state(g).0 {
+            rows.push(tail_owed(true))?;
+        }
+        if rows.n == 0 {
+            // Not one fits: a stall, never a batch of nothing that the next step stages again (#429).
+            return Err(StepError::Stall(full(0)));
+        }
+        return Ok(false);
+    }
     // One pass over the `ce` records: the control ends counted and the
     // scopes they end set (#466).
     let ends = lv.ending(g, pcx.prog);
@@ -287,11 +314,36 @@ enum Place {
     Own,
 }
 
-/// The leaving seats and the slots the caller's rows already move.
+/// The leaving seats, and the slots of what resolves that stay until its text has ended (CR 608.2m,
+/// [`super::resolve::later::departing`]).
 #[derive(Clone, Copy)]
-struct Leavers<'s> {
+struct Leavers {
     mask: u8,
-    skip: &'s [u8],
+    held: Held,
+}
+
+impl Leavers {
+    /// The seats `mask`, of whom nothing is held.
+    fn of(mask: u8) -> Leavers {
+        let held = Held::NONE;
+        Leavers { mask, held }
+    }
+}
+
+/// The move that takes the resolving spell `o` out of the game once its text has ended (CR 608.2m), when the
+/// player who owns or controls it left meanwhile (CR 800.4a); `None` for any other object. The departure
+/// left its slot, so a card of another player that the leaver had cast is exiled here, not as they left: only
+/// the rest of that same text could tell.
+pub(crate) fn held_move(r: &RegionsRef<'_>, o: ObjRef) -> Option<Event> {
+    let left = zone::left_seats(&r.header.seat_fields);
+    let si = gx_state::store::resolve(r.slots, o).filter(|_| left != 0)?;
+    let s = r.slots.get(usize::from(si))?;
+    let gone = s.stack_source == 0 && zone::ceased(s, r.n, left);
+    // Engine point (CR 800.4a): wrong, the spell goes where it would with its caster in the game.
+    (gone && !gx_state::mutant::on("departed-spell-to-its-zone")).then(|| {
+        let shown = walk::revealed(r.slots, usize::from(si), (r.links, r.links_free), r.n);
+        walk::goes(s, o.to_u32(), r.n, (seat_in(left, s.owner()), shown))
+    })
 }
 
 fn obj_u32(i: usize, incarnation: u16) -> u32 {
@@ -326,7 +378,7 @@ struct Ending {
     over: bool,
 }
 
-impl Leavers<'_> {
+impl Leavers {
     /// The steps after the owned objects: control ends (when `write`; the
     /// sizing counts them from `ending`), controlled objects leave,
     /// pending triggers drop (shields ended in the first batch).
@@ -488,7 +540,8 @@ pub fn game_over_row(rest: u8) -> Option<Event> {
 /// next batch only clears the bit. Seats already gone are ignored; a game
 /// already over or a mask of none writes nothing; and nothing is written
 /// while another seat's cast or activation is open: the caller asks again
-/// once it closed ([`blocked`] tells this apart, #433). A leaver's own open
+/// once it closed ([`blocked`] tells this apart, #433). A payment another seat
+/// makes in a resolution holds nobody ([`during_payment`]). A leaver's own open
 /// one is rolled back first ([`abandon_casts`]). A cleanup's open 514.3a
 /// pass is told, so the cleanup checks again after it
 /// ([`super::step::departed`], #503). Returns whether a batch was proposed.
@@ -506,6 +559,12 @@ pub fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if cx.seats() > 2 && gx_state::mutant::on("leave-ends-game") {
         mask = live & !(1 << cx.g.regions().turn_plan.active);
     }
+    if let Some(h) = passes_on(cx, mask)? {
+        return beside(cx, mask, h).map(|()| true);
+    }
+    if let Some(h) = beside_payment(cx, mask)? {
+        return during_payment(cx, mask, h);
+    }
     if abandon_casts(cx, mask)? == Abandon::Blocked {
         return Ok(false);
     }
@@ -513,6 +572,105 @@ pub fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     super::choose::forget_leavers(cx, mask)?;
     let done = matches!(batch::first(cx, mask)?, Batch::Done(_));
     finish(cx, keys, done).map(|()| true)
+}
+
+/// The departure of seats `mask` in the middle of another player's cast or activation, under its
+/// mark `h` (CR 800.4g, [`passes_on`]): the cast goes on and asks its controller for another
+/// player. A departure the undo log has no room for beside the cast takes the cast back, and
+/// the leavers go all the same.
+#[cold]
+fn beside<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    mask: u8,
+    h: gx_state::journal::MarkHandle,
+) -> Result<(), StepError> {
+    let done = matches!(batch::first(cx, mask)?, Batch::Done(_));
+    keep_gone(cx, mask, h)?;
+    let gone = finish(cx, None, done).and_then(|()| {
+        if owed(cx) {
+            return Ok(()); // It waits on a choice: `batch::land` does the rest.
+        }
+        give_back(cx)
+    });
+    match gone {
+        Err(StepError::Stall(_)) => {
+            back_to(cx, h)?;
+            leave_rest(cx).map(|_| ())
+        }
+        r => r,
+    }
+}
+
+/// The departure of seats `mask` while another player makes a payment in a resolution, under its mark `h` (CR 104.3a,
+/// 118.12, [`beside_payment`]): the payment goes on, and the rest of the resolution finds them gone. False when the
+/// undo log has no room for the departure beside the payment: nothing is written then, and the departure waits until
+/// the payment is made, since a payment that must be made is not taken back for it.
+#[cold]
+fn during_payment<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    mask: u8,
+    h: gx_state::journal::MarkHandle,
+) -> Result<bool, StepError> {
+    use gx_state::event::emit::{close_mark_logged, open_mark_logged};
+    let Ok(own) = open_mark_logged::<J, L, G>(cx.g, cx.log) else {
+        return Ok(false);
+    };
+    let keys = super::replace::Keys::before(cx)?;
+    let gone = batch::first(cx, mask).and_then(|b| {
+        finish(cx, keys, matches!(b, Batch::Done(_)))?;
+        if !owed(cx) {
+            give_back(cx)?;
+        }
+        keep_gone(cx, mask, h)
+    });
+    match gone {
+        Err(StepError::Stall(_)) => {
+            crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, own)?;
+            Ok(false)
+        }
+        r => {
+            r?;
+            close_mark_logged::<J, L, G>(cx.g, cx.log, own)
+                .map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
+            Ok(true)
+        }
+    }
+}
+
+/// After a departure in the middle of a cast, before its next question: a permanent that a leaver had taken is
+/// its player's again (CR 800.4a, 613.1b), and a card exiled until a leaver's permanent left is back (CR 610.3).
+/// What was picked for a payment and left is picked no more.
+/// Outside of a cast both are done before the next priority.
+#[cold]
+fn give_back<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    // Engine point (CR 800.4a): wrong, only once the cast is over.
+    if !gx_state::mutant::on("departed-control-lasts-through-the-cast") {
+        super::follow::sync(cx)?;
+    }
+    let _ = give_back_exiled(cx)?;
+    super::activate::several::departed(cx)
+}
+
+/// The cards exiled until a leaver's permanent left are back (CR 610.3): a one-shot effect right
+/// after the departure, so before the next question, which may be asked with nobody holding
+/// priority (another player's choice as a spell resolves). Not while a replacement choice waits.
+#[cold]
+fn give_back_exiled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<bool, StepError> {
+    // Engine point (CR 610.3): wrong, only before the next priority.
+    if gx_state::mutant::on("departed-exile-lasts-through-the-cast") {
+        return Ok(false);
+    }
+    let mut back = false;
+    while cx.top().is_none_or(|t| t.kind != super::FrameKind::Replace)
+        && super::trigger::until_returns(cx)?
+    {
+        back = true;
+    }
+    Ok(back)
 }
 
 /// The seats a departure of seats `mask` makes leave, of `n` (CR 104.3a).
@@ -561,6 +719,22 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     super::step::departed(cx)?;
     if done {
         drop_mana_abilities(cx)?;
+    }
+    // A state-based check that asks reads again what it was asking about; what came back with the
+    // departure is here before that (CR 610.3, 800.4a).
+    if done && !owed(cx) && header_flags(cx) & super::GAME_OVER_FLAG == 0 {
+        let back = give_back_exiled(cx)?;
+        // A choice already on the table reads its list again when something came back (CR 610.3,
+        // 800.4a): picks already made stay on objects that are still there. A pick within a set
+        // register holds its list, so it reads it again also when only control effects ended (CR
+        // 800.4a). Engine point (CR 800.4a): wrong, only an exile that ended makes it do so.
+        if let Some(t) = cx.top().filter(|t| t.kind == super::FrameKind::Choose)
+            && (back
+                || super::choose::set::is_open(cx, t)
+                    && !gx_state::mutant::on("open-list-waits-for-an-exile-return"))
+        {
+            super::choose::mixed::again(cx, t)?;
+        }
     }
     Ok(())
 }

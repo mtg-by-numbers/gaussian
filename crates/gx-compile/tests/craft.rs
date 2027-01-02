@@ -41,7 +41,7 @@ fn card(materials: Filter, n: u8) -> Card {
             players: None,
             filter: Filter::SameObject(ObjRef::SourceCard),
         }),
-        to: Dest::BattlefieldTransformed,
+        to: Dest::BattlefieldTurned(gx_ir::library::Turned::Transformed),
         tapped: false,
         controller: PlayerRef::OwnerOf(ObjRef::SourceCard),
     };

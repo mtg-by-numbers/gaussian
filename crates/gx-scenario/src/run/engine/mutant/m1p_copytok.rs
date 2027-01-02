@@ -47,12 +47,10 @@ group! {
     /// A token copy of a card exiled as an activation cost copies the ability's
     /// source instead of the exiled card (wrong, CR 400.7j, 707.2).
     PaidCopyOfSource,
-    /// The second of two "any number of target" words of one ability keeps one
-    /// place, so only one object of it may be chosen (wrong, CR 601.2c, 115.1d).
-    AnySecondWordOnePlace,
-    /// A word of targets read inside an instruction's open batch acts on nothing,
-    /// so its objects get no counter (wrong, CR 608.2f).
-    BatchedWordDropped,
+    /// "A copy of a card exiled with this" copies any card in exile (wrong, CR 607.2a).
+    CopyOfAnyExiledCard,
+    /// A copy exception adding changeling drops the changeling keyword (wrong, CR 707.9a, 702.73a).
+    CopyExceptDropsChangeling,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -85,13 +83,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PutWordFirstOnly,
         &["110.1"],
-        &["a-real-sorcery-returns-both-chosen-creature-cards-tapped-after-a-sacrifice"],
+        &[
+            "a-real-sorcery-returns-both-chosen-creature-cards-tapped-after-a-sacrifice",
+            "a-real-aura-returns-an-aura-and-an-equipment-attached-to-its-own-creature",
+            "a-real-return-of-two-cards-attached-to-the-creature-returned-before-them",
+            "a-real-aura-returns-nine-equipment-attached-to-its-own-creature",
+        ],
     ),
     (
         M::WordFoldSkipsSecond,
         // The X counters word of 6dbeeb49 (the 107.3 stem) is a run word since #4344: no fold.
         &["115.1a"],
-        &["a-real-spell-destroys-one-permanent-for-each-of-several-opponents"],
+        &[
+            "a-real-spell-destroys-one-permanent-for-each-of-several-opponents",
+            "a-real-spell-counters-three-spells-and-untaps-three-permanents",
+        ],
     ),
     (
         M::ExileWordFirstOnly,
@@ -111,7 +117,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::DamageWordFirstOnly,
         &["601.2c"],
-        &["a-real-x-spell-damages-each-of-its-chosen-creatures-by-its-power"],
+        &[
+            "a-real-mode-rolls-a-die-for-how-many-creatures-its-trigger-may-target",
+            "a-real-spell-makes-nine-attackers-blocked-and-damages-each",
+            "a-real-x-spell-damages-each-of-its-chosen-creatures-by-its-power",
+        ],
     ),
     (
         M::ContinuousWordFirstOnly,
@@ -123,21 +133,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::PaidCopyOfSource,
-        &["400.7j", "608.2h", "707.9b"],
+        &["400.7j", "608.2h", "707.9a", "707.9b"],
         &[
             "a-real-activated-ability-creates-an-artifact-token-copy-of-the-exiled-cost-card",
             "a-real-exiled-cost-card-copied-after-leaving-exile-uses-last-known-values",
+            "a-real-permanent-suspends-the-card-its-cost-exiled",
+            "a-real-skaab-copies-the-zombie-it-sacrificed-a-token-too",
+            "a-real-shapeshifter-becomes-the-creature-it-sacrificed-and-keeps-its-ability",
         ],
     ),
     (
-        M::AnySecondWordOnePlace,
-        &["115.1d"],
-        &["a-real-trigger-with-two-any-number-words-puts-each-counter-on-its-own-word"],
+        M::CopyOfAnyExiledCard,
+        &["607.2a"],
+        &["a-real-saga-copies-one-card-of-those-exiled-with-it"],
     ),
     (
-        M::BatchedWordDropped,
-        &["115.1d"],
-        &["a-real-trigger-with-two-any-number-words-puts-each-counter-on-its-own-word"],
+        M::CopyExceptDropsChangeling,
+        &["707.9a"],
+        &["a-real-x-spell-copies-opponents-creatures-with-changeling-and-haste"],
     ),
 ];
 
@@ -155,8 +168,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DamageWordFirstOnly, "gx-compile::routine::word"),
     (M::ContinuousWordFirstOnly, "gx-compile::routine::word"),
     (M::PaidCopyOfSource, "gx-compile::routine::m1p_copytok"),
-    (M::AnySecondWordOnePlace, "gx-front::lower::lanes::m1_t4"),
-    (M::BatchedWordDropped, "gx-compile::routine::word"),
+    (M::CopyOfAnyExiledCard, "gx-front::lower::lanes::m1p_copytok"),
+    (M::CopyExceptDropsChangeling, "gx-front::lower::lanes::m1p_copytok"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -175,8 +188,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::DamageWordFirstOnly => "damage-word-first-only",
         M::ContinuousWordFirstOnly => "continuous-word-first-only",
         M::PaidCopyOfSource => "paid-copy-of-source",
-        M::AnySecondWordOnePlace => "any-second-word-one-place",
-        M::BatchedWordDropped => "batched-word-dropped",
+        M::CopyOfAnyExiledCard => "copy-of-any-exiled-card",
+        M::CopyExceptDropsChangeling => "copy-except-drops-changeling",
     }
 }
 

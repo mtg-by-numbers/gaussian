@@ -1,0 +1,27 @@
+# A permanent is tapped for mana only if mana is made (CR 106.12a).
+scenario a-real-land-that-made-no-mana-burns-nobody
+cites 113.3c
+source cr-rule 113.3c
+seats 4
+format commander
+tag trigger mana oracle
+def "Hot Lands" oracle 0f1afedd-c60f-454f-b84a-c8117aec0128
+def "Empty Store" oracle 043192d8-6077-46c3-b43f-b7caf6762869
+
+[setup]
+card p1 battlefield "Hot Lands"
+card p2 battlefield "Empty Store" as @s
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 activate @s ability 1
+
+[expect]
+tapped @s
+stack 0
+life p2 40

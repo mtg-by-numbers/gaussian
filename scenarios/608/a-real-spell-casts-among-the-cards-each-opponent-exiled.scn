@@ -1,0 +1,74 @@
+# Oracle id 51545f6e-d0e3-4b4c-bc73-c731f85e26b0: each opponent exiles cards until a nonland card, then any number of those are cast free.
+# p1 casts two of the three. The lands exiled on the way and a card that was in exile before are not offered (CR 406.1, 608.2g).
+scenario a-real-spell-casts-among-the-cards-each-opponent-exiled
+cites 608.2g 406.1
+source cr-rule 608.2g
+seats 4
+format commander
+tag exile library cast free oracle multiplayer
+def "Fate Roll" oracle 51545f6e-d0e3-4b4c-bc73-c731f85e26b0
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Tame Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Tall Wyrm" oracle 994db177-03f5-43dd-bf7b-2994e8d430d3
+
+[setup]
+card p1 hand "Fate Roll" as @roll
+mana p1 {6}{B}{R}
+card p2 exile "Tame Bear" as @before
+card p1 library "Tame Bear" as @own
+card p2 library "Green Land" as @land
+card p2 library "Tame Bear" as @bear
+card p3 library "Green Land"
+card p3 library "Green Land"
+card p3 library "Grey Howler" as @wolf
+card p4 library "Tall Wyrm" as @wyrm
+card p4 library "Tame Bear" as @next
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @roll
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p2 library 8
+count p3 library 8
+count p4 library 9
+zone @land exile
+zone @own library
+decision p1 choose
+offered choose @bear
+offered choose @wolf
+offered choose @wyrm
+offered choose done
+not-offered choose @land
+not-offered choose @before
+
+[actions]
+p1 choose @wolf
+p1 choose @bear
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wolf battlefield
+controller @wolf p1
+zone @bear battlefield
+controller @bear p1
+zone @wyrm exile
+zone @next library

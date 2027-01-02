@@ -1,0 +1,30 @@
+# When it enters, its player loses the game if they did not cast it from their hand (CR 603.4). They did: nothing triggers.
+scenario a-real-creature-cast-from-the-hand-spares-its-player
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag faces oracle
+def "Dread One" oracle 09d01406-b529-4c3b-900e-d8c889a4c400
+
+[setup]
+card p1 hand "Dread One" as @h
+mana p1 {B}{B}{B}{B}{3}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h battlefield
+stack 0
+alive p1

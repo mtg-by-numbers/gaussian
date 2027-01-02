@@ -3,11 +3,13 @@
 //!
 //! Design: [04-control-stack.md](../../../../../docs/hld/04-control-stack.md).
 //!
-//! Posed by `exec::choice::counter_kind`. The frame names the register of its destination
+//! Posed by `exec::choice::counter_kind`, and for a cost by `activate::costs::counters::kinds`, over the
+//! source of the activation below or the permanent picked ([`cost::OF_COST`], [`cost::OF_PICK`]). The frame names the register of its destination
 //! `Resolve` frame that holds the object or player, and the kinds are read from there each time,
 //! so a saved, undone or forked game, which holds the same counters, lists the same kinds. They
-//! stand in the order of their ids, each as `CHOOSE | id`; there is no mask, so any number of
-//! kinds is listed (a counter id is one byte).
+//! stand in the order of their ids, each as `CHOOSE | id`, so any number of kinds is listed (a
+//! counter id is one byte). `SET` holds, until the answer, those that can't be picked
+//! ([`crate::exec::open_kinds`]).
 //!
 //! One thing can happen while the question is open: a player leaves the game. When the object or
 //! player goes with them there is no kind left ([`any`]), and the question ends with no answer
@@ -19,17 +21,37 @@ use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
-use super::DEST;
+use super::{DEST, SET};
+use crate::control::activate::counter_kinds as cost;
 use crate::control::{Ctx, GameStore, StepError, resolve};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
-/// The kinds the question at `at` offers and how many: those on what register `on` holds.
+/// The kinds the question at `at` offers and how many: those on what register `on` holds that can
+/// be picked.
 fn kinds<G: EmitStore + ?Sized>(g: &mut G, at: usize, on: u8) -> ([u8; 256], usize) {
     let mut out = [0u8; 256];
+    if on >= cost::OF_PICK {
+        let barred = g.regions().frames.get(at + SET).copied().unwrap_or(0);
+        let f = g.regions().frames.get(at + DEST..at + DEST + 2);
+        let f = f.and_then(|b| <[u8; 2]>::try_from(b).ok());
+        let n = f.map_or(0, |f| {
+            cost::left(
+                g,
+                (usize::from(u16::from_le_bytes(f)), on),
+                barred,
+                &mut out,
+            )
+        });
+        return (out, n);
+    }
     let dest = g.regions().frames.get(at + DEST..at + DEST + 2);
     let dest = dest.and_then(|b| <[u8; 2]>::try_from(b).ok());
     let o = dest.and_then(|d| resolve::reg_value(g, u16::from_le_bytes(d), on));
-    let n = o.map_or(0, |o| crate::exec::kinds_of(g, o, &mut out));
+    let mut there = [0u8; 256];
+    let held = o.map_or(0, |o| crate::exec::kinds_of(g, o, &mut there));
+    let barred = g.regions().frames.get(at + SET).copied().unwrap_or(0);
+    let open = crate::exec::open_kinds(there.get(..held).unwrap_or(&[]), barred);
+    let n = (out.iter_mut().zip(open)).map(|(o, k)| *o = k).count();
     (out, n)
 }
 

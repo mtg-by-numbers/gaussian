@@ -1,0 +1,45 @@
+# Four seats. A real planeswalker (Oracle id 0e084342) uses its -7 ability to create a token copy of each artifact
+# its controller controls with haste, and exiles those tokens at the beginning of the next end step (CR 707.2, 603.7).
+scenario a-real-planeswalker-copies-each-artifact-with-haste-and-exiles-at-end-step
+cites 707.5
+source cr-rule 707.5
+seats 4
+format commander
+tag token copy planeswalker oracle multiplayer
+def "Stand-in Walker" oracle 0e084342-31ff-47a5-9fd8-5b385add7a1a
+def "Stand-in Automaton" oracle 02765930-e15e-4cc1-ac0d-040334a9c5bc
+def "Stand-in Relic" oracle 0004ebd0-dfd6-4276-b4a6-de0003e94237
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @pw counter loyalty 7
+card p1 battlefield "Stand-in Automaton" as @auto
+card p1 battlefield "Stand-in Relic" as @rel
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2 number 3
+priority p1
+
+[actions]
+p1 activate @pw ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @pw graveyard
+tokens p1 2 artifact
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0 artifact
+zone @auto battlefield
+zone @rel battlefield

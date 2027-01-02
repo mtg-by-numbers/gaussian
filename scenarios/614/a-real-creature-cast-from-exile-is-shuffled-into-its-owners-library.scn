@@ -1,0 +1,54 @@
+# p1 casts the adventure of a card (Oracle id 24db950b), which goes to exile, and casts the creature from
+# there. p2's instant (Oracle id 5733c3fb) has creatures that enter after being cast from exile shuffled
+# into their owners' libraries instead: the creature spell resolves and its card is in p1's library (CR
+# 614.1a).
+scenario a-real-creature-cast-from-exile-is-shuffled-into-its-owners-library
+cites 614.1a
+source cr-rule 614.1a
+seats 4
+format commander
+tag oracle replace enter multiplayer
+def "Hill Knight" oracle 24db950b-e4fe-42d0-977b-4957eb8229d9
+def "Deep Turn" oracle 5733c3fb-c533-456c-b30e-5d2b9e206b6b
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Hill Knight" as @k
+card p1 battlefield "Moss Bear" as @b
+card p2 hand "Deep Turn" as @q
+mana p1 {R}{R}{1}
+mana p2 {1}{U}
+tape shuffle p1 9 8 7 6 5 4 3 2 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k face 1 as inset target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @k exile
+
+[actions]
+p1 cast @k
+p1 pass
+p2 cast @q
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @k library
+count p1 library 9

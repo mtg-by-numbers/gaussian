@@ -46,22 +46,27 @@ use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone;
 use gx_view::ce::Point;
 
+use super::cast::origin::{exile_permit, permit};
 use super::{
     Ctx, Flow, FrameKind, FrameRef, GameStore, StepError, choose, combat, player_rules, priority,
 };
 use crate::act::{self, ActError, Acted};
 
+mod attraction;
 mod draw;
+pub(crate) use attraction::settled as visit_settled;
 pub(crate) mod draws;
 mod ends;
 mod lore;
-mod pool;
+pub(in crate::control) mod pool;
 pub(in crate::control) mod untap;
 
 pub use draw::{discard_row, max_hand};
 use draw::{discard_to_hand_size, draw, draw_after_priority};
-pub(super) use ends::outlasts_phasing;
-pub use ends::{ce_can_end, end_durations, end_turn_start, none_used};
+pub use ends::{
+    added_combat, added_extra_turn, ce_can_end, end_durations, end_turn_start, none_used, wake,
+};
+pub(crate) use ends::{outlasts_phasing, waits_point};
 
 /// Step ids (the `StepBegin` and `StepEnd` operand; CR 500.1), in base
 /// turn-plan order. The ids follow 16's `STEP` words.
@@ -176,6 +181,10 @@ pub mod pc {
     pub const WEAR_ENDS: u16 = 6;
     /// End of combat: as [`WEAR_ENDS`] for "until end of combat" (511.3).
     pub const COMBAT_ENDS: u16 = 7;
+    /// Precombat main: the roll to visit Attractions (CR 703.4g), after the lore counters.
+    pub const VISIT: u16 = 8;
+    /// Precombat main: that roll is made; what it visits (CR 701.52a).
+    pub const VISITED: u16 = 9;
 }
 
 /// `Step` frame flag bits (04-frame-step.toml `flags`).
@@ -213,6 +222,7 @@ const REPEAT: usize = offset_of!(FrameStep, repeat);
 const FLAGS: usize = offset_of!(FrameStep, flags);
 const STEP_NO: usize = offset_of!(FrameStep, step_no);
 const PREV: usize = offset_of!(FrameStep, prev);
+/// In [`pc::END`], which seat was asked what its unspent mana becomes and what it said (`pool::settle`).
 const SBA: usize = offset_of!(FrameStep, sba);
 const ACTIVE: usize = offset_of!(SeatHeader, active);
 
@@ -260,6 +270,25 @@ pub fn active<G: EmitStore + ?Sized>(g: &mut G) -> u8 {
         .unwrap_or(0)
 }
 
+/// The combat phase of `seat` that goes on now, by name (`dur::combat_phase`; CR 506.1), else the seat alone.
+#[cold]
+pub(crate) fn combat_of<G: EmitStore + ?Sized>(g: &mut G, seat: u8) -> u32 {
+    use gx_state::event::emit::{combat_at, dur};
+    let on = active(g) == seat;
+    let r = g.regions();
+    if !on || !(id::BEGIN_COMBAT..=id::END_COMBAT).contains(&r.turn_plan.cursor) {
+        return u32::from(seat);
+    }
+    let phase = r.combat.get(combat_at::PHASE_IX).copied().unwrap_or(0);
+    dur::combat_phase(seat, phase, r.turn_plan.turn_no)
+}
+
+/// The combat phase that ends now, as a point where durations end (CR 511.3).
+fn combat_ends<G: EmitStore + ?Sized>(g: &mut G) -> Point {
+    let seat = active(g);
+    Point::EndOfCombat(combat_of(g, seat))
+}
+
 /// The `Step` frame's handler. Every step of the turn comes through here. It and its stages have one caller
 /// each and are folded into it: left to the compiler, a change beside them moved some out, at a cost of 18
 /// to 22 instructions a step.
@@ -285,8 +314,14 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 cx.set_pc(f.at, pc::WEAR_ENDS)?;
             }
         }
-        pc::WEAR_ENDS => ends::rest(cx, f.at, pc::WEAR_ENDS, pc::CHECK, Point::Cleanup)?,
-        pc::COMBAT_ENDS => ends::rest(cx, f.at, pc::COMBAT_ENDS, pc::END, Point::EndOfCombat)?,
+        pc::WEAR_ENDS => {
+            let at = ends::cleanup(cx.g);
+            ends::rest(cx, f.at, pc::WEAR_ENDS, pc::CHECK, at)?;
+        }
+        pc::COMBAT_ENDS => {
+            let at = combat_ends(cx.g);
+            ends::rest(cx, f.at, pc::COMBAT_ENDS, pc::END, at)?;
+        }
         pc::CHECK => cleanup_check(cx, f)?,
         pc::PRIORITY => {
             if cx.read(at + FLAGS, 1) as u8 & flag::NO_PRIORITY != 0 {
@@ -296,6 +331,14 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
         }
         pc::END => end(cx, f, step)?,
+        pc::VISIT => {
+            let a = active(cx.g);
+            attraction::roll(cx, f.at, a)?;
+        }
+        pc::VISITED => {
+            let a = active(cx.g);
+            attraction::visit(cx, f.at, a)?;
+        }
         _ => return Err(StepError::BadFrame(f.at)),
     }
     Ok(Flow::Continue)
@@ -345,10 +388,15 @@ fn began<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if cx.g.regions().turn_plan.step_no == was && !runs {
         return skipped(cx, f);
     }
+    if step == id::UPKEEP {
+        exile_permit::at(cx, permit::Point::Upkeep)?;
+    }
     // F27 (b): the rest end on the next entry, through [`flag::PROPOSED`].
     if end_durations(cx, f.at, Point::StepBegins(step as u32))? {
         let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
         cx.set(f.at as usize + FLAGS, 1, (fl | flag::PROPOSED) as u64)?;
+    } else if step == id::MAIN1 || step == id::MAIN2 {
+        super::turn::main_began(cx)?;
     }
     Ok(Flow::Continue)
 }
@@ -400,8 +448,8 @@ pub fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-/// Emits a cost's one event through `act`, a library-joining replacement's
-/// shuffle drawn from the game's chance source (CR 614.6, 701.24a).
+/// Emits a cost's one event `ev`, and in its batch the act `did` that paying with it is, through `act`, a
+/// library-joining replacement's shuffle drawn from the game's chance source (CR 614.6, 701.24a).
 pub(in crate::control) fn act_cost<
     J: Journal,
     L: FullLog + ?Sized,
@@ -410,15 +458,23 @@ pub(in crate::control) fn act_cost<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ev: Event,
+    did: Option<Event>,
 ) -> Result<Acted, act::ActError> {
     let env = &mut *cx.env;
-    let rows = [ev];
+    let (one, both);
+    let rows: &[Event] = if let Some(did) = did {
+        both = [ev, did];
+        &both
+    } else {
+        one = [ev];
+        &one
+    };
     // Engine point (CR 701.24a): wrong, a cost's shuffle takes nothing from the game's chance source.
     if gx_state::mutant::on("cost-shuffle-ignores-the-chance-source") {
-        let via = (rows.as_slice(), &mut act::shuffle::Unshuffled);
+        let via = (rows, &mut act::shuffle::Unshuffled);
         return act::shuffle::act_via::<J, L, G, _>(cx.g, cx.d, cx.log, &mut env.derive, via);
     }
-    let via = (rows.as_slice(), &mut *env.chance);
+    let via = (rows, &mut *env.chance);
     act::shuffle::act_via::<J, L, G, C>(cx.g, cx.d, cx.log, &mut env.derive, via)
 }
 
@@ -505,10 +561,10 @@ fn actions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let at = f.at as usize;
     let fl = cx.read(at + FLAGS, 1) as u8;
     cx.set(at + FLAGS, 1, (fl | flag::ACTIONS_DONE) as u64)?;
-    let next = if step == id::CLEANUP {
-        pc::WEAR
-    } else {
-        pc::PRIORITY
+    let next = match step {
+        id::CLEANUP => pc::WEAR,
+        id::MAIN1 => attraction::after_lore(cx, here),
+        _ => pc::PRIORITY,
     };
     cx.set_pc(f.at, next)?;
     match step {
@@ -660,13 +716,16 @@ fn end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if super::turn_end::combat_ends(cx, step) && fl & flag::COMBAT_ENDED == 0 {
         cx.set(at + FLAGS, 1, (fl | flag::COMBAT_ENDED) as u64)?;
+        exile_permit::at(cx, permit::Point::CombatEnds)?;
         if ends::end_combat(cx, f.at)? {
             cx.set_pc(f.at, pc::COMBAT_ENDS)?;
         }
         return Ok(());
     }
     let b = cx.batch()?;
-    pool::empty_pools(cx, b, step)?;
+    if !pool::empty_pools(cx, (f.at, b), step)? {
+        return Ok(());
+    }
     cx.emit_with(&Event::new(K::StepEnd, b).with_c(step as u32), &[])?;
     let fl = cx.read(at + FLAGS, 1) as u8;
     if super::turn_end::repeat_cleanup(cx, step, fl)? {

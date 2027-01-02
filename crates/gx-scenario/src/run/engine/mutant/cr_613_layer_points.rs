@@ -146,7 +146,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::LoopNewestFirst,
         &["613.8b"],
-        &["a-type-loop-falls-back-to-timestamp-order"],
+        &[
+            "a-type-loop-falls-back-to-timestamp-order",
+            "two-real-takers-in-a-loop-go-by-age-the-ooze-first",
+            "two-real-takers-in-a-loop-go-by-age-the-mimic-first",
+        ],
     ),
     (
         M::BaseSizePrinted,

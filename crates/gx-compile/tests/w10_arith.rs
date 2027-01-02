@@ -235,12 +235,36 @@ fn damage_of_twice_x_reads_the_product() {
     assert_eq!(format!("{:?}", c.ops), format!("{want:?}"));
 }
 
-/// A routine that needs more registers than it has refuses, as any other.
+/// Nine numbers that are all still to be added are more than the engine has registers for.
 #[test]
 fn a_routine_past_its_registers_refuses() {
+    let part = |k| ex(Expr::Mul(Value::Fixed(k), Value::X));
+    let mut n = part(2);
+    for k in 3..11 {
+        n = ex(Expr::Add(part(k), n));
+    }
+    assert_eq!(gain(n).err(), Some("compile:registers".to_owned()));
+}
+
+/// Nine numbers of which each is read by the next one only are written over each other
+/// (`gx-compile::routine::fit`): the amount gained is still the last.
+#[test]
+fn a_long_sum_reuses_its_registers() {
     let mut n = ex(Expr::Mul(Value::Fixed(2), Value::X));
     for _ in 0..8 {
         n = ex(Expr::Add(n, Value::X));
     }
-    assert_eq!(gain(n).err(), Some("compile:registers".to_owned()));
+    let c = gain(n).expect("compiles");
+    let text: Vec<String> = c
+        .ops
+        .iter()
+        .map(|o| gx_prog::op::Instr::decode(*o).expect("decodes").to_string())
+        .collect();
+    let mut last = text[0][4..6].to_owned();
+    assert_eq!(text[0], format!("MUL {last}, #2, ctx.x"));
+    for l in &text[1..9] {
+        assert!(l.ends_with(&format!(", {last}, ctx.x")), "{text:?}");
+        last = l[4..6].to_owned();
+    }
+    assert_eq!(text[9], format!("GAIN_LIFE ctx.controller, {last}"));
 }

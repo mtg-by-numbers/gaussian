@@ -28,6 +28,7 @@ mod library;
 mod meld;
 mod modes;
 mod moot;
+mod named;
 mod observe;
 mod ordinals;
 mod pay_pick;
@@ -56,6 +57,12 @@ use gx_oracle::vizier::case::{self, Act, Case, Target, Zone};
 use gx_oracle::vizier::{Code, Refusal};
 use std::collections::BTreeMap;
 use std::fmt::Write;
+
+/// The case gives the engine something it never asked for, so a refusal here
+/// would be the adapter's own and a pass would prove nothing.
+fn never_asked(what: &str) -> Refusal {
+    Refusal::unsupported("action:choice-never-asked", what)
+}
 
 /// The `capabilities` line: the corpus pin's release names
 /// ([`gx_oracle::vizier::CORPUS_RULES`],
@@ -105,7 +112,19 @@ pub fn run(src: &str) -> Result<String, Refusal> {
             }
         }
     }
-    ran
+    ran.map_err(spent_unasked)
+}
+
+/// Which mana paid is compared after the engine paid by itself: the engine was
+/// never given the choice the case makes (CR 601.2g).
+fn spent_unasked(e: Refusal) -> Refusal {
+    let text = e.diagnostic();
+    let compared = text.contains("unchosen floating mana") || text.contains("excess chosen mana");
+    if e.code == Code::Illegal && compared {
+        never_asked("which mana pays, compared after the engine paid")
+    } else {
+        e
+    }
 }
 
 /// Extra seeds a case that drew at random is re-run under.
@@ -146,9 +165,32 @@ fn drive_case(d: &mut Driver<'_>, case: &Case) -> Result<(), Refusal> {
             d.act(i, a).map_err(|e| skew::early(case, i, e))?;
         }
     }
+    d.refuse_unnamed()?;
     d.settle_end()?;
     d.answer_unscripted()?;
-    d.refuse_unscripted_rule_choice()
+    d.refuse_unscripted_rule_choice()?;
+    d.settle_owed()
+}
+
+impl Driver<'_> {
+    /// A case whose last action still asks for the colour of its mana or for its X
+    /// names no game (CR 106.1b, 107.3a).
+    fn refuse_unnamed(&mut self) -> Result<(), Refusal> {
+        let Some(p) = self.pending_choice()? else {
+            return Ok(());
+        };
+        let colours = |w: &&str| gx_oracle::vizier::case::COLOURS.contains(w);
+        if p.options == Some(crate::run::engine::Options::OneOf)
+            && !p.words.is_empty()
+            && p.words.iter().all(colours)
+        {
+            return Err(Refusal::illegal("the mana needs a colour named"));
+        }
+        if p.topic == "announce" {
+            return Err(Refusal::illegal("an announced number is not named"));
+        }
+        Ok(())
+    }
 }
 
 /// Runs one case for a transport: the result code and the bytes to send.
@@ -185,9 +227,19 @@ fn seat(p: usize) -> Seat {
     Seat(p as u8)
 }
 
-/// The Oracle ids of a case's cards, in the order of its `def` rows.
+/// The Oracle id of the card a word names (CR 201.4), quoted or, where the name is one word, plain; `None` for
+/// an unknown card.
+fn named_id(word: &str) -> Option<&'static str> {
+    crate::run::engine::id_of_name(word.strip_prefix('"').unwrap_or(word))
+}
+
+/// The Oracle ids of a case's cards and of those its answers name, in the order of its `def` rows.
 fn def_ids(case: &Case) -> Vec<&str> {
     let mut defs: Vec<&str> = case.cards.iter().map(|c| c.oracle.as_str()).collect();
+    defs.extend(case.actions.iter().filter_map(|a| match a {
+        Act::ChooseWord { word, .. } => named_id(word),
+        _ => None,
+    }));
     defs.sort_unstable();
     defs.dedup();
     defs
@@ -243,10 +295,11 @@ fn scenario(case: &Case, handles: &BTreeMap<String, String>) -> Result<String, R
             let _ = write!(t, " damage {}", c.damage);
         }
         for (k, n) in &c.counters {
-            if k.contains(char::is_whitespace) || k.contains('"') {
+            let kind = observe::counter_word(k);
+            if kind.contains(char::is_whitespace) || kind.contains('"') {
                 return Err(Refusal::unsupported("state:counter-kind", k.clone()));
             }
-            let _ = write!(t, " counter {} {n}", k.to_lowercase());
+            let _ = write!(t, " counter {kind} {n}");
         }
         t.push('\n');
     }
@@ -295,7 +348,21 @@ fn setup_order(case: &Case) -> Vec<&case::Card> {
     case.cards.iter().map(in_place).collect()
 }
 
+/// What the fixture's game begins with: its permanents have been there alike, and with nobody to act the opening hands
+/// are held (CR 103.5).
+fn begin(eng: &mut CoreEngine, case: &Case) -> Result<(), Refusal> {
+    eng.tie_battlefield_timestamps();
+    match case.opening.then(|| eng.hold_opening_hands()).flatten() {
+        Some(Err(e)) => Err(Refusal::fault(format!("opening hands: {e:?}"))),
+        _ => Ok(()),
+    }
+}
+
 fn write_turn(t: &mut String, case: &Case) -> Result<(), Refusal> {
+    // Only a game that has not begun has nobody to act (CR 103.5).
+    if case.opening && (case.turn_number != 1 || case.step != "untap") {
+        return Err(Refusal::unsupported("state:priority", "available"));
+    }
     let step = STEPS
         .iter()
         .find(|s| s.0 == case.phase && s.1 == case.step)
@@ -373,12 +440,21 @@ struct Driver<'a> {
     begun: bool,
     /// The `payment splice` actions the begun cast took.
     spliced: Vec<usize>,
+    /// The answers given before their place in the case (`named::optional_cost_said`).
+    said: Vec<usize>,
     /// A `false` already read at a three-way option list: the fixture's second
     /// boolean picks between untap and decline (CR 608.2d).
     option_false: bool,
+    /// The case said an offered X, and the engine paid it at once: a `payment auto` next is that.
+    amount_paid: bool,
     /// The stack depth a final non-`hold` mana ability settles back to at case
     /// end (what it triggered resolves; what was held stays).
     mana_floor: Option<usize>,
+    /// The colours named for a mana ability that has not made its mana yet.
+    owed: Option<held::Owed>,
+    /// The last cast or activation without `hold` stopped to ask another
+    /// seat for a target (CR 602.2b, 115.1).
+    asked_other: bool,
     /// The stack depth a settling stopped short of at a non-priority decision (a
     /// trigger's target); the choice that answers it resumes settling to it.
     resume_to: Option<usize>,
@@ -415,26 +491,19 @@ struct Driver<'a> {
     /// Set in a probe game: the colours the action under way asks, and the
     /// choices of the last one ([`held`]).
     counting: Option<(held::ColourAsks, Vec<u32>)>,
+    /// A probe lets a cast pay from its own pool so the game can reach what
+    /// asks next after it (CR 601.2g, 601.2h).
+    pool_defer_off: bool,
 }
 
 impl<'a> Driver<'a> {
-    fn new(case: &'a Case, salt: u64) -> Result<Self, Refusal> {
-        let handles = case
-            .cards
-            .iter()
-            .enumerate()
-            .map(|(i, c)| (c.alias.clone(), format!("v{i}")))
-            .collect::<BTreeMap<_, _>>();
-        if handles.len() != case.cards.len() {
-            return Err(Refusal::invalid("an alias declared twice"));
-        }
-        if case.labels.len() > 8 {
-            return Err(Refusal::unsupported(
-                "state:players",
-                "more than eight players",
-            ));
-        }
-        let text = scenario(case, &handles)?;
+    /// The engine with the state of `case` in it.
+    fn set_up(
+        case: &Case,
+        handles: &BTreeMap<String, String>,
+        salt: u64,
+    ) -> Result<CoreEngine, Refusal> {
+        let text = scenario(case, handles)?;
         let sc = dsl::parse(&text).map_err(|p| Refusal::fault(format!("scenario text: {p}")))?;
         let mut eng = CoreEngine::with_rng_fallback(
             case_seed(&text) ^ salt.wrapping_mul(0x9e37_79b9_7f4a_7c15),
@@ -458,14 +527,33 @@ impl<'a> Driver<'a> {
                 RunRefusal::Refused(m) => Refusal::fault(m),
             });
         }
-        seed_loyalty(&mut eng, case, &handles)?;
-        eng.tie_battlefield_timestamps();
+        seed_loyalty(&mut eng, case, handles)?;
+        begin(&mut eng, case)?;
+        eng.count_turns_begun();
+        Ok(eng)
+    }
+
+    fn new(case: &'a Case, salt: u64) -> Result<Self, Refusal> {
+        let handles = case
+            .cards
+            .iter()
+            .enumerate()
+            .map(|(i, c)| (c.alias.clone(), format!("v{i}")))
+            .collect::<BTreeMap<_, _>>();
+        if handles.len() != case.cards.len() {
+            return Err(Refusal::invalid("an alias declared twice"));
+        }
+        if case.labels.len() > 8 {
+            return Err(Refusal::unsupported(
+                "state:players",
+                "more than eight players",
+            ));
+        }
+        let eng = Self::set_up(case, &handles, salt)?;
         let primary = handles
             .iter()
             .map(|(a, h)| (h.clone(), a.clone()))
             .collect::<BTreeMap<_, _>>();
-        let n = case.labels.len();
-        let sticky_mana = units::fixture_mana(case, n);
         Ok(Self {
             case,
             eng,
@@ -474,24 +562,28 @@ impl<'a> Driver<'a> {
             next_handle: case.cards.len(),
             next_token: 0,
             auto_tokens: Vec::new(),
-            attacks: vec![0; n],
-            conceded: vec![false; n],
+            attacks: vec![0; case.labels.len()],
+            conceded: vec![false; case.labels.len()],
             defending: Vec::new(),
             blockers_declared: false,
             pay: None,
             auto_declined: false,
             begun: false,
             spliced: Vec::new(),
+            said: Vec::new(),
             option_false: false,
+            amount_paid: false,
             mana_floor: None,
+            owed: None,
+            asked_other: false,
             depth: 0,
             resume_to: None,
             copies: Vec::new(),
             at: 0,
             forced_assigns: None,
             held_assigns: Vec::new(),
-            sticky_mana,
-            made: vec![Vec::new(); n],
+            sticky_mana: units::fixture_mana(case, case.labels.len()),
+            made: vec![Vec::new(); case.labels.len()],
             salt,
             auto_choice: choice::AutoChoiceSnap::default(),
             picked: Vec::new(),
@@ -499,6 +591,7 @@ impl<'a> Driver<'a> {
             order: None,
             held: None,
             counting: None,
+            pool_defer_off: false,
         })
     }
 
@@ -687,12 +780,19 @@ impl<'a> Driver<'a> {
             Verb::Pass | Verb::Choose => self.resolving()?,
             _ => None,
         };
+        // A pass or an answer can resolve what is on the stack.
+        let mut stack = Vec::new();
+        let since = self.eng.auto_choice_log().map_or(0, |(tail, _)| tail);
+        if matches!(verb, Verb::Pass | Verb::Choose) {
+            stack = self.offers_on_stack()?;
+        }
         let a = Action {
             seat: seat(by),
             verb,
             args,
         };
         self.eng.apply(&a).map(|_| ()).map_err(refusal)?;
+        self.note_resolved(stack, since, (verb == Verb::Choose).then_some(by));
         // A case that means other mana pays the cost itself (CR 118.3a).
         self.eng.spend_or_refuse().map_err(refusal)?;
         self.sync_sticky_mana(before_step)?;

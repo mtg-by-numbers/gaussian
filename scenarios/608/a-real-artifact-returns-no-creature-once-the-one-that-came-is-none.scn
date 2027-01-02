@@ -1,0 +1,71 @@
+# An idol comes as a creature and an enchantment. An enchantment that kept it a creature is destroyed before the ability
+# resolves: now it is an enchantment alone, and only an enchantment may be returned.
+scenario a-real-artifact-returns-no-creature-once-the-one-that-came-is-none
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle multiplayer type return trigger
+def "Odd Turnstile" oracle 5cd2fd32-4da2-40eb-b003-c0b9a9ec91c1
+def "Dim Idol" oracle 1cfc7b12-a595-492d-81ee-bd100ba7de6a
+def "Plain Cat" oracle 014d00fc-434a-4b06-84b2-afd930677d61
+def "Dark Vow" oracle a2fe1e2b-b621-4406-b5e0-f2eebd12c2ba
+def "Dark Oath" oracle 83f35293-39e9-4c78-9c9f-25a1fc905676
+def "Clear Air" oracle fd591199-9f7a-4147-a150-13279dbb4498
+
+[setup]
+card p1 battlefield "Odd Turnstile" as @t
+card p1 hand "Dim Idol" as @n
+card p1 battlefield "Plain Cat" as @c
+card p1 battlefield "Dark Vow" as @v
+card p1 battlefield "Dark Oath" as @o
+card p2 hand "Clear Air" as @k
+mana p1 {3}{B}
+mana p2 {W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+has-type @n creature
+
+[actions]
+p1 pass
+p2 cast @k target @v
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 1
+not-type @n creature
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @o
+not-offered choose @c
+
+[actions]
+p1 choose @o
+
+[expect]
+zone @o hand
+zone @c battlefield

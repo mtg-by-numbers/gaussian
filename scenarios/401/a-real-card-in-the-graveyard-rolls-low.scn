@@ -1,0 +1,30 @@
+# A real card (Oracle id d360ce89) in the graveyard rolls a 9: it goes on top of the library.
+scenario a-real-card-in-the-graveyard-rolls-low
+cites 401.7
+source cr-rule 401.7
+seats 4
+format commander
+tag activate die graveyard library oracle
+def "Stand-in Source" oracle d360ce89-d80d-4be6-be8c-7e7758cd5840
+
+[setup]
+card p1 graveyard "Stand-in Source" as @x
+mana p1 {G}{C}{C}{C}
+tape die 20 9
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x library
+count p1 library 9

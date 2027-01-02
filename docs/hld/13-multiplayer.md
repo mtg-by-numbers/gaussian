@@ -163,6 +163,7 @@ apnap(start, left, N) -> u8 iterator:
 
 ```text
 leave(mask):
+  if another seat pays in a resolution: leave beside it  # #7892, no mark but that one is open
   if another seat's cast, activation or combat payment is open:  # #433
       return false                               # nothing written; asked again once it closed
   if a leaver's own is open: rollback to its mark   # 601.2, 602.2
@@ -178,7 +179,7 @@ leave(mask):
     first batch only:
       for s in shields tied to mask:             # read before any object ceases (#427)
         emit ShieldEnd{s}                        # SHIELDS (615.1)
-    for o in objects where owner in mask, outside the owner's library, hand, graveyard:
+    for o in objects where owner in mask, outside the owner's library, hand, graveyard, but the resolving spell:  # 608.2m
         emit ZoneMove{o, cause Cease}            # MOVE: slot freed, incarnation bump
     then = (a CeEnd or such a cease is staged) and a leaver controls another's object
     for o in the leavers' own library, hand, graveyard cards, as many as fit:
@@ -192,9 +193,9 @@ leave(mask):
         emit TailOwed{1} if the bit is clear; batch_close(); continue
     for e in ce where e grants control to a seat in mask:
         emit CeEnd{e}                            # CE
-    for o in objects where layer-2 controller in mask, owner outside mask:
+    for o in objects where layer-2 controller in mask, owner outside mask, but the resolving spell:
         emit ZoneMove{o, Exile, cause Leave}     # MOVE (a token or copy on the stack: cause Cease)
-    for a in abilities on the stack where controller in mask:
+    for a in abilities on the stack where controller in mask, but the one resolving:  # 608.2m (05 "Splice")
         emit PopStack{a, cause Cease}            # STACK, LKI: releases its LKI rows (D17)
     for p in pending where controller in mask:
         emit TriggerPut{p, cause drop}           # PENDING (800.4d)
@@ -243,7 +244,38 @@ inside a bystander's open mark would be undone by that cast's own later
 rollback (a cancelled or illegal cast, CR 601.2, 734.1). A target that
 ceased with the leaver is caught when the spell resolves (608.2b). A
 frame whose posed decision only a leaver answers counts as the leaver's:
-the departure cannot wait on it. The server's session holds such a
+the departure cannot wait on it, and the cast goes back. Where the leaver
+was only to choose a mode or a target of another player's spell or ability
+and a further player is left for its controller to name (CR 800.4g, #7870),
+it does not go back: the departure is written inside the open mark, the
+frame runs again and asks for another name, and the leaver's objects are no
+candidates any more. Before that question what the leaver had taken is its
+player's again and what was exiled until the leaver's permanent left is back
+(CR 800.4a, 610.3; `leave::give_back`). The exiled cards are back at once
+after every departure that is whole, whatever is asked next, but at a choice
+of a state-based check, which goes on first. A target already chosen that the
+departure made illegal does not take the cast back: it is seen as the spell
+resolves (608.2b). What triggered on the departure triggers again when the
+cast goes back after all (`leave::back_to`). The `SeatLeaves` is also written as a keep record of
+that mark ([03](03-events-journal.md) "Keep records"), so a cast taken back
+later brings the departure back with it and `rollback::to_mark` owes its rest again; a caller's
+undo mark above rolls it back exactly. A spell or an ability's source the
+leaver owns leaves with them, so there the cast goes back as before, and so
+it does when the undo log has no room for the departure. So it does too when the leaver was asked for
+the colour of a card returned to pay a cost, though another opponent could be named.
+
+A payment that another player makes in a resolution holds nobody (CR 104.3a, 118.12, #7892): it is not a cast or an
+activation, and what follows in the resolution must find the leaver gone. The departure is written inside the
+payment's mark (`leave::during_payment`), the payer is asked again where they were, and a payment taken back brings
+the departure back as above. Only the payer's own departure takes the payment back. It waits as before while a mana
+ability with a mark of its own is open inside the payment, and when the undo log has no room for it.
+What the leaver takes along is off the payer's open pick list (`activate::costs::several::departed`; CR 118.3): a
+pick moves nothing before the last one, so a pick made of something else stands. When a picked object left, the picks
+of that part start over, and when too few are left, or a list by total power was open, the cost stage asks for the
+part from the start or finds that it can't be paid, and then the payment is not made.
+Limit: a payer who chose one of two ways to pay is not offered the other when the chosen one has become impossible.
+
+The server's session holds a waiting
 concession (accepted, nothing written or recorded, the seat still seated)
 and applies it after the first settled answer at which no other seat's
 mark is open, each pending seat in seat order; the recorded leave names
@@ -280,7 +312,7 @@ tail-owed bit (Split departure, below).
 |---|---|---|
 | priority (`Priority`) | withdrawn; the departure step updates `live`, the pass counter and clears the loop-done flag in one `FrameSet`, so 117.5's loop runs before the next live seat gets priority | 104.3a, 117.5 |
 | a cast's or activation's choice (`Cast`, `Activate`) | any seat's frame is rolled back to its mark first; the frame beneath (`Priority` or `Resolve`) runs again with no decision pending | 601.2, 602.2, 800.4a |
-| a choice of a `Choose` frame | withdrawn; the frame skips the left seat (its APNAP turn passes), delivering the picks of the seats still in. A left seat's picks in an each-player round are forgotten before it leaves, and an object that left with it is taken out of the picks before they go into a set register, and is owed again by a player still choosing (`choose/delivery.rs`); a scry or surveil of a left seat ends (`exec/library/scry.rs`) | 101.3, 101.4, 800.4a |
+| a choice of a `Choose` frame | withdrawn; the frame skips the left seat (its APNAP turn passes), delivering the picks of the seats still in. A left seat's picks in an each-player round are forgotten before it leaves, and an object that left with it is taken out of the picks before they go into a set register, and is owed again by a player still choosing (`choose/delivery.rs`); a permanent chosen to be sacrificed or tapped as an offer that another player controls after the departure is taken out too (CR 701.21a, 118.3, 118.12, `leave/lent.rs`); a scry or surveil of a left seat ends (`exec/library/scry.rs`) | 101.3, 101.4, 800.4a |
 | the legend or commander choice (`Sba`) | withdrawn; the pass re-finds its choices, without the left seat's objects, and its propose stage skips every candidate slot that ceased (or that the departure exiled from the battlefield) since the gather | 704.5j, 903.9a |
 | which replacement applies (`Replace`) | withdrawn; the top frame is rebuilt (`control::replace::rebuild`). A row drops when it cannot happen any more: its affected object ceased, its affected seat left (a left active seat's `TurnBegin` or `StepBegin` stays, 800.4j), or an operand that resolved before the departure no longer does. A dropped `DamageDealt` row the frame had passed takes the rows staged from it (marked damage, counters, the life lost, the lifelink gain). An `Attach` stays while its host is live and the move before it stays (608.3c). A row whose operand had left before the departure (last-known information) stays. Every kept row's applied set moves to the new entry numbers by keys read before the departure: what the entry is (source, shield, routine, kind, qualifier, class and flags) and its place among the source's equal entries, so a change in the source's own entries moves no key (614.5, 903.9b), and phase 1 runs again from the cursor with the decider found again | 120.3, 608.3c, 614.5, 616.1, 702.15b, 800.4a, 800.4h, 800.4j |
 | trigger order, a trigger's target (`TriggerOrder`) | withdrawn; the left seat's rows are dropped, and a target stage goes back to ordering (its ability ceased) | 603.3b, 800.4d |
@@ -331,6 +363,13 @@ it is split across batches in the same fixed order:
   not clear it. So the owed rest is one header byte, never a scan, and it
   is found the same way after a concession, the `Sba` pass or the
   lose-the-game op, and after a batch that waited on a choice.
+- When the owned objects outside those zones do not fit one batch (more than
+  about 320, or two departures that a cast taken back owes again, #7870),
+  they go over several batches, in slot order and for all leavers alike. The
+  control ends, the exiles and the dropped triggers still wait for the last of
+  them, so no leaver's object is exiled or handed back that would leave with
+  its owner. What differs from one batch: an ability of a player who stays
+  that triggers once for "one or more" objects leaving triggers for each batch.
 - Each batch is atomic; `leave` and the `Sba` pass run the next batches at
   once. `control::step`'s loop runs any still owed
   (`control::leave::leave_rest`) before its game-over check, whenever the
@@ -356,7 +395,10 @@ it is split across batches in the same fixed order:
 An ability on the stack has no owner (CR 113.8): the leavers' abilities cease
 to exist with the controlled objects, by `PopStack` with cause `Cease`, which
 releases their LKI rows and state-trigger marks (D17), and other seats'
-abilities stay.
+abilities stay. One spell or ability of a leaver keeps its slot for a while: the one
+that resolves (with a routine that runs in place of its draw). The rest of its text still happens (CR 608.2m); its own `Resolve` frame
+removes it at the end, and until then every reader treats it as gone
+([05](05-cast-resolve.md), "A spell or ability whose player leaves while it resolves").
 
 ```text
 rest():
@@ -443,7 +485,7 @@ reads for that seat only.
 | The active player leaves during their turn | 800.4j | turn continues without them; priority starts at the next seat in turn order (turn and step code, not `leave`) |
 | Combat damage assigned to a departed player | 800.4e | not assigned; the attacking creatures stay attacking |
 | A departed player would pay a cost | 800.4f | not built: no payer check for a departed seat is in the code |
-| A departed player would choose for an object | 800.4g | the object's resolving spell or ability picks a live player, who makes the choice (the proxy `Choose` kind, `control::choose::player`); a choice among the departed player's own objects (a sacrifice, a discard) has nothing left and is not made (101.3); whether to pay a cost (800.4f) stays declined |
+| A departed player would choose for an object | 800.4g | the object's resolving spell or ability picks a live player, who makes the choice (the proxy `Choose` kind, `control::choose::player`); a choice among the departed player's own objects (a sacrifice, a discard) has nothing left and is not made (101.3); whether to pay a cost (800.4f) and a "may", which offers something to do, stay declined; when the controller was the chooser, has left too, or leaves while asked who chooses, the next live seat after them in turn order makes the choice itself (800.4h); in a vote, a secret choice or the picks of each player that also holds for one who left after the choices began and before their own turn, and nobody chooses for one who left earlier |
 | A rule asks a departed player to choose | 800.4h | the next seat in turn order chooses |
 | A commander merged or melded | 903.3b, 903.3c, 903.9c | each component in the pile keeps its own `cmdr` marker; the 903.9b move to the command zone takes only the component that is a commander, and each other component goes where the move was going (`ZoneMove.b` keeps that destination, `gx-state::event::emit::pile::ORIG_DEST`) |
 | Two commanders (partner) | 903.3, 903.8 | two commander indexes per seat; tax and damage per commander |
@@ -487,6 +529,8 @@ says only that damage is not assigned).
 | A commander shuffled into its owner's library and drawn: still a commander in hand, tax and damage kept | 903.3, 701.24, D20 |
 | A commander that dies and returns to the battlefield keeps its marker; a token copy of it has none | 903.3, 707.2, 111.1 |
 | Four seats pass in turn with an empty stack: the `Priority` frame's counter reaches the live count and the step ends | 117.4, 800.4g |
+| Three of four seats have passed and the fourth, with priority, concedes: the next seat gets priority in the same step, and its pass completes the round | 800.4a, 117.4 |
+| A player concedes in the middle of a round, or a state-based action comes in it, and an ability that triggered goes on the stack: the passes made before it count no more, and all who are left pass on it. Our reading: CR 117.4 does not spell this case out | 117.4, 117.5, 603.3b |
 | Four seats; seat 2 loses while controlling seat 3's creature: the creature returns to seat 3, seat 2's own creatures cease to exist, a token seat 2 controls but seat 1 owns is exiled | 800.4a |
 | Active player concedes in their main phase: the turn runs to cleanup, priority starts at the next seat | 800.4j, 800.4k |
 | Attackers at two players; one leaves before damage: no damage to them, attackers stay attacking | 800.4e, 802.3 |

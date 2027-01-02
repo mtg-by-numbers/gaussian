@@ -62,6 +62,39 @@ pub enum Duration {
     /// Until the source, a card that the cost of its ability put into exile, is cast from there: it ends
     /// as that spell becomes cast (CR 611.2a, 601.2i), and never if the card leaves exile another way.
     UntilSourceCast,
+    /// For as long as the source, which this body put into exile, stays there: it ends as the card
+    /// leaves exile, and is not made when the card did not get there (CR 702.99c, 400.7, 611.2b).
+    WhileSourceInExile,
+    /// Until the end of the next turn of the controller of the ability that made it, in the cleanup step
+    /// (CR 611.2a, 514.2): never the turn it is made in; for a player who left the game, until that
+    /// turn would have begun (CR 800.4m).
+    EndOfYourNextTurn,
+    /// For as long as the controller of the ability that made it controls its source and that remains
+    /// tapped: it ends with the first of [`Self::WhileYouControlSource`] and [`Self::WhileSourceTapped`]
+    /// that would, and is not made when one of them is over (CR 611.2b).
+    WhileYouControlTappedSource,
+    /// Until the next end step, whoever's turn it is, begins; made in an end step, it lasts until the one
+    /// after (CR 611.2a, 513.1).
+    UntilNextEndStep,
+    /// During the next combat phase of the player who controls the one object it affects as it is made (CR
+    /// 611.2a, 511.3): not the combat phase it is made in. The record ends with that phase, or, for a player
+    /// who left the game, as their next turn would have begun (CR 800.4m).
+    EndOfItsNextCombat,
+    /// Until the controller of the ability that made it pays this cost, a special action (CR 116.2c, 611.2a).
+    /// It is an effect of its own source, and for as long as it lasts that object has lost the ability
+    /// that made it (CR 613.1f).
+    UntilPaid(crate::cost::ManaCost),
+    /// During the next turn of that player, found as the effect is made (the controller of the effect's one object:
+    /// as a turn begins, CR 109.4): never the turn it is made in, also
+    /// when an extra turn of that player comes first (CR 611.2a, 500.7). Until then the effect applies to
+    /// nothing; for a player who left the game, it ends as that turn would have begun (CR 800.4m).
+    DuringNextTurnOf(crate::filter::PlayerRef),
+    /// During the combat phase that the instruction just before it added (CR 500.8, 611.2a), and no other of the turn.
+    DuringAddedCombat,
+    /// For as long as the one object it affects remains tapped on the battlefield (CR 611.2b, 400.7).
+    WhileAffectedTapped,
+    /// During the extra turn that the instruction before it added (CR 500.7, 611.2a).
+    DuringExtraTurn,
 }
 
 /// A continuous effect made at resolution, until end of turn or with no end.
@@ -73,6 +106,20 @@ pub struct Continuous {
     pub changes: Vec<Change>,
     /// Whom: a target, or the objects of a set when it is made (611.2c).
     pub on: Recipient,
+}
+
+impl Continuous {
+    /// Whether each object it is on has a record of its own: one object does, and so does each of a set
+    /// when the end is asked of each ("for as long as it has a counter", CR 611.2b).
+    #[must_use]
+    pub const fn each_has_a_record(&self) -> bool {
+        use crate::filter::ObjSet;
+        matches!(self.duration, Duration::WhileAffectedHasCounter(_))
+            || matches!(
+                self.on,
+                Recipient::Target(_) | Recipient::Objects(ObjSet::One(_) | ObjSet::Entering(_))
+            )
+    }
 }
 
 impl PartialOrd for Continuous {

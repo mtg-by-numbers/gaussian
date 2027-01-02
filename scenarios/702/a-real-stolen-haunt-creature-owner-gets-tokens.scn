@@ -1,0 +1,40 @@
+# Haunt (CR 702.55c, 113.8): p1 owns a haunt creature (c171065f) that p2 controls when it dies.
+# p2 controls the haunt trigger and targets @bear; when @bear dies, the exiled card's owner (p1)
+# controls the haunted-dies trigger and creates the two 1/1 tokens, not p2.
+scenario a-real-stolen-haunt-creature-owner-gets-tokens
+cites 702.55c
+source cr-rule 702.55c
+seats 4
+format commander
+tag keyword exile trigger tokens oracle multiplayer
+def "Card B" oracle c171065f-7947-4161-a481-1ea2d3ce8422
+def "SmallBear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Plain Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Card B" as @h controller p2
+card p3 battlefield "SmallBear" as @bear
+card p1 library "Plain Field" x 12
+card p2 library "Plain Field" x 12
+card p3 library "Plain Field" x 12
+card p4 library "Plain Field" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @h
+p2 choose @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DESTROY @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h exile
+tokens p1 2 creature
+tokens p2 0 creature

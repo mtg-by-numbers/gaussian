@@ -1,0 +1,41 @@
+# Four seats. Oracle id d33aa11b-011b-4d12-85a9-4f956153fb1d: every creature gets -X/-X, X the power of the creature given up, here -1.
+# The X is 0, so the other creature keeps its size (CR 107.1b).
+scenario a-real-spell-takes-a-power-below-zero-as-zero-for-minus-x
+cites 107.1b
+source cr-rule 107.1b
+seats 4
+format commander
+tag cost sacrifice oracle multiplayer
+def "Pale Hour" oracle d33aa11b-011b-4d12-85a9-4f956153fb1d
+def "Weak Beast" oracle 758aeca5-6ef3-4463-a65a-66b39289cc86
+def "Tame Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+mana p1 {W}{W}{U}{U}{B}{B}{B}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{30}
+card p1 hand "Pale Hour" as @s
+card p1 battlefield "Weak Beast" as @w
+card p2 battlefield "Tame Bear" as @b
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s sacrifice @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @b 2 2
+
+# A life total may be below 0 too.
+[actions]
+p1 op SET_LIFE p2 -2
+
+[expect]
+life p2 -2

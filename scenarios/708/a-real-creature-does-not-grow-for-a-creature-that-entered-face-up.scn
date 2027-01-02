@@ -1,0 +1,40 @@
+# Four seats. p1 controls a real creature (8d0bf685-e521-4d72-acc6-86794f685ce2) and casts another (ca22fa33-5460-4d31-a9c8-4115d35b994c) face up: no face-down creature entered
+# this turn, and nothing triggers at p1's end step.
+scenario a-real-creature-does-not-grow-for-a-creature-that-entered-face-up
+cites 708.3
+source cr-rule 708.3
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Mole" oracle 8d0bf685-e521-4d72-acc6-86794f685ce2
+def "Card Octo" oracle ca22fa33-5460-4d31-a9c8-4115d35b994c
+
+[setup]
+card p1 battlefield "Card Mole" as @t
+card p1 hand "Card Octo" as @f
+mana p1 {1}{U}
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+face-up @f
+stack 0
+counter @t +1/+1 0

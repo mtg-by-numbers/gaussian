@@ -1,0 +1,60 @@
+# Four seats. CR 603.3 (ruling 2026-10-07): a real 5/3 legendary Warrior
+# (Oracle id d2a86d0c-a4fe-434c-a45c-812cdec9169f) can be cast from exile and
+# triggers on entry to optionally sacrifice another creature or artifact to
+# draw two cards. Cast from exile, its entry trigger offers a controlled
+# artifact and another creature but not itself or a land; sacrificing the
+# artifact draws two cards.
+scenario real-std-cast-exile-etb-sac-draw-two-d2a86d0c-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger enters exile sacrifice draw multiplayer
+def "Stand-in Warrior" oracle d2a86d0c-a4fe-434c-a45c-812cdec9169f
+def "Stand-in Bauble" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 exile "Stand-in Warrior" as @war
+card p1 battlefield "Stand-in Bauble" as @art
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Wood" as @wood
+mana p1 {2}{B}{B}
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Stand-in Bear" as @d2
+card p1 library "Stand-in Bear" as @d3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @war as yard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @art
+offered choose @bear
+not-offered choose @war
+not-offered choose @wood
+
+[actions]
+p1 choose @art
+
+[expect]
+zone @art graveyard
+zone @bear battlefield
+zone @d1 hand
+zone @d2 hand
+zone @d3 library

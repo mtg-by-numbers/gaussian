@@ -1,0 +1,104 @@
+# A real creature (Oracle id 2452be47-cc23-47f7-a3a1-fec900bb0119) takes a token and a printed artifact. A newer effect that makes the artifact
+# a creature again applies after it (CR 613.7): it is a creature that still has the given mana ability and none
+# of its own. x: the source remains (CR 611.2b).
+scenario a-real-thief-under-a-newer-type-change-and-a-new-controller-keeps-its-hold
+cites 205.1a
+source cr-rule 205.1a
+seats 4
+format commander
+tag layers multiplayer oracle token
+def "Thief" oracle 2452be47-cc23-47f7-a3a1-fec900bb0119
+def "Winged Lookout" oracle 0594f19c-c4c2-4812-8f4d-5630fc24c47a
+def "Obelisk" oracle 02e81bb8-ba80-4483-9b9f-973dcae0fc9d
+def "Alarm" oracle 5b2364d7-a811-4595-a1b4-224c70555ffa
+def "Animate" oracle b5f9920d-7af5-4876-8823-6efbf2b4d9b9
+
+[setup]
+card p2 hand "Alarm" as @alarm
+card p3 battlefield "Obelisk" as @urn
+card p1 hand "Thief" as @thief
+card p1 hand "Animate" as @animate
+mana p1 {U}{U}{U}{U}{U}
+mana p2 {W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @alarm
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+token @sol "1/1 Soldier"
+
+[actions]
+p1 cast @thief
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 choose target @sol
+p1 choose target @urn
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+subtype @sol Treasure
+not-type @sol creature
+not-subtype @sol Soldier
+subtype @urn Treasure
+
+# The source gets a new controller and keeps its hold; the token's new controller uses its mana ability.
+[expect]
+new-object @thief
+
+[actions]
+p1 op EXCHANGE_CONTROL @thief @sol
+p1 pass-to p1 main1
+
+[expect]
+controller @thief p2
+controller @sol p1
+subtype @sol Treasure
+subtype @urn Treasure
+
+[actions]
+p1 activate @sol ability 0
+
+[expect]
+zone @thief battlefield
+pool p1 3
+
+[actions]
+p1 cast @animate target @urn
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @urn creature
+has-type @urn artifact
+subtype @urn Treasure
+power @urn 3
+
+# It still has the given ability, and none of its own: its controller sacrifices it for one mana.
+[actions]
+p1 pass
+p2 pass
+p3 activate @urn ability 3
+
+[expect]
+zone @urn graveyard
+pool p3 1

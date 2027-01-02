@@ -1,0 +1,60 @@
+# CR 601.2f, 719.3a: the real half (Oracle id c8abde48) makes permanent
+# spells enchantments. A spell cast prototyped for {2}{W} costs {1}{W} beside a permanent
+# that takes {1} off enchantment spells (Oracle id 9ef24a79).
+scenario a-real-prototyped-spell-to-be-is-an-enchantment-too
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast prototype cost oracle multiplayer
+def "Stand-in Room" oracle c8abde48-a07a-42a0-a43b-c357e6d9cad4
+def "Stand-in Sage" oracle 9ef24a79-fade-4c38-b63c-22983206b4ad
+def "Stand-in Waste" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Proto" oracle 0c460bdd-460b-4312-9ed2-32f3809a7d36
+
+[setup]
+card p1 hand "Stand-in Room" as @room
+card p1 battlefield "Stand-in Sage" as @s
+card p1 battlefield "Stand-in Waste" as @w1
+card p1 battlefield "Stand-in Plains" as @w2
+card p1 hand "Stand-in Proto" as @m
+mana p1 {W}{C}{C}{C}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @room face 1 as half
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @w1
+p1 activate @w2
+
+[expect]
+offered cast @m as prototype
+
+[actions]
+p1 cast @m face 1 as prototype
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+zone @m battlefield
+stats @m 1 1

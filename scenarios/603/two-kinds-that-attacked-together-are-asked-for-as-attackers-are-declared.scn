@@ -1,0 +1,64 @@
+# Card A (Oracle id 6a6cdb3e) triggers as its controller attacks with a Pirate and a Vehicle among the attackers: they draw three and
+# discard two, also when the Vehicle is gone by then, for it did attack (CR 508.2a, 603.4). A Pirate that attacks
+# while the Vehicle of its controller stays at home is not enough.
+scenario two-kinds-that-attacked-together-are-asked-for-as-attackers-are-declared
+cites 603.4
+source cr-rule 603.4
+seats 2
+format duel
+tag trigger combat attack vehicle oracle
+def "Card A" oracle 6a6cdb3e-c850-4b3c-bf4b-c53dd4eaf56e
+def "Ship" oracle f2c43b85-8c42-4b23-84c2-bec8d6230039
+def "Hand" oracle fbbc3acb-c917-44ff-ac6f-9dd6ebe3f4ad
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Ship" as @ship
+card p1 battlefield "Hand" as @hand
+card p2 battlefield "Card A" as @other
+card p2 battlefield "Ship" as @home
+card p1 hand "Hand" as @h1
+card p1 hand "Hand" as @h2
+card p1 library "Filler Card" x 14
+card p2 library "Filler Card" x 14
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @ship
+p1 choose @hand
+p1 choose done
+p1 pass
+p2 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 attack @ship p2
+
+[expect]
+stack 1
+
+[actions]
+p1 op DESTROY @ship
+p1 pass
+p2 pass
+p1 choose @h1
+p1 choose @h2
+
+[expect]
+stack 0
+count p1 hand 3
+count p1 graveyard 3
+
+[actions]
+p1 pass
+p2 pass
+p2 block done
+p1 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack @other p1
+
+[expect]
+stack 0

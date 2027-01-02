@@ -1,0 +1,69 @@
+# CR 113.2c, 602.2: the real creature (Oracle id 2fdeb920) has the activated abilities of the creature
+# cards in all graveyards, two of them the same card (705a1985), whose ability asks how often it was activated.
+# Four activations of the second one, with one of the first between them, make one delayed trigger.
+scenario a-real-given-ability-activated-four-times-sacrifices-the-creature-that-has-it
+cites 113.2c 608.2h
+source cr-rule 113.2c
+seats 4
+format commander
+tag activate count given oracle multiplayer
+def "Stand-in Ooze" oracle 2fdeb920-2e48-4308-9517-743eec219c04
+def "Stand-in Whelp" oracle 705a1985-ed39-4a4b-812e-a677170b596e
+
+[setup]
+card p1 battlefield "Stand-in Ooze" as @z
+card p1 graveyard "Stand-in Whelp" as @a
+card p2 graveyard "Stand-in Whelp" as @b
+mana p1 {R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main2
+priority p1
+
+[actions]
+p1 activate @z ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @z ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @z ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @z ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @z ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+stats @z 9 3
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @z graveyard

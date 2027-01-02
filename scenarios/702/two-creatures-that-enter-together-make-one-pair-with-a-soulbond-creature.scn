@@ -1,0 +1,52 @@
+# Two tokens enter at once beside an unpaired soulbond creature (663ef3c9): it triggers for
+# each. The first is paired with it; as the second trigger resolves it is paired already, so
+# nobody is asked (CR 603.4).
+scenario two-creatures-that-enter-together-make-one-pair-with-a-soulbond-creature
+cites 702.95d 702.95a
+source cr-rule 702.95d
+seats 4
+format commander
+tag oracle multiplayer trigger static token
+def "Bond Sage" oracle 663ef3c9-f897-4875-b029-82ee6672db00
+def "Two Recruits" oracle 5b2364d7-a811-4595-a1b4-224c70555ffa
+
+[setup]
+card p1 battlefield "Bond Sage" as @s
+card p1 hand "Two Recruits" as @w
+mana p1 {1}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+[expect]
+count p1 stack 1
+stats @s 3 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority main1
+count p1 stack 0
+stats @s 3 3

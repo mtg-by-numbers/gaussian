@@ -1,0 +1,98 @@
+# In one turn the first player uses the ability (Oracle id e70cac5e-674e-4df7-94c7-77f8801e3941), then the third player does. For the
+# second player's creature the third chooses, who resolved the last; for the third player's own creature the first does (ruling of
+# 2014-11-24). The two choose for a player who has no such effect.
+scenario two-real-players-choose-how-creatures-block-and-the-last-one-does
+cites 509.1a
+source cr-rule 509.1a
+seats 4
+format commander
+tag keyword multiplayer oracle combat choice
+def "Orc Chief" oracle e70cac5e-674e-4df7-94c7-77f8801e3941
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Orc Chief" as @chief1
+card p3 battlefield "Orc Chief" as @chief3
+card p1 battlefield "Moss Bear" as @a1
+card p1 battlefield "Red Giant" as @a2
+card p1 battlefield "Red Giant" as @a3
+card p2 battlefield "Moss Bear" as @b2
+mana p1 {R}{R}{3}
+mana p3 {R}{R}{3}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @chief1
+p1 choose 0
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 activate @chief3
+p3 choose 0
+p3 choose 0
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a1 p2
+p1 attack @a2 p2
+p1 attack @a3 p3
+p1 order 0
+p1 order 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 blockers
+offered block @b2 @a2
+
+[actions]
+p3 block @b2 @a2
+
+[expect]
+decision p1 blockers
+offered block @chief3 @a3
+
+[actions]
+p1 block @chief3 @a3
+
+[expect]
+blocked @a2
+blocked @a3

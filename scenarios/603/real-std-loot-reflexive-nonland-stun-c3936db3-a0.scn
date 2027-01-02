@@ -1,0 +1,75 @@
+# Four seats. CR 603.12, 603.3: a real 2/2 Wizard (Oracle id
+# c3936db3-d3b6-4a92-9773-6f3c52dc419d) enters to draw two and discard two,
+# with a reflexive trigger when one or more nonland cards are discarded that
+# taps up to that many target creatures and puts a stun counter on each.
+# Discarding one land and one nonland card limits the reflexive trigger to at
+# most one target rather than two, and the reflexive trigger uses the stack.
+scenario real-std-loot-reflexive-nonland-stun-c3936db3-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger reflexive discard stun multiplayer
+def "Stand-in Wizard" oracle c3936db3-d3b6-4a92-9773-6f3c52dc419d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Wizard" as @wiz
+card p2 battlefield "Stand-in Bear" as @foe1
+card p3 battlefield "Stand-in Bear" as @foe2
+card p1 library "Stand-in Wood" as @land
+card p1 library "Stand-in Bear" as @nonland
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @wiz
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wiz battlefield
+count p1 stack 1
+untapped @foe1
+untapped @foe2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @land
+p1 choose @nonland
+p1 choose target @foe1
+
+[expect]
+zone @land graveyard
+zone @nonland graveyard
+count p1 stack 1
+untapped @foe1
+counter @foe1 stun 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @foe1
+counter @foe1 stun 1
+untapped @foe2
+counter @foe2 stun 0

@@ -12,7 +12,7 @@ gx_alloc::install!();
 use gx_front::ir::ability::{Ability, TriggerEvent};
 use gx_front::ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet};
 use gx_front::json;
-use gx_front::lower::{self, discard, families};
+use gx_front::lower;
 use gx_front::ogram::FaceRec;
 
 const BODY: &str = r#"{"instructions":[{"kind":"Effect","args":{"operation":{"kind":"Draw","args":{"amount":{"kind":"Constant","args":1},"players":{"kind":"One","args":{"kind":"AbilityController"}}}}}}]}"#;
@@ -84,28 +84,7 @@ fn a_move_of_the_discarded_cards_refuses_its_unnamed_zone() {
 }
 
 fn discarded(players: PlayerSet, cards: Filter, cycled: bool) -> TriggerEvent {
-    TriggerEvent::Discarded { players, cards, cycled }
-}
-
-#[test]
-fn the_family_owns_the_event_and_its_kinds() {
-    for k in [
-        "EventSpec::Discard",
-        "DiscardGrouping::Card",
-        "DiscardGrouping::Player",
-        "DiscardKind::Any",
-    ] {
-        assert!(discard::KINDS.contains(&k), "{k}");
-    }
-    let f = families::ALL.iter().find(|f| f.name == "discard").expect("the family is registered");
-    assert_eq!(f.version, discard::VERSION);
-    // The kind it refuses stays unowned, so the census names it.
-    assert!(
-        !families::ALL
-            .iter()
-            .any(|f| f.kinds.contains(&"DiscardKind::CausedBy")),
-        "DiscardKind::CausedBy"
-    );
+    TriggerEvent::Discarded { players, cards, cycled, by_player: false }
 }
 
 /// CR 701.9a, 702.29d: each card you, an opponent or any player discards.
@@ -133,10 +112,11 @@ fn a_cycle_and_this_card_lower() {
     assert_eq!(plain(r#""Any""#, YOU, creature, true), Ok(discarded(you(), Filter::AllOf(vec![me(), ty]), false)));
 }
 
-/// CR 603.2c: `DiscardGrouping::Player` lowers to a `Batch` for `You`, while
-/// multi-player grouped discards and named causes keep their refusals.
+/// CR 603.2c: `DiscardGrouping::Player` lowers to a `Batch` for `You`, and to one for each player that
+/// discards for every player. A discard that an opponent's spell or ability causes is the plain event;
+/// its cause is the condition of the trigger (`caused_events`).
 #[test]
-fn a_grouped_discard_and_a_named_cause_refuse() {
+fn a_grouped_discard_and_a_caused_one() {
     let you = PlayerSet::One(PlayerRef::You);
     let grouped_you = event(&triggered(&discard_event("Player", r#""Any""#, YOU, ANY, false)));
     assert_eq!(
@@ -144,9 +124,11 @@ fn a_grouped_discard_and_a_named_cause_refuse() {
         Ok(TriggerEvent::Batch(Box::new(discarded(you, Filter::Any, false))))
     );
     let grouped_all = event(&triggered(&discard_event("Player", r#""Any""#, r#"{"kind":"All"}"#, ANY, false)));
-    assert_eq!(grouped_all, Err("DiscardGrouping::Player".into()));
+    let (players, cards) = (PlayerSet::All, Filter::Any);
+    let each = TriggerEvent::Discarded { players, cards, cycled: false, by_player: true };
+    assert_eq!(grouped_all, Ok(TriggerEvent::Batch(Box::new(each))));
     let cause = r#"{"CausedBy":{"kind":"ControlledBy","args":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}}}"#;
-    assert_eq!(plain(cause, YOU, ANY, false), Err("DiscardKind::CausedBy".into()));
+    assert_eq!(plain(cause, YOU, ANY, false), Ok(discarded(you, Filter::Any, false)));
 }
 
 /// CR 702.29c: the release scopes "when you cycle this card" to every zone;
@@ -163,4 +145,19 @@ fn a_scope_of_every_zone_around_its_own_discard_is_the_trigger() {
     assert_eq!(event(&scoped(EVERY_ZONE, cond, &own)), Err("shape:scoped condition".into()));
     let two = r#"["Graveyard","Hand"]"#;
     assert_eq!(event(&scoped(two, "null", &own)), Err("shape:scoped zones".into()));
+}
+
+/// CR 701.9c, 603.7c: a card that returns itself in the next end step comes "from your graveyard",
+/// which the release leaves out: the move asks whether the card is there.
+#[test]
+fn a_discarded_card_that_returns_itself_later_is_taken_out_of_the_graveyard() {
+    let source = r#"{"kind":"One","args":{"kind":"Source"}}"#;
+    let later = format!(
+        r#"{{"instructions":[{{"kind":"Effect","args":{{"operation":{{"kind":"CreateDelayedTrigger","args":{{"body":{{"instructions":[{{"kind":"Effect","args":{{"operation":{{"kind":"Move","args":{{"destination":{{"OwnersHand":{{"counters":[]}}}},"objects":{source},"qualifiers":[]}}}}}}}}]}},"event":{{"Turn":{{"players":{{"kind":"All"}},"point":"EndStepBegins"}}}},"start":"Immediately"}}}}}}}}]}}"#
+    );
+    let own = discard_event("Card", r#""Any""#, YOU, r#"{"kind":"SameObject","args":{"kind":"Source"}}"#, false);
+    let ability = scoped(EVERY_ZONE, "null", &triggered(&own).replace(BODY, &later));
+    let c = lower::lower(&card(&ability)).expect("lowers");
+    let read = format!("{:?}", c.abilities);
+    assert!(read.contains("Graveyard") && read.contains("If"), "{read}");
 }

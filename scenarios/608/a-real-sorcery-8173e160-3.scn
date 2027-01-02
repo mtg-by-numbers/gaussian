@@ -1,0 +1,51 @@
+# A real sorcery (Oracle id 8173e160), board 3 of 3, played on its own text and rulings.
+scenario a-real-sorcery-8173e160-3
+cites 608.1
+source cr-rule 608.1
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle 8173e160-9a22-43f7-90d1-9ada043bc1b7
+def "Stand-in B" oracle 30997b43-fc13-41d3-8064-1ccc2cb6fd2b
+def "Stand-in C" oracle ec49dfcf-d16d-4621-af4b-4a6f09043221
+def "Stand-in D" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in E" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in F" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 hand "Card Under Test" as @e
+card p1 battlefield "Stand-in B" as @k
+card p2 battlefield "Stand-in C" as @r
+card p2 battlefield "Stand-in D" as @o
+card p3 library "Stand-in B" as @a
+card p3 library "Stand-in E" as @b
+card p3 library "Stand-in B" as @c
+card p3 library "Stand-in C" as @d
+card p3 library "Stand-in F" as @f
+card p3 library "Stand-in B" as @g
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e mode 2 mode 3 target @r target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @r graveyard
+zone @a hand
+zone @c hand
+zone @b graveyard
+zone @g library
+count p3 hand 2
+decision p1 priority

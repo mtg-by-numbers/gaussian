@@ -1,0 +1,118 @@
+# Four seats. Two cards of one name resolve, so the second is not the first time: p1's next
+# main phase has one trigger. The first card has left exile by then, and its copy is made all
+# the same. p2's own spell of the name is p2's first time.
+scenario a-real-paradigm-spell-resolves-twice-and-triggers-once
+cites 702.192a
+source cr-rule 702.192a
+seats 4
+format commander
+tag keyword delayed copy oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Growth" oracle c8d22139-7b25-4bb1-b0d9-d4c622401edf
+
+[setup]
+card p1 hand "Stand-in Growth" as @g
+card p1 hand "Stand-in Growth" as @h
+card p2 hand "Stand-in Growth" as @i
+card p1 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Bear" as @x
+await-copy @y @g
+mana p1 {6}{G}{G}{G}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @b +1/+1 4
+count p1 exile 2
+
+[actions]
+p1 op MOVE @g graveyard
+p1 op MOVE @h graveyard
+
+[expect]
+count p1 exile 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+stack 0
+
+[actions]
+p2 op ADD_MANA p2 336896
+p2 cast @i
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+counter @x +1/+1 2
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 draw
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @y
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @b +1/+1 6
+stack 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+stack 1

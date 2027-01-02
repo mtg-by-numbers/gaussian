@@ -25,6 +25,13 @@ pub const SPELL_SOURCE: u8 = 0x04;
 /// its event amount is that excess. It shares a bit with [`FROM_ZONE`],
 /// which only an enter row carries.
 pub const EXCESS: u8 = 0x04;
+/// A graveyard row (`On::ToGraveyard`) for Haunt on an instant or sorcery
+/// (CR 702.55a): hears the card only when put into a graveyard from the stack
+/// as it resolves (`Cause::Resolve`, `ev.b == 0`), never when countered or
+/// fizzled. Shares `0x04` with [`FROM_ZONE`] (`On::Enter`), [`SPELL_SOURCE`]
+/// (`On::Cast`), [`EXCESS`] (`On::Damage`) and [`FOR_MANA_TAPPER`]
+/// (`On::Tapped`): every test also checks `On::ToGraveyard`.
+pub const HAUNT_RESOLVE: u8 = 0x04;
 /// "This ability triggers only once each turn" (CR 603.2h) on a row that
 /// is not a counters-put row (that row carries its own mark): once it
 /// has triggered in a turn, its later events that turn are spent, and
@@ -90,6 +97,16 @@ pub const CYCLE: u8 = 0x10;
 /// bit with [`PER_SOURCE`] (only on `On::Damage`), [`CYCLE`] (only on `On::Discard`) and a
 /// counters-put row's mark (only on `On::Enter`): every test of it also tests `On::Cast`.
 pub const SPELL_X: u8 = 0x10;
+/// A cast row (`On::Cast`) with [`SPELL_SOURCE`] whose ability is cascade: the spell it hears has
+/// cascade (CR 702.85a, 113.10); or a spell's own row of a cascade that it has under a condition
+/// (CR 113.6). It shares a bit with [`PER_RECIPIENT`] and [`FOR_MANA`] (other rows only): every test of it also tests `On::Cast`.
+pub const GIVES_CASCADE: u8 = 0x20;
+/// A cast row (`On::Cast`, without [`SPELL_SOURCE`] and with [`ANY`] relation) whose event amount
+/// is the number of instant and sorcery spells cast before the triggering spell this turn
+/// (CR 601.2i, 608.2h): by every player when [`SPELL_X`] is clear, or by the trigger's controller
+/// alone when [`SPELL_X`] is also set. Shares bit 0x20 with [`GIVES_CASCADE`], which requires
+/// [`SPELL_SOURCE`] or [`SOURCE`].
+pub const INSTANT_SORCERY_BEFORE: u8 = 0x20;
 /// "One or more" batch trigger (CR 603.2c): fires once per event batch.
 pub const BATCH: u8 = 0x40;
 /// Batch trigger whose routine reads `ObjSet::EventGroup` (CR 603.2c):

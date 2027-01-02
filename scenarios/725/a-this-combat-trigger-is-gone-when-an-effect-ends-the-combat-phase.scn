@@ -1,0 +1,72 @@
+# CR 725.2, 511.3, 603.7b. p1 attacks with two creatures, whose combat damage would give them counters this combat. p2
+# ends the combat phase. In the next combat phase of the turn one of them hits a player and gets no counter.
+scenario a-this-combat-trigger-is-gone-when-an-effect-ends-the-combat-phase
+cites 725.2
+source cr-rule 725.2
+seats 4
+format commander
+tag trigger combat turn extra oracle multiplayer
+def "Twin Oath" oracle 645dbd86-fe30-4897-a3ca-633f07ec5b54
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Halt" oracle c309ec42-34a0-4083-a36c-7814643d7960
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 battlefield "Twin Oath" as @e
+card p1 battlefield "Plain Cub" as @a
+card p1 battlefield "Plain Cub" as @b
+card p2 hand "Halt" as @h
+card p2 battlefield "Pale Field" as @l1
+card p2 battlefield "Pale Field" as @l2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p3
+p1 attack @b p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+stack 0
+
+[actions]
+p1 op ADD_STEP 33410 p1
+p1 pass
+p2 activate @l1
+p2 activate @l2
+p2 cast @h
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @h exile
+life p3 40
+decision p1 priority begin-combat
+
+[actions]
+p1 op UNTAP @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p3
+p1 pass-to p1 end-combat
+
+[expect]
+life p3 38
+counter @a +1/+1 0

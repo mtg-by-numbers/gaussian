@@ -1,0 +1,87 @@
+# Four seats. CR 603.3 (rulings 2024-07-26): a real {2}{R} 1/3 Lizard Otter
+# (Oracle id 980cd7d5-a511-49ab-bc52-08b71c65db76) triggers whenever its
+# controller casts a noncreature spell to untap itself, resolving before the
+# spell so it can tap to ping again while the spell is still on the stack.
+# Casting a creature spell does not untap it; casting a noncreature instant
+# puts the untap trigger above the instant, untapping it so p1 pings p3 before
+# the instant resolves.
+scenario real-std-noncreature-cast-untap-pinger-980cd7d5-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger noncreature untap ping
+def "Stand-in Otter" oracle 980cd7d5-a511-49ab-bc52-08b71c65db76
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Stand-in Cantrip" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+
+[setup]
+card p1 battlefield "Stand-in Otter" as @otter
+card p1 hand "Stand-in Elf" as @crea
+card p1 hand "Stand-in Cantrip" as @inst
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {G}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @otter ability 0 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @otter
+life p2 39
+
+[actions]
+p1 cast @crea
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @otter
+
+[actions]
+p1 cast @inst
+
+[expect]
+stack 2
+tapped @otter
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+untapped @otter
+stack 1
+
+[actions]
+p1 activate @otter ability 0 target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @otter
+life p3 39
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0

@@ -1,0 +1,67 @@
+# An Aura that enchants a player makes a token for its controller when that player is attacked,
+# and one for each opponent of its controller that attacks. The controller attacks first and gets
+# one token, not two; a turn later an opponent attacks, and both of them get one; the player
+# attacked and the fourth player get none (CR 101.4, 603.2).
+scenario a-real-attacked-curse-makes-a-treasure-for-its-controller-and-the-attacker
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag oracle
+def "Stand-in Curse" oracle ba0d3df2-3acf-46d7-8d64-8d67d1579adc
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Curse" as @c
+card p1 battlefield "Stand-in Bear" as @x
+card p3 battlefield "Stand-in Bear" as @y
+card p3 battlefield "Stand-in Bear" as @y2
+mana p1 {W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{B}{B}{B}{B}{R}{R}{G}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1
+tokens p2 0
+tokens p3 0
+tokens p4 0
+
+[actions]
+p1 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack @y p2
+p3 attack @y2 p2
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 2
+tokens p2 0
+tokens p3 1
+tokens p4 0

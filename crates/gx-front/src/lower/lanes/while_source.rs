@@ -14,8 +14,7 @@
 //! The shared `check_effect` reads the duration. The census names it by kind,
 //! `Duration::WhileOnBattlefield`, which also stands for other containers
 //! (a replacement, a phase-out, an exile until a target leaves) that are not
-//! lowered; the kind is in `lower::kinds::LOWERED` and each of those
-//! containers is for its own reader to refuse.
+//! lowered: each of those containers is for its own reader to refuse.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
@@ -23,9 +22,6 @@ use super::Hooks;
 use super::m1_thisway::{EFFECT, Swap, with};
 use crate::json::Value;
 use crate::lower::{args, kind, results};
-
-/// The parser kinds this lane lowers: none of its own (the kind is shared).
-pub const KINDS: &[&str] = &[];
 
 /// No hook: `m1_thisway` calls [`tapped_ref`] by name; the lowering is shared.
 pub const HOOKS: Hooks = Hooks::NONE;
@@ -47,12 +43,10 @@ pub(super) fn tapped_ref(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     let Some(r) = args(n).get("result").and_then(Value::int) else {
         return Ok(None);
     };
-    let Some(i) = ins[..j].iter().position(|x| {
-        kind(x) == Some("Effect") && args(x).get("result").and_then(Value::int) == Some(r)
-    }) else {
+    let Some(m) = crate::lower::results::alone(&ins[..j], r) else {
         return Ok(None);
     };
-    let op = args(&ins[i]).get("operation").unwrap_or(&Value::Null);
+    let (i, op) = (m.at, m.op);
     let o = args(op);
     if kind(op) != Some("SetTapped")
         || o.get("tapped") != Some(&Value::Bool(true))

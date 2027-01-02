@@ -45,7 +45,7 @@ pub(super) fn needs_untapped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
             activate::frame_ability(cx, f).is_some_and(|ab| ab.costs.iter().any(minds_taps))
         }
         FrameKind::Cast if cx.env.has_casting => {
-            tap_leg::find(cx, f).is_some()
+            tap_leg::any(cx, f)
                 || !costs::each_leg(cx, f, |_, l| Ok(!minds_taps(l))).unwrap_or(false)
         }
         _ => false,

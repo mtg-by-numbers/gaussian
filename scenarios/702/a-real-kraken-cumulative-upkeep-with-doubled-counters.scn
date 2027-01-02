@@ -1,0 +1,39 @@
+# Four seats. A real creature (Oracle id d0ff30c8-ddb7-439d-b14d-c83fe3c8da87) with
+# cumulative upkeep—sacrifice a land is under a counter doubler: on its first upkeep
+# two age counters are put on it, so with only one land its controller cannot pay and
+# must sacrifice it without sacrificing the land (CR 702.24a, 118.3).
+scenario a-real-kraken-cumulative-upkeep-with-doubled-counters
+cites 702.24a
+source cr-rule 702.24a
+seats 4
+format commander
+tag keyword trigger cost sacrifice counters oracle multiplayer
+def "Stand-in Kraken" oracle d0ff30c8-ddb7-439d-b14d-c83fe3c8da87
+def "Double Season" oracle 01546b7d-a233-4176-8843-d732074dc5b6
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Kraken" as @k1
+card p1 battlefield "Double Season" as @dbl
+card p1 battlefield "Stand-in Forest" as @f1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @k1 graveyard
+zone @f1 battlefield
+decision p1 priority upkeep

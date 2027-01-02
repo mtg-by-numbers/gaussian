@@ -1,0 +1,64 @@
+# CR 608.2h: a second real creature with the
+# ability (Oracle id 0887dc95), activated four times.
+scenario a-real-banding-creature-counts-its-activations
+cites 608.2h 603.7c
+source cr-rule 608.2h
+seats 4
+format commander
+tag activate count delayed sacrifice oracle multiplayer
+def "Stand-in Wyrm" oracle 0887dc95-3e75-4f72-bf05-4067d3785376
+def "Stand-in Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Wyrm" as @w
+card p1 battlefield "Stand-in Ridge" as @m0
+card p1 battlefield "Stand-in Ridge" as @m1
+card p1 battlefield "Stand-in Ridge" as @m2
+card p1 battlefield "Stand-in Ridge" as @m3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main2
+priority p1
+
+[actions]
+p1 activate @m0
+p1 activate @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @m1
+p1 activate @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @m2
+p1 activate @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @m3
+p1 activate @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 end
+
+[expect]
+stack 1
+stats @w 5 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @w graveyard

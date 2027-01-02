@@ -1,0 +1,71 @@
+# CR 601.2i, 707.10: two more than the other spells p1 cast. After one spell of p1 and one of p2 the first volley deals
+# 3. The second is copied: the copy, which was not cast, counts every spell of p1, itself no spell of the count, and
+# deals 2 more than all three; the volley itself deals one less.
+scenario a-real-instant-counts-the-other-spells-its-caster-cast
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag count damage cast instant oracle multiplayer
+def "Storm Volley" oracle d3ce7c83-986f-410a-ae00-6c1c1f918a2b
+def "Paper Bird" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Echo Flame" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Small Jolt" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 hand "Paper Bird" as @a
+card p1 hand "Storm Volley" as @one
+card p1 hand "Storm Volley" as @two
+card p2 hand "Small Jolt" as @jolt
+card p2 battlefield "Hill Brute" as @g1 counter +1/+1 9
+card p2 battlefield "Hill Brute" as @g2 counter +1/+1 9
+mana p1 {R}{R}{R}{R}
+mana p2 {R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @jolt target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 cast @one target @g1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @g1 3
+
+[actions]
+p1 cast @two target @g2
+p2 op COPY_STACK_OBJECT_SAME stack-top p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @g2 5
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @g2 9

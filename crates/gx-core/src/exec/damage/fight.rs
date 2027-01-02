@@ -154,6 +154,37 @@ impl Exec<'_> {
         Ok(())
     }
 
+    /// Empties the set registers `first` to `last` and has the last of them collect the objects the batch
+    /// staged next moves or makes, as the byte `raw` says (`set_tail::COLLECT`).
+    pub(in crate::exec) fn collect_from_next<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: EmitStore + ?Sized,
+    >(
+        &self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        (first, last, raw): (u16, u16, u8),
+        pc: u16,
+        op: Opcode,
+    ) -> Result<(), ExecError> {
+        for index in first..=last {
+            let (t, reg) = self.set_reg(g, Arg::Imm(index), pc, op)?;
+            for w in (0..t.len).step_by(8) {
+                Self::put_word::<J, L, G>(g, d, log, reg + w, 0, pc)?;
+            }
+        }
+        let (t, _) = self.set_reg(g, Arg::Imm(last), pc, op)?;
+        // The batch `act` takes next is the header's `batch_next`.
+        let batch = u64::from(g.regions().header.batch_next);
+        let sh = 8 * set_tail::COLLECT;
+        let bb = 8 * set_tail::BATCH;
+        let keep = !((0xffu64 << sh) | (0xffff_ffffu64 << bb));
+        let head = (Self::word(g, t.at) & keep) | u64::from(raw) << sh | batch << bb;
+        Self::put_word::<J, L, G>(g, d, log, t.at, head, pc)
+    }
+
     /// One op of this module.
     pub(in crate::exec) fn fight_step<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
@@ -170,35 +201,29 @@ impl Exec<'_> {
         let [a, b, _] = ins.args;
         match op {
             Opcode::CollectNext => {
-                // The batch `act` takes next is the header's `batch_next`.
                 // Bit 7 (`COLLECT_NO_EXTRA`) tells the set sweep to skip
                 // replacement-added extra tokens (`CREATE_EXTRA`, CR 614.1a);
-                // bit 6 (`COLLECT_SPLIT_EXTRA`) collects them into the next one.
+                // bit 6 (`COLLECT_SPLIT_EXTRA`) collects them into the next one. Bits 3 to 5
+                // (`COLLECT_WHAT`) say what is collected: a kind the engine does not know is refused.
                 self.need_flush(pc)?;
                 let raw = Self::imm(a);
                 let flag = u16::from(gx_state::event::emit::COLLECT_NO_EXTRA);
                 let split = u16::from(gx_state::event::emit::COLLECT_SPLIT_EXTRA);
-                if raw & !(flag | split | 0x3F) != 0 {
+                let what = raw & u16::from(gx_state::event::emit::COLLECT_WHAT);
+                let index = raw & u16::from(gx_state::event::emit::COLLECT_REG);
+                if raw != flag & raw | split & raw | what | index
+                    || what > u16::from(gx_state::event::emit::COLLECT_COUNTERED)
+                {
                     return Err(ExecError::Operand { pc, op });
                 }
-                let index = raw & !(flag | split);
-                let (mut t, reg) = self.set_reg(g, Arg::Imm(index), pc, op)?;
-                for w in (0..t.len).step_by(8) {
-                    Self::put_word::<J, L, G>(g, d, log, reg + w, 0, pc)?;
+                let last = index + u16::from(raw & split != 0);
+                if what == u16::from(gx_state::event::emit::COLLECT_DAMAGED) {
+                    // The seats hurt and the sum start anew; the run beside them stays.
+                    let (t, _) = self.set_reg(g, Arg::Imm(last), pc, op)?;
+                    let run = Self::word(g, t.at + 8) & 0xffff;
+                    Self::put_word::<J, L, G>(g, d, log, t.at + 8, run, pc)?;
                 }
-                if raw & split != 0 {
-                    let (next, reg) = self.set_reg(g, Arg::Imm(index + 1), pc, op)?;
-                    for w in (0..next.len).step_by(8) {
-                        Self::put_word::<J, L, G>(g, d, log, reg + w, 0, pc)?;
-                    }
-                    t = next;
-                }
-                let batch = u64::from(g.regions().header.batch_next);
-                let sh = 8 * set_tail::COLLECT;
-                let bb = 8 * set_tail::BATCH;
-                let keep = !((0xffu64 << sh) | (0xffff_ffffu64 << bb));
-                let head = (Self::word(g, t.at) & keep) | u64::from(raw as u8) << sh | batch << bb;
-                Self::put_word::<J, L, G>(g, d, log, t.at, head, pc)
+                self.collect_from_next::<J, L, G>(g, d, log, (index, last, raw as u8), pc, op)
             }
             Opcode::FightEach => {
                 let (t, ra) = self.set_reg(g, a, pc, op)?;

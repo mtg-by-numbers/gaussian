@@ -1,0 +1,44 @@
+# 6d138115 dies and its controller divides five +1/+1 counters among two target creatures, 3 and 2. The first is
+# destroyed before the trigger resolves. The second is still a legal target (CR 608.2b), so they may put its 2 there
+# (CR 608.2d), and nothing is put on the first.
+scenario a-real-division-of-counters-is-asked-for-while-one-target-is-left
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag oracle trigger choice
+def "Test Dragon" oracle 6d138115-36bf-4cf8-8033-197cea2d0208
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Sky Beast" oracle 7422f43d-0c1e-42cb-864d-1c63f2ec533a
+
+[setup]
+card p1 battlefield "Test Dragon" as @j
+card p1 battlefield "Ash Bear" as @a
+card p2 battlefield "Sky Beast" as @b
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @j
+p1 choose target @a
+p1 choose target @b
+p1 choose 3
+p1 choose 2
+p1 op DESTROY @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+counter @b +1/+1 2

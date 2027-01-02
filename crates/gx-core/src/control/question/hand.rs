@@ -7,6 +7,9 @@
 //! hold it then, nor what its cost takes. Those objects leave or become tapped all the same, and what
 //! that ends or turns on ([`super::frees`]) keeps a no from being certain (CR 611.3a, 611.3b).
 
+use gx_prog::static_cond::zone_bit;
+use gx_prog::touch::Touch;
+
 use super::activate::SLOT_WORDS;
 
 /// What the cost in hand can still take, by slot. Broad: a part paid already may be in it.
@@ -16,22 +19,28 @@ pub(in crate::control) struct Hand {
     pub leaves: [u32; SLOT_WORDS],
     /// Some of that goes to the graveyard, where a cost could take it (CR 702.66a).
     pub buries: bool,
-    /// It moves something, the object that is picked too, or changes a counter: what counts
-    /// permanents or counters could read another number then (CR 106.4).
-    pub moves: bool,
+    /// What it changes, and the effect of the ability it is for ([`Ability::changes`](gx_prog::spell::Ability::changes)).
+    pub does: Touch,
     /// It has a part that could help the payment in a way no question holds: a card returned to a
     /// hand, a counter put on, the source untapped.
     pub helps: bool,
 }
 
 impl Hand {
-    /// A cost that only taps permanents.
-    pub(in crate::control) const TAPS: Self = Self {
+    /// A cost that takes nothing.
+    pub(in crate::control) const NOTHING: Self = Self {
         leaves: [0; SLOT_WORDS],
         buries: false,
-        moves: false,
+        does: Touch::NONE,
         helps: false,
     };
+
+    /// Whether it moves something, the object that is picked too, or changes a counter: what counts
+    /// permanents or counters could read another number then (CR 106.4).
+    pub(super) fn moves(&self) -> bool {
+        self.does
+            .meets(Touch::leaves(zone_bit::ALL).and(Touch::COUNTS))
+    }
 
     /// Whether it counts. Engine point (wrong): only what the listed abilities take can leave or be
     /// tapped.

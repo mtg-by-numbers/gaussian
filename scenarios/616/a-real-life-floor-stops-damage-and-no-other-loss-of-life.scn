@@ -1,0 +1,66 @@
+# "Damage that would reduce your life total to less than 1 reduces it to 1 instead" (CR 614.1) is p1's alone:
+# a sorcery deals 4 damage to each player, p1 is left with 1 of 3 and p3 loses the game. At 1, more damage
+# takes nothing. A loss of life that is no damage is not stopped (CR 119.3), and p1 loses the game.
+# On p2's turn the others lose twice the life they would (CR 616.1): p1 lets that come first, so doubled
+# damage still stops at the floor, and a doubled loss that no damage caused does not.
+scenario a-real-life-floor-stops-damage-and-no-other-loss-of-life
+cites 616.1f
+source cr-rule 616.1f
+seats 4
+format commander
+tag replacement life multiplayer oracle
+def "Stand-in Cairn" oracle 6517edb3-30e2-40ba-b6e4-4554b4bbb342
+def "Stand-in Rift" oracle 28479aa8-d1cd-421a-8bbb-0594bb4dd410
+def "Stand-in Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Demon" oracle 469956a2-7cd4-4695-b8f4-c841526f160d
+def "Stand-in Pact" oracle c6207f6a-a624-4754-88f5-dbe700c841ff
+
+[setup]
+card p1 battlefield "Stand-in Cairn" as @cairn
+card p2 battlefield "Stand-in Demon" as @demon
+life p1 3
+life p3 3
+card p2 hand "Stand-in Rift" as @rift
+card p2 hand "Stand-in Spark" as @spark
+card p2 hand "Stand-in Pact" as @pact
+mana p2 {R}{R}{R}{B}{B}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @rift
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 1
+alive p1
+lost p3
+life p2 36
+
+[actions]
+p2 cast @spark
+p2 choose target p1
+p2 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 1
+alive p1
+
+[actions]
+p2 cast @pact
+p2 choose target p1
+p2 pass
+p4 pass
+p1 pass
+
+[expect]
+lost p1

@@ -15,8 +15,15 @@
 //! holds them and rollback restores them whole. The turn plan is saved whole
 //! (40 B) before each write under a mark.
 
+use super::patch::MAX_PATCHES;
+use super::replace_patches::{
+    any as has_replace_patches, ids_from_bits, replace_frame_patches, replace_patches_words,
+};
+use super::target_lki::{MAX_IMAGES, image_patches};
 use super::*;
+use crate::event::plan_entry;
 use crate::facts::TURN_HISTORY;
+use crate::store::d07_replacement::ReplaceFrame;
 use crate::zone::{pick, put};
 
 mod emit_fast;
@@ -45,6 +52,60 @@ pub const NO_BODY: u32 = u32::MAX;
 
 /// Control header flag: a decision is pending (set by `SetDecision`, cleared by `ChoiceMade`).
 pub const DECISION_PENDING: u8 = 1;
+
+/// Control header flag: a `Resolve` frame's registers or a `Replace` frame's rows were blanked for a
+/// seat's copy (12 "Redact"); the copy may be inspected, never played on from.
+pub const REDACTED_RESOLVE: u8 = 1 << 1;
+
+/// What a staged row does with an object it names ([`withhold_rows`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Row {
+    /// It names the object as it is.
+    Names,
+    /// It moves the object, which is another one afterwards (CR 400.7).
+    Moves,
+    /// This seat draws it: only that seat knows which card it was, wherever the card is since (CR 402.3).
+    Draws(u8),
+}
+
+/// Zeroes the staged rows of the `Replace` frame `f` (header included) of a store of `slots` slots, with
+/// the runs and the payload after them, when they tell of a card that `hides` says is hidden: a row
+/// names it (`hides` is told what the row does with the object, [`Row`]), or the
+/// payload holds an order of a library (CR 400.2, 401.2). Packed rows are not read, they always go. Returns whether the
+/// rows went; such a frame cannot be stepped ([`REDACTED_RESOLVE`]).
+pub fn withhold_rows(f: &mut [u8], slots: usize, hides: impl Fn(u32, Row) -> bool) -> bool {
+    use core::mem::offset_of;
+    // The two applied sets of the generated frame are drawn at four seats (07-replace-frame.toml).
+    let drawn = offset_of!(ReplaceFrame, cand) - offset_of!(ReplaceFrame, applied);
+    let set = (slots / 4 / 8).next_multiple_of(4);
+    let at = |field: usize| field - 2 * drawn + 2 * set;
+    let count = at(offset_of!(ReplaceFrame, count));
+    let Some(&[k0, k1]) = f.get(count..count + 2) else {
+        return false;
+    };
+    let k = usize::from(u16::from_le_bytes([k0, k1]));
+    let packed = f.get(frame::FLAGS).is_some_and(|&b| b != 0);
+    let Some(rest) = f.get_mut(at(offset_of!(ReplaceFrame, rows))..) else {
+        return false;
+    };
+    let tells = |b: &[u8; 16]| {
+        let ev = Event::from_bytes(b);
+        let order = K::Shuffle.mask() | K::LibraryOrder.mask() | K::LibraryRandomBottom.mask();
+        let does = match ev.event_kind() {
+            Some(K::Draw) => Row::Draws(ev.seat()),
+            Some(K::ZoneMove) => Row::Moves,
+            _ => Row::Names,
+        };
+        ev.event_kind().is_some_and(|k| order & k.mask() != 0)
+            || hides(ev.a, does)
+            || hides(ev.b, Row::Names)
+    };
+    let told = packed || rest.as_chunks::<16>().0.iter().take(k).any(tells);
+    if told {
+        rest.fill(0);
+    }
+    told
+}
 
 /// `FramePush`'s `c`: frame kind (bits 0 to 7), size in 8-byte units (bits 8
 /// to 19), header flags (bits 20 to 23).
@@ -276,8 +337,9 @@ impl<B: MarkOps> Regions<'_, B> {
         .into()
     }
 
+    /// `FramePush`; `HOLDS` holds the copy patches that a `Replace` frame's rows name (`emit_fast::patches_live`).
     #[inline(always)]
-    pub(super) fn fold_frame_push(
+    pub(super) fn fold_frame_push<const HOLDS: bool>(
         &mut self,
         ev: &Event,
         payload: &[u16],
@@ -300,6 +362,14 @@ impl<B: MarkOps> Regions<'_, B> {
             Some(payload.get(o..o + words).ok_or(EmitError::BadOperand(k))?)
         };
         self.save_frames(at, size, ev.batch)?;
+        let held = if HOLDS
+            && c as u8 == super::sets::REPLACE_KIND
+            && let Some(w) = body
+        {
+            self.replace_push_save(((c >> 20) & 0xf) as u8, w, ev.batch)?
+        } else {
+            None
+        };
         let below = if self.control.depth == 0 {
             frame::NONE_BELOW
         } else {
@@ -324,17 +394,95 @@ impl<B: MarkOps> Regions<'_, B> {
             }
             None => rest.fill(0),
         }
+        if HOLDS && let Some(bits) = held {
+            self.replace_push_put(bits);
+        }
         self.control.top = at as u16;
         self.control.used = (at + size) as u16;
         self.control.depth += 1;
         Ok((ObjRef::NONE, Touched::default()))
     }
 
-    /// Whether the innermost frame holds set images (`SetLki`; CR 608.2h).
+    /// Whether the innermost frame holds set images (`SetLki`; CR 608.2h) or target images that keep a patch.
     #[inline(always)]
     pub(super) fn pop_holds_images(&self) -> bool {
         let (top, used) = (self.control.top as usize, self.control.used as usize);
-        self.control.depth != 0 && self.frame_set_run(top, used.wrapping_sub(top)) != 0
+        let size = used.wrapping_sub(top);
+        // One test for any other frame: only a resolving one keeps images.
+        self.control.depth != 0
+            && self.frames.get(top + frame::KIND) == Some(&super::sets::RESOLVE_KIND)
+            && (self.frame_set_run(top, size) != 0
+                || image_patches(self.frames, top, size) != [0; MAX_IMAGES])
+    }
+
+    /// Whether the innermost frame is a waiting replacement, which may hold copy patches.
+    #[inline(always)]
+    pub(super) fn top_is_replace(&self) -> bool {
+        self.control.depth != 0
+            && self.frames.get(self.control.top as usize + frame::KIND)
+                == Some(&super::sets::REPLACE_KIND)
+    }
+
+    /// Validates and journals `+1` on every external store patch that the `Replace` frame with `body` will hold
+    /// (CR 707.2, 800.4a); `None` when it holds none.
+    #[cold]
+    #[inline(never)]
+    fn replace_push_save(
+        &mut self,
+        flags: u8,
+        body: &[u16],
+        batch: u16,
+    ) -> Result<Option<[u64; 4]>, EmitError> {
+        let bits = replace_patches_words(self.slots.len(), flags, body);
+        if !has_replace_patches(&bits) {
+            return Ok(None);
+        }
+        let mut ids = [0u8; MAX_PATCHES];
+        let n = ids_from_bits(bits, &mut ids);
+        self.patch_holds_save(ids.get(..n).unwrap_or(&[]), K::FramePush, batch)?;
+        Ok(Some(bits))
+    }
+
+    /// Writes the validated `+1` on every patch in `bits`.
+    #[cold]
+    #[inline(never)]
+    fn replace_push_put(&mut self, bits: [u64; 4]) {
+        let mut ids = [0u8; MAX_PATCHES];
+        let n = ids_from_bits(bits, &mut ids);
+        for &id in ids.iter().take(n) {
+            self.patch_hold_put(id);
+        }
+    }
+
+    /// Validates and journals `-1` on every external store patch held by a `Replace` frame being
+    /// popped (CR 707.2, 800.4a); `None` when it holds none.
+    #[cold]
+    #[inline(never)]
+    fn replace_pop_save(
+        &mut self,
+        top: usize,
+        size: usize,
+        batch: u16,
+    ) -> Result<Option<[u64; 4]>, EmitError> {
+        let bits = replace_frame_patches(self.slots.len(), self.frames, top, size);
+        if !has_replace_patches(&bits) {
+            return Ok(None);
+        }
+        let mut ids = [0u8; MAX_PATCHES];
+        let n = ids_from_bits(bits, &mut ids);
+        self.patch_drops_save(ids.get(..n).unwrap_or(&[]), K::FramePop, batch)?;
+        Ok(Some(bits))
+    }
+
+    /// Writes the validated `-1` on every patch in `bits`.
+    #[cold]
+    #[inline(never)]
+    fn replace_pop_put(&mut self, bits: [u64; 4]) {
+        let mut ids = [0u8; MAX_PATCHES];
+        let n = ids_from_bits(bits, &mut ids);
+        for &id in ids.iter().take(n) {
+            self.patch_drop_put(id);
+        }
     }
 
     /// `FramePop`; `IMAGES` frees the run of set images the frame holds.
@@ -360,12 +508,40 @@ impl<B: MarkOps> Regions<'_, B> {
         let freed = (held != 0)
             .then(|| self.set_lki_free_save(held, k, ev.batch))
             .transpose()?;
+        let patches = if IMAGES {
+            image_patches(self.frames, top, size)
+        } else {
+            [0; MAX_IMAGES]
+        };
+        let copied =
+            if IMAGES && self.frames.get(top + frame::KIND) == Some(&super::sets::REPLACE_KIND) {
+                self.replace_pop_save(top, size, ev.batch)?
+            } else {
+                None
+            };
+        if IMAGES {
+            self.patch_drops_save(&patches, k, ev.batch)?;
+        }
+        if held != 0 {
+            // The set images may give back the same patch.
+            for p in patches {
+                self.patch_chain_save(p, ev.batch)?;
+            }
+        }
         self.save_frames(top, size, ev.batch)?;
         if let Some(f) = self.frames.get_mut(top..used) {
             f.fill(0);
         }
         if let Some(p) = freed {
             self.set_lki_free_put(p);
+        }
+        if IMAGES {
+            for p in patches {
+                self.patch_drop_put(p);
+            }
+            if let Some(bits) = copied {
+                self.replace_pop_put(bits);
+            }
         }
         self.control.used = top as u16;
         self.control.top = if below == frame::NONE_BELOW { 0 } else { below };
@@ -734,30 +910,23 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok((ObjRef::NONE, Touched::default()))
     }
 
-    /// `AddStep` (CR 500.8 to 500.10): `c` is the step id (bits 0 to 7) and
-    /// the step it follows (bits 8 to 15). A ninth is a capacity stall.
+    /// `AddStep` (CR 500.8 to 500.10): adds, splits or drops entries of the
+    /// plan ([`plan_entry`]). A ninth entry is a capacity stall.
     pub(super) fn fold_add_step(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
-        let c = ev.c();
-        if c > 0xffff {
-            return Err(EmitError::BadOperand(K::AddStep));
-        }
-        let n = self.turn_plan.n_ins();
-        if n >= 8 {
-            return Err(plan_full(n));
-        }
+        let edit =
+            plan_entry::edit(ev.flags(), ev.c(), ev.b).ok_or(EmitError::BadOperand(K::AddStep))?;
+        let mut inserted = self.turn_plan.inserted;
+        let n = plan_entry::apply(&mut inserted, self.turn_plan.n_ins(), edit)
+            .map_err(|need| plan_full(need - 1))?;
         self.save_plan(ev.batch)?;
-        let p = &mut *self.turn_plan;
-        if let Some([lo, hi]) = p.inserted.get_mut(2 * n as usize..2 * n as usize + 2) {
-            *lo = c as u8;
-            *hi = (c >> 8) as u8;
-        }
-        p.set_n_ins(n + 1);
+        self.turn_plan.inserted = inserted;
+        self.turn_plan.set_n_ins(n);
         Ok((ObjRef::NONE, Touched::default()))
     }
 
     /// `SkipNext` (CR 500.11, 614.10a, 725.1, 725.2): increments the 3-bit skip
     /// counter for kind `c` (0 to 4: untap, upkeep, draw, combat, turn;
-    /// saturating at 7); `flags` bit 0 decrements it by 1 instead (one skip
+    /// an eighth pending skip is a capacity error, never a lost one); `flags` bit 0 decrements it by 1 instead (one skip
     /// occurrence used up). Kinds 5 (`END_TURN`) and 6 (`END_COMBAT`) set (or,
     /// with `flags` bit 0, clear) the spare bit 15 of `skips[0]` or `skips[1]`
     /// as the pending-end mark for CR 725.1 and 725.2. `seat` must be in the game.
@@ -795,7 +964,11 @@ impl<B: MarkOps> Regions<'_, B> {
         let next = if ev.flags() & 1 != 0 {
             cur.saturating_sub(1)
         } else {
-            (cur + 1).min(7)
+            // CR 614.10a: none of them may be lost.
+            match cur {
+                7 => return Err(plan_full(7)),
+                n => n + 1,
+            }
         };
         *m = (*m & !(7 << shift)) | (next << shift);
         Ok((ObjRef::NONE, Touched::default()))

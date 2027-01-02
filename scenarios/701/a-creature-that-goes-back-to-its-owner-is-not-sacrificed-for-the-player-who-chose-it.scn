@@ -1,0 +1,53 @@
+# Each player chooses a creature to sacrifice (CR 101.4). p2 chooses one of p3's that they control through an Aura of p4.
+# While p3 chooses, p4 leaves with the Aura and p3 has the creature again: p2 can't sacrifice it (CR 701.21a), and p3
+# sacrifices the one p3 chooses.
+scenario a-creature-that-goes-back-to-its-owner-is-not-sacrificed-for-the-player-who-chose-it
+cites 701.21a
+source cr-rule 701.21a
+seats 4
+format commander
+tag multiplayer leave choice oracle
+def "Card Toll" oracle 6791ec3c-c397-4087-8c8c-84d3797df415
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Aura" oracle cd0d7141-46d2-4aa3-bc77-6b3b4513803e
+
+[setup]
+card p1 hand "Card Toll" as @s
+mana p1 {B}
+card p1 battlefield "Stand-in Bear" as @a
+card p3 battlefield "Stand-in Bear" as @x controller p3
+card p4 battlefield "Stand-in Aura" attached @x controller p2
+card p2 battlefield "Stand-in Bear" as @y
+card p3 battlefield "Stand-in Bear" as @c
+card p4 battlefield "Stand-in Bear" x 2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p2 choose @x
+
+[expect]
+controller @x p2
+decision p3 choose
+
+[actions]
+p4 concede
+p3 choose @c
+
+[expect]
+controller @x p3
+zone @a graveyard
+zone @c graveyard
+zone @x battlefield
+zone @y battlefield
+decision p1 priority

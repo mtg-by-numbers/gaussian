@@ -1,0 +1,24 @@
+# Craft with an Island for {3}{U}, {U} in the pool: the only other artifact makes two mana by giving itself up, and the
+# third would come from the artifact that the cost exiles. Once given up, its card is another object.
+scenario a-real-craft-is-not-paid-with-mana-from-its-own-artifact-given-up
+cites 118.3 702.167a
+source cr-rule 118.3
+seats 2
+format duel
+tag keyword cost activate mana oracle
+def "Island Works" oracle 30820f71-9fd4-453c-b377-c2e0b01c07a7
+def "Melting Pot" oracle 68e1f7e0-a9b3-437f-8086-0c0cb85f2880
+def "Blue Land" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Island Works" as @c
+card p1 battlefield "Melting Pot"
+card p1 graveyard "Blue Land"
+mana p1 {U}
+card p1 library "Blue Land" x 5
+card p2 library "Blue Land" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @c 1

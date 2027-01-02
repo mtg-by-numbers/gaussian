@@ -1,0 +1,84 @@
+# 42226b87-0746-4ebf-9fd0-108d508462af entered as a copy of 068b9586-53e3-4791-a26c-a6b38d038f66, which has ward {2}, and a card with
+# flying is merged over it. The merge comes after the copy (CR 613.2a): the permanent is the new card with the ability of the
+# copied one (702.140e). As it dies, both cards go to the graveyard, each as itself (731.3).
+scenario a-real-card-merged-over-a-clone-has-the-abilities-of-what-it-copies
+cites 613.2a 731.2a 702.140e
+source cr-rule 613.2a
+seats 4
+format commander
+tag faces oracle
+def "Shy Crab" oracle 068b9586-53e3-4791-a26c-a6b38d038f66
+def "Gust Bird" oracle 1cadb1e1-19b6-4ce5-8eb5-7851cec7dfa3
+def "Mirror" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+def "Strike Spell" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 battlefield "Shy Crab" as @e
+card p1 hand "Mirror" as @m
+card p1 hand "Gust Bird" as @a
+card p2 hand "Strike Spell" as @s
+card p3 hand "Strike Spell" as @k
+mana p2 {1}{B}{B}
+mana p3 {3}{B}{B}
+mana p1 {W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{G}{G}{G}{G}{20}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @e
+p1 cast @a face 1 target @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @m 3 4
+has-keyword @m flying
+zone @m battlefield
+
+[actions]
+p1 pass
+p2 cast @s target @m
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @s graveyard
+zone @m battlefield
+stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 cast @k target @m
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m graveyard
+zone @a graveyard
+zone @e battlefield

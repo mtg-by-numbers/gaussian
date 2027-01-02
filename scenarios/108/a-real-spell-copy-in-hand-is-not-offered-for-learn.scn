@@ -1,0 +1,42 @@
+# CR 108.2, 701.48a: a copy of a spell returned to its owner's hand during resolution is still
+# there until state-based actions run (CR 704.5e, 707.10a), but it is not a card (CR 108.2).
+# Oracle id 7b1c1a0c-f443-4eb5-a430-9eea886361ca returns the spell copy to p1's hand and then
+# has p1 learn; with no real card in hand, nothing is offered to discard and no card is drawn.
+scenario a-real-spell-copy-in-hand-is-not-offered-for-learn
+cites 108.2 701.48a
+source cr-rule 108.2
+seats 2
+format duel
+tag copy learn discard oracle
+def "Bounce Lesson" oracle 7b1c1a0c-f443-4eb5-a430-9eea886361ca
+def "Spark Bolt" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Twin Mirror" oracle 8f878efc-850f-43d2-a6fe-5ea8d1dd5afb
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Spark Bolt" as @s
+card p1 hand "Twin Mirror" as @t
+card p1 hand "Bounce Lesson" as @d
+mana p1 {U}{U}{U}{U}{U}{R}
+card p1 library "Green Land" x 8
+card p2 library "Green Land" x 8
+await-spell-copy @c @s
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target p2
+p1 cast @t target @s
+p1 pass
+p2 pass
+p1 choose p2
+p1 cast @d target @c
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority
+not-offered choose @c
+count p1 hand 0
+count p1 library 8
+stale @c

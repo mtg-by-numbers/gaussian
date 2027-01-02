@@ -1,0 +1,55 @@
+# Made enter-control replacement (Oracle id e3b8d70b): the effect expires at end of turn so a
+# creature cast by an opponent on the following turn enters under that opponent's control
+# (CR 614.1c, 514.2).
+scenario made-enter-control-ends-at-turn-end
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag replacement control oracle multiplayer
+def "Specimen Net" oracle e3b8d70b-17aa-4a31-a4f9-319907d088c2
+def "Small Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+autopay
+card p1 hand "Specimen Net" as @g1
+card p2 hand "Small Bear" as @b2
+card p2 battlefield "Plain Forest" x 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}{U}{U}{U}
+turn p1 end
+priority p1
+
+[actions]
+p1 cast @g1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# End p1's turn, advance through p2 upkeep/draw to p2 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @b2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @b2 battlefield
+controller @b2 p2

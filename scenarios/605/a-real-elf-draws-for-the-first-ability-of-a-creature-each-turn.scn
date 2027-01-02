@@ -1,0 +1,65 @@
+# A real creature (Oracle id 3f4d6f91-95ad-4687-8899-5a21a0abb49e) draws a card when its controller
+# activates an ability of a creature, a mana ability too, and only once each turn. An ability of an
+# artifact and one that another player activates are not heard; the first mana elf is, and the
+# second is one too many.
+scenario a-real-elf-draws-for-the-first-ability-of-a-creature-each-turn
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag trigger activated mana oracle multiplayer
+def "Evidence Stand-in" oracle 3f4d6f91-95ad-4687-8899-5a21a0abb49e
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Ash Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+
+[setup]
+card p1 battlefield "Evidence Stand-in" as @e
+card p1 battlefield "Small Elf" as @one
+card p1 battlefield "Small Elf" as @two
+card p1 battlefield "Ash Altar" as @altar
+card p1 battlefield "Ash Bear" as @bear
+card p2 battlefield "Small Elf" as @far
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @altar ability 0 sacrifice @bear
+
+[expect]
+count p1 stack 0
+count p1 hand 0
+
+[actions]
+p1 activate @one ability 0
+
+[expect]
+count p1 stack 1
+count p1 hand 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+
+[actions]
+p1 activate @two ability 0
+
+[expect]
+count p1 stack 0
+
+[actions]
+p1 pass
+p2 activate @far ability 0
+
+[expect]
+count p1 stack 0
+count p1 hand 1

@@ -1,0 +1,53 @@
+# A permanent of p1 (Oracle id 984f92dd) makes a token with haste for p2 and says that creatures of
+# that name can't attack p1 or the planeswalkers of p1 (CR 508.1c). With p1 alone left, the bear of
+# p2, which has another name, may attack p1 and the planeswalker; once it is declared, nothing is
+# left to attack with, so the declaration is over. A creature with defender does not attack (CR
+# 702.3b).
+scenario a-real-token-named-by-a-permanent-does-not-attack-its-controller
+cites 508.1c
+source cr-rule 508.1c
+seats 4
+format commander
+tag combat evasion oracle multiplayer
+def "Stand-in Storm" oracle 984f92dd-cb9b-4421-a8e6-75bfe566be10
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wall" oracle 1945e165-7636-4727-89ba-3811251ef175
+def "Stand-in Sage" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Stand-in Storm" as @storm
+card p1 battlefield "Stand-in Sage" as @sage counter loyalty 3
+card p2 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Wall" as @wall
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 end
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p3 op LOSE_GAME p3
+p4 op LOSE_GAME p4
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+
+[expect]
+count p2 battlefield 3
+decision p2 attackers
+offered attack @bear p1
+offered attack @bear @sage
+not-offered attack @wall p1
+
+[actions]
+p2 attack @bear p1
+
+[expect]
+attacking @bear
+decision p2 priority

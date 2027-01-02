@@ -1,0 +1,51 @@
+# A creature gives the creature cards of its controller's graveyard unearth (Oracle id 48054407-b5e1-431c-ad03-c12a31d0d9a8). An
+# enchantment that comes later makes creatures lose all abilities (Oracle id c1cbbda0-e02b-4b9c-8669-ea87ca629520): whether the
+# giver has its ability depends on that effect, so it applies first and no card has unearth, whatever is newer. Once the
+# enchantment is gone they have it again.
+scenario a-real-giver-of-unearth-that-loses-its-abilities-to-a-newer-effect-gives-none
+cites 611.3a 702.84a
+source cr-rule 611.3a
+seats 4
+format commander
+tag keyword multiplayer oracle unearth static layers
+def "Grave King" oracle 48054407-b5e1-431c-ad03-c12a31d0d9a8
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grey Quiet" oracle c1cbbda0-e02b-4b9c-8669-ea87ca629520
+
+[setup]
+card p1 battlefield "Grave King" as @giver
+card p1 graveyard "Moss Bear" as @bear
+card p1 hand "Grey Quiet" as @hush
+mana p1 {W}{U}{B}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @bear
+
+[actions]
+p1 cast @hush
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+zone @hush battlefield
+not-offered activate @bear
+
+[actions]
+p1 op DESTROY @hush
+
+[expect]
+zone @hush graveyard
+offered activate @bear

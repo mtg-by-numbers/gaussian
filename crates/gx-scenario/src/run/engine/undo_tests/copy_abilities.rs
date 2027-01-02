@@ -51,6 +51,17 @@ fn copies_with_other_types_and_supertypes_are_undone_saved_and_loaded() {
     );
 }
 
+/// The mana ability of a basic land type goes with the type and comes back with it (CR 305.6).
+#[test]
+fn a_land_creatures_mana_without_its_land_type_is_undone_saved_and_loaded() {
+    each_action_undone_and_forked(
+        "305/a-real-copy-of-a-land-creature-that-is-only-an-artifact-has-no-land-types-mana",
+    );
+    each_action_undone_and_forked(
+        "305/a-land-creature-that-is-an-enchantment-alone-loses-its-land-types-mana",
+    );
+}
+
 #[test]
 fn copies_of_spells_with_exceptions_are_undone_saved_and_loaded() {
     each_action_undone_and_forked(
@@ -63,4 +74,18 @@ fn copies_of_spells_with_exceptions_are_undone_saved_and_loaded() {
         "707/a-real-copy-of-a-kicked-creature-spell-is-an-artifact-too-and-was-kicked",
     );
     each_action_undone_and_forked("707/a-real-copied-creature-spell-is-a-spirit-with-another-size");
+}
+
+/// The question which card in a graveyard it copies, its own counters beside the copied ones, and a second
+/// question after the first (CR 614.12a, 614.12, 707.5).
+#[test]
+fn entries_as_a_copy_that_add_something_are_undone_saved_and_loaded() {
+    for name in [
+        "707/a-real-creature-with-exceptions-copies-a-card-in-a-graveyard",
+        "614/a-real-copier-with-x-has-x-counters-beside-those-of-the-copied-card",
+        "614/a-real-copy-of-a-creature-you-control-has-a-shield-counter",
+        "707/a-real-copier-that-copies-a-copier-has-only-the-counters-of-the-last-text",
+    ] {
+        each_action_undone_and_forked(name);
+    }
 }

@@ -1,0 +1,76 @@
+# 196cacb0-a26a-4540-9143-57867a638085: X is announced as the ability is activated, up to the two blue cards
+# of the hand; the red card is none of them. One list takes two different cards, all see them, and they stay
+# in the hand. The spell's controller has one mana and is asked for two: the spell is countered.
+scenario a-real-creature-shows-x-blue-cards-and-asks-for-x
+cites 107.3 602.2b
+source cr-rule 107.3
+seats 4
+format duel
+tag activate x cost oracle multiplayer
+def "Stand-in Seer" oracle 196cacb0-a26a-4540-9143-57867a638085
+def "Stand-in Blue" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Stand-in Red" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Seer" as @m
+card p1 hand "Stand-in Blue" as @a
+card p1 hand "Stand-in Blue" as @b
+card p1 hand "Stand-in Red" as @c
+card p2 hand "Stand-in Bear" as @s
+mana p1 {C}{C}
+mana p2 {C}{G}{C}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @s
+p2 pass
+p3 pass
+p4 pass
+p1 activate @m ability 0
+
+[expect]
+offered amount 0
+offered amount 2
+not-offered amount 3
+
+[actions]
+p1 choose 2
+p1 choose target @s
+
+[expect]
+offered choose @a
+offered choose @b
+not-offered choose @c
+
+[actions]
+p1 choose @a
+
+[expect]
+not-offered choose @a
+offered choose @b
+
+[actions]
+p1 choose @b
+
+[expect]
+zone @m graveyard
+zone @a hand
+zone @b hand
+known @a p3
+known @b p4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s graveyard
+count p1 hand 3

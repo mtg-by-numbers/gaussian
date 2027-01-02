@@ -1,0 +1,72 @@
+# CR 702.184a, 603.2: a real Spacecraft (Oracle id
+# f1d826d1-d2da-46ce-b1db-81393c88d865) makes each opponent sacrifice a nontoken
+# creature on entry, and gains charge counters via station; at 7+ charge
+# counters it becomes an artifact creature with flying.
+scenario real-station-spacecraft-etb-f1d826d1
+cites 702.184a
+source cr-rule 702.184a
+seats 2
+format duel
+tag oracle station trigger counter artifact
+def "Stand-in Craft" oracle f1d826d1-d2da-46ce-b1db-81393c88d865
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Big" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Stand-in Mid" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+
+[setup]
+card p1 hand "Stand-in Craft" as @ship
+card p1 battlefield "Stand-in Big" as @c1
+card p1 battlefield "Stand-in Mid" as @c2
+card p2 battlefield "Stand-in Bear" as @nt
+card p2 battlefield "Stand-in Bear" as @tk token
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {4}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ship
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+offered choose @nt
+not-offered choose @tk
+
+[actions]
+p2 choose @nt
+
+[expect]
+# Opponent's only nontoken creature is sacrificed; token stays.
+zone @nt graveyard
+zone @tk battlefield
+not-type @ship creature
+
+[actions]
+# Station with 4-power creature: 4 counters, still not a creature.
+p1 activate @ship
+p1 choose @c1
+p1 pass
+p2 pass
+
+[expect]
+tapped @c1
+counter @ship charge 4
+not-type @ship creature
+
+[actions]
+# Station with 3-power creature: 7 counters, now an artifact creature with flying.
+p1 activate @ship
+p1 choose @c2
+p1 pass
+p2 pass
+
+[expect]
+tapped @c2
+counter @ship charge 7
+has-type @ship creature
+has-keyword @ship flying

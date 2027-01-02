@@ -22,7 +22,7 @@ mod rest;
 
 use super::{Compiled, Text, dest, filter_ref, player, sacrifice};
 use crate::filter::Refusal;
-use gx_ir::effect::{ChooseActKind, Effect};
+use gx_ir::effect::{ChooseAct, ChooseActKind, Effect};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, Zone};
 
 /// Whether `e` is one of the choose-then-act effects [`line`] compiles.
@@ -38,14 +38,24 @@ pub(super) fn takes(e: &Effect) -> bool {
 
 /// Compiles `Effect::ChooseAct(x)` into `t`.
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let x = match e {
-        Effect::ChooseAct(x) => x,
-        Effect::ChooseRest(x) => return rest::line(x, c, t),
-        Effect::ChooseKinds(x) => return kinds::line(x, c, t),
-        Effect::ChooseEach(x) => return each::line(x, c, t),
-        _ => return Ok(()),
-    };
-    if !c.adds.is_empty() {
+    match e {
+        Effect::ChooseAct(x) => one_act(x, false, c, t),
+        Effect::ChooseRest(x) => rest::line(x, c, t),
+        Effect::ChooseKinds(x) => kinds::line(x, c, t),
+        Effect::ChooseEach(x) => each::line(x, c, t),
+        _ => Ok(()),
+    }
+}
+
+/// Compiles `x`, or with `upto` "you may [act on] a permanent": the pick of one is the question, and none is the no
+/// (CR 608.2d).
+pub(super) fn one_act(
+    x: &ChooseAct,
+    upto: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if c.in_mana_ability() {
         return Err("engine:choose act in a mana ability".into());
     }
     if t.batched {
@@ -76,10 +86,11 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     } else {
         x.n
     };
-    let word = if n > 1 {
+    let word = if n > 1 || upto {
         let k = t.reg()?;
-        t.lines
-            .push(format!("ADD r{k}, {seat}, #{}", u32::from(n) << 8));
+        let most = if n > 1 { u32::from(n) << 8 } else { 0 };
+        let least = if upto { sacrifice::CHOOSE_OBJ_UPTO } else { 0 };
+        t.lines.push(format!("ADD r{k}, {seat}, #{}", most | least));
         format!("r{k}")
     } else {
         seat

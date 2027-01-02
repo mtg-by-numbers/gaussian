@@ -1,0 +1,27 @@
+# Counters can't be put on any creature: there is no creature to choose (CR 101.2, 608.2d, 122.5).
+scenario a-real-upkeep-asks-nothing-while-no-creature-can-have-counters
+cites 101.2
+source cr-rule 101.2
+seats 2
+tag counter oracle
+def "Stand-in Keeper" oracle 2ef75cf3-30dc-4852-a6d1-1d6391fad022
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Still" oracle f0b4331b-ddd3-4f11-ba16-67c651c8954c
+
+[setup]
+card p1 battlefield "Stand-in Keeper" as @f counter +1/+1 5
+card p1 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Still" as @t
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 end
+priority p2
+
+[actions]
+p2 pass-to p1 upkeep
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority
+counter @f +1/+1 5

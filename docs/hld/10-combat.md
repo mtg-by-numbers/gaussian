@@ -176,9 +176,13 @@ never forked ([D2](00-decisions.md)).
 
 **Checks.** `gx-compile::keyword` and `gx-compile::routine` turn every combat
 restriction, requirement and cost into a check record of one of these kinds, and
-`gx-compile::combat` turns a card's `Rule::AttackTax` / `Rule::BlockTax` into an
-`AttackCost` / `BlockCost` record of the face's `Row::combat` (CR 508.1g-h, 509.1d),
-and a `Change::BlockedBy` into a `CantBeBlockedBy` record (CR 509.1b): the one
+`gx-compile::combat` turns a card's `Rule::DeclareCost` into an
+`AttackCost` / `BlockCost` record of the face's `Row::combat` (CR 508.1g-h, 509.1d):
+its scope and its two filters say which declarations it is for (the source, its host or a
+set attacks, whom it attacks, which attackers are blocked), its pips and `each` × `times`
+what is paid. `combat::checks::costs` is the one reader: it reads the number once, as the
+active checks are collected, and says apart "nothing is asked" and "{0} is asked"
+(CR 118.5). `gx-compile::combat` turns a `Change::BlockedBy` into a `CantBeBlockedBy` record (CR 509.1b): the one
 restriction whose filter has no `chars` bit left to hold. A `Change::MaxBlockers`
 ("can't be blocked by more than N creatures", CR 509.1b) is a `MaxBlockers` record
 with N in its first pip byte.
@@ -207,12 +211,19 @@ not collected at all, so it neither forbids, requires nor charges.
 | `BlockRequire(blocker, attacker filter)` | creature | "blocks each combat if able", lure (all able creatures block it) | reward on the blocker's edges |
 | `BeBlockedRequire(attacker, min)` | attacker | "must be blocked if able" | reward on the first unit (or the first `min` units) into the attacker |
 | `BlockerBound(attacker, min, max)` | attacker | menace (702.111), "can't be blocked by more than one" | arc capacity `max`; `min` handled by the branch |
-| `BlockCapacity(blocker, n)` | blocker | "can block an additional creature" | source arc capacity `n` |
-| `CountBound(side, max)` | declaration | "no more than two creatures can attack" | sink capacity |
-| `Alone(subject, mode)` | declaration | "can't attack alone", "can attack only alone" (506.5) | case split, at most three cases |
+| `BlockCapacity(blocker, n)` | blocker | "can block an additional creature"; "... for each Equipment attached to it" (509.1a) | source arc capacity `n`; a counted `n` (`BlockExtra` with `times` 1) is counted once, as the checks are collected |
+| `Despite(who, what)` | pair | "creatures with swampwalk can be blocked as though they didn't have swampwalk"; "can block creatures with shadow as though it had shadow", "as though they didn't have shadow"; "tapped creatures you control can block as though they were untapped" (609.4, 702.28b) | tapped: only the creature's being tapped is passed over (`block::pairs::blocker_ready`); landwalk: asked only when it bars the block, and passed over; shadow: asked whenever the attacker has it, since a blocker with shadow can't block an attacker read as having none; every other bar stays |
+| `CantAttackUnless(who, player)` | pair | "can't attack unless defending player is poisoned", "... unless you control more creatures than defending player", "can't block unless ... than attacking player" (508.1c, 509.1b) | what the player is is asked as of a target player (`target::quality`), of the defending player for an attack and of the active player for a block; edge removed when they are not |
+| `CantAttackUnless(who, player)` with `DEFENDER_CONTROLS` and `PLAYER_ONLY` | pair | "can't attack a player it has already attacked this turn": such a player, and not their planeswalkers (508.1b, 508.1c, 508.6) |
+| `Company(role, who, least, most, by)` | declaration | "can't attack alone", "can only attack alone" (506.5), "no more than two creatures can block" | the whole declaration judged as one set: see "Company" |
 | `AttackCost`, `BlockCost` | pair | propaganda-style taxes (508.1g-j, 509.1d-f) | legal edge; no reward until the seat chooses to pay it, then a free edge with its reward |
-| `CantBeBlockedBy(who, by)` | pair | "can't be blocked by ..." (509.1b) | edge removed when the scope covers the attacker, its `who` it passes and its `by` the blocker |
+| `CantBeBlockedBy(who, by)` | pair | "can't be blocked by ...", also "... by creatures the monarch controls", "... as long as defending player controls an artifact land"; "can't block creatures with power greater than this creature's" (509.1b) | edge removed when the scope covers the attacker, its `who` it passes and its `by` the blocker; a `by` that asks a player (`Check::asks_player`) is asked of the player who controls the blocker, with the flag `UNLESS` the edge is removed when they are not so; a number of the source, or of the object it is attached to (`operand::kind::HOST`), is read as blockers are declared, and a source attached to nothing gives no match |
+| `AttackHostController(who)` | creature | "all creatures attack enchanted creature's controller"; "attacks an opponent with the most life among your opponents" (508.1d) | reward on the edges to the host's controller, or, when its `by` asks a player, to each player who is so |
+| `CantAttackYou(who)` | pair | "can't attack you", "... planeswalkers you control", "... planeswalkers of a subtype you control" (508.1c) | the edges to the check's controller, or (`PERMANENTS`) to those of their permanents that pass `by`, are out; `who` may read the choice made for the source |
 | `MaxBlockers(who, n)` | attacker | "can't be blocked by more than N creatures" (509.1b) | a block is offered only while the declared blockers of the attacker are below the least `n` of the checks that cover it and whose `who` it passes; a menace attacker with no blocker yet needs room for two (702.111b), so both together make it unblockable |
+| `AttackNearest` (21) | global, a creature filter | 508.1c, 802.3a: only the next living opponent on the side the source chose, and their planeswalkers, can be attacked | the edges to every other defender are out |
+| `AttackDespite(who, what)` (23) | pair | "can attack as though it had haste", "... any player other than you as though they had haste", "can attack players who attacked you during their last turn as though it didn't have defender" (302.6, 609.4, 702.3b) | the creature is a candidate, and only the edges to the players its `who` names are in (`OR_PLANESWALKERS`: with their planeswalkers); a player's own last turn is `span::OWN_LAST_TURN` over the mask of whom they attacked |
+| `OnlyTheseAttack` (26) | global, of an effect | "only the chosen creatures can attack during that combat phase", "only creatures in the pile of their choice can attack this turn" (508.1c) | every creature that is not in the set the effect locked has no edges; a set that is empty, or whose creature left (400.7), still bars all others, so such a record is never taken back as empty; of two, a creature must be in both |
 
 </details>
 
@@ -272,10 +283,9 @@ and M is minus the best cost over the cases.
 extendable(prefix, option):
   T = taxed edges the seat has chosen to pay in prefix and option
   fix every decided creature's edges to its chosen value, and option for this one
-  if alone or count checks are violated by the fixed part alone: false
   M_T = the maximum with T's edges free and rewarded, other taxed edges unrewarded
   run the maximum with the fixed edges as lower bounds, same rewards
-  true iff it reaches M_T and the alone checks have a legal completion
+  true iff it reaches M_T by a set that the company checks allow
 ```
 
 The seat is never required to pay a tax (508.1d, 509.1c), so M, with no tax
@@ -294,9 +304,40 @@ option of each `Choose` costs one flow; the frame caches the unconstrained
 optimum and skips options whose edge is already in it.
 
 **Attacks** use the same model with targets in place of attackers (seats,
-planeswalkers, battles). Without count or alone checks the creatures are
+planeswalkers, battles). Without a company check the creatures are
 independent, and an option is extendable iff it obeys as many of that
 creature's requirements as its best option does: O(1) per option.
+
+**Company (CR 506.5, 508.1c, 509.1b).** "Can't attack alone", "can't block unless at least two
+other creatures block", "can only attack alone" and "no more than two creatures can attack" are one
+check kind, `Kind::Company`. It says of a creature how many others must be declared with it (`least`,
+counting those that pass `by`) and how many may be (`most`: none, one, or no limit). A limit of two
+on everybody is "at most one other" on every creature. `checks::company` reads the checks into a
+`Company`, whose `legal(set)` is the one test of a whole declaration, for attackers and blockers.
+
+- Creatures put onto the battlefield attacking or blocking are in no set (CR 508.4c, 509.4), and the
+  blockers of another defending player neither (CR 802.4b). Whom each attacker attacks does not matter.
+- *Attackers* (`combat::company`): an attack is listed only if later creatures can complete the
+  declaration to a legal set that obeys as many requirements as any legal declaration (CR 508.1d).
+  `DONE` is listed when the declared set is such a one. The best set with a limited creature has at most
+  two members, and all of those are tried. The best set without one is all creatures less those that
+  lack company, taken away until none is left.
+- *A player who attacks with at least one creature if able* (`combat::with_one`, `ATTACKS_WITH_ONE`; CR
+  508.1d, 802.3a) has a requirement that no one creature has. Such a rule is counted the same way, beside those
+  of the creatures: once if anybody is attacked, or if its controller or a planeswalker of theirs is. A
+  creature may give up some of its own requirements for one of these. The best of all ways to send the
+  creatures to the named players is found by the set of players attacked so far.
+- *Blockers* (`solver::company`): the flow gives the best blocks without the check. If their set is
+  not legal, the question is split at a creature with too few or too many others: it does not block,
+  or it does and one of those that may join it does too. A part whose bound is no better than the best
+  legal answer is left out.
+- A creature that can attack or block only for a cost counts as company if its cost can be paid beside
+  the others'. Two creatures that would tap for mana may each be payable but not both. Then the
+  declaration can't be completed and is taken back whole (CR 734.1). The frame counts how often (two
+  bits of `flags`). After the third time company with a cost is not counted, so the declaration ends
+  whoever answers.
+
+A program without such a check pays one flag test for each list.
 
 #### Combat check (CR 506.4)
 
@@ -502,6 +543,14 @@ A block is offered by the same check, one total for all of the seat's blockers
 (509.1d, 509.1e): nothing taps for it, so a blocker may still be tapped for the cost. When
 the answer is not known, the plain sources are tapped first here too.
 
+Another player may choose the blocks (`player_rule::kind::DECIDES_BLOCKS`, an effect only;
+the newest one stands, `control::player_rules::decides_blocks`). The `DeclareBlockers`
+decision is then that player's, over the same list; the creatures' controller still pays, so
+a declaration that costs something stops at stage 6 (`block::pc::ASK`): the controller pays,
+or refuses and the chooser declares anew (509.1d). After the third refusal of a seat only
+blocks without a cost are offered, so refusing never keeps the others from being declared.
+When the chooser leaves the game, the declaration starts again under the next one.
+
 Myriad (702.116a, 702.116b) is one `On::Attacks` row per instance
 (`gx-compile::mech::myriad`): the controller's `CHOOSE_MAY` for each opponent
 but the defending player in turn order, then one batch of
@@ -530,6 +579,27 @@ planeswalkers it controls (0: every defender; 256 added: the creature's
 controller chooses, not the ability's), so one defender is no question
 (508.4, 508.7, 101.3). A player the triggering event names lowers to
 `ENTER_ATTACKING` at `ctx.event_a`, with no choice.
+
+Tokens made in an open batch ("for each creature attacking you, create a token that's blocking it", 509.4) are not
+there before the batch closes: `ENTER_BLOCKING -, attacker, #1` in front of the creation marks what the batch puts
+onto the battlefield (`act::joins`), and each is put onto the block as it enters, by the rows the plain op stages.
+
+What enters attacking is an attacking creature as it enters, so "attacking creatures get +1/+0" applies to
+it before anything asks what entered (508.4, 611.3c). So an `ENTER_ATTACKING` with a third operand
+(`gx-prog::op::next_attack`) stands in front of the creation or the put: until the next op of its kind, it
+says what the objects of the coming batches attack. The run stages a marker row behind the moves it covers
+(`gx-core::act::joins`; no event, never emitted), and the commit declares each permanent they brought onto
+that attack after the batch's rows are written and before its triggers are matched. The ops above then settle
+whom it attacks, and do nothing for a creature that already attacks as they say. A *replacement effect* that makes
+what a player controls enter tapped and attacking (`gx-prog::repl::routine::ATTACKING`, 614.1a) stages the marker itself
+(`act::joins::arrive`), only in that player's combat and only where no effect says already what the creature attacks;
+else it enters tapped alone. Its flag bit 4 says that the defender is not chosen yet: the batch waits, and the
+controller is asked for each such object among the defenders of a reselection before it enters
+(`control::replace::entry::attacks`). The answer clears the bit; the commit refuses a marker that still has it. A sneaked spell (702.190b) stages
+the marker in its own proposal. Limits: before `RESELECT` the creature attacks the first defender it may, so
+a text that asks *whom* the entering creature attacks sees that one; and a run that stops for a choice of the
+entering object (`Exec::arriving` is not saved) puts it onto the attack after it has entered, as before. What a replacement adds to a creation (614.1a) is
+covered as well; for myriad its player is chosen once it is there.
 
 ### Read-sets and write-sets
 

@@ -1,0 +1,47 @@
+# A creature lets its controller cast one artifact card of their graveyard this turn. An artifact creature card with
+# morph may be cast by that permission face up or face down (CR 702.37c).
+scenario a-morph-card-named-by-a-real-permission-is-cast-from-the-graveyard-face-down
+cites 702.37c
+source cr-rule 702.37c
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Reef Tinker" oracle da3e7d3d-2ca0-40c3-9602-fca37c92f507
+def "Clay Walker" oracle afeb9de8-7030-4797-a9c8-5a99de3c410f
+
+[setup]
+card p1 battlefield "Reef Tinker" as @tinker
+card p1 graveyard "Clay Walker" as @a
+mana p1 {U}{U}{U}{U}{U}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @a yard-face-down
+
+[actions]
+p1 activate @tinker ability 0 target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable-impulse @a
+castable-as @a yard-face-down
+
+[actions]
+p1 cast @a face 0 cast-as 6
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+face-down @a
+pool p1 3

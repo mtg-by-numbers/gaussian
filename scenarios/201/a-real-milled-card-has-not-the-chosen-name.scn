@@ -1,0 +1,31 @@
+# p1's real instant (Oracle id 72a7faa0-cb0c-4841-84f3-e340b19fe045) has p1 choose a card name, then the target player mills a
+# card. p1 names a card; the milled card has another, so p1 draws one card (CR 201.2a, 607.2).
+scenario a-real-milled-card-has-not-the-chosen-name
+cites 201.2a 607.2
+source cr-rule 201.2a
+seats 2
+format duel
+tag names decision oracle
+def "Card A" oracle 72a7faa0-cb0c-4841-84f3-e340b19fe045
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 hand "Card A" as @v
+card p2 library "Card B" as @l
+card p2 graveyard "Card C" as @o
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 4
+mana p1 {U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @v target p2
+p1 pass
+p2 pass
+p1 choose "Card C"
+
+[expect]
+zone @l graveyard
+count p1 hand 1

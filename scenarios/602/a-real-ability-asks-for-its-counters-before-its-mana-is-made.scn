@@ -1,0 +1,43 @@
+# While a spell for {1}{G} is paid for with an empty pool, a creature's ability for {1} is begun, X of its three ki counters
+# is said, and a land is tapped for the {1} after that (CR 602.2b, 605.3a).
+scenario a-real-ability-asks-for-its-counters-before-its-mana-is-made
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag mana counters oracle multiplayer
+def "Pale Spirit" oracle f73f8eca-55fe-418f-a244-29ef82cfc47c
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Pale Spirit" as @c counter ki 3
+card p1 battlefield "Stand-in Wood" as @l
+card p1 hand "Plain Cub" as @s
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @s
+
+[actions]
+p1 cast @s pay @c 4
+
+[expect]
+decision p1 choose
+offered mode 3
+not-offered mode 4
+
+[actions]
+p1 choose 2
+p1 activate @l
+p1 choose done
+
+[expect]
+counter @c ki 1
+tapped @l
+zone @s stack

@@ -16,7 +16,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::zone;
 
 use super::super::{MAX, MIN, SET, byte, clamp_bounds, set_bytes};
-use super::{Zones, look_at_library, mark};
+use super::{Zones, look_at_library, look_at_zone, mark};
 use crate::control::{Ctx, GameStore, StepError};
 use crate::exec::zones_head as head;
 
@@ -25,20 +25,22 @@ use crate::exec::zones_head as head;
 pub(crate) struct Area {
     /// The zone numbers, the first one repeated for a zone that is not searched.
     pub(crate) zones: Zones,
-    /// The player who searches their own zones.
+    /// The player who searches.
     seat: u8,
+    /// The player whose zones they are.
+    owner: u8,
     /// The header's bits.
     head: u32,
 }
 
 impl Area {
-    /// The area a header word names for `seat`; `None` when it names no zone (a search of the
-    /// seat's own library).
-    pub(crate) fn of(w: u32, seat: u8) -> Option<Self> {
+    /// The area of `owner`'s zones that a header word names for the searcher `seat`; `None` when it
+    /// names no zone (a search of a library alone).
+    pub(crate) fn of(w: u32, (seat, owner): (u8, u8)) -> Option<Self> {
         if w & head::ZONES == 0 {
             return None;
         }
-        let s = usize::from(seat);
+        let s = usize::from(owner);
         let all = [
             (head::LIBRARY, zone::library(s)),
             (head::GRAVEYARD, zone::graveyard(s)),
@@ -48,6 +50,7 @@ impl Area {
         Some(Self {
             zones: all.map(|(b, z)| if w & b != 0 { z } else { first }),
             seat,
+            owner,
             head: w,
         })
     }
@@ -60,29 +63,39 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     at: u16,
     a: &Area,
     (f, fcx): (&pf::Filter, &FilterCx),
+    search_top: Option<usize>,
 ) -> Result<(), StepError> {
-    mark(cx, at, a.zones, (f, fcx), None, None)?;
-    look(cx, a)?;
+    mark(cx, at, a.zones, (f, fcx), None, None, search_top)?;
+    look(cx, a, search_top)?;
     let base = usize::from(at);
     if a.head & head::PUBLIC != 0 {
-        let n = public(cx, base, a.seat);
+        let n = public(cx, base, a.owner);
         let max = byte(cx.g, base + MAX);
         cx.set(base + MIN, 1, u64::from(n.min(max)))?;
     }
     clamp_bounds(cx, at)
 }
 
-/// The searcher looks at the library if it is searched (CR 701.23a); their hand and a graveyard
-/// they know already.
+/// The searcher looks at the library if it is searched, and at another player's hand (CR 701.23a,
+/// 400.2); their own hand and a graveyard they know already.
 pub(crate) fn look<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     a: &Area,
+    search_top: Option<usize>,
 ) -> Result<(), StepError> {
+    if a.head & head::HAND != 0 && a.owner != a.seat {
+        look_at_zone(
+            cx,
+            a.seat,
+            (a.owner, zone::hand(usize::from(a.owner))),
+            usize::MAX,
+        )?;
+    }
     // Engine point `search-looks-though-declined`: a library not searched is looked at.
     if a.head & head::LIBRARY == 0 && !gx_state::mutant::on("search-looks-though-declined") {
         return Ok(());
     }
-    look_at_library(cx, a.seat, a.seat)
+    look_at_library(cx, a.seat, a.owner, search_top)
 }
 
 /// How many candidates of the frame at `base` are in `seat`'s graveyard (at most 255).

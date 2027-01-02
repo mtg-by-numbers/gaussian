@@ -45,18 +45,21 @@ pub(crate) fn each(
     Ok(())
 }
 
-/// The register that says whether a member of the trigger's event group passes `f`.
+/// The register that says whether a member of the trigger's event group is on the battlefield still, the object it
+/// was (CR 400.7), and passes `f`.
 pub(super) fn any(
     f: &gx_ir::filter::Filter,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
+    super::counter_test::of_member(f)?;
     let some = t.reg()?;
     t.lines.push(format!("LOAD r{some}, #0"));
     each(c, t, |c, t, m| {
         let f = super::filter_ref(c, f, t)?;
         let one = t.reg()?;
         t.lines.push(format!("TEST r{one}, {f}, {m}"));
+        super::flow::only_live(one, m, t)?;
         t.lines.push(format!("MAX r{some}, r{some}, r{one}"));
         Ok(())
     })?;

@@ -1,0 +1,56 @@
+# A real artifact creature (Oracle id ebe988c1) draws a card for {1} and three counters taken off the creatures of its
+# player. Where the creature picked holds two kinds its player says which goes; one kind goes unasked (CR 118.3, 602.2b).
+scenario three-counters-of-any-kind-off-real-creatures-are-each-named
+cites 118.3 602.2b
+source cr-rule 118.3
+seats 4
+format commander
+tag activate cost counters oracle
+def "Stand-in Tinker" oracle ebe988c1-96e0-4a99-86b5-d948837545de
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+mana p1 {C}
+card p1 battlefield "Stand-in Tinker" as @a counter +1/+1 1
+card p1 battlefield "Stand-in Bear" as @b counter +1/+1 1 counter shield 2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 0
+p1 choose @b
+
+[expect]
+decision p1 choose
+offered choose +1/+1
+offered choose shield
+
+[actions]
+p1 choose shield
+
+[expect]
+decision p1 choose
+counter @b shield 1
+counter @b +1/+1 1
+offered choose @a
+offered choose @b
+
+[actions]
+p1 choose @a
+
+[expect]
+counter @a +1/+1 0
+not-offered choose @a
+
+[actions]
+p1 choose @b
+p1 choose +1/+1
+
+[expect]
+counter @b +1/+1 0
+counter @b shield 1
+decision p1 priority

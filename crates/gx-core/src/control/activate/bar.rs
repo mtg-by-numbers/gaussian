@@ -9,6 +9,7 @@ use gx_state::store::d05_cast_resolve::CastFrame;
 use super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::costs::Outer;
 use super::potential::{life_cost, own_spend};
+use super::question::after;
 use super::{SLOT_WORDS, ability_of, costs};
 use crate::mana::{self, Supply};
 use core::mem::offset_of;
@@ -42,13 +43,17 @@ pub struct Bar {
 /// discard leg, so the two differ.
 pub(super) type Lost = [u32; 2 * SLOT_WORDS];
 
-/// Which halves of a [`Lost`] set bar ability `ab`: the first bars a mana
-/// ability that takes its source away as its cost (a sacrifice, or a move of
-/// it to hand or exile, CR 602.2b, 118.3), the second one with `{T}`
+/// Which halves of a [`Lost`] set bar ability `ab` of the permanent in `slot`: the first bars a mana
+/// ability after which its source is gone (a sacrifice, a move of it to hand or exile, CR 602.2b, 118.3,
+/// or the last counter its cost takes, [`after::uses_up`]), the second one with `{T}`
 /// (CR 601.2h). The one place that says which of a lost source's mana
 /// abilities the set leaves out.
-pub(super) fn lost_halves(ab: &Ability<'_>) -> [bool; 2] {
-    [costs::removes_self(ab), ab.tap]
+pub(super) fn lost_halves<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    ab: &Ability<'_>,
+) -> [bool; 2] {
+    [after::uses_up(cx, slot, ab), ab.tap]
 }
 
 /// Whether `slot` sits in half `half` of `lost`.
@@ -60,8 +65,13 @@ pub(super) fn lost_bit(lost: &Lost, half: usize, slot: u16) -> bool {
 /// Whether `lost` bars ability `ab` of the permanent in `slot`: a source that
 /// takes itself away as its cost and sits in the first set, or one with `{T}`
 /// in the second.
-pub(super) fn lost_bars(lost: &Lost, slot: u16, ab: &Ability<'_>) -> bool {
-    let [sacs, taps] = lost_halves(ab);
+pub(super) fn lost_bars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    lost: &Lost,
+    slot: u16,
+    ab: &Ability<'_>,
+) -> bool {
+    let [sacs, taps] = lost_halves(cx, slot, ab);
     (sacs && lost_bit(lost, 0, slot)) || (taps && lost_bit(lost, 1, slot))
 }
 
@@ -270,9 +280,22 @@ impl Bar {
 
     /// Whether ability `ab` of the permanent in `slot` is barred, by what it gives up
     /// or by the life it takes from the frame's own cost.
-    pub(in crate::control) fn bars(&self, slot: u16, ab: &Ability<'_>) -> bool {
+    pub(in crate::control) fn bars<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: GameStore,
+        C: ChanceSource,
+    >(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        slot: u16,
+        ab: &Ability<'_>,
+    ) -> bool {
         self.reserved == Some(slot)
-            || self.lost.as_ref().is_some_and(|l| lost_bars(l, slot, ab))
+            || self
+                .lost
+                .as_ref()
+                .is_some_and(|l| lost_bars(cx, l, slot, ab))
             || (self.owed != 0 && life_cost(ab) > self.spare)
     }
 
@@ -376,7 +399,7 @@ pub(crate) fn try_frame_bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         owed: 0,
         spare: 0,
         reserved: ab.tap.then_some(src),
-        outer_reserved: Outer::source(&ab, src),
+        outer_reserved: Outer::of_frame(cx, f, (&ab, src)),
         lost: super::xcost::at_costs(cx, f, &ab, move |cx, ab| costs::lost(cx, seat, src, ab))?,
     };
     let mut bar = bar.inside(&around);
@@ -472,5 +495,5 @@ pub fn barred<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     i: u8,
 ) -> bool {
     let prog = cx.env.derive.prog;
-    ability_of(cx.g, &*cx.d, prog, slot, i).is_some_and(|ab| bar.bars(slot, &ab))
+    ability_of(cx.g, &*cx.d, prog, slot, i).is_some_and(|ab| bar.bars(cx, slot, &ab))
 }

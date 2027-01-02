@@ -1,0 +1,40 @@
+# "Up to one": with no card chosen nothing is exiled, no life is lost and no Clue is made; at the end step the ability has no
+# target, though another creature card is in exile (CR 607.2a, 115.6, 603.3d).
+scenario a-real-sleuth-that-exiles-nothing-makes-no-clue
+cites 607.2a 115.6 603.3d
+source cr-rule 607.2a
+seats 2
+format duel
+tag trigger exile linked token oracle
+def "Quiet Sleuth" oracle 3492cee8-b854-449a-ada4-a4e8a4333d87
+def "Green Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Quiet Sleuth" as @s
+card p1 graveyard "Green Bear" as @b
+card p1 exile "Green Bear" as @x
+mana p1 {B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p1 choose done
+p1 pass
+p2 pass
+
+[expect]
+zone @b graveyard
+life p1 20
+count p1 battlefield 1
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+stack 0
+zone @x exile

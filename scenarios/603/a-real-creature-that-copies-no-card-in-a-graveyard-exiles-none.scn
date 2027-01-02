@@ -1,0 +1,28 @@
+scenario a-real-creature-that-copies-no-card-in-a-graveyard-exiles-none
+cites 603.7c 614.12a
+source cr-rule 603.7c
+seats 2
+format duel
+tag copy entry trigger reflexive none oracle
+def "Mind Trade" oracle 636cc915-9d1b-4ffe-9e74-795b78663911
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Mind Trade" as @e
+card p2 graveyard "Bear" as @b
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p1 choose 0
+
+[expect]
+stats @e 4 4
+stack 0
+zone @b graveyard

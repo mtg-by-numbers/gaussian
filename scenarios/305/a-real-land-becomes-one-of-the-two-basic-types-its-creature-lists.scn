@@ -1,0 +1,49 @@
+# Oracle id b0b7d88b-694b-4bbe-888d-05245e7d1c3e: two types are listed, so there are two answers; two creatures choose one each.
+scenario a-real-land-becomes-one-of-the-two-basic-types-its-creature-lists
+cites 305.7
+source cr-rule 305.7
+seats 4
+format commander
+tag oracle choice layers
+def "Card A" oracle b0b7d88b-694b-4bbe-888d-05245e7d1c3e
+def "Gate" oracle bf75a3d1-f184-4b48-a913-21caee1db084
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p1 battlefield "Card A" as @t
+card p1 battlefield "Gate" as @one
+card p2 battlefield "Gate" as @two
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 0 target @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered mode 1
+not-offered mode 2
+
+[actions]
+p1 choose 0
+p1 activate @t ability 0 target @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+subtype @one Plains
+not-subtype @one Island
+not-subtype @one Gate
+subtype @two Island
+not-subtype @two Plains
+not-subtype @two Gate

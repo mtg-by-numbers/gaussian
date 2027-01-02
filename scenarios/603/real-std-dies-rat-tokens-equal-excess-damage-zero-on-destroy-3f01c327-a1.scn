@@ -1,0 +1,82 @@
+# CR 603.6c, 120.4a: a real {1}{B} 3/2 Rat (Oracle id
+# 3f01c327-ba50-4fc3-a930-fa1fb02e34b9) triggers when it dies to create X 1/1
+# black Rat tokens that cannot block, where X is the damage dealt to it this
+# turn. Destroying copy 1 with Murder (0 damage) creates 0 tokens; killing 3/2
+# copy 2 with 3 damage from Lightning Bolt creates 3 tokens (tracking full 3
+# damage, not toughness 2), and none can block p2's attacker. Four seats.
+scenario real-std-dies-rat-tokens-equal-excess-damage-zero-on-destroy-3f01c327-a1
+cites 603.6c
+source cr-rule 603.6c
+seats 4
+format commander
+tag oracle multiplayer trigger dies damage-dealt tokens cant-block
+def "Stand-in Rat" oracle 3f01c327-ba50-4fc3-a930-fa1fb02e34b9
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Rat" as @r1
+card p1 battlefield "Stand-in Rat" as @r2
+card p2 battlefield "Stand-in Bear" as @atk
+card p2 hand "Stand-in Doom" as @kill
+card p2 hand "Stand-in Bolt" as @bolt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p2 {1}{B}{B}{R}
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @kill target @r1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @r1 graveyard
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+tokens p1 0 creature
+
+[actions]
+p2 cast @bolt target @r2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @r2 graveyard
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+tokens p1 3 creature
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @atk p1
+p2 pass-to p2 main2
+
+[expect]
+life p1 38

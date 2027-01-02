@@ -10,6 +10,8 @@ group! {
     AuraCreatureEnchants,
     /// An Equipment that is also a creature equips a creature (CR 301.5c).
     EquipmentCreatureEquips,
+    /// An Equipment that can be attached only to some creatures equips and stays on any (wrong, CR 301.5).
+    EquipmentTakesAnyCreature,
     /// An Equipment that becomes a creature stays attached (CR 301.5c).
     EquipmentCreatureStays,
     /// An Aura stays on a host its enchant filter no longer matches (CR 704.5m).
@@ -25,6 +27,7 @@ group! {
 pub const POINTS: &[(M, &str)] = &[
     (M::AuraCreatureEnchants, "aura-creature-enchants"),
     (M::EquipmentCreatureEquips, "equipment-creature-equips"),
+    (M::EquipmentTakesAnyCreature, "equipment-takes-any-creature"),
     (M::EquipmentCreatureStays, "equipment-creature-stays"),
     (M::AuraEnchantFilterIgnored, "enchant-filter-ignored"),
     (M::AuraAttachesItself, "aura-attaches-itself"),
@@ -53,6 +56,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::EquipmentCreatureEquips,
         &["301.5c"],
         &["an-equipment-creature-cannot-equip"],
+    ),
+    (
+        M::EquipmentTakesAnyCreature,
+        &["704.5n"],
+        &["a-real-equipment-for-tough-creatures-only-stays-on-no-other"],
     ),
     (
         M::EquipmentCreatureStays,
@@ -85,6 +93,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::AuraCreatureEnchants, "gx-view::sba_cand::attach"),
     (M::EquipmentCreatureEquips, "gx-view::sba_cand::attach"),
+    (M::EquipmentTakesAnyCreature, "gx-view::sba_cand::attach"),
     (M::EquipmentCreatureStays, "gx-view::sba_cand::attach"),
     (M::AuraEnchantFilterIgnored, "gx-view::sba_cand::attach"),
     // The point sits in the attach effect; the row names the rule's whole

@@ -1,0 +1,29 @@
+# Two Elementals are too few for a flashback cost that beholds three (CR 118.3, 118.3): the third is
+# another player's.
+scenario a-real-spell-is-not-flashed-back-for-two-beheld
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Kindling" oracle c7ca6371-73bb-4717-a148-0804b8f4c1e6
+def "Stand-in Spark" oracle 3a9b9fe0-1846-41fc-b7c3-ed9abef27a6a
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 graveyard "Stand-in Kindling" as @kindling
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Spark" as @s1
+card p1 hand "Stand-in Spark" as @s2
+card p2 battlefield "Stand-in Spark" as @foe
+mana p1 {R}{R}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+
+[expect]
+decision p1 priority
+not-offered cast @kindling as flashback

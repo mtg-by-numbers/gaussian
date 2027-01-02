@@ -1,0 +1,61 @@
+# Four seats. A real artifact (Oracle id 8430ae03-2d4c-4031-aa29-4d53815ded78) has exiled three creature cards and a land: four
+# cards, but not four creature cards, so in p1's upkeep nothing triggers and no coin is flipped (CR 603.4).
+scenario a-real-portal-with-three-creature-cards-flips-no-coin
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag coin exile linked intervening oracle multiplayer
+def "Stand-in Portal" oracle 8430ae03-2d4c-4031-aa29-4d53815ded78
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Portal" as @k
+card p2 graveyard "Stand-in Bear" as @a
+card p2 graveyard "Stand-in Bear" as @b
+card p2 graveyard "Stand-in Bear" as @c
+card p2 graveyard "Stand-in Forest" as @l
+mana p1 {8}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @k target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op UNTAP @k
+p1 activate @k target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op UNTAP @k
+p1 activate @k target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op UNTAP @k
+p1 activate @k target @l
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 upkeep
+
+[expect]
+stack 0
+zone @k battlefield
+zone @a exile
+zone @l exile
+count p1 hand 3

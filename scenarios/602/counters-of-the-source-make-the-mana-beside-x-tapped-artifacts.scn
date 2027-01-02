@@ -1,0 +1,36 @@
+# An artifact with three gold counters gives a black mana for one of them. Its other ability costs {1}, {T} and
+# X tapped artifacts. Its own counters make the mana, so it is offered and played.
+scenario counters-of-the-source-make-the-mana-beside-x-tapped-artifacts
+cites 602.2b 601.2g
+source cr-rule 602.2b
+seats 4
+format commander
+tag counters cost multiplayer
+def "Test Dial" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {B} cost remove-counter gold 1 activated {1}{T} "GAIN_LIFE ctx.controller, #1; RET" cost tap-x "artifact"
+def "Test Bit" artifact
+
+[setup]
+card p1 battlefield "Test Dial" as @dial counter gold 3
+card p1 battlefield "Test Bit" as @bit
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @dial 1
+
+[actions]
+p1 activate @dial ability 1
+p1 choose 0
+p1 activate @dial ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41
+counter @dial gold 2

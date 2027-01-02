@@ -1,0 +1,91 @@
+# CR 603.3, 113.7a: a real {G}{G}{W}{W} 4/4 Construct (Oracle id
+# 0c7019a7-3cca-481a-9af0-abedb89c15ad) triggers on entry to optionally search
+# for up to two artifact, creature, and/or enchantment cards with mana value 1
+# or less and put them into hand. Destroyed in response to its trigger, it still
+# resolves, offering only the MV-0 artifact creature and MV-1 enchantment (not a
+# MV-1 instant, MV-2 creature, or land), putting both into hand. Four seats.
+scenario real-std-etb-search-two-mv1-perm-source-gone-0c7019a7-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger enters search
+def "Stand-in Construct" oracle 0c7019a7-3cca-481a-9af0-abedb89c15ad
+def "Stand-in Mem" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Stand-in Aura" oracle 706ae742-1807-44b7-a4fa-f2e26f61519a
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10 11
+card p1 hand "Stand-in Construct" as @con
+card p1 library "Stand-in Mem" as @mv0
+card p1 library "Stand-in Aura" as @mv1
+card p1 library "Stand-in Bolt" as @inst
+card p1 library "Stand-in Bear" as @mv2
+card p1 library "Stand-in Wood" as @land
+card p1 library "Filler Card" x 8
+card p2 hand "Stand-in Doom" as @kill
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {G}{G}{W}{W}
+mana p2 {1}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @con
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @con battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 cast @kill target @con
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @con graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @mv0
+offered choose @mv1
+not-offered choose @inst
+not-offered choose @mv2
+not-offered choose @land
+offered choose done
+
+[actions]
+p1 choose @mv0
+p1 choose @mv1
+
+[expect]
+zone @mv0 hand
+zone @mv1 hand
+zone @inst library
+zone @mv2 library

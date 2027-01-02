@@ -43,13 +43,13 @@ p4 pass
 decision p1 choose
 
 [actions]
-p1 choose 1
+p1 choose p3
 
 [expect]
 decision p1 choose
 
 [actions]
-p1 choose 2
+p1 choose p4
 p1 pass-to p1 main2
 
 [expect]

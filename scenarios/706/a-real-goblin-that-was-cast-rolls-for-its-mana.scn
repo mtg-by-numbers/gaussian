@@ -1,0 +1,40 @@
+# A fourteen is five red mana.
+scenario a-real-goblin-that-was-cast-rolls-for-its-mana
+cites 706.3b
+source cr-rule 706.3b
+seats 4
+format commander
+tag oracle multiplayer trigger dice mana
+def "Loud Goblin" oracle acee1d16-1651-4e2c-8138-cc6456c4ee71
+
+[setup]
+card p1 hand "Loud Goblin" as @a
+mana p1 {2}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+tape die 20 14
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 5
+tape-empty

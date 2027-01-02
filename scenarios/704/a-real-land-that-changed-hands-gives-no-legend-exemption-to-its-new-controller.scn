@@ -1,0 +1,44 @@
+# CR 704.5j, 109.5, 611.2a. p1's land let p1 keep its legends this turn, then p2 gains control of the land. What the ability said is about
+# p1's permanents, so p2 still chooses between two legends of one name.
+scenario a-real-land-that-changed-hands-gives-no-legend-exemption-to-its-new-controller
+cites 704.5j
+source cr-rule 704.5j
+seats 4
+format commander
+tag oracle multiplayer
+def "Card 0" oracle dc0a51d4-5b7e-4987-b1fe-349fd118a625
+def "Card 1" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Card 2" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card 0" as @v
+card p1 battlefield "Card 1" as @a
+card p2 battlefield "Card 1" as @b
+card p2 battlefield "Card 2" as @x
+mana p1 {5}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @v ability 1 target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+zone @v battlefield
+decision p1 priority
+
+[actions]
+p1 op EXCHANGE_CONTROL @v @x
+
+[expect]
+decision p2 choose
+offered choose @b
+offered choose @v

@@ -1,0 +1,90 @@
+# CR 301.5, 702.6a: a real {4} Equipment (Oracle id
+# 0d5bbde7-6f33-4708-b3ab-34d4528af649) has Equip {2} and grants equipped
+# creature +2/+1. Equip is not offered on an opponent's turn; on p1's main phase
+# it attaches to a controlled creature (not p2's) for 4/3, and re-equipping to
+# a second controlled creature moves the bonus from the first to the second.
+# Four seats.
+scenario real-std-equip-two-moves-bonus-between-allies-0d5bbde7-a2
+cites 702.6a
+source cr-rule 702.6a
+seats 4
+format commander
+tag oracle multiplayer equip attach
+def "Stand-in Gear" oracle 0d5bbde7-6f33-4708-b3ab-34d4528af649
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Gear" as @gear
+card p1 battlefield "Stand-in Bear" as @a1
+card p1 battlefield "Stand-in Bear" as @a2
+card p1 battlefield "Stand-in Wood" as @w1
+card p1 battlefield "Stand-in Wood" as @w2
+card p1 battlefield "Stand-in Wood" as @w3
+card p1 battlefield "Stand-in Wood" as @w4
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @gear 0
+
+[actions]
+p1 pass
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 main1
+
+[expect]
+offered activate @gear 0
+
+[actions]
+p1 activate @w1
+p1 activate @w2
+p1 activate @gear ability 0
+
+[expect]
+decision p1 choose
+offered choose @a1
+not-offered choose @foe
+
+[actions]
+p1 choose @a1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @gear @a1
+power @a1 4
+toughness @a1 3
+
+[actions]
+p1 activate @w3
+p1 activate @w4
+p1 activate @gear ability 0 target @a2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @gear @a2
+power @a1 2
+toughness @a1 2
+power @a2 4
+toughness @a2 3

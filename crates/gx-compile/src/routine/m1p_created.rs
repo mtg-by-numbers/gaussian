@@ -11,7 +11,8 @@
 //! - [`Effect::PreventToPlayers`]: stages one `filter::SELF` prevention row per
 //!   seat in `players` (CR 615.1, 615.1a, 510.2).
 //! - [`Effect::DieExileThisTurn`]: stages one `filter::SELF` die-to-exile
-//!   redirect row per object in the set (CR 614.1a, 614.6).
+//!   redirect row per object in the set (CR 614.1a, 614.6); one row, as the next, for those the
+//!   resolving spell dealt damage to.
 //! - [`Effect::DieExileMatching`]: one die-to-exile redirect row of the filter,
 //!   in the same way (CR 611.2c, 614.1a, 614.6).
 //!
@@ -19,9 +20,11 @@
 
 use crate::filter::Refusal;
 use crate::replace::{self, ReplDef, class, filter, flags, kind, qual, routine};
-use crate::routine::{Compiled, Text, each_obj, each_seat};
+use crate::routine::{Compiled, Text, each_obj, each_seat, flow, results};
 use gx_ir::effect::Effect;
-use gx_ir::filter::{CardType, Colour, Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::filter::{
+    CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone,
+};
 
 /// `remaining` of a shield that applies without bound (07-shield.toml).
 const SHIELD_ALL: u16 = crate::routine::shield::SHIELD_ALL;
@@ -44,10 +47,20 @@ pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         // CR 603.2h: the once-each-turn action is the flow family's.
         Effect::MayOnceEachTurn(_) | Effect::MayCast(_) => crate::routine::flow::line(e, c, t),
         Effect::CreateTokenCopiesEach(k) => crate::routine::m1p::copytok::each(k, c, t),
-        Effect::LookAtTop { whose, n } => crate::routine::m1p::look::look_top(whose, n, c, t),
+        Effect::LookAtTop { by, whose, n } => {
+            crate::routine::m1p::look::look_top(by, whose, n, c, t)
+        }
         Effect::LookAtHand(whose) => crate::routine::m1p::look::look_hand_effect(whose, c, t),
+        Effect::LookAtObjects(set) => crate::routine::m1p::look::look_objects_effect(set, c, t),
         Effect::GainControlThen(..) => crate::routine::seam::line(e, c, t),
         Effect::DieExileThisTurn(set) => {
+            if let Some(objects) = hurt_by_spell(set, t) {
+                return line(&Effect::DieExileMatching { objects }, c, t);
+            }
+            // The other tests are asked as it dies (CR 614.1), which a row for one object can't.
+            if results::any(set).is_some_and(|r| r.filter.is_some()) {
+                return Err("compile:a test of those that would die this turn".into());
+            }
             let idx = c.push_shield(die_exile_def(filter::SELF))?;
             each_obj(set, alone, false, t, c, |o| {
                 format!("SHIELD {o}, #{SHIELD_ALL}, #{idx}")
@@ -98,6 +111,25 @@ pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         }
         _ => Err("compile:not an m1p line".into()),
     }
+}
+
+/// Those the damage step of the resolving spell hurt, as a test one row asks when they would die
+/// (CR 120.3, 614.1). It is the one object that dealt them that damage, so they are what it hurt this
+/// turn, when that step has all the damage the spell deals and the spell deals it (CR 400.7, 608.2).
+fn hurt_by_spell(set: &ObjSet, t: &Text<'_>) -> Option<Filter> {
+    let r = results::any(set).filter(|r| t.spell && !r.before)?;
+    let step = t.effects.get(usize::from(r.k))?;
+    let own = crate::walk::all(core::slice::from_ref(step));
+    let hits = |e: &&Effect| flow::hurts(e);
+    let every = crate::walk::all(t.effects).into_iter().filter(hits).count();
+    let mut own = own.into_iter().filter(hits).peekable();
+    own.peek()?;
+    let of_spell = own.clone().all(|e| matches!(e, Effect::Damage { .. }));
+    let hurt = Filter::WasDealtDamageBy(ObjRef::Source);
+    (of_spell && own.count() == every).then(|| match r.filter {
+        Some(f) => Filter::AllOf(vec![f.clone(), hurt]),
+        None => hurt,
+    })
 }
 
 /// The affected code of a row over every permanent passing `f`: a fixed code, else a

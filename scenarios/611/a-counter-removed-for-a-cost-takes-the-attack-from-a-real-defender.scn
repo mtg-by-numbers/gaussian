@@ -1,0 +1,49 @@
+# CR 122.1, 118.3, 601.2h, 611.3a: a counter goes from the first of two creatures to pay a cost, and one is left
+# among them: the defender does not attack, and the creature that lost it does.
+scenario a-counter-removed-for-a-cost-takes-the-attack-from-a-real-defender
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag static counters cost oracle multiplayer
+def "Tide Rogue" oracle 354d9db1-18a6-4701-be3c-c4ded900e2ff
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Counter Sage" oracle 98250fad-7fd0-431e-a87e-551185d26ec1
+def "Growth" oracle 1ab592fa-adfb-4879-af6c-0204eab323fb
+
+[setup]
+autopay
+card p1 battlefield "Tide Rogue" as @rogue
+card p1 battlefield "Bear" as @bear counter +1/+1 2
+card p1 battlefield "Counter Sage" as @sage
+card p1 hand "Growth" as @growth
+mana p1 {G}{U}{G}{U}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @sage ability 1
+p1 choose @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @bear 3
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers
+not-offered attack @rogue p2
+offered attack @bear p2

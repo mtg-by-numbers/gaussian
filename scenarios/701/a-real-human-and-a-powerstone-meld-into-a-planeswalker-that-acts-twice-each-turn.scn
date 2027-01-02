@@ -1,0 +1,54 @@
+# Four seats. A creature exiles itself and the artifact it names, both owned and controlled by p1, and they become one
+# planeswalker (Oracle ids df2af646-3e5b-43a3-8f3e-50565889f456, c396db03-bf11-4e20-b630-4f9aa8fd78da,
+# 759406d7-44ae-4260-9ef5-3bb2c92f751a; CR 701.42a, 713.1). It enters with its seven loyalty counters (CR 306.5b), and its
+# loyalty abilities may be activated twice in a turn, not a third time (CR 606.3).
+scenario a-real-human-and-a-powerstone-meld-into-a-planeswalker-that-acts-twice-each-turn
+cites 701.42a 713.1
+source cr-rule 701.42a
+seats 4
+format commander
+tag meld planeswalker oracle multiplayer
+def "Stand-in Human" oracle df2af646-3e5b-43a3-8f3e-50565889f456
+def "Stand-in Powerstone" oracle c396db03-bf11-4e20-b630-4f9aa8fd78da
+def "Stand-in Whole" oracle 759406d7-44ae-4260-9ef5-3bb2c92f751a
+
+[setup]
+card p1 battlefield "Stand-in Human" as @human
+card p1 battlefield "Stand-in Powerstone" as @stone
+await @whole "Stand-in Whole"
+mana p1 {7}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @human
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @stone
+
+[expect]
+zone @whole battlefield
+counter @whole loyalty 7
+
+[actions]
+p1 activate @whole ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @whole ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @whole loyalty 9
+life p1 42
+not-offered activate @whole 0

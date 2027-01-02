@@ -1,0 +1,63 @@
+# A color is chosen as the spell resolves, and each player is dealt the number of creatures of that
+# color they control, in one event (CR 101.4, 120.3). Creatures of another color add nothing.
+scenario a-real-damage-for-creatures-of-the-color-chosen-counts-those-of-each-player
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag oracle
+def "Stand-in Red Watcher" oracle 557bd3c9-1c60-480d-9650-30c317506097
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Flyer" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Stand-in Spell" oracle fd6730e2-3904-43cf-90c6-e3d9fe210bc5
+
+[setup]
+card p1 battlefield "Stand-in Red Watcher" as @z
+card p1 hand "Stand-in Forest" as @land
+card p1 battlefield "Stand-in Bear" as @ear10
+card p2 battlefield "Stand-in Bear" as @ear20
+card p2 battlefield "Stand-in Bear" as @ear21
+card p2 battlefield "Stand-in Bear" as @ear22
+card p4 battlefield "Stand-in Bear" as @ear40
+card p3 battlefield "Stand-in Flyer" as @yer30
+card p3 battlefield "Stand-in Flyer" as @yer31
+card p4 battlefield "Stand-in Flyer" as @yer40
+card p1 hand "Stand-in Spell" as @s
+mana p1 {R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 4
+
+[expect]
+life p1 39
+life p2 37
+life p3 40
+life p4 39
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @z +1/+1 1
+
+[actions]
+p1 play @land
+
+[expect]
+zone @land battlefield

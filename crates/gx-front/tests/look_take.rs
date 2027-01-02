@@ -2,8 +2,7 @@
 //! (`gx_front::lower::library::look`, CR 701.20a, 701.20e, 401.4).
 //!
 //! Each of the 16 chain-only parser kinds lowers only inside a matched chain
-//! and is never added to `library::KINDS`: any other arrangement keeps its
-//! refusal kinds in `lower::judge`.
+//! (any other arrangement refuses by the part it cannot read).
 //!
 //! All samples are hand-written JSON literals in the parser's shape: no card text.
 
@@ -16,33 +15,13 @@ use gx_front::ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Prop,
 use gx_front::ir::library::{Chosen, Dest, Library};
 use gx_front::ir::value::{Cmp, Value as Num};
 use gx_front::json::{self, Value};
-use gx_front::lower::{self, ability, library};
+use gx_front::lower::{self, ability};
 use gx_front::ogram::FaceRec;
 
 const YOU: &str = r#"{"kind":"AbilityController"}"#;
 const HAND: &str = r#"{"OwnersHand":{"counters":[],"states":[]}}"#;
 const BF_UNTAPPED: &str = r#"{"Battlefield":{"arrival":{"controller":null,"counters":[],"states":[],"tapped":false},"controller":{"Player":{"kind":"AbilityController"}}}}"#;
 const BF_TAPPED: &str = r#"{"Battlefield":{"arrival":{"controller":null,"counters":[],"states":[],"tapped":true},"controller":{"Player":{"kind":"AbilityController"}}}}"#;
-
-/// All 16 parser kinds that lower only inside a matched look/take/reveal chain.
-const CHAIN_KINDS: [&str; 16] = [
-    "Operation::LookAt",
-    "ObjectSet::Take",
-    "Operation::ChooseObjects",
-    "SelectionConstraint::CanMoveTo",
-    "Operation::RevealUntil",
-    "ObjectSet::Observed",
-    "ObjectSet::Difference",
-    "ObjectSet::Matching",
-    "ObjectSet::Transition",
-    "ObjectPhase::Before",
-    "ObjectSet::InZone",
-    "Operation::ReorderLibrary",
-    "CardOrder::Random",
-    "SequenceEnd::Bottom",
-    "SequenceEnd::Top",
-    "Operation::Reveal",
-];
 
 fn json(s: &str) -> Value {
     json::parse(s.as_bytes()).expect("sample JSON parses")
@@ -504,13 +483,9 @@ fn landcycling_search_reveal_lowers_to_reveal_found() {
     );
 }
 
-/// None of the 16 chain-only kinds enter `library::KINDS`, and non-matching
-/// chains keep their exact refusal kinds in `judge`.
+/// A chain the reader does not match keeps the refusal of the part it cannot read.
 #[test]
-fn chain_kinds_stay_out_of_kinds_and_non_matching_chains_refuse() {
-    for k in CHAIN_KINDS {
-        assert!(!library::KINDS.contains(&k), "{k} must not be in KINDS");
-    }
+fn non_matching_chains_refuse() {
     let s = mini_schema();
     let schema = Schema::new(&s).expect("schema");
 

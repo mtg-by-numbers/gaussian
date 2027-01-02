@@ -1,0 +1,41 @@
+# A player may put a card from their hand on the bottom of their library, and draws a card if they do. They pick
+# their commander and let it go to the command zone instead: they did it all the same, and draw (CR 118.11, 903.9b).
+scenario a-real-card-is-drawn-though-the-card-put-goes-to-the-command-zone
+cites 118.11 118.12
+source cr-rule 118.11
+seats 4
+format commander
+tag move choice commander oracle multiplayer
+def "Ember Omen" oracle b5e51171-2e36-4b09-b43d-e5d437a19305
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Green Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Ember Omen" as @x
+mana p1 {2}{R}
+card p2 battlefield "Hill Brute" as @g
+commander p1 "Green Bear" hand as @d
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x target @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @d
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @d
+
+[expect]
+zone @d command
+count p1 hand 1

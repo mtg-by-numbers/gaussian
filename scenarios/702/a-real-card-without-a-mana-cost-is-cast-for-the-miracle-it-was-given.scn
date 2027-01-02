@@ -1,0 +1,40 @@
+# A sorcery card with no mana cost is given miracle for {0}: that is an alternative cost, so it can be cast (CR 118.6, 118.9, 702.94a).
+scenario a-real-card-without-a-mana-cost-is-cast-for-the-miracle-it-was-given
+cites 702.94a
+source cr-rule 702.94a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Plain Fellow" oracle ba944437-0b55-47cb-92dc-2477ce6726c3
+def "Loud Steps" oracle 2b166d97-c2c1-4642-b151-9bb1ad32e362
+def "Stand-in Bell" oracle fc8032e9-c83a-4cf9-92e1-b1d2d9642695
+
+[setup]
+autopay
+card p1 battlefield "Plain Fellow" as @f
+card p1 battlefield "Stand-in Bell" as @b
+card p1 library "Loud Steps" as @m
+mana p1 {1}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+zone @m stack
+pool p1 1

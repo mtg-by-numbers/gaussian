@@ -136,6 +136,32 @@ fn options_sort_and_map_back() {
 }
 
 #[test]
+fn stack_ability_targets_canonicalize_distinctly() {
+    let ab = |pos: u16, owner: u8| OptRec {
+        kind: act::TARGET,
+        target: canon::REF_NONE,
+        ability: pos,
+        owner: Some(owner),
+        ..OptRec::default()
+    };
+    // Two abilities of one player get distinct ascending codes.
+    let same = canonicalize(&[ab(1, 0), ab(0, 0)]);
+    assert_ne!(same.codes[0], same.codes[1]);
+    assert_eq!(same.origin, [1, 0]);
+    assert_eq!(OptRec::decode(same.codes[0]), ab(0, 0));
+    assert_eq!(OptRec::decode(same.codes[1]), ab(1, 0));
+    // One ability of each player.
+    let both = canonicalize(&[ab(1, 1), ab(0, 0)]);
+    assert_eq!(both.origin, [1, 0]);
+    assert_eq!(records_of(&both.codes), [ab(0, 0), ab(1, 1)]);
+    // One ability and one spell: spell sorts before REF_NONE.
+    let spell = rec(act::TARGET, 0, dealt_ref(0, 2), Some(0));
+    let mixed = canonicalize(&[ab(0, 0), spell]);
+    assert_eq!(mixed.origin, [1, 0]);
+    assert_eq!(records_of(&mixed.codes), [spell, ab(0, 0)]);
+}
+
+#[test]
 fn elision_and_decisions() {
     let at = At { turn: 1, step: canon::step::PRECOMBAT_MAIN, active: 0, stack_empty: true };
     let mut s = Session::new(PolicyName::Fixed, 0, 42, 2, false);
@@ -3178,4 +3204,13 @@ fn looks_top_to_take_and_skipped_line() {
     s.side(&line);
     let bare = Session::new(PolicyName::Fixed, 3, 1, 2, true);
     assert_eq!(s.finish(0, 1).1, bare.finish(0, 1).1, "Z record does not move the digest");
+}
+
+#[test]
+fn a_stack_ability_is_named_by_its_place_among_the_abilities() {
+    // Bottom first: a spell, an ability, a spell, two abilities (CR 405.2, 113).
+    let stack = [(7, false), (3, true), (9, false), (12, true), (10, true)];
+    let pos = |serial| stack_ability_pos(stack.into_iter(), serial);
+    assert_eq!((pos(3), pos(12), pos(10)), (Some(0), Some(1), Some(2)));
+    assert_eq!((pos(7), pos(99)), (None, None));
 }

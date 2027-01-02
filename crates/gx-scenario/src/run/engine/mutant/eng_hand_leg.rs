@@ -53,7 +53,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::HandLegTakesTheCardCast,
         &["118.3"],
-        &["a-spell-does-not-discard-itself-for-its-own-mana"],
+        &[
+            "a-spell-does-not-discard-itself-for-its-own-mana",
+            "a-spell-that-discards-a-card-or-costs-more-is-not-discarded-for-its-own-mana",
+            "a-spell-that-shows-a-card-or-costs-more-is-not-discarded-for-its-own-mana",
+            "an-older-spell-that-shows-a-card-or-costs-more-is-not-discarded-for-its-own-mana",
+        ],
     ),
     (
         M::HandLegTakesTheCardWorked,
@@ -65,9 +70,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["118.3", "118.10"],
         &[
             "a-discard-cost-and-a-mana-ability-need-two-hand-cards",
+            "a-card-discarded-for-mana-is-not-beheld-for-a-cast-from-the-library",
+            "a-hand-card-is-the-discard-or-the-mana-of-a-cast-from-the-library",
+            "a-hand-card-is-the-discard-or-the-mana-of-the-tax-on-a-free-cast",
             "an-activation-that-discards-needs-a-second-card-for-mana",
             "retrace-needs-the-land-it-discards-beside-the-mana",
             "jump-start-needs-the-card-it-discards-beside-the-mana",
+            "a-card-discarded-for-mana-is-not-shown-for-the-cost-too",
+            "a-card-shown-for-a-cost-is-not-discarded-for-its-seventh-mana",
+            "a-card-shown-for-a-cost-is-not-discarded-for-the-seventh-mana-of-a-cast-from-a-graveyard",
+            "a-hand-card-is-its-mana-or-the-discard-not-both",
+            "the-last-hand-card-is-the-discard-or-the-mana-of-a-hybrid-spell-in-a-graveyard",
+            "the-last-hand-card-is-the-discard-or-the-mana-of-a-hybrid-spell-on-the-library",
+            "a-real-warrior-is-not-paid-by-the-one-card-that-is-its-mana-too",
         ],
     ),
 ];

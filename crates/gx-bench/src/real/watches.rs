@@ -10,27 +10,31 @@
 //! with it, and empties the local lists; `Program::history_watches` serves the
 //! table. An id not in its routine's list is an error at build time, and so
 //! are more than [`MAX_WATCHES`] distinct watches, or [`MAX_CHANGING_ATTACKS`] that count
-//! attackers by what may change: never a wrap. [`link`] rewrites too the condition of a permission a
+//! attackers by what may change: never a wrap. A watch of earlier turns ([`Kept`], CR 500.1) links to
+//! the watch of the same events in one turn and to one of [`MAX_KEPT`] rows after the watches. [`link`] rewrites too the condition of a permission a
 //! routine gives (`Row::permits`, CR 611.2a), an activation condition's leg (CR 602.5b) and the
 //! tally of a cost modifier of the nth
-//! spell of a turn (`CostMod::tally`, CR 601.2f).
+//! spell of a turn (`CostMod::tally`, CR 601.2f), and with it the condition of a rule about the first
+//! one (`Row::repl_conds`, CR 601.3e).
+//! A combat check that asks what a player did in their own last turn names a kept count too ([`patch_combat`]).
 //! Pass-through of card data (D-M2). Same shape as [`super::copyex::link`].
 
 use gx_compile::layout::Row;
+use gx_compile::statics::StaticRow;
+use gx_compile::statics::cond::TURN_HISTORY;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_prog::side::Permit;
 use gx_prog::spell::Cond;
-use gx_prog::spell::Leg;
-use gx_prog::spell::tally::{ACT_HISTORY, history_filter, history_of};
 use gx_prog::spell::tally::{
-    Clamp, MAX_ANOTHER, MAX_CHANGING_ATTACKS, MAX_WATCHES, WATCH_FROM, WATCH_LOCAL, Watch,
-    changing_attack, edge,
+    self, Clamp, KEPT_FROM, Kept, MAX_ANOTHER, MAX_CHANGING_ATTACKS, MAX_KEPT, MAX_SUMS,
+    MAX_WATCHES, WATCH_FROM, WATCH_LOCAL, Watch, changing_attack, edge, span,
 };
+use gx_prog::spell::{Leg, ModeWhen};
 
-/// The program's watched filters, by watch index.
+/// The program's watched filters, by watch index, and what its seats keep of earlier turns.
 #[derive(Default)]
-pub struct Watches(Vec<Watch>);
+pub struct Watches(Vec<Watch>, Vec<Kept>);
 
 impl Watches {
     /// The watches, watch `k` counting in tally id `WATCH_FROM + k`.
@@ -38,7 +42,45 @@ impl Watches {
         &self.0
     }
 
+    /// The rows kept of earlier turns, row `k` in tally id `KEPT_FROM + k`.
+    pub fn kept(&self) -> &[Kept] {
+        &self.1
+    }
+
+    /// The row that keeps `w`'s count of earlier turns, as an index from `WATCH_FROM`, and the
+    /// count of one turn it reads (CR 500.1).
+    fn keep(&mut self, w: Watch) -> Result<u8, String> {
+        let of = if w.edge & edge::TALLY != 0 {
+            u16::from(w.edge & !edge::TALLY)
+        } else {
+            let one_turn = Watch {
+                span: span::THIS_TURN,
+                ..w
+            };
+            WATCH_FROM + u16::from(self.id(one_turn)?)
+        };
+        let row = Kept { span: w.span, of };
+        let k = match self.1.iter().position(|x| *x == row) {
+            Some(k) => k,
+            None if self.1.len() < MAX_KEPT => {
+                self.1.push(row);
+                self.1.len() - 1
+            }
+            None => {
+                return Err(format!(
+                    "more than {MAX_KEPT} different things kept of earlier turns \
+                     (\"if you lost life last turn\") in one program: \
+                     the seat's history row has {MAX_KEPT} ids for them"
+                ));
+            }
+        };
+        Ok((KEPT_FROM - WATCH_FROM) as u8 + k as u8)
+    }
+
     fn id(&mut self, w: Watch) -> Result<u8, String> {
+        if w.span != span::THIS_TURN {
+            return self.keep(w);
+        }
         if let Some(k) = self.0.iter().position(|x| *x == w) {
             return Ok(k as u8);
         }
@@ -63,6 +105,13 @@ impl Watches {
                 "more than {MAX_ANOTHER} watched filters of another permanent's entry \
                  (\"another [filter] entered this turn\") in one program: \
                  a permanent's mark has {MAX_ANOTHER} flags for them"
+            ));
+        }
+        let sum = |x: &Watch| edge::is_sum(x.edge);
+        if sum(&w) && self.0.iter().filter(|x| sum(x)).count() >= MAX_SUMS {
+            return Err(format!(
+                "more than {MAX_SUMS} sums of the damage dealt to or by one object this turn in one \
+                 program: an object has {MAX_SUMS} marks for them"
             ));
         }
         self.0.push(w);
@@ -120,6 +169,13 @@ fn patch(
     }
     if !map.is_empty() {
         clamp.remap_watches(&map);
+        // The count of one turn that a kept row reads is counted, and is part of the position.
+        for &k in &map {
+            let row = usize::from(k).checked_sub(usize::from(KEPT_FROM - WATCH_FROM));
+            if let Some(row) = row.and_then(|k| t.1.get(k)) {
+                clamp.compares(row.of, 0);
+            }
+        }
     }
     Ok(map)
 }
@@ -127,7 +183,9 @@ fn patch(
 /// A trigger row's condition, or a member of a compound one, names its watch as its routine's
 /// ops do: the same rewrite.
 fn patch_cond(c: &mut Cond, map: &[u8]) -> Result<(), String> {
-    if let Some(id) = c.tally_id()
+    // A mana-spent row's word is a query of the payment, whose flags are not a watch's.
+    if c.kind != gx_prog::spell::cond::MANA_SPENT
+        && let Some(id) = c.tally_id()
         && let Some(g) = rewrite(id, map)?
     {
         c.filter.clauses[0].want = u128::from(g);
@@ -140,17 +198,16 @@ fn patch_permits(permits: &mut [Permit], map: &[u8]) -> Result<(), String> {
     (permits.iter_mut()).try_for_each(|p| patch_cond(&mut p.cond, map))
 }
 
+/// The condition that says how many modes are chosen, or by whom.
+fn patch_modes(w: Option<&mut ModeWhen>, map: &[u8]) -> Result<(), String> {
+    w.map_or(Ok(()), |w| patch_cond(&mut w.cond, map))
+}
+
 /// An activated ability's activation condition legs (`tally::ACT_HISTORY`,
 /// CR 602.5b) name their watch as its routine's ops do: the same rewrite.
 fn patch_legs(legs: &mut [Leg], map: &[u8]) -> Result<(), String> {
-    for l in legs.iter_mut().filter(|l| l.n & ACT_HISTORY != 0) {
-        if let Some((id, op)) = history_of(&l.filter)
-            && let Some(g) = rewrite(id, map)?
-        {
-            l.filter = history_filter(g, op);
-        }
-    }
-    Ok(())
+    legs.iter_mut()
+        .try_for_each(|l| tally::rename(l, |id| rewrite(id, map)))
 }
 
 /// A face's casting records (`flag::TALLY`) may name a routine-local watch
@@ -159,6 +216,44 @@ fn patch_casting(recs: &mut [gx_prog::casting::Casting], map: &[u8]) -> Result<(
     for c in recs.iter_mut().filter(|c| c.tally()) {
         if let Some(g) = rewrite(c.subtype, map)? {
             c.subtype = g;
+        }
+    }
+    Ok(())
+}
+
+/// The players that a combat check asks for by what they did in their own last turn (CR 508.6, 500.1): the count
+/// its quality names is kept of that turn, and is named as it is kept.
+fn patch_combat(r: &mut Row, t: &mut Watches) -> Result<(), String> {
+    use gx_prog::filter::atom::{SEAT_QUALITY, seat_quality as q};
+    let filters = r.combat.iter_mut().flat_map(|c| [&mut c.who, &mut c.by]);
+    for a in filters.flat_map(|f| f.atoms.iter_mut().take(usize::from(f.atoms_n))) {
+        if a.kind != SEAT_QUALITY || a.value & q::WHAT != q::KEPT {
+            continue;
+        }
+        let of = q::lead(a.value) as u16;
+        let k = t.id(Watch {
+            edge: edge::tally(of),
+            filter: gx_prog::filter::Filter::ANY,
+            batches: false,
+            span: span::OWN_LAST_TURN,
+        })?;
+        r.tally.unbounded(of);
+        a.value = q::KEPT | q::with_lead((WATCH_FROM + u16::from(k)) as i8);
+    }
+    Ok(())
+}
+
+/// The watches a static's condition counts, or a leaf of its tree (CR 611.3a): the same rewrite.
+fn patch_static(s: &mut StaticRow, t: &mut Watches) -> Result<(), String> {
+    if s.watches.is_empty() {
+        return Ok(());
+    }
+    let map = patch(&mut [], None, &mut Clamp::default(), &mut s.watches, t)?;
+    let leaves = s.cond_tree.iter_mut().flat_map(|t| &mut t.leaves);
+    let rows = leaves.map(|l| (l.code, &mut l.arg));
+    for (code, arg) in rows.chain([(s.cond, &mut s.arg)]) {
+        if code == TURN_HISTORY {
+            arg.0 = rewrite(arg.0, &map)?.unwrap_or(arg.0);
         }
     }
     Ok(())
@@ -173,16 +268,25 @@ pub fn link(rows: &mut [Row], backs: &mut [Row]) -> Result<Watches, String> {
         let map = patch(&mut r.ops, None, &mut r.tally, &mut r.watches, &mut t)?;
         patch_casting(&mut r.casting.records, &map)?;
         patch_permits(&mut r.permits, &map)?;
+        patch_modes(r.mode_when.as_mut(), &map)?;
         let list = &mut r.cost_mods.watches;
         let map = patch(&mut [], None, &mut Clamp::default(), list, &mut t)?;
         for m in r.cost_mods.mods.iter_mut().filter(|m| m.nth != 0) {
             m.tally = rewrite(m.tally, &map)?.unwrap_or(m.tally);
         }
-        // CR 611.3a: a static's condition counts one watch, its own.
+        // CR 601.3e: "the first creature spell each turn" as though it had flash counts as they do.
+        for (c, _) in &mut r.repl_conds {
+            patch_cond(c, &map)?;
+        }
         for s in &mut r.statics {
-            if let Some(w) = s.watch.take() {
-                s.arg.0 = WATCH_FROM + u16::from(t.id(w)?);
-            }
+            patch_static(s, &mut t)?;
+        }
+        patch_combat(r, &mut t)?;
+        // CR 614.1c: an entry's counted amounts name theirs as a value.
+        let list = &mut r.enter.watches;
+        let map = patch(&mut [], None, &mut Clamp::default(), list, &mut t)?;
+        for c in r.enter.counts_mut() {
+            c.value = rewrite(c.value as u16, &map)?.map_or(c.value, |id| id as i16);
         }
         for a in &mut r.abilities {
             let map = patch(&mut a.ops, None, &mut a.tally, &mut a.watches, &mut t)?;
@@ -198,6 +302,7 @@ pub fn link(rows: &mut [Row], backs: &mut [Row]) -> Result<Watches, String> {
                 &mut t,
             )?;
             patch_permits(&mut tr.permits, &map)?;
+            patch_modes(tr.mode_when.as_mut(), &map)?;
             for m in &mut tr.members {
                 patch_cond(m, &map)?;
             }

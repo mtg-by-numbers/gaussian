@@ -1,0 +1,30 @@
+# It copies a permanent that is a creature during the turns of others only. On its controller's turn the copy enters
+# as no creature and untapped (CR 614.12, 707.2).
+scenario a-real-copy-of-a-vehicle-that-is-a-creature-on-other-turns-enters-untapped-on-its-controllers-turn
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag copy entry oracle multiplayer
+def "Entry Watcher" oracle 13be47e4-9da2-4f9e-baf0-db96f7777ccb
+def "Vehicle" oracle c9f8651a-4118-4d80-902e-60473e81d3a9
+def "Artifact Copier" oracle 6c85271c-c711-49b0-a72e-9e576c33714d
+
+[setup]
+card p2 battlefield "Entry Watcher" as @w
+card p1 battlefield "Vehicle" as @a
+card p1 hand "Artifact Copier" as @x
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @x battlefield
+p1 choose @a
+
+[expect]
+untapped @x
+not-type @x creature

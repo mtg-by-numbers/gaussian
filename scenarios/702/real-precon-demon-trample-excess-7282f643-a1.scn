@@ -1,0 +1,51 @@
+# CR 702.19b: a real 6/6 Demon with flying and trample (Oracle id
+# 7282f643-191b-41be-9f6f-82360c915d6d) attacks p2 and is blocked by a 1/1
+# flyer. p1 is offered combat damage amounts 1 through 6 for the blocker;
+# assigning 2 damage to the flyer tramples 4 excess damage to p2. Four seats.
+scenario real-precon-demon-trample-excess-7282f643-a1
+cites 702.19b
+source cr-rule 702.19b
+seats 4
+format commander
+tag oracle multiplayer combat trample
+def "Stand-in Demon" oracle 7282f643-191b-41be-9f6f-82360c915d6d
+def "Stand-in Flyer" oracle 10736ea3-6253-44c3-8a1e-3b9a7f38f3cf
+
+[setup]
+card p1 battlefield "Stand-in Demon" as @demon
+card p2 battlefield "Stand-in Flyer" as @flyer
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @demon p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @flyer @demon
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered amount 1..6
+
+[actions]
+p1 choose 2
+
+[expect]
+zone @flyer graveyard
+zone @demon battlefield
+damage @demon 1
+life p2 36

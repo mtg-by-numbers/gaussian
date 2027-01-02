@@ -81,6 +81,9 @@ pub enum Zone {
     Stack,
     Exile,
     Command,
+    /// A seat's Attraction deck and junkyard, piles in the command zone (CR 718.2, 718.6a).
+    AttractionDeck,
+    Junkyard,
 }
 
 impl Zone {
@@ -93,6 +96,8 @@ impl Zone {
             "stack" => Zone::Stack,
             "exile" => Zone::Exile,
             "command" => Zone::Command,
+            "attraction-deck" => Zone::AttractionDeck,
+            "junkyard" => Zone::Junkyard,
             _ => return None,
         })
     }

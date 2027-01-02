@@ -1,0 +1,42 @@
+# Four seats. p2 casts a sorcery: d57a6b19 of p1 counts only what p1 casts, so the ability of p1 that hears each spell
+# triggers once.
+scenario a-real-spell-of-an-opponent-makes-no-ability-trigger-twice
+cites 603.2d
+source cr-rule 603.2d
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Five" oracle 27b4fee0-ae46-4d15-96cd-aff8f3009de8
+def "Card Hears" oracle 02d4c3a8-c733-45c1-bca5-51eed47c9230
+def "Card Vey" oracle d57a6b19-bd06-4b07-8ee1-0b45612ba9e4
+
+[setup]
+card p1 battlefield "Card Vey" as @v
+card p1 battlefield "Card Hears" as @h
+card p3 battlefield "Card Bear" as @b3
+card p2 hand "Card Five" as @k
+mana p2 {2}{R}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @k target @b3
+
+[expect]
+stack 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+power @h 2
+power @v 2
+stack 1

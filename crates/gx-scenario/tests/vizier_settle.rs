@@ -21,6 +21,10 @@ const MAKER: &str = "46abaabe-7015-4d82-a5aa-2706b1f51bed";
 const VISITOR: &str = "0629747e-8dd8-4150-95ee-9d860264ccb0";
 /// A one-mana green enchantment with no cast-time choices.
 const RUNE: &str = "0c2841bb-038c-4fbf-8360-bc0a1522b58d";
+/// A creature whose enters ability targets a creature and asks its controller to pay as it resolves.
+const ASKER: &str = "b46351cf-73c7-493c-b8a7-5d7bedc8b205";
+/// Its activated ability gets +1/+1 at resolution unless any player pays {2}.
+const SHADE: &str = "ce969713-fdaa-4c31-b164-76a9b0b9ff81";
 
 fn have_release() -> bool {
     if gx_front::ogram::default_dir().is_some() {
@@ -613,4 +617,50 @@ fn a_word_after_a_non_hold_cast_resolves_the_held_ability_that_asks_it() {
         let (code, out) = run(&state, &format!("{cast} hold;\n{ask}"));
         assert_eq!(code, Code::Illegal, "{out}");
     }
+}
+
+/// CR 117.4, 608.2d: the case's own passes put the enters ability on the stack and no
+/// more; a payment it then answers is asked as that ability resolves.
+#[test]
+fn an_answer_at_priority_resolves_the_ability_that_asks() {
+    if !have_release() {
+        return;
+    }
+    let state = format!(
+        "mana A = {{ black: 3 }};\ncard oracle \"{ASKER}\" as $c {{ owner = A; zone = A.hand; }}\n{}",
+        bear("b", "B")
+    );
+    let (code, out) = run(
+        &state,
+        "A cast $c hold;\nA pass priority;\nB pass priority;\nA payment auto;\nA choose for $c choice 1 = $b;\nA pass priority;\nB pass priority;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["A.life = 18", "$b.power = 1"]);
+}
+
+/// CR 117.4, 118.12a, 608.2d: a payment right after an activation without `hold` answers what
+/// the ability asks as it resolves.
+#[test]
+fn a_payment_after_an_activation_resolves_the_ability_that_asks() {
+    if !have_release() {
+        return;
+    }
+    let land = |a: &str| {
+        format!(
+            "card oracle \"a3fb7228-e76b-4e96-a40e-20b5fed75685\" as ${a} \
+             {{ owner = A; controller = A; zone = battlefield; }}"
+        )
+    };
+    let state = format!(
+        "mana A = {{ black: 1 }};\ncard oracle \"{SHADE}\" as $c {{ owner = A; controller = A; \
+         zone = battlefield; controlled_since = before_current_turn; }}\n{}\n{}",
+        land("m1"),
+        land("m2")
+    );
+    let (code, out) = run(
+        &state,
+        "A activate $c ability printed 1;\nA payment activate $m1;\nA payment activate $m2;\nA payment commit;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$c.power = 1", "$m2.tapped = true"]);
 }

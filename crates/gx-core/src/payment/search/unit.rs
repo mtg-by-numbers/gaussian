@@ -12,7 +12,7 @@
 use gx_prog::spell::{GENERIC, Pips, SNOW};
 use gx_state::event::mana;
 
-use crate::mana::admits;
+use crate::mana::{admits, any};
 use crate::payment::table::{FEES, PLAIN, Play, Seat, Yield, how};
 
 /// Groups of pips of a bill.
@@ -83,8 +83,10 @@ impl Bill {
         let fits = match g {
             EITHER => mask & self.either,
             SNOW if attr & mana::SNOW == 0 => 0,
-            GENERIC if attr & mana::GENERIC == 0 => 0,
+            GENERIC if !mana::generic(attr) => 0,
             SNOW | GENERIC => mask,
+            // CR 609.4b: any mana pays for it.
+            _ if any::types(self.admit, key, 0) >> g & 1 != 0 => mask,
             _ => mask & 1 << g,
         };
         if self.asks >> g & 1 != 0 && fits != 0 && admits(self.admit, key) {
@@ -101,7 +103,9 @@ impl Bill {
         }
         let has = |a: u8| u16::from(mana::attr(key) & a != 0);
         let either = u16::from(mask & self.either != 0) << EITHER;
-        let all = u16::from(mask) | has(mana::SNOW) << SNOW | has(mana::GENERIC) << GENERIC;
+        let mask = any::types(self.admit, key, mask);
+        let generic = u16::from(mana::generic(mana::attr(key)));
+        let all = u16::from(mask) | has(mana::SNOW) << SNOW | generic << GENERIC;
         (all | either) & self.asks
     }
 }

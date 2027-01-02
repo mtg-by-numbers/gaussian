@@ -1,0 +1,50 @@
+# An enchantment creature makes its controller's lands every basic land type and lets that player play one
+# more land in the turn (Oracle id bdbde5d0-f5e4-44da-b27c-b4ad6f374cc9). It leaves, and the lands are as they were.
+scenario a-real-creature-alone-makes-lands-every-basic-land-type
+cites 305.7
+source cr-rule 305.7
+seats 2
+format commander
+tag layers mana oracle
+def "Grove Dryad" oracle bdbde5d0-f5e4-44da-b27c-b4ad6f374cc9
+def "Bare Waste" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Stand-in Return" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+
+[setup]
+card p1 battlefield "Bare Waste" as @one
+card p1 battlefield "Grove Dryad" as @dryad
+card p1 hand "Stand-in Return" as @return
+card p1 hand "Bare Waste" as @two
+card p1 hand "Bare Waste" as @three
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @two
+p1 play @three
+
+[expect]
+subtype @three Plains
+subtype @three Island
+subtype @three Swamp
+subtype @three Mountain
+subtype @three Forest
+
+[actions]
+p1 cast @return target @dryad pay @one 2
+p1 pass
+p2 pass
+
+[expect]
+not-subtype @one Plains
+not-subtype @one Island
+not-subtype @one Swamp
+not-subtype @one Mountain
+not-subtype @one Forest
+not-subtype @three Plains
+not-subtype @three Island
+not-subtype @three Swamp
+not-subtype @three Mountain
+not-subtype @three Forest

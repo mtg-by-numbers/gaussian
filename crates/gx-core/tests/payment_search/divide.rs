@@ -35,7 +35,7 @@ fn it_tries_every_way_to_divide_a_cost() {
         // A forage gives up one permanent or exiles more cards; a craft exiles any of both.
         let (either, most) = (d.often(40), 1 + d.below(3));
         let goes = if either { Goes::Yard } else { Goes::Away };
-        t.delve = 0;
+        (t.delve, t.sum, t.near) = (0, None, None);
         let ways: Vec<(u8, u8)> = match either {
             true => vec![(0, most), (1, 0)],
             false => (0..=most).map(|n| (n, most - n)).collect(),

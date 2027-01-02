@@ -1,0 +1,88 @@
+# Four seats. Oracle id 41129dc1-be88-4198-94f9-032817a79bc7 attacks: the damage is prevented, so it has dealt none (CR 615.6) and keeps hexproof. In
+# its player's next turn it deals damage and has no hexproof, nor in the turn after, when p2 can target it and takes it: under
+# p2 it is the same object (CR 400.7). Exiled and returned it is a new one, and has hexproof again.
+scenario a-real-creature-that-dealt-damage-has-no-hexproof-in-any-later-turn
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag static-condition damage prevention control oracle multiplayer
+def "Gale Wyrm" oracle 41129dc1-be88-4198-94f9-032817a79bc7
+def "Thick Fog" oracle 27e9db49-7af7-4bef-ad4c-bf5dfb92030d
+def "Goat Theft" oracle 060e7187-0c7d-4022-9a1f-36a6f75314ca
+def "Side Door" oracle 0214805d-d207-42da-a25f-2a8e1990904e
+def "Red Hill" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 battlefield "Gale Wyrm" as @g
+card p1 hand "Thick Fog" as @fog
+card p2 battlefield "Red Hill" x 3
+card p2 battlefield "White Field" x 2
+card p2 hand "Goat Theft" as @theft
+card p2 hand "Side Door" as @door
+mana p1 {G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @fog
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @g p2
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 40
+has-keyword @g hexproof
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @g p2
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 34
+not-keyword @g hexproof
+
+[actions]
+p1 pass-to p2 main1
+p2 cast @theft target @g
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @g p2
+not-keyword @g hexproof
+
+[actions]
+p2 cast @door target @g
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+new-object @g
+has-keyword @g hexproof

@@ -48,6 +48,14 @@ impl Program for Book {
             _ => Face::default(),
         }
     }
+    fn layout(&self, card: u16) -> u8 {
+        use gx_view::ce::part::layout;
+        if card == DFC {
+            layout::TRANSFORMING
+        } else {
+            layout::NORMAL
+        }
+    }
     fn statics(&self, _: u16, _: u8) -> &[Static] {
         &[]
     }

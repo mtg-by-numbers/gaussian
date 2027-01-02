@@ -1,0 +1,49 @@
+# CR 303.4g, 608.2d: a card (Oracle id 68f36dfa) mills seven and must put a creature, enchantment or land
+# card from among them onto the battlefield. An Aura that enchants a creature its controller controls could
+# not enter while only an opponent has one, so it is no choice; the other cards are.
+scenario a-real-mill-put-offers-no-aura-that-only-another-players-creature-could-wear
+cites 303.4g
+source cr-rule 303.4g
+seats 4
+format duel
+def "Quest" oracle 68f36dfa-bbd2-4860-b09b-37e35136be72
+def "Crown" oracle ecb81888-589b-4486-a444-e0c26384854e
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 hand "Quest" as @q
+mana p1 {5}{G}{G}
+card p2 battlefield "Moss Bear" as @theirs
+card p1 library "Crown" as @aura
+card p1 library "Woods" as @woods
+card p1 library "Moss Bear" as @bear
+card p1 library "Filler Card" x 4
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @q face 1 as inset
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @woods
+offered choose @bear
+not-offered choose @aura
+
+[actions]
+p1 choose @woods
+
+[expect]
+zone @woods battlefield
+zone @aura graveyard
+zone @bear graveyard

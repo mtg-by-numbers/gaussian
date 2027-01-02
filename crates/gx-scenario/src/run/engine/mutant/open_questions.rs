@@ -39,8 +39,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::OrderWaitsForADepartedPlayer,
         &["800.4"],
         &[
-            "a-real-order-of-another-players-cards-is-not-awaited-of-a-player-who-left",
-            "a-real-pick-among-another-players-top-cards-is-over-when-the-chooser-left",
+            "a-real-order-of-another-players-cards-is-the-next-players-when-the-chooser-left",
+            "a-real-pick-among-another-players-top-cards-is-the-next-players-when-the-chooser-left",
         ],
     ),
     (

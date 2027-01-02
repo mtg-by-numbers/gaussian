@@ -1,0 +1,44 @@
+# Four seats. The trigger of a real creature (Oracle id 1ed9e351-0000-4b75-8ecb-d15bd88df68a) on the third card p1
+# draws in a turn is heard in the turn after this one; the second card of it does nothing (CR 603.2).
+scenario a-real-student-triggers-on-the-third-card-of-a-turn-that-its-player-adds
+cites 113.3c
+source cr-rule 113.3c
+seats 4
+format commander
+tag keyword trigger draw oracle multiplayer
+def "Young Student" oracle 1ed9e351-0000-4b75-8ecb-d15bd88df68a
+
+[setup]
+card p1 battlefield "Young Student" as @t tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_TURN p1
+p1 pass-to p1 main2
+p1 pass-to p1 main1
+p1 op DRAW p1 1
+p1 pass-to p1 begin-combat
+
+[expect]
+count p1 stack 0
+
+[actions]
+p1 op DRAW p1 1
+p1 pass
+
+[expect]
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+back-face-up @t

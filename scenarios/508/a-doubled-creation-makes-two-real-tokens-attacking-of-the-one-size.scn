@@ -1,0 +1,42 @@
+scenario a-doubled-creation-makes-two-real-tokens-attacking-of-the-one-size
+cites 508.4 614.6
+source cr-rule 508.4
+seats 2
+format duel
+tag token size attacking replace oracle
+def "Great Horn" oracle 756042c5-e444-45d7-8dc6-ae7c83c98438
+def "Plain Rusher" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Twin Season" oracle 7246d45b-2185-4cdd-981b-5419b7d52bce
+
+[setup]
+card p1 battlefield "Great Horn" as @d
+card p1 battlefield "Twin Season"
+card p1 battlefield "Plain Rusher" as @b
+await @t "Dinosaur"
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @d p2
+p1 attack @b p2
+p1 choose 0
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 2 creature
+stats @t 3 3
+attacking @t
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p2 -1

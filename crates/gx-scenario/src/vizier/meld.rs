@@ -15,7 +15,17 @@ impl Driver<'_> {
         let Target::Object(alias) = value else {
             return Ok(false);
         };
-        let named = self.handles.get(alias.as_str());
-        Ok(named.is_some_and(|h| self.eng.names_meld(h)))
+        let Some(h) = self.handles.get(alias.as_str()).cloned() else {
+            return Ok(false);
+        };
+        // Melded by the action just made, and named once.
+        if !self.eng.names_meld(&h) {
+            return Ok(false);
+        }
+        if self.auto_choice.melded.contains(&h) {
+            return Ok(false);
+        }
+        self.auto_choice.melded.push(h);
+        Ok(true)
     }
 }

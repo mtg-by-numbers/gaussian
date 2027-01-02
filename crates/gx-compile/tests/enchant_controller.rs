@@ -139,9 +139,9 @@ fn enchanted_player_controls_compiles_to_the_hosts_seat() {
     assert!(!pf::test(&f, &by(2), &on(0x0001_0005)));
 }
 
-/// An owner relation to the enchanted player has no atom and refuses.
+/// An owner relation to the enchanted player is read only where the site knows the host (CR 303.4, 108.3).
 #[test]
-fn owned_by_the_enchanted_player_refuses() {
+fn owned_by_the_enchanted_player_refuses_where_no_host_is_known() {
     use gx_compile::filter::{Site, compile};
     assert_eq!(
         compile(
@@ -150,6 +150,6 @@ fn owned_by_the_enchanted_player_refuses() {
             &Subtypes::default()
         )
         .err(),
-        Some("engine:enchanted player owner".to_owned())
+        Some("engine:attachment site".to_owned())
     );
 }

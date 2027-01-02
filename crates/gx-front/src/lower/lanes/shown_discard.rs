@@ -18,21 +18,18 @@
 
 use super::Hooks;
 use super::hand_discard::{
-    UNUSED, discard_selected, effect_op, field, is_observed_hand, keys, lower_hand_filter,
+    UNUSED, discard_selected, effect_op, is_observed_hand, lower_hand_filter,
     reads_any, reveal_or_look_hand,
 };
 use crate::json::Value;
 use crate::lower::ability::{instructions, trigger_has_lead};
 use crate::lower::filter::{number, player_ref};
-use crate::lower::{Refusal, args, kind, results, shape};
+use crate::lower::{Refusal, args, field, keys, kind, results, shape};
 use gx_ir::discard::Discard;
 use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjSet};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
-
-/// None here: the kinds it reads are in `lower::kinds::LOWERED`.
-pub const KINDS: &[&str] = &[];
 
 /// No hook: `super::picked_discard` asks [`run`].
 pub const HOOKS: Hooks = Hooks::NONE;

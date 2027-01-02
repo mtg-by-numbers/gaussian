@@ -17,7 +17,8 @@ group! {
     /// The card table's equip ability has instant timing (CR 702.6a).
     EquipAnyTime,
     /// The card table's Auras are no Auras: an illegal one becomes
-    /// unattached instead of going to the graveyard (CR 704.5m).
+    /// unattached instead of going to the graveyard (CR 303.4c, 704.5m), and
+    /// no Role replaces an older one (CR 303.7, 303.7a).
     AuraNotAura,
     /// The card table's Equipment are Auras: an illegal one goes to the
     /// graveyard instead of becoming unattached (CR 704.5n).
@@ -46,6 +47,16 @@ group! {
     EquipRestrictionShared,
     /// The card table keeps only a def's first fortify ability (CR 702.67c).
     FortifyFirstOnly,
+    /// An Aura that enchants an opponent may target its own controller (CR 303.4a).
+    EnchantOpponentTargetsSelf,
+}
+
+/// The compile toggle a wrong compile of this group turns on; the others live in `program`.
+pub const fn toggle(m: M) -> Option<&'static str> {
+    match m {
+        M::EnchantOpponentTargetsSelf => Some("enchant-opponent-targets-self"),
+        _ => None,
+    }
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -54,7 +65,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::EquipAnyTime, &["702.6"]),
     (M::AttachIgnored, &["701.3a", "301.5b"]),
     (M::EquipAnyTime, &["702.6a", "301.5b"]),
-    (M::AuraNotAura, &["704.5m"]),
+    (M::AuraNotAura, &["704.5m", "303.4c", "303.7", "303.7a"]),
     (M::EquipmentAsAura, &["704.5n"]),
     (M::UnattachUndone, &["704.5p"]),
     (M::AuraUntargeted, &["303.4a"]),
@@ -66,6 +77,11 @@ pub const ALL: &[(M, &[&str])] = &[
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::EnchantOpponentTargetsSelf,
+        &["303.4a"],
+        &["a-real-aura-that-enchants-an-opponent-cannot-target-its-controller"],
+    ),
     (
         M::AuraHostControllerIgnored,
         &["303.4a", "704.5m"],
@@ -96,6 +112,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 /// The module each declared wrong engine breaks (`Mutation::homes`); where
 /// a rule's row names no module, its mechanism.
 pub const HOMES: &[(M, &str)] = &[
+    // The enchant row of "enchant opponent": the row's module, and the function that builds it.
+    (M::EnchantOpponentTargetsSelf, "gx-compile::keyword"),
+    (M::EnchantOpponentTargetsSelf, "gx-compile::mech"),
     // The equip ability attaches nothing (`program::attach`).
     (M::AttachIgnored, "gx-core::exec::attach"),
     // The equip ability has instant timing (`program::attach`).
@@ -107,6 +126,12 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AuraEntersUnattached, "event"),
     // An Aura is no Aura to the state-based attachment check (`program`).
     (M::AuraNotAura, "gx-view::sba_cand"),
+    // An Aura card keeps no attach kind: the state-based action never sees it.
+    (M::AuraNotAura, "gx-core::control::sba"),
+    // A moved Aura card keeps no attach kind: the move op accepts the host.
+    (M::AuraNotAura, "gx-core::exec"),
+    // A Role reads as no Role: the Role table row is never consulted.
+    (M::AuraNotAura, "gx-prog::table"),
     // The Aura's enchant controller is dropped: its spell target keeps the
     // patch, but the host test the state-based check and the attach op read
     // (`sba_cand::attach`) and the compiled enchant row lose it.

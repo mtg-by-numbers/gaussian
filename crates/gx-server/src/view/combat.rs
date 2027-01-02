@@ -2,6 +2,7 @@
 //! 508.1b), which blockers stand against them (CR 509.1) and that they stay
 //! blocked (CR 509.1h). Design: `docs/hld/17-wire-protocol.md`.
 
+use super::For;
 use crate::json::Out;
 use gx_core::control::combat::{defended_of, pair, row};
 use gx_state::event::EmitStore;
@@ -14,7 +15,7 @@ pub struct Attack {
     /// The attacker's slot.
     pub attacker: u16,
     /// Its combat row.
-    row: u16,
+    pub(super) row: u16,
     /// The defending player for it: the seat it attacks, the controller of
     /// the planeswalker it attacks or the protector of the battle it attacks
     /// (CR 506.2, 508.5, 310.9), as it was then once that has left combat or
@@ -60,9 +61,16 @@ pub fn read<G: EmitStore + ?Sized>(g: &mut G) -> Vec<Attack> {
     out
 }
 
+/// The slot of the attacker in combat row `at`.
+pub(super) fn attacker<G: EmitStore + ?Sized>(g: &mut G, at: u32) -> Option<u16> {
+    let c = row(g, usize::try_from(at).ok()?)?;
+    let attacks = c.flags & combat_role::MASK == combat_role::ATTACKER;
+    resolve(g.regions().slots, ObjRef::from_u32(c.obj)).filter(|_| attacks)
+}
+
 /// `"atk"`, `"blk"` and `"blkd"` of the attacker in `slot`, each only when it
 /// has something to say.
-pub fn write(o: &mut Out, cb: &[Attack], slot: usize) {
+pub fn write(o: &mut Out, f: &mut For<'_>, cb: &[Attack], slot: usize) {
     let Some(b) = cb.iter().find(|b| usize::from(b.attacker) == slot) else {
         return;
     };
@@ -70,7 +78,9 @@ pub fn write(o: &mut Out, cb: &[Attack], slot: usize) {
         o.int("atk", i64::from(s));
     }
     if !b.blockers.is_empty() {
-        o.ints("blk", b.blockers.iter().map(|&x| i64::from(x)));
+        let mut on = b.blockers.clone();
+        f.arrange(&mut on);
+        o.ints("blk", on.iter().map(|&x| f.num(usize::from(x))));
     }
     if b.blocked {
         o.int("blkd", 1);

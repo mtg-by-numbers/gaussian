@@ -1,0 +1,51 @@
+# Three seats. An enchantment (Oracle id b3488947-7142-4e6c-9c92-2728469b3ad9) has the player whose upkeep it is exile a
+# card at random from their hand, which they may play that turn. They don't, so at the next end step it is
+# put into its owner's graveyard (CR 603.7c).
+scenario a-real-card-exiled-from-a-hand-and-not-played-goes-to-the-graveyard
+cites 603.7c
+source cr-rule 603.7c
+seats 3
+format commander
+tag delayed exile hand oracle multiplayer
+def "Odd World" oracle b3488947-7142-4e6c-9c92-2728469b3ad9
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Odd World" as @w
+card p2 hand "Moss Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+turn p1 end
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+zone @bear exile
+
+[actions]
+p2 pass-to p2 end
+
+[expect]
+stack 1
+zone @bear exile
+
+[actions]
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+zone @bear graveyard
+count p2 graveyard 1
+stack 0

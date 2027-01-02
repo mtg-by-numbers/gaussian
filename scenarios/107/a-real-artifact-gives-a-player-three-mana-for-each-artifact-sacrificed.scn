@@ -1,0 +1,75 @@
+# "Sacrifice one or more artifacts" (CR 107.3, 601.2b, 602.2b): the number is announced as an X is and is not 0. The
+# real artifact (Oracle id 307be184-176a-40a8-944c-48aa00cfdd29) is used twice: the first time two others are
+# sacrificed and p2 adds six mana of the chosen colour, the second time both of them are, being
+# the only artifacts p1 has left, and p1 adds six. Four seats.
+scenario a-real-artifact-gives-a-player-three-mana-for-each-artifact-sacrificed
+cites 107.3 601.2b 602.2b
+source cr-rule 107.3
+seats 4
+format commander
+tag activate cost mana oracle multiplayer
+def "Stand-in Disc" oracle 307be184-176a-40a8-944c-48aa00cfdd29
+def "Stand-in Torch" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Maul" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+
+[setup]
+card p1 battlefield "Stand-in Disc" as @one
+card p1 battlefield "Stand-in Disc" as @two
+card p1 battlefield "Stand-in Torch" as @a
+card p1 battlefield "Stand-in Maul" as @b
+card p2 battlefield "Stand-in Torch" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @one x 2 target p2 sacrifice @a sacrifice @b
+
+[expect]
+zone @a graveyard
+zone @b graveyard
+zone @one battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+pool p2 6
+pool p1 0
+
+[actions]
+p1 activate @two
+
+[expect]
+not-offered mode 0
+offered mode 1
+offered mode 2
+not-offered mode 3
+
+[actions]
+p1 choose 2
+p1 choose target p1
+p1 choose @two
+p1 choose @one
+
+[expect]
+zone @two graveyard
+zone @one graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 3
+
+[expect]
+pool p1 6
+zone @theirs battlefield

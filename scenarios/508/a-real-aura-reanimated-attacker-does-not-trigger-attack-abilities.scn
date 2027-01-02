@@ -1,0 +1,45 @@
+# CR 508.4 (ruling 2025-07-25): a creature put onto the battlefield tapped and attacking
+# by cd50bff0 enters attacking the chosen opponent under your control and does not trigger
+# "whenever this creature attacks" abilities; at end step, if no nonland permanent left the
+# battlefield and no spell was warped this turn, cd50bff0 is sacrificed.
+scenario a-real-aura-reanimated-attacker-does-not-trigger-attack-abilities
+cites 508.4
+source cr-rule 508.4
+seats 4
+format commander
+def "VoidAura" oracle cd50bff0-c461-4023-b62a-6746eaaeab0e
+def "SmallBear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "AttackHealer" oracle cb97da84-1d13-4795-b68a-2bf111a50067
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+card p1 battlefield "SmallBear" as @atk
+card p1 battlefield "VoidAura" attached @atk as @aura
+card p2 graveyard "AttackHealer" as @healer
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @atk p2
+p1 choose @healer
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Ruling 2025-07-25: in multiplayer, choose any opponent for the reanimated creature to attack.
+p1 choose p3
+[expect]
+zone @healer battlefield
+tapped @healer
+attacking @healer
+# Ruling 2025-07-25: AttackHealer's "whenever this creature attacks, gain 2 life" did NOT trigger.
+life p1 40
+stack 0

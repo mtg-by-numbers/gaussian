@@ -1,0 +1,63 @@
+# Four seats. CR 603.3: a real 0/3 legendary Monk (Oracle id
+# f207ce73-e4cd-4dfc-b3b9-5704f5148959) gets +1/+0 per controlled land and
+# triggers at its controller's end step to return a controlled land to its
+# owner's hand. Controlling two Forests (2/3), p1 returns one Forest at p1's
+# end step (shrinking it to 1/3), while p2's end step does not trigger it.
+scenario real-std-monk-end-step-bounce-land-shrink-f207ce73-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger end-step land bounce pump multiplayer
+def "Stand-in Monk" oracle f207ce73-e4cd-4dfc-b3b9-5704f5148959
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Monk" as @monk
+card p1 battlefield "Stand-in Wood" as @w1
+card p1 battlefield "Stand-in Wood" as @w2
+card p2 battlefield "Stand-in Wood" as @p2w
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[expect]
+power @monk 2
+toughness @monk 3
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @w1
+offered choose @w2
+not-offered choose @p2w
+
+[actions]
+p1 choose @w1
+
+[expect]
+zone @w1 hand
+zone @w2 battlefield
+power @monk 1
+toughness @monk 3
+
+[actions]
+p1 pass-to p2 end
+
+[expect]
+count p1 stack 0
+zone @w2 battlefield

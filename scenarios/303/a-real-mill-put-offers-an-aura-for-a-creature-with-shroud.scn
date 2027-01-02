@@ -1,0 +1,51 @@
+# CR 303.4f, 702.18a: putting an Aura onto the battlefield targets nothing, so shroud does not stop it.
+scenario a-real-mill-put-offers-an-aura-for-a-creature-with-shroud
+cites 303.4f
+source cr-rule 303.4f
+seats 4
+format duel
+def "Quest" oracle 68f36dfa-bbd2-4860-b09b-37e35136be72
+def "Skull" oracle 4415b65d-5473-4b19-94f7-e5cf4ce64d5e
+def "Beetles" oracle 0fae1c73-fd34-433e-8989-fbd80e3b1c70
+def "Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 hand "Quest" as @q
+mana p1 {5}{G}{G}
+card p2 battlefield "Beetles" as @k
+card p1 library "Skull" as @aura
+card p1 library "Woods" as @woods
+card p1 library "Filler Card" x 5
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @q face 1 as inset
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @woods
+offered choose @aura
+
+[actions]
+p1 choose @aura
+
+[expect]
+decision p1 choose
+offered choose @k
+
+[actions]
+p1 choose @k
+
+[expect]
+attached @aura @k
+decision p1 choose

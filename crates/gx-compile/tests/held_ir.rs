@@ -44,6 +44,9 @@ fn a_next_occurrence_delayed_trigger_refuses_by_name() {
         hold: None,
         player: None,
         number: None,
+        first: false,
+        waits: None,
+        combat: false,
     })));
     assert_eq!(ok, None);
     let until = refusal(Effect::DelayedTrigger(Box::new(DelayedTrigger {
@@ -55,17 +58,23 @@ fn a_next_occurrence_delayed_trigger_refuses_by_name() {
         hold: None,
         player: None,
         number: None,
+        first: false,
+        waits: None,
+        combat: false,
     })));
     assert_eq!(until, None);
     let got = refusal(Effect::DelayedTrigger(Box::new(DelayedTrigger {
         event: end_step(),
         body: Body::default(),
-        subject: Some(0),
+        subject: Some(gx_ir::ability::Followed::Target(0)),
         once: false,
         next: true,
         hold: None,
         player: None,
         number: None,
+        first: false,
+        waits: None,
+        combat: false,
     })));
     assert_eq!(
         got.as_deref(),
@@ -86,6 +95,9 @@ fn a_held_delayed_trigger_refuses_by_name() {
         hold: Some(ObjSet::Moved(0)),
         player: None,
         number: None,
+        first: false,
+        waits: None,
+        combat: false,
     })));
     assert_eq!(missing.as_deref(), Some("compile:this way set"));
     let got = refusal(Effect::DelayedTrigger(Box::new(DelayedTrigger {
@@ -97,6 +109,9 @@ fn a_held_delayed_trigger_refuses_by_name() {
         hold: Some(ObjSet::Found(0)),
         player: None,
         number: None,
+        first: false,
+        waits: None,
+        combat: false,
     })));
     assert_eq!(got.as_deref(), Some("engine:held set"));
 }
@@ -122,6 +137,9 @@ fn holding(set: ObjSet) -> Effect {
         hold: Some(set),
         player: None,
         number: None,
+        first: false,
+        waits: None,
+        combat: false,
     }))
 }
 

@@ -1,0 +1,42 @@
+# CR 601.3e, 613.4c: p1 may cast creature spells of power 4 or more from the top of the library. The card there prints power
+# 2 and would be a spell of power 5, so it is cast. Once the effect is gone the next one may not be.
+scenario a-real-creature-card-that-would-be-larger-is-cast-from-the-top
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag size top library permission oracle multiplayer
+def "Sky Roarer" oracle a1602bd0-f346-43cf-86ec-1dd300a7f2ed
+def "Mud Crew" oracle 56cacdcf-2f11-4969-9629-446068a15369
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Sky Roarer" as @roar
+card p1 battlefield "Mud Crew" as @crew
+card p1 library "Plain Bear" as @top
+card p1 library "Plain Bear" as @next
+card p1 library "Filler Card" x 5
+mana p1 {2}{G}{G}
+
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @top top-granted
+
+[actions]
+p1 cast @top as top-granted
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top battlefield
+castable-as @next top-granted
+
+[actions]
+p1 op DESTROY @crew
+
+[expect]
+not-castable-as @next top-granted

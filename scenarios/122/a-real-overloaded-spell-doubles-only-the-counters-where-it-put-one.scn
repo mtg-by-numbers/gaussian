@@ -1,0 +1,38 @@
+# Four seats. A real spell (Oracle id 8d9bd4cc-564b-4fdf-9462-b4bb30583642) is cast for its
+# overload cost: it puts a +1/+1 counter on each creature its controller controls, then doubles
+# the counters on those (CR 701.10e). A creature with none ends with two, one with a counter ends
+# with four; p2's creature, which got none (CR 122.6), keeps its one.
+scenario a-real-overloaded-spell-doubles-only-the-counters-where-it-put-one
+cites 122.6
+source cr-rule 122.6
+seats 4
+format commander
+tag oracle multiplayer overload counters
+def "Stand-in Growth" oracle 8d9bd4cc-564b-4fdf-9462-b4bb30583642
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Growth" as @x
+card p1 battlefield "Field Hound" as @a
+card p1 battlefield "Field Hound" as @b counter +1/+1 1
+card p2 battlefield "Field Hound" as @o counter +1/+1 1
+mana p1 {4}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @a +1/+1 2
+counter @b +1/+1 4
+counter @o +1/+1 1

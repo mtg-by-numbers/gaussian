@@ -2,8 +2,8 @@
 //! against the other seats (CR 603.4): [`cond::OPP_MORE_LIFE`] and
 //! [`cond::OPP_MORE_COUNT`] ("if an opponent has more life than you", "if an
 //! opponent controls more creatures than you", "if you have more cards in hand
-//! than each opponent": four forms, `cond::AHEAD` to `cond::NONE_LEVEL`), over
-//! [`seat_against`], and [`cond::HIGHEST_OF`] ("if you control the artifact with the
+//! than each opponent": four forms, `cond::AHEAD` to `cond::NONE_LEVEL`, and two of any player,
+//! `cond::SOME_LEADS` and `cond::EVENT_LEADS`), over [`seat_against`], and [`cond::HIGHEST_OF`] ("if you control the artifact with the
 //! highest mana value or tied").
 //!
 //! An opponent who has left the game is no opponent (CR 800.4a, 102.3). A
@@ -13,7 +13,7 @@
 
 use gx_prog::filter::{self as pf, FilterCx, cmp, prop};
 use gx_prog::spell::{Cond, cond};
-use gx_state::event::EmitStore;
+use gx_state::event::{EmitStore, Event};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
 use gx_view::ce::part::zone_bit;
@@ -52,16 +52,25 @@ pub(crate) fn seat_against<G: EmitStore + ?Sized>(
 ) -> bool {
     let mut of = |seat: u8| match by {
         Measure::Life => life(g, seat),
-        Measure::Count(f) => {
-            let cx = FilterCx {
-                controller: seat,
-                ..*cx
-            };
-            super::tally(g, v, prog, f, &cx, None)
-        }
+        Measure::Count(f) => seat_count(g, (v, prog), f, cx, seat),
     };
     let (n, m) = (of(a), of(b));
     super::compare_counts(n, cmp, m.saturating_add(lead))
+}
+
+/// How many objects pass `f` with `seat` as its "you" (CR 109.5).
+pub(crate) fn seat_count<G: EmitStore + ?Sized>(
+    g: &mut G,
+    (v, prog): (&View<'_>, &dyn Program),
+    f: &pf::Filter,
+    cx: &FilterCx,
+    seat: u8,
+) -> i32 {
+    let cx = FilterCx {
+        controller: seat,
+        ..*cx
+    };
+    super::tally(g, v, prog, f, &cx, None)
 }
 
 /// Whether the opponents of `ctl` still in the game stand to it by `by` as `c.value`
@@ -91,6 +100,36 @@ fn against_opponents<G: EmitStore + ?Sized>(
     } else {
         others.any(&mut holds)
     }
+}
+
+/// Whether the player the event names (`seat`), or some one player when the row says so, has more
+/// of the row's measure than each other player still in the game (CR 102.1, 603.4, 800.4a):
+/// [`against_opponents`] with that player in the controller's place, so a tie is nobody's.
+fn leads<G: EmitStore + ?Sized>(
+    g: &mut G,
+    at: (&View<'_>, &dyn Program),
+    (c, cx, seat): (&Cond, &FilterCx, Option<u8>),
+) -> bool {
+    // Engine point (CR 603.4): the ability's controller is asked about in place of the player meant.
+    let seat = if gx_state::mutant::on("leads-reads-controller") {
+        Some(cx.controller)
+    } else {
+        seat
+    };
+    let by = match c.kind {
+        cond::OPP_MORE_LIFE => Measure::Life,
+        _ => Measure::Count(&c.filter),
+    };
+    let c = &Cond {
+        value: cond::NONE_LEVEL,
+        ..*c
+    };
+    let (n, gone) = seats_and_left(g);
+    (0..n).any(|s| {
+        gone >> s & 1 == 0
+            && seat.is_none_or(|x| x == s)
+            && against_opponents(g, at, by, (c, cx, s))
+    })
 }
 
 /// Whether some opponent of `ctl` still in the game has a count of the objects
@@ -221,6 +260,80 @@ fn defender_count<G: EmitStore + ?Sized>(
     )
 }
 
+/// The defending player of the source (CR 506.2, 508.5), or `None` when there is none.
+fn defending<G: EmitStore + ?Sized>(g: &mut G, cx: &FilterCx) -> Option<u8> {
+    // Engine point (wrong): the source's controller is asked in place of the defending player.
+    if reads_controller() {
+        return Some(cx.controller);
+    }
+    let s = crate::control::combat::defended::defending_of_source(g, cx.source);
+    (s != pf::NO_DEFENDING).then_some(s)
+}
+
+/// Whether nobody else controls more of the objects passing `c`'s filter than the defending player
+/// of the source (CR 506.2, 508.5): [`against_opponents`] with that player in the controller's
+/// place. A tie is enough.
+#[cold]
+#[inline(never)]
+fn defender_unbeaten<G: EmitStore + ?Sized>(
+    g: &mut G,
+    at: (&View<'_>, &dyn Program),
+    c: &Cond,
+    cx: &FilterCx,
+) -> bool {
+    // Engine point (wrong): a tie is not enough.
+    let value = if gx_state::mutant::on("defending-most-needs-no-tie") {
+        cond::NONE_LEVEL
+    } else {
+        cond::NONE_AHEAD
+    };
+    let c = &Cond { value, ..*c };
+    defending(g, cx)
+        .is_some_and(|s| against_opponents(g, at, Measure::Count(&c.filter), (c, cx, s)))
+}
+
+/// The defending player of the source, including one who has left the game (CR 506.2, 508.5,
+/// 800.4i), for reading last-known seat counters.
+fn defending_lki<G: EmitStore + ?Sized>(g: &mut G, cx: &FilterCx) -> Option<u8> {
+    // Engine point (wrong): the source's controller is asked in place of the defending player.
+    if reads_controller() {
+        return Some(cx.controller);
+    }
+    let s = crate::control::combat::defended::defending_of_source_lki(g, cx.source);
+    (s != pf::NO_DEFENDING).then_some(s)
+}
+
+/// Whether the defending player of the source has as many counters of a kind as `c` says (CR
+/// 122.1, 506.2, 508.5, 800.4i).
+#[cold]
+#[inline(never)]
+fn defender_counters<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, cx: &FilterCx) -> bool {
+    let [n, kind] = c.value.to_le_bytes();
+    defending_lki(g, cx).is_some_and(|s| {
+        let r = g.regions();
+        let have = gx_state::event::counter::of_seat(r.seats, r.seat_facts, s.into(), kind);
+        super::compare(have.into(), c.cmp, n.into())
+    })
+}
+
+/// Whether the damage of `ev` was dealt to the defending player of `source`, or of the object it is attached to
+/// when `c` says so (CR 506.2, 508.5).
+#[cold]
+#[inline(never)]
+fn damaged_defender<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, source: u32, ev: &Event) -> bool {
+    let attacker = match c.value {
+        0 => source,
+        _ => crate::trigger::attached_of(g.regions().slots, source),
+    };
+    let seat = crate::control::combat::defended::defending_of_source(g, attacker);
+    // Engine point (wrong): the player whose turn it is defends.
+    let seat = match gx_state::mutant::on("damaged-defender-is-the-active-player") {
+        true => g.regions().turn_plan.active,
+        false => seat,
+    };
+    ev.event_kind() == Some(gx_state::event::EventKind::DamageDealt) && ev.b == u32::from(seat)
+}
+
 /// The property `p` (a `filter::prop` code) of the entry in slot `si`.
 fn property(v: &View<'_>, si: usize, p: i16) -> Option<i32> {
     let p = u8::try_from(p).ok()?;
@@ -274,16 +387,28 @@ fn highest<G: EmitStore + ?Sized>(
 }
 
 /// Whether the comparison condition `c` (one of the three kinds above) holds
-/// for an ability controlled by `ctl`.
+/// for an ability controlled by `ctl`, `ev` its event.
 pub(super) fn holds<G: EmitStore + ?Sized>(
     g: &mut G,
     v: &View<'_>,
     prog: &dyn Program,
     c: &Cond,
     cx: &FilterCx,
-    ctl: u8,
+    (ctl, ev): (u8, Option<&Event>),
 ) -> bool {
     match c.kind {
+        cond::OPP_MORE_LIFE | cond::OPP_MORE_COUNT if c.value == cond::SOME_LEADS => {
+            leads(g, (v, prog), (c, cx, None))
+        }
+        cond::OPP_MORE_LIFE | cond::OPP_MORE_COUNT if c.value == cond::EVENT_LEADS => {
+            let that = super::event_seat(g, v, ev);
+            that.is_some() && leads(g, (v, prog), (c, cx, that))
+        }
+        cond::OPP_MORE_COUNT if c.value == cond::DEFENDER_UNBEATEN => {
+            defender_unbeaten(g, (v, prog), c, cx)
+        }
+        cond::DEFENDER_COUNTERS => defender_counters(g, c, cx),
+        cond::DAMAGED_DEFENDER => ev.is_some_and(|e| damaged_defender(g, c, cx.source, e)),
         cond::OPP_MORE_LIFE => against_opponents(g, (v, prog), Measure::Life, (c, cx, ctl)),
         cond::OPP_MORE_COUNT => {
             against_opponents(g, (v, prog), Measure::Count(&c.filter), (c, cx, ctl))
@@ -294,4 +419,9 @@ pub(super) fn holds<G: EmitStore + ?Sized>(
         cond::DEFENDER_COUNT => defender_count(g, v, prog, c, cx),
         _ => false,
     }
+}
+
+/// Engine point (CR 508.5): wrong, the source's controller is asked in place of the defending player.
+fn reads_controller() -> bool {
+    gx_state::mutant::on("defending-condition-reads-controller")
 }

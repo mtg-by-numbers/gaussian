@@ -25,6 +25,7 @@ files! {
     cda_statics = "cda_statics.rs",
     cmdr_set = "cmdr_set.rs",
     emblem_link = "emblem_link.rs",
+    every_card_links = "every_card_links.rs",
     fork_extent = "fork_extent.rs",
     fork_live = "fork_live.rs",
     granted_named = "granted_named.rs",

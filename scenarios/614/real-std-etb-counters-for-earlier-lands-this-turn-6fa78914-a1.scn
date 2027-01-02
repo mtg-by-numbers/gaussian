@@ -1,0 +1,70 @@
+# Four seats. CR 614.1c (ruling 2025-07-25): a real {1}{G}{G} enchantment
+# (Oracle id 6fa78914-85b3-46fd-977a-0e5b4d29eca4) causes each creature its
+# controller controls to enter with an additional +1/+1 counter for each land
+# that entered under their control this turn, including lands that entered
+# before the enchantment itself did. Playing a Forest first, then casting the
+# enchantment, then casting a 2/2 Bear puts one +1/+1 counter on the Bear
+# (3/3), while a second Bear cast on the next turn with zero lands played
+# enters with zero counters (2/2).
+scenario real-std-etb-counters-for-earlier-lands-this-turn-6fa78914-a1
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag oracle replacement landfall counters earlier-turn multiplayer
+def "Stand-in Future" oracle 6fa78914-85b3-46fd-977a-0e5b4d29eca4
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Wood" as @land
+card p1 hand "Stand-in Future" as @fut
+card p1 hand "Stand-in Bear" as @b1
+card p1 hand "Stand-in Bear" as @b2
+card p1 battlefield "Stand-in Wood" as @g1
+card p1 battlefield "Stand-in Wood" as @g2
+mana p1 {2}{G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @land
+p1 cast @fut
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @b1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b1 battlefield
+counter @b1 +1/+1 1
+power @b1 3
+toughness @b1 3
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 cast @b2 pay @g1 pay @g2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b2 battlefield
+counter @b2 +1/+1 0
+power @b2 2
+toughness @b2 2

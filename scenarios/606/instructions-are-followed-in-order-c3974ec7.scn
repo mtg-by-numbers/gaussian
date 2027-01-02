@@ -25,6 +25,30 @@ turn p1 main1
 priority p1
 
 [actions]
+p1 activate @c1 ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c1 loyalty 6
+not-offered activate @c1 2
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack done
+p3 pass-to p1 main1
 p1 activate @c1 ability 2
 p1 pass
 p2 pass

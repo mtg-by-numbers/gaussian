@@ -1,0 +1,43 @@
+# At the beginning of an opponent's upkeep a player's whole hand is exiled face down, where nobody may look at it (CR 406.3).
+# At their own upkeep the cards exiled that way return to their hand, and they draw one more.
+scenario a-hand-exiled-face-down-is-known-to-nobody-and-comes-back
+cites 406.3 607.2a
+source cr-rule 406.3
+seats 2
+format duel
+tag replace entry counter oracle
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Alcove" oracle 1fd5e5e7-f23d-4891-86c4-268195ea09fc
+
+[setup]
+card p1 battlefield "Alcove" as @a
+card p1 hand "Bear" as @b
+card p1 hand "Bear" as @c
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass
+p1 pass
+
+[expect]
+zone @b exile
+zone @c exile
+face-down @b
+hidden-from @b p1
+hidden-from @b p2
+count p1 hand 0
+
+[actions]
+p2 pass-to p1 upkeep
+p1 pass
+p2 pass
+
+[expect]
+zone @b hand
+zone @c hand
+count p1 hand 3
+count p1 exile 0

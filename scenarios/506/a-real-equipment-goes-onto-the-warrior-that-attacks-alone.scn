@@ -1,0 +1,45 @@
+# A Warrior attacks alone and its controller pays: when they do, the Equipment goes onto that creature, not onto another one, and
+# leaves the creature that wore it (CR 603.12, 701.3a).
+# Real Oracle cards:
+# - Card Q (13a9b9fd-20fa-4734-9d95-3ab41ab9c7a0): an Equipment, +2/+1: pay {1} to attach it to a Samurai or Warrior that attacks alone.
+# - Card H (0c7163e6-f5a1-45a5-88c2-19dd9ef0a587): a 3/3 Warrior.
+scenario a-real-equipment-goes-onto-the-warrior-that-attacks-alone
+cites 506.5
+source cr-rule 506.5
+seats 2
+format duel
+tag trigger equip combat reflexive oracle
+def "Card Q" oracle 13a9b9fd-20fa-4734-9d95-3ab41ab9c7a0
+def "Card H" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+
+[setup]
+card p1 battlefield "Card H" as @h
+card p1 battlefield "Card H" as @worn
+card p1 battlefield "Card Q" attached @worn as @q
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @h p2
+p1 attack done
+p1 op ADD_MANA p1 74496
+p1 pass
+p2 pass
+p1 choose yes
+
+[expect]
+attached @q @worn
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+attached @q @h
+stats @h 5 4
+stats @worn 3 3

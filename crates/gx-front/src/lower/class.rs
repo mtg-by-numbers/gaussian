@@ -9,7 +9,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Refusal, ability, args, kind, push_ability, shape};
+use super::{Refusal, ability, args, kind, presented, push_ability, shape};
 use crate::json::Value;
 use gx_ir::card::Card;
 use gx_ir::cost::{CostPart, ManaCost};
@@ -34,10 +34,8 @@ pub struct ClassLevel {
 
 /// Returns the `Class` node's `args` if `a` (through any `WithPresentation`
 /// wrapper) is an `Ability::Class` node.
-pub(crate) fn unwrap_class(mut a: &Value) -> Option<&Value> {
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
+pub(crate) fn unwrap_class(a: &Value) -> Option<&Value> {
+    let a = presented(a);
     (kind(a) == Some("Class")).then(|| args(a))
 }
 

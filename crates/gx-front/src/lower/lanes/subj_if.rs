@@ -4,26 +4,21 @@
 //! | Event | Lowering |
 //! |---|---|
 //! | the object leaves the battlefield | the test joins the event's filter: what it was as it last existed never changes (CR 603.10a) |
-//! | the same, tested against a number of another object | the same, and the body is under the test again: that number can change (CR 603.4) |
+//! | the same, tested against a number of another object | the same, and it is asked again on resolution ([`against_another`]): that number can change (CR 603.4) |
 //! | a spell cast, tested for having been kicked | the same: how it was cast never changes (CR 702.33d) |
-//! | any other event about one object | the same, and the body is under the test again, for it can change before the ability resolves |
+//!
+//! A test of any other event's object can change before the ability resolves: [`super::evsubj_ref`] asks it twice.
 //!
 //! [`super::m1_z13`] asks [`split`] from its hook and lowers the ability it returns.
 
-use super::super::{args, kind};
+use crate::lower::node;
+use super::super::{any_node, args, kind};
 use super::Hooks;
 use super::m1_z13::map_members;
 use crate::json::Value;
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[];
-
 /// No hook of its own: [`super::m1_z13`] calls [`split`].
 pub const HOOKS: Hooks = Hooks::NONE;
-
-fn node(k: &str, a: Value) -> Value {
-    Value::Obj(vec![("kind".into(), Value::Str(k.into())), ("args".into(), a)])
-}
 
 /// `f` and `g` as one filter.
 fn both(f: &Value, g: &Value) -> Value {
@@ -79,11 +74,7 @@ pub fn against_another(x: &Value) -> Option<&Value> {
 
 /// Whether the test `f` reads a number of another object.
 fn compares(f: &Value) -> bool {
-    match f {
-        Value::Obj(m) => kind(f) == Some("ObjectProperty") || m.iter().any(|(_, x)| compares(x)),
-        Value::Arr(a) => a.iter().any(compares),
-        _ => false,
-    }
+    any_node(f, &|f| kind(f) == Some("ObjectProperty"))
 }
 
 /// Whether filter `o` restricts the event's object to `Source` itself:
@@ -142,6 +133,10 @@ pub fn split(x: &Value, ev: &Value) -> Option<(Value, Value)> {
         return None;
     }
     let f = args(test).get("filter")?;
+    // CR 120.3: the damage dealt to the source is its own number, which it keeps as it leaves.
+    if self_leave && crate::lower::history::own_damage(f) {
+        return None;
+    }
     // How many counters of all kinds an object had is another count: it keeps its refusal.
     if counts_all_kinds(f) || (self_leave && compares(f)) {
         return None;
@@ -154,13 +149,11 @@ pub fn split(x: &Value, ev: &Value) -> Option<(Value, Value)> {
     if !fixed && super::evsubj_ref::subject_filter(test).is_some() {
         return None;
     }
-    let again = !fixed;
     let _ = x.get("body"); // Read here: the copy holds it under another member's name (#3536).
     let members = (x.obj()?.iter())
         .map(|(n, v)| {
             let v = match n.as_str() {
                 "intervening_if" => Value::Null,
-                "body" if again => under(test, v),
                 _ => v.clone(),
             };
             (n.clone(), v)
@@ -171,23 +164,7 @@ pub fn split(x: &Value, ev: &Value) -> Option<(Value, Value)> {
 
 /// Whether the test `f` asks for a number of counters of no named kind.
 fn counts_all_kinds(f: &Value) -> bool {
-    match f {
-        Value::Obj(m) => {
-            (kind(f) == Some("Counters") && args(f).get("kind").is_none_or(Value::is_null))
-                || m.iter().any(|(_, x)| counts_all_kinds(x))
-        }
-        Value::Arr(a) => a.iter().any(counts_all_kinds),
-        _ => false,
-    }
-}
-
-/// The body `b` under the condition `test`.
-fn under(test: &Value, b: &Value) -> Value {
-    let list = |v: Vec<Value>| Value::Obj(vec![("instructions".into(), Value::Arr(v))]);
-    let a = Value::Obj(vec![
-        ("condition".into(), test.clone()),
-        ("then".into(), b.clone()),
-        ("otherwise".into(), list(Vec::new())),
-    ]);
-    list(vec![node("If", a)])
+    any_node(f, &|f| {
+        kind(f) == Some("Counters") && args(f).get("kind").is_none_or(Value::is_null)
+    })
 }

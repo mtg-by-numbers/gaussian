@@ -1,0 +1,33 @@
+# CR 608.2d, 303.4g: a creature (Oracle id 38538aff) dies, reveals an Aura and may put it onto the
+# battlefield, else into the hand. With nothing to enchant there is no yes to give, and it goes to the hand.
+scenario a-real-may-put-of-an-aura-with-nothing-to-enchant-is-not-asked
+cites 303.4g
+source cr-rule 303.4g
+seats 4
+format duel
+engine-only "the death is an op: it stands for any way the creature dies, and its trigger does the rest"
+def "Reshaper" oracle 38538aff-b6f9-4c30-992e-7fd78da3c44a
+def "Skull" oracle 4415b65d-5473-4b19-94f7-e5cf4ce64d5e
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+card p1 battlefield "Reshaper" as @r
+card p1 library "Skull" as @aura
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+zone @aura hand

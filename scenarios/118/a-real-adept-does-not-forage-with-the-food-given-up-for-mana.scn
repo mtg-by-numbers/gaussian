@@ -1,0 +1,38 @@
+# The three generic mana take both artifacts given up for it, two mana each, and one of them is the Food that the forage
+# would give up. With a second Food there the creature can be cast.
+scenario a-real-adept-does-not-forage-with-the-food-given-up-for-mana
+cites 118.3 601.2g
+source cr-rule 118.3
+seats 2
+format duel
+tag cast cost graveyard mana oracle
+def "Stand-in Adept" oracle 791cbb7c-7935-4902-b050-9ea9d030e9fa
+def "Stand-in Scarecrow" oracle 730d02c7-2f8a-47d3-99f0-e4ada7f6255c
+def "Stand-in Works" oracle 68e1f7e0-a9b3-437f-8086-0c0cb85f2880
+def "Stand-in Snack" oracle 10b8d4c7-7553-4d76-b643-d98b80701e13
+
+[setup]
+card p1 battlefield "Stand-in Adept" as @src
+card p1 graveyard "Stand-in Scarecrow" as @crow
+card p1 battlefield "Stand-in Works" as @works
+card p1 battlefield "Stand-in Snack" as @food
+card p1 hand "Stand-in Snack" as @z
+mana p1 {B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @src
+p1 pass
+p2 pass
+
+[expect]
+not-castable-as @crow grave-limited
+
+[actions]
+p1 op MOVE @z battlefield
+
+[expect]
+castable-as @crow grave-limited

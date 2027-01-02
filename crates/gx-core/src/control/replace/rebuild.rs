@@ -11,14 +11,13 @@ use gx_view::repl_index::{self, Bits};
 use super::super::{Ctx, FrameKind, FrameRef, GameStore, StepError, replace_run};
 use super::entry::turns;
 use super::{Frame, Off, RUN_LEN, RUN_SET, carry_on, load, stall, step_error};
-use crate::act::entering::chosen::asks_reveal;
 use crate::replace::{self as repl, MAX_ROWS, Rows};
 
 mod keyed;
 
 pub(crate) use keyed::Waiting;
-use keyed::{Entries, collect_entries};
-pub(super) use keyed::{build_translation, remap_set};
+use keyed::collect_entries;
+pub(super) use keyed::{Entries, build_translation, collect, match_live, remap_set};
 
 /// Words of the per-row bit set of [`Keys`].
 const HELD_WORDS: usize = MAX_ROWS.div_ceil(64);
@@ -76,8 +75,7 @@ fn load_before<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     super::decode::load_rows(&frame, &o, k, rows)?;
     let applied = frame.set(o.applied(), o.sets)?;
     let row = super::decode::asked_row(f, rows, cursor)?;
-    rows.set_applied(row, applied)
-        .map_err(|_| StepError::BadFrame(f.at))?;
+    super::decode::set_asked(f, rows, row, applied)?;
     let mut applied_union = load_runs_before(&frame, &o, rows, row, cx.env.staging.len())?;
     for (u, a) in applied_union.iter_mut().zip(applied.iter()) {
         *u |= *a;
@@ -132,16 +130,13 @@ fn shown_for_land<G: EmitStore>(
     if !is(at, EventKind::Reveal) {
         return false;
     }
-    let asked = at
-        .checked_sub(1)
-        .is_some_and(|i| rows.get(i).is_some_and(asks_reveal));
-    let mv = (0..at - usize::from(asked))
+    let mv = (0..at)
         .rev()
         .find(|&i| !is(i, EventKind::CeAdd))
         .filter(|&m| is(m, EventKind::ZoneMove))
         .and_then(|m| rows.get(m));
     mv.and_then(|mv| entry_of(g, prog, rows, mv))
-        .is_some_and(|e| e.reveal.kind != gx_prog::spell::cond::NONE)
+        .is_some_and(|e| e.price.part.kind == gx_prog::part::REVEAL)
 }
 
 /// What the permanent that `mv` of `rows` makes does as it enters: its own text, or the text of what it
@@ -152,8 +147,19 @@ fn entry_of<G: EmitStore>(
     rows: &[Event],
     mv: &Event,
 ) -> Option<gx_prog::enter::Entry> {
-    match crate::act::entering::copying::staged_copy(rows, mv) {
-        Some(v) => Some(crate::act::entering::copying::copied_entry(prog, v)),
+    use crate::act::entering::copying;
+    let made = |id| {
+        let is = |r: &&Event| r.event_kind() == Some(EventKind::PatchAdd) && r.c() == id;
+        rows.iter().find(is).copied()
+    };
+    match copying::staged_copy(rows, mv) {
+        Some(v) => Some(copying::copied_entry(
+            (prog, g.regions().patches),
+            copying::on_store(v, made),
+        )),
+        None if mv.cause == gx_state::zone::Cause::Create as u8 => {
+            crate::act::entering::own::create_entry((prog, g.regions().patches), rows, mv)
+        }
         None => crate::act::entering::chapter::move_face(g, prog, mv)
             .map(|(card, face)| prog.entry(card, face)),
     }
@@ -176,42 +182,43 @@ fn amplifies<G: EmitStore>(
             .is_some_and(|e| e.amplify != 0)
 }
 
-/// Whether row `at` is a creature sacrificed for the permanent that the next move onto the battlefield
-/// makes (CR 702.82a): the picks stand right before that move, and its mark holds their number
-/// (`replace::entry::devour`). The mark comes after the move, not always right after: what a replacement
-/// adds to the last move, as a token for a creature exiled instead, stands between them.
-fn devours(rows: &[Event], at: usize, bf: u8) -> bool {
-    let sacrifice = |r: &Event| r.cause == gx_state::zone::Cause::Sacrifice as u8;
-    let moves = |r: &&Event| r.event_kind() == Some(EventKind::ZoneMove);
+/// The row of the move onto the battlefield (zone `bf`) of the permanent that the creature sacrificed at row
+/// `at` was devoured for (CR 702.82a): the picks stand before that move, and its mark holds their number
+/// (`replace::entry::devour`). What a replacement adds, as a token for a creature exiled instead, can stand
+/// between the picks and the move, and between the move and its mark (`replace::rider::join`).
+fn devourer(rows: &[Event], at: usize, bf: u8) -> Option<usize> {
     let slot = |r: &Event| gx_state::store::ObjRef::from_u32(r.a).slot;
-    let Some((m, mv)) = next_entry(rows, at, bf).and_then(|m| Some((m, rows.get(m)?))) else {
-        return false;
+    let moves = |r: &Event| r.event_kind() == Some(EventKind::ZoneMove);
+    let pick = |r: &Event| r.cause == gx_state::zone::Cause::Sacrifice as u8;
+    let made = |r: &Event| r.cause == gx_state::zone::Cause::Create as u8;
+    let taken = |r: &&Event| {
+        crate::act::entering::chosen::link_of(r) == Some(crate::chosen::DEVOUR_LINK)
+            && !crate::act::entering::chosen::pending(r)
     };
-    let before = rows.get(at..m).unwrap_or(&[]);
-    let picks = before.iter().filter(moves).count();
-    rows.get(at).is_some_and(|r| moves(&r))
-        && before.iter().filter(moves).all(sacrifice)
-        && rows
-            .get(m + 1..)
-            .unwrap_or(&[])
+    if !rows.get(at).is_some_and(|r| moves(r) && pick(r)) {
+        return None;
+    }
+    let mut picks = 0;
+    for (i, r) in rows.iter().enumerate().skip(at).filter(|(_, r)| moves(r)) {
+        if pick(r) {
+            picks += 1;
+            continue;
+        }
+        if gx_state::zone::unpack_dest(r.c()).0 != bf {
+            return None;
+        }
+        let mark = rows
             .iter()
-            .find(|r| {
-                crate::act::entering::chosen::link_of(r) == Some(crate::chosen::DEVOUR_LINK)
-                    && slot(r) == slot(mv)
-            })
-            .is_some_and(|r| {
-                !crate::act::entering::chosen::pending(r) && picks <= (r.b >> 16) as usize
-            })
-}
-
-/// The first move onto the battlefield (zone `bf`) at or after row `at`.
-fn next_entry(rows: &[Event], at: usize, bf: u8) -> Option<usize> {
-    (at..rows.len()).find(|&i| {
-        rows.get(i).is_some_and(|r| {
-            r.event_kind() == Some(EventKind::ZoneMove)
-                && gx_state::zone::unpack_dest(r.c()).0 == bf
-        })
-    })
+            .skip(i + 1)
+            .filter(taken)
+            .find(|m| slot(m) == slot(r));
+        match mark {
+            Some(m) => return (picks <= m.b >> 16).then_some(i),
+            None if made(r) => {}
+            None => return None,
+        }
+    }
+    None
 }
 
 /// The first move at or after row `at`.
@@ -235,7 +242,8 @@ pub(in crate::control) fn entry_replace_frame<
     f: FrameRef,
 ) -> Option<FrameRef> {
     if f.kind == FrameKind::Replace {
-        return Some(f);
+        // The sets of a draw that waits for its routine are read by its own names ([`super::ran`]).
+        return Some(f).filter(|f| !matches!(f.pc, super::RUN | super::RAN));
     }
     if f.kind == FrameKind::Choose && super::choose::is_entry_choice(cx, f) {
         let below = cx.frame(f.below).filter(|g| {
@@ -308,7 +316,7 @@ fn before_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut shown = [0u64; HELD_WORDS];
     let mut amplified = [0u64; HELD_WORDS];
     let mut devoured = [0u64; HELD_WORDS];
-    let bf = gx_state::zone::battlefield(cx.seats());
+    let bf = gx_state::zone::battlefield(super::entry::zone_seats(cx));
     for i in 0..rows.n {
         if shown_for_land(cx.g, cx.env.derive.prog, rows.rows(), i)
             && let Some(w) = shown.get_mut(i / 64)
@@ -320,7 +328,7 @@ fn before_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         {
             *w |= 1 << (i % 64);
         }
-        if devours(rows.rows(), i, bf)
+        if devourer(rows.rows(), i, bf).is_some()
             && let Some(w) = devoured.get_mut(i / 64)
         {
             *w |= 1 << (i % 64);
@@ -436,7 +444,10 @@ fn gone<G: EmitStore>(g: &mut G, rows: &Rows<'_>, at: usize, live: u8) -> bool {
                 )
         }
         repl::Affected::Created(s) => left(s),
-        repl::Affected::Nothing => names_left(g, rows.rows(), at),
+        repl::Affected::Nothing => {
+            names_left(g, rows.rows(), at)
+                || crate::act::joins::idle(g.regions().n, rows.rows(), at)
+        }
     }
 }
 
@@ -507,7 +518,7 @@ fn goes_with_creature<G: EmitStore>(
     if bit(&keys.devoured, o) && !gx_state::mutant::on("devour-sacrifices-for-a-creature-that-left")
     {
         let bf = gx_state::zone::battlefield(g.regions().n);
-        return next_entry(rows.rows(), i, bf).is_some_and(|m| gone(g, rows, m, live));
+        return devourer(rows.rows(), i, bf).is_some_and(|m| gone(g, rows, m, live));
     }
     false
 }
@@ -550,7 +561,7 @@ fn not_devoured<G: EmitStore>(
 ) {
     let bf = gx_state::zone::battlefield(g.regions().n);
     let Some((at, mv)) = bit(&keys.devoured, o)
-        .then(|| next_entry(rows.rows(), i, bf))
+        .then(|| devourer(rows.rows(), i, bf))
         .flatten()
         .and_then(|m| Some((m, *rows.rows().get(m)?)))
     else {
@@ -622,11 +633,8 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut entering = keys.entering;
     while let Some(ev) = rows.ev.get(i).filter(|_| i < rows.n).copied() {
         let mut lost = keys.held(o) && !crate::act::entering::resolves(cx.g, rows.rows(), i);
-        // A land's question and its reveal go together, and both with the land.
+        // What was shown as a permanent enters goes with the permanent.
         lost |= keys.shown(o) && land_gone.is_some();
-        lost |= rows.rows().get(i).is_some_and(asks_reveal)
-            && keys.shown(o + 1)
-            && names_left(cx.g, rows.rows(), i + 1);
         lost |= paid_to_enter(land_gone, &ev);
         lost |= goes_with_creature(cx.g, rows, (i, o), keys, live);
         lost |= copies_nothing(cx.g, rows, (i, land_gone.is_some()), live);
@@ -708,10 +716,10 @@ fn rebuilt_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     rows: &mut Rows<'_>,
     batch: u16,
 ) -> Result<crate::act::Acted, StepError> {
-    let pending = rows
-        .rows()
-        .iter()
-        .any(crate::act::entering::chosen::pending);
+    let n = super::entry::zone_seats(cx);
+    let pending = rows.rows().iter().any(|ev| {
+        crate::act::entering::chosen::pending(ev) || gx_state::event::emit::pile::order_waits(ev, n)
+    });
     super::under_mark(cx, |cx| {
         cx.pop().map_err(crate::act::ActError::Frame)?;
         if pending {

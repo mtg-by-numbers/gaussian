@@ -1,0 +1,80 @@
+# CR 603.4 (ruling 2025-11-17): a real {1}{G} 2/1 Druid (Oracle id
+# 28564d10-bfc5-4beb-b0e2-b9aa5c03f740) has an intervening-if entry trigger
+# requiring three or more creatures to return target permanent card from p1's
+# graveyard to hand. Copy 1 enters as the third creature and triggers, but p2
+# kills a creature in response so the intervening-if fails on resolution; copy
+# 2 re-reaches three creatures and returns the permanent card (not an instant).
+# Four seats.
+scenario real-std-etb-three-creatures-intervening-if-recheck-28564d10-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger intervening-if graveyard
+def "Stand-in Weaver" oracle 28564d10-bfc5-4beb-b0e2-b9aa5c03f740
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 hand "Stand-in Weaver" as @w1
+card p1 hand "Stand-in Weaver" as @w2
+card p1 battlefield "Stand-in Bear" as @a1
+card p1 battlefield "Stand-in Bear" as @a2
+card p1 graveyard "Stand-in Wood" as @gy_perm
+card p1 graveyard "Stand-in Bolt" as @gy_inst
+card p2 hand "Stand-in Doom" as @kill
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{G}{G}
+mana p2 {1}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @gy_perm
+not-offered choose @gy_inst
+
+[actions]
+p1 choose @gy_perm
+p1 pass
+p2 cast @kill target @a1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a1 graveyard
+zone @gy_perm graveyard
+
+[actions]
+p1 cast @w2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @gy_perm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @gy_perm hand
+zone @gy_inst graveyard

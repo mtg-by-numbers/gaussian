@@ -1,0 +1,63 @@
+# Four seats. p1 activates the exhaust ability of a real creature (Oracle id
+# b4d19e3a-c2f8-4503-bcfa-1b46bde972e5). A real Vehicle (49d149d6-de94-48cf-974b-6bb4a37ce77c) makes a
+# Thopter, and the same creature card in p1's graveyard comes back to the battlefield, before the ability
+# itself resolves (CR 603.2, 702.177a). p2's Vehicle hears nothing, and the creature on the battlefield does
+# not either (CR 113.6b).
+scenario a-real-exhaust-ability-activated-triggers-on-the-battlefield-and-in-the-graveyard
+cites 603.2 702.177a 113.6b
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger activated oracle multiplayer
+def "Card A" oracle b4d19e3a-c2f8-4503-bcfa-1b46bde972e5
+def "Card B" oracle 49d149d6-de94-48cf-974b-6bb4a37ce77c
+
+[setup]
+card p1 battlefield "Card A" as @g
+card p1 graveyard "Card A" as @y
+card p1 battlefield "Card B" as @v
+card p2 battlefield "Card B" as @theirs
+mana p1 {2}{G}{G}
+card p1 library "Filler Card" as @l11
+card p1 library "Filler Card" as @l12
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @g
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1
+zone @y battlefield
+count p1 battlefield 4
+count p2 battlefield 1
+counter @g +1/+1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @g +1/+1 2
+counter @y +1/+1 0
+offered activate @v
+decision p1 priority main1

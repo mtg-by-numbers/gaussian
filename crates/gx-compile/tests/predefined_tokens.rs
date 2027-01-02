@@ -35,7 +35,7 @@ const WANT: &[Want] = &[
     ("Shard Token", "Enchantment", "[]", &[("2 S", false, &["Scry(You, Fixed(1))", "Draw"])]), // e
     ("Clue Token", "Artifact", "[]", &[("2 S", false, &["Draw(One(You), Fixed(1))"])]), // f
     ("Blood Token", "Artifact", "[]", &[("1 T D S", false, &["Draw(One(You), Fixed(1))"])]), // g
-    ("Powerstone Token", "Artifact", "[]", &[("T", false, &["mana: [(C, 1)]", "spell: Artifact", "prohibition: true"])]), // h
+    ("Powerstone Token", "Artifact", "[]", &[("T", false, &["mana: [(C, 1)]", "spells: Some(Not(Type(Artifact)))", "not: true"])]), // h
     ("Cursed", "Enchantment", "[]", &[("-", false, &[ROLE]), ("-", false, &["SetBasePt(1, 1)"])]), // j
     ("Monster", "Enchantment", "[]", &[("-", false, &[ROLE]), ("-", false, &["Fixed(1)", "GrantKeyword(Trample)"])]), // k
     ("Royal", "Enchantment", "[]", &[("-", false, &[ROLE]), ("-", false, &["Fixed(1)", "GrantKeyword(Ward("])]), // m
@@ -44,18 +44,16 @@ const WANT: &[Want] = &[
     ("Wicked", "Enchantment", "[]", &[("-", false, &[ROLE]), ("-", false, &["Pump { power: Fixed(1)"]), ("-", false, &["Triggered", "from: Some(Battlefield), to: Graveyard", "LoseLife(Opponents(You), Fixed(1))"])]), // q
     ("Young Hero", "Enchantment", "[]", &[("-", false, &[ROLE]), ("-", false, &["GrantAbility(Triggered { event: Attacks", "Compare(Toughness, Le, Fixed(3))", "AddCounters", "PlusOne"])]), // r
     ("Map Token", "Artifact", "[]", &[("1 T S", true, &["Explore(Target(0))", "Controller(You)"])]), // s
-    ("Junk Token", "Artifact", "[]", &[("T S", true, &["ExilePlayable", "n: Fixed(1)", "until: ThisTurn"])]), // t
+    ("Junk Token", "Artifact", "[]", &[("T S", true, &["ExilePlayable", "n: Fixed(1)", "until: EndOfTurn"])]), // t
     ("Lander Token", "Artifact", "[]", &[("2 T S", false, &["Search", "Basic", "tapped: true", "Shuffle"])]), // u
     ("Mutagen Token", "Artifact", "[]", &[("1 T S", true, &["AddCounters", "PlusOne", "Fixed(1)"])]), // v
-    ("Vibranium Token", "Artifact", "[]", &[("-", false, &["Indestructible"]), ("T", false, &["mana: [(C, 1)]", "spell: Artifact", "prohibition: true"])]), // w
+    ("Vibranium Token", "Artifact", "[]", &[("-", false, &["Indestructible"]), ("T", false, &["mana: [(C, 1)]", "spells: Some(Not(Type(Artifact)))", "not: true"])]), // w
     ("Heartwood Token", "Artifact", "[R, G]", &[("T", false, &["AddManaChoice { colours: [R, G], amount: 1"])]), // x
 ];
 
 fn made(e: &Effect) -> Option<&CreateTokens> {
     match e {
-        Effect::CreateTokens(k)
-        | Effect::CreateTokensTapped(k)
-        | Effect::CreateTokensSized(k, ..) => Some(k),
+        Effect::CreateTokens(k) | Effect::CreateTokensSized(k, ..) => Some(k),
         Effect::TokensEnter(x) => made(&x.make),
         _ => None,
     }

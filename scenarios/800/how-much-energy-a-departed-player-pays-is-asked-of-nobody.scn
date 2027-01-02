@@ -1,0 +1,35 @@
+# Four seats. p1's instant lets its controller pay any amount of energy and deals that much damage to p3's creature. p1 leaves at that
+# question. How much to pay is no choice that passes on (CR 800.4f): nothing is paid and the creature lives.
+scenario how-much-energy-a-departed-player-pays-is-asked-of-nobody
+cites 800.4f
+source cr-rule 800.4f
+seats 4
+format commander
+tag oracle multiplayer leave choice
+def "Stand-in Spark" oracle ef0f06f1-3991-4897-bf62-d4cab7ec79a0
+def "Green One" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Spark" as @x
+mana p1 {R}
+card p3 battlefield "Green One" as @g
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x target @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 concede
+
+[expect]
+lost p1
+decision p2 priority main1
+zone @g battlefield
+stack 0

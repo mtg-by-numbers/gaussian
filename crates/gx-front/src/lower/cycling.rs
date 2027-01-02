@@ -13,9 +13,7 @@
 //! | `Ability::Scoped` of the stack wrapping a `Triggered` ability on its own source's cast ("when you cast this spell") | that `Ability::Triggered`, listed while the spell is on the stack | 113.6k |
 //!
 //! The wrapped ability lowers through `super::ability::ability` as any
-//! activated one; its cost must discard the source itself (the usual
-//! cycling shape, and what keeps a battlefield permanent that carries the
-//! same ability from ever paying it, CR 113.6b). Refused by name:
+//! activated one. Refused by name:
 //!
 //! | Refusal | Stops |
 //! |---|---|
@@ -27,7 +25,6 @@
 //! | `shape:scoped mana` | a mana ability (CR 605.1a) |
 //! | `shape:scoped tap` | a `{T}` cost (a card in a hand has no tapped state) |
 //! | `shape:scoped cycling search` | a typecycling origin whose search filter no choice of the ability's search body carries |
-//! | `shape:scoped without discarding itself` | a hand ability whose cost neither discards, exiles nor reveals the source |
 //! | `ActivationOrigin::<kind>` | an origin other than ordinary or cycling |
 //!
 //! Typecycling's search body lowers through `super::library` once it takes
@@ -35,30 +32,13 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Refusal, args, kind, null, shape};
+use super::{Refusal, args, field, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::cost::CostPart;
-use gx_ir::effect::{Destination, Effect};
+use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjRef};
 use gx_ir::scoped::{ScopeZone, Scoped};
-
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "Ability::Scoped",
-    "ActivationOrigin::Cycling",
-    "DiscardKind::Cycling",
-    // "This spell can't be countered": the `Prohibit` of the stack scope
-    // (CR 101.2), whose action is the schema's `ObjectAction::Counter`.
-    "ObjectAction::Counter",
-];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cycling/8";
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// The ability a `Scoped` ability's arguments `x` lower to (`super::ability::ability`'s `Scoped` arm): always an answer, so each refusal names its shape.
 pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
@@ -159,7 +139,10 @@ fn own_cast(x: &Value) -> Option<Result<Ability, Refusal>> {
     if kind(inner) != Some("Triggered") {
         return None;
     }
-    let spell = field(args(inner), "event").get("Spell")?;
+    // "While you control a creature" is a condition on the event (CR 603.2), read with it.
+    let event = field(args(inner), "event");
+    let event = event.get("Filtered").map_or(event, |f| field(f, "event"));
+    let spell = event.get("Spell")?;
     // "This spell", alone or with where it was cast from ("from anywhere other than exile").
     let spells = field(spell, "spells");
     let own = match kind(spells) {
@@ -173,17 +156,50 @@ fn own_cast(x: &Value) -> Option<Result<Ability, Refusal>> {
     if src.str() != Some("Source") && kind(src) != Some("Source") {
         return None;
     }
-    Some(super::ability::ability(inner))
+    Some(super::ability::ability(inner).map(asked_again))
+}
+
+/// The toggle `cast-while-asked-again` (a wrong compile, CR 603.2): the condition of the cast is an
+/// intervening "if", tested on resolution too.
+fn asked_again(mut a: Ability) -> Ability {
+    if crate::toggle::on("cast-while-asked-again")
+        && let Ability::Triggered { body, .. } = &mut a
+        && let Some(Effect::Intervening(c)) = body.effects.first_mut()
+        && let gx_ir::flow::Cond::OnEvent(k) = c
+    {
+        *c = (**k).clone();
+    }
+    a
+}
+
+/// A spell that taxes the spells that target it (CR 113.6b, 601.2f): a `Scoped` static of the stack whose one
+/// change is a higher cost of spells that target its source. `None` for any other static, whose refusal is
+/// [`cant_be_countered`]'s.
+fn taxes_its_targeting(x: &Value) -> Option<Result<Ability, Refusal>> {
+    let inner = field(x, "ability");
+    if !null(x.get("condition")) || kind(inner) != Some("Static") {
+        return None;
+    }
+    let this = Filter::SameObject(ObjRef::Source);
+    let a = super::ability::ability(inner).ok()?;
+    let own = matches!(&a, Ability::CostMod(m) if m.increase
+        && m.cond.is_none()
+        && matches!(&m.spells, Filter::HasTargetMatching(t) if **t == this));
+    own.then(|| {
+        Ok(Ability::Scoped(Box::new(Scoped {
+            zone: ScopeZone::Stack,
+            cycling: false,
+            reinforce: false,
+            ability: a,
+        })))
+    })
 }
 
 /// "This spell can't be countered" (CR 101.2): a `Scoped` static of the stack
-/// that prohibits a counter of its own source spell. Any other static or
-/// scope shape refuses `shape:cant be countered`.
+/// that prohibits a counter of its own source spell, always or while a condition holds (CR 611.3a). Any
+/// other static or scope shape refuses `shape:cant be countered`.
 fn cant_be_countered(x: &Value) -> Result<Ability, Refusal> {
     let refuse = || shape("cant be countered");
-    if !null(x.get("condition")) {
-        return Err(refuse());
-    }
     let inner = field(x, "ability");
     if kind(inner) != Some("Static") {
         return Err(refuse());
@@ -193,7 +209,15 @@ fn cant_be_countered(x: &Value) -> Result<Ability, Refusal> {
         return Err(refuse());
     }
     match field(a, "changes").arr().unwrap_or(&[]) {
-        [one] if prohibits_counter(one) => Ok(Ability::CantBeCountered),
+        [one] if prohibits_counter(one) => Ok(match x.get("condition") {
+            // Scoped wrong lowering (CR 611.3a): it never can be.
+            Some(c)
+                if !null(Some(c)) && !crate::toggle::on("uncounterable-whatever-the-condition") =>
+            {
+                Ability::CantBeCountered(Some(Box::new(super::flow::condition(c)?)))
+            }
+            _ => Ability::CantBeCountered(None),
+        }),
         _ => Err(refuse()),
     }
 }
@@ -224,20 +248,6 @@ fn ordinary(a: &Value) -> Value {
             })
             .collect(),
     )
-}
-
-/// Whether the cost discards the source itself, the one card (CR 702.29a).
-fn discards_itself(parts: &[CostPart]) -> bool {
-    parts.iter().any(|p| {
-        matches!(
-            p,
-            CostPart::Discard {
-                count: 1,
-                filter: Filter::SameObject(ObjRef::Source),
-                random: false,
-            }
-        )
-    })
 }
 
 /// CR 702.178a-b, 113.6b: lowers a graveyard-scoped "Max speed — ..." ability.
@@ -283,6 +293,26 @@ fn static_scope(x: &Value, zone: ScopeZone, inner: &Value) -> Option<Result<Abil
     }
 }
 
+/// CR 113.6b, 614.1c: a replacement of the graveyard scope that grants something to
+/// entering objects is the card's entry grant.
+fn yard_entry(zone: ScopeZone, inner: &Value) -> Option<Result<Ability, Refusal>> {
+    if zone != ScopeZone::Graveyard || kind(inner) != Some("Replacement") {
+        return None;
+    }
+    let Some(Ok(Ability::Enter(e))) = super::enter::ability(args(inner)) else {
+        return None;
+    };
+    if e.grants.is_empty() {
+        return None;
+    }
+    Some(Ok(Ability::Scoped(Box::new(Scoped {
+        zone,
+        cycling: false,
+        reinforce: false,
+        ability: Ability::Enter(e),
+    }))))
+}
+
 fn both_zones_cost(zone: ScopeZone, inner: &Value) -> Result<Ability, Refusal> {
     match super::ability::ability(inner)? {
         a @ Ability::CostMod(_) => Ok(Ability::Scoped(Box::new(Scoped {
@@ -299,7 +329,9 @@ fn scoped(x: &Value) -> Result<Ability, Refusal> {
     // "This spell can't be countered" is a static of the card on the stack
     // (CR 101.2, 113.6e): a face fact, not a scoped activated ability.
     if stack_scope(x) {
-        return own_cast(x).unwrap_or_else(|| cant_be_countered(x));
+        return own_cast(x)
+            .or_else(|| taxes_its_targeting(x))
+            .unwrap_or_else(|| cant_be_countered(x));
     }
     // CR 702.29c: "when you cycle this card" works wherever the cycled card
     // is put, which the release writes as a scope of every zone.
@@ -336,6 +368,11 @@ fn scoped(x: &Value) -> Result<Ability, Refusal> {
     // CR 702.178a-b, 113.6b: a graveyard-scoped "Max speed — ..." ability.
     if zone == ScopeZone::Graveyard && super::statics::is_max_speed_conditional(inner) {
         return yard_max_speed(inner);
+    }
+    // CR 113.6b, 614.1c: a replacement that works from its owner's graveyard
+    // and changes how other objects enter is an entry grant of the card.
+    if let Some(r) = yard_entry(zone, inner) {
+        return r;
     }
     if kind(inner) != Some("Activated") {
         let yard = if zone == ScopeZone::Graveyard {
@@ -381,8 +418,16 @@ fn scoped(x: &Value) -> Result<Ability, Refusal> {
 }
 
 /// The scope `zone` around the lowered activated ability `lowered`: never a
-/// mana ability or a `{T}` cost, and a hand ability moves its own card.
+/// mana ability or a `{T}` cost. The cost need not move the card (CR 113.6b: the ability says where it
+/// works); one that stays in the hand is revealed while the ability is on the stack (CR 602.2a,
+/// `gx-core::control::activate::hand::reveal_source`).
 fn wrap(zone: ScopeZone, cycling: bool, lowered: Ability) -> Result<Ability, Refusal> {
+    // CR 602.2: off the battlefield no opponent is offered the card's abilities.
+    if let Ability::Activated { ref limits, .. } = lowered
+        && limits.cond == Some(gx_ir::ability::ActCond::ByAnOpponent)
+    {
+        return Err(shape("scoped opponents only"));
+    }
     let Ability::Activated { cost, body, .. } = &lowered else {
         return Err(shape("scoped ability"));
     };
@@ -391,11 +436,6 @@ fn wrap(zone: ScopeZone, cycling: bool, lowered: Ability) -> Result<Ability, Ref
     }
     if cost.parts.contains(&CostPart::Tap) {
         return Err(shape("scoped tap"));
-    }
-    // A graveyard ability's cost need not move the card (CR 113.6b: it says
-    // where it works, and a battlefield permanent is never in a graveyard).
-    if zone == ScopeZone::Hand && !moves_itself(&cost.parts) {
-        return Err(shape("scoped without discarding itself"));
     }
     Ok(Ability::Scoped(Box::new(Scoped {
         zone,
@@ -491,24 +531,6 @@ fn cycling_search_matches_body(origin: &Value, inner: &Value) -> Result<(), Refu
     }
     crate::fields::read(want);
     Ok(())
-}
-
-/// Whether a hand ability's cost discards its source, exiles it (CR 602.2b) or, as forecast does,
-/// reveals it (CR 702.57b).
-fn moves_itself(parts: &[CostPart]) -> bool {
-    use gx_ir::filter::ObjSet;
-    discards_itself(parts)
-        || parts.iter().any(|p| {
-            matches!(
-                p,
-                CostPart::Behold(Filter::SameObject(ObjRef::Source))
-                    | CostPart::Move {
-                        set: ObjSet::One(ObjRef::Source),
-                        count: 1,
-                        to: Destination::Exile,
-                    }
-            )
-        })
 }
 
 /// The toggle `typecycling-draws` (a wrong compile, CR 702.29e): a cycling

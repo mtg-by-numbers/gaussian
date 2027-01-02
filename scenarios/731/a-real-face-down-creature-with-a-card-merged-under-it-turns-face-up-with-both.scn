@@ -1,0 +1,49 @@
+# 195f4bda-a5b9-4ac7-aa32-9ae5e5b0d374 is cast face down, and a card is merged under it: the permanent stays a face-down 2/2 with
+# no abilities (CR 731.2e). Turned face up, it is the top card with the abilities of the card under it too (731.2f, 702.140e).
+scenario a-real-face-down-creature-with-a-card-merged-under-it-turns-face-up-with-both
+cites 731.2e 731.2f
+source cr-rule 731.2e
+seats 4
+format commander
+tag faces oracle
+def "Hidden Shooter" oracle 195f4bda-a5b9-4ac7-aa32-9ae5e5b0d374
+def "Web Strider" oracle b2b76070-f103-4f83-ad21-119e6352f2cd
+
+[setup]
+card p1 hand "Hidden Shooter" as @b
+card p1 hand "Web Strider" as @a
+mana p1 {W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{G}{G}{G}{G}{20}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b as face-down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @a face 1 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+face-down @b
+stats @b 2 2
+not-keyword @b reach
+not-keyword @b flying
+
+[actions]
+p1 play @b up
+
+[expect]
+face-up @b
+stats @b 2 2
+has-keyword @b flying
+has-keyword @b reach

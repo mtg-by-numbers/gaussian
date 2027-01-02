@@ -9,9 +9,9 @@ pub(super) fn left(ev: &gx_ir::ability::TriggerEvent) -> Option<Zone> {
     use gx_ir::ability::TriggerEvent as T;
     match *ev {
         T::ZoneChange {
-            from: Some(Zone::Library),
+            from: Some(z @ (Zone::Library | Zone::Stack)),
             ..
-        } => Some(Zone::Library),
+        } => Some(z),
         T::ZoneChange {
             from,
             to: Zone::Battlefield,
@@ -19,6 +19,38 @@ pub(super) fn left(ev: &gx_ir::ability::TriggerEvent) -> Option<Zone> {
         } => from,
         _ => None,
     }
+}
+
+/// Whether `f` names the zone an object entered from ([`Filter::EnteredFrom`]) anywhere in its
+/// alternatives.
+fn names_entered_from(f: &Filter) -> bool {
+    match f {
+        Filter::EnteredFrom(_) => true,
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(names_entered_from),
+        _ => false,
+    }
+}
+
+/// Whether `ev` is an entry from any zone whose objects filter asks the zone it entered from
+/// (CR 603.6a), which the engine reads from the move too.
+pub(super) fn entered_froms(ev: &gx_ir::ability::TriggerEvent) -> bool {
+    use gx_ir::ability::TriggerEvent as T;
+    matches!(
+        ev,
+        T::ZoneChange {
+            from: None,
+            to: Zone::Battlefield,
+            objects,
+        } if names_entered_from(objects)
+    )
+}
+
+/// Whether `ev` is an entry from anywhere but a zone its filter names (CR 603.6a), which the engine reads
+/// from the move too.
+pub(super) fn excepts(ev: &gx_ir::ability::TriggerEvent) -> bool {
+    use gx_ir::ability::TriggerEvent as T;
+    let zone = |f: &Filter| matches!(f, Filter::Not(x) if matches!(**x, Filter::Zone(_)));
+    matches!(ev, T::ZoneChange { from: None, to: Zone::Battlefield, objects: Filter::AllOf(v) } if v.iter().any(zone))
 }
 
 /// The subject filter `rest` with the zone the object of `ev` left ([`left`]), which the engine reads from
@@ -31,18 +63,31 @@ pub(super) fn from_zone(ev: &gx_ir::ability::TriggerEvent, rest: Filter) -> Filt
     }
 }
 
-/// The event of a move into exile out of `from`, or out of the zones `objects` names (CR 406.1, 603.10a).
-pub(super) fn exiled(from: Option<Zone>, objects: &Filter) -> Result<On, super::Refusal> {
+/// The event of a move into exile, a hand, or a library out of `from`, or out of the zones `objects`
+/// names (CR 406.1, 603.6c, 603.10a). A move into exile may leave any zone other than exile; a move into
+/// a hand compiles here when it leaves a graveyard (battlefield-to-hand is [`On::LeaveToHand`]); a move
+/// into a library compiles here when it is from anywhere (`ALL`).
+pub(super) fn into_zone(
+    from: Option<Zone>,
+    to: Zone,
+    objects: &Filter,
+) -> Result<On, super::Refusal> {
     use gx_prog::static_cond::zone_bit;
     let zones = match from {
         Some(z) => bit(z),
         None => named(objects).unwrap_or(zone_bit::ALL),
     };
-    // A card in exile that is exiled is not put there (CR 406.1).
-    if zones != zone_bit::ALL && zones & zone_bit::EXILE != 0 {
-        return Err("engine:zone change trigger".into());
+    match to {
+        // A card in exile that is exiled is not put there (CR 406.1).
+        Zone::Exile if zones == zone_bit::ALL || zones & zone_bit::EXILE == 0 => {
+            Ok(On::ToExile(zones))
+        }
+        // CR 603.10a: a card put into a hand from a graveyard looks back to the graveyard.
+        Zone::Hand if zones == zone_bit::GRAVEYARD => Ok(On::ToHand(zones)),
+        // CR 603.6c: a card put into a library from anywhere.
+        Zone::Library if zones == zone_bit::ALL => Ok(On::ToLibrary(zones)),
+        _ => Err("engine:zone change trigger".into()),
     }
-    Ok(On::ToExile(zones))
 }
 
 /// The zones `f` holds an object to, or `None` for any.
@@ -78,9 +123,9 @@ pub(super) fn asks_attacking(f: &gx_prog::filter::Filter) -> bool {
         .any(|c| c.mask & ATTACKING != 0)
 }
 
-/// Refuses "when this enters, if it's attacking" (CR 508.4, 603.4): a creature put onto the battlefield
-/// attacking joins the attack one event after it entered, so the trigger, which asks as it enters, would
-/// find it not attacking.
+/// Refuses "when this enters, if it's attacking" outside an entry from a hand (CR 508.4, 603.4):
+/// entries from a hand (ninjutsu, put-attacking) join combat in the entry batch (`gx-core::act::joins`)
+/// before `On::Enter` triggers are matched; other zones stay refused.
 pub(super) fn entered(
     (ev, this): (&gx_ir::ability::TriggerEvent, u8),
     cond: gx_prog::spell::Cond,
@@ -90,9 +135,10 @@ pub(super) fn entered(
     let enters = matches!(
         ev,
         T::ZoneChange {
+            from,
             to: Zone::Battlefield,
             ..
-        }
+        } if *from != Some(Zone::Hand)
     );
     let own = enters && this & RELATION_MASK == SOURCE;
     let asks = cond.kind == gx_prog::spell::cond::SOURCE && asks_attacking(&cond.filter);

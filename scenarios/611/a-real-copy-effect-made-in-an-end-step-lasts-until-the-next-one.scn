@@ -1,0 +1,93 @@
+# p1's creature (Oracle id f153e369-1d5b-4d8b-a2f6-d93b849cabb5) exiles p1's 4/4 flier in p2's end
+# step, and p1's two Shards become copies of it. The next end step is p3's: the copies go through p2's
+# cleanup and p3's main phase, and the card comes back in p3's end step (CR 611.2a).
+scenario a-real-copy-effect-made-in-an-end-step-lasts-until-the-next-one
+cites 611.2a
+source cr-rule 611.2a
+seats 4
+format commander
+tag effect copy token turn multiplayer oracle
+def "Stand-in Weaver" oracle f153e369-1d5b-4d8b-a2f6-d93b849cabb5
+def "Plain Drake" oracle 7422f43d-0c1e-42cb-864d-1c63f2ec533a
+
+[setup]
+card p1 hand "Stand-in Weaver" as @src
+mana p1 {2}{W}{U}
+await @s1 "0/0"
+await @s2 "0/0"
+card p1 battlefield "Plain Drake" as @drake tapped
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 op TAP @src
+p1 op TAP @drake
+p1 pass-to p2 main1
+p2 op UNTAP @src
+p2 pass-to p2 end
+p2 pass
+p3 pass
+p4 pass
+p1 op ADD_MANA p1 73728
+p1 op ADD_MANA p1 73728
+p1 activate @src target @drake
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @drake exile
+stats @s1 4 4
+has-keyword @s1 flying
+
+[actions]
+p2 pass-to p3 main1
+
+[expect]
+zone @drake exile
+stats @s1 4 4
+stats @s2 4 4
+has-keyword @s2 flying
+
+[actions]
+p3 pass-to p3 end
+
+[expect]
+zone @drake exile
+subtype @s1 Shard
+subtype @s2 Shard
+has-type @s1 enchantment
+not-type @s1 creature
+not-type @s2 creature
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @drake battlefield
+subtype @s1 Shard
+subtype @s2 Shard
+has-type @s1 enchantment
+not-type @s1 creature
+not-type @s2 creature

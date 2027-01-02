@@ -272,8 +272,6 @@ pub(super) fn row(
             CheckKind::BlockRequire | CheckKind::BeBlockedRequire | CheckKind::LureRequire => {
                 mutation == Mutation::Cr2Combat(M::BlockReqDropped)
             }
-            CheckKind::AttackCost => mutation == Mutation::Cr2Combat(M::AttackCostDropped),
-            CheckKind::BlockCost => mutation == Mutation::Cr2Combat(M::BlockCostDropped),
             // `BlockedByIgnored`: the check never reaches the declaration.
             CheckKind::CantBeBlockedBy => mutation == Mutation::Cr2Combat(M::BlockedByIgnored),
             // `MaxBlockersIgnored`: the limit never reaches the declaration.
@@ -281,17 +279,26 @@ pub(super) fn row(
                 mutation
                     == Mutation::M1L22(crate::run::engine::mutant::m1_l22::M::MaxBlockersIgnored)
             }
-            CheckKind::AttackHostController
+            CheckKind::AttackCost
+            | CheckKind::BlockCost
+            | CheckKind::AttackHostController
             | CheckKind::CantAttackYou
             | CheckKind::CantAttackUnless
+            | CheckKind::AttackNearest
+            | CheckKind::AttackDespite
+            | CheckKind::OnlyTheseAttack
+            | CheckKind::MaxAttackersOnPermanent
             | CheckKind::GoadedBySource
             | CheckKind::BlockExtra
             | CheckKind::MinBlockers
             | CheckKind::MayExert
             | CheckKind::MayEnlist
             | CheckKind::NoCombatDamage
-            | CheckKind::AssignAsUnblocked => false,
-            CheckKind::None => true,
+            | CheckKind::AssignAsUnblocked
+            | CheckKind::Company
+            | CheckKind::Despite => false,
+            // An effect alone says it: no combat check of a card.
+            CheckKind::None | CheckKind::CantBeTargeted => true,
         };
         if drop {
             continue;
@@ -316,6 +323,7 @@ pub(super) fn row(
                 Some(b) => words::words_filter(b, zone_bit::BATTLEFIELD, ids, mutation)?,
                 None => ProgFilter::ANY,
             },
+            ..CombatCheck::NONE
         });
     }
     Ok(())

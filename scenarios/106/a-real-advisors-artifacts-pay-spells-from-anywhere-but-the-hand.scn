@@ -1,0 +1,50 @@
+# A real legendary creature de58fa4b-eeeb-4dc8-aab9-6521b15678cc lets its player cast artifact
+# spells from the top of the library, and gives each artifact of that player an ability that adds
+# {U}, spent only on a spell from anywhere but the hand. Two of them pay a {2} artifact creature
+# on top of the library, not the same card from the hand nor the {2} ability of a creature (CR
+# 106.6, 601.3).
+scenario a-real-advisors-artifacts-pay-spells-from-anywhere-but-the-hand
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Advisor" oracle de58fa4b-eeeb-4dc8-aab9-6521b15678cc
+def "Stand-in Sable" oracle f27e5e11-0ad0-448b-8760-75ed1b97e7d8
+def "Stand-in Warden" oracle 1ea9517a-c2ed-4aec-8fd3-e603b0e7dec9
+
+[setup]
+card p1 battlefield "Stand-in Advisor" as @advisor
+card p1 battlefield "Stand-in Sable" as @a1
+card p1 battlefield "Stand-in Sable" as @a2
+card p1 battlefield "Stand-in Warden" as @warrior
+card p1 library "Stand-in Sable" as @top
+card p1 hand "Stand-in Sable" as @hand
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @top top
+not-castable @hand
+not-offered activate @warrior
+
+[actions]
+p1 activate @a1
+p1 activate @a2
+
+[expect]
+pool p1 2
+castable-as @top top
+not-castable @hand
+not-offered activate @warrior
+
+[actions]
+p1 cast @top as top
+
+[expect]
+zone @top stack
+pool p1 0

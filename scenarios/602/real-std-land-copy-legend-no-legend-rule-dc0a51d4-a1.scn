@@ -1,0 +1,67 @@
+# Four seats. CR 602.1c, 704.5j (rulings 2026-08-21): a real land (Oracle id
+# dc0a51d4-5b7e-4987-b1fe-349fd118a625) has a {5} activated ability making it
+# a copy of a target controlled creature until end of turn while turning off
+# the legend rule for its controller this turn. Copying a controlled legendary
+# Dwarf does not trigger its entry ability and both survive the legend rule;
+# after the turn ends both effects expire together and the land reverts.
+scenario real-std-land-copy-legend-no-legend-rule-dc0a51d4-a1
+cites 602.1c
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle activated copy legend-rule duration multiplayer
+def "Stand-in Hall" oracle dc0a51d4-5b7e-4987-b1fe-349fd118a625
+def "Stand-in Noble" oracle c629fa91-e13c-494b-a95f-a91b7c52035a
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Hall" as @hall
+card p1 battlefield "Stand-in Noble" as @noble
+card p2 battlefield "Stand-in Bear" as @foe
+mana p1 {5}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @hall 1
+
+[actions]
+p1 activate @hall ability 1
+
+[expect]
+decision p1 choose
+offered target @noble
+not-offered target @foe
+
+[actions]
+p1 choose target @noble
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hall battlefield
+zone @noble battlefield
+power @hall 1
+toughness @hall 1
+subtype @hall Dwarf
+count p1 stack 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+zone @hall battlefield
+zone @noble battlefield
+not-subtype @hall Dwarf

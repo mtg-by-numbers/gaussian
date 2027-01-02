@@ -8,7 +8,8 @@
 # 8fa7bd8f-f712-4dd1-9ffb-e30dfe744389), a prototyped (719.3; Oracle id
 # 7644148f-3b26-447d-9f52-28c94c111b69) or a bestowed (702.103a; Oracle id
 # aedcd2fb-813a-4915-b7b9-ac7479863462) card, and a Room by either door. Each costs its own mana, and is
-# exiled instead of going to the graveyard. The next turn nothing is offered.
+# exiled instead of going to the graveyard; the Adventure would exile itself too, and its player says which of the two
+# does (616.1). The next turn nothing is offered.
 scenario a-real-room-lets-every-face-be-cast-from-the-graveyard-this-turn
 cites 601.3e
 source cr-rule 601.3e
@@ -24,6 +25,7 @@ def "Death God" oracle 8fa7bd8f-f712-4dd1-9ffb-e30dfe744389
 def "Small Golem" oracle 7644148f-3b26-447d-9f52-28c94c111b69
 def "Boon Beast" oracle aedcd2fb-813a-4915-b7b9-ac7479863462
 def "Chest" oracle 2c654772-c786-4966-a46e-9556bbf31d7c
+def "War Song" oracle 0b16a650-68b0-44dc-a9e1-15b7966e0b18
 def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 
 [setup]
@@ -38,6 +40,7 @@ card p1 graveyard "Boon Beast" as @bes
 card p1 graveyard "Green Closet" as @door
 card p1 battlefield "Plain Bear" as @bear
 card p2 battlefield "Chest" as @chest
+card p2 battlefield "War Song"
 card p2 graveyard "Burn Freeze" as @theirs
 mana p1 {G}{G}{G}{G}{G}
 card p1 library "Filler Card" x 8
@@ -66,6 +69,7 @@ castable-face @fi 1 half
 castable-face @fi 2 half
 not-castable-face @theirs 2 half
 castable-face @fu 1 half
+castable-face @fu 2 half
 not-castable-face @fu 0 fused
 castable-face @af 1 half
 castable-face @ad 1 inset
@@ -91,6 +95,12 @@ count p1 hand 1
 p1 cast @ad face 1 as inset
 p1 pass
 p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @ad
 
 [expect]
 zone @ad exile

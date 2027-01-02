@@ -1,0 +1,44 @@
+# The mana counts the artifacts of the player who gets it.
+scenario a-real-engine-gives-each-player-mana-for-their-own-artifacts
+cites 106.4
+source cr-rule 106.4
+seats 4
+format commander
+tag trigger mana oracle
+def "Shared Engine" oracle 08497e8f-3521-48e4-a1e7-c192b485d891
+
+[setup]
+card p1 battlefield "Shared Engine"
+card p2 battlefield "Shared Engine" as @a
+card p2 battlefield "Shared Engine" as @c
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+p2 op TAP @a
+p2 op TAP @c
+p2 pass-to p2 main1
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+pool p2 2
+pool p1 0
+
+[actions]
+p2 pass-to p2 main2
+
+[expect]
+pool p2 0

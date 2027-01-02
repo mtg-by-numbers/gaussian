@@ -1,0 +1,76 @@
+# p2's creatures are no targets for blue spells (CR 115.7a, 115.7d, 707.10c); p1's blue spell is aimed at p1's own
+# creature. A copy of it may be aimed at p3's creature, not at p2's, and so may the spell itself once its target is
+# changed, though it is p2 who changes it.
+scenario real-new-targets-of-a-spell-and-of-its-copy-obey-a-target-ban
+cites 115.7d 707.10c 101.2
+source cr-rule 115.7d
+seats 4
+format commander
+tag target static copy stack multiplayer oracle
+def "Stand-in Recall" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Stand-in Redirect" oracle 74a7d880-5a49-412b-af4d-0b4cdb8453ee
+def "Stand-in Herd" oracle 81de0cb1-6665-41eb-8dfc-bb30192e1359
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Echo" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @mine
+card p2 battlefield "Stand-in Bear" as @guarded
+card p2 battlefield "Stand-in Herd" as @herd
+card p3 battlefield "Stand-in Bear" as @third
+card p4 battlefield "Stand-in Bear" as @fourth
+card p1 hand "Stand-in Recall" as @spell
+card p1 hand "Stand-in Echo" as @echo
+mana p1 {U}{R}{R}
+card p2 hand "Stand-in Redirect" as @redirect
+mana p2 {U}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target @mine
+p1 cast @echo target @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @mine
+offered choose @third
+not-offered choose @guarded
+not-offered choose @herd
+
+[actions]
+p1 choose target @third
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @third hand
+zone @spell stack
+
+[actions]
+p1 pass
+p2 cast @redirect target @spell
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[expect]
+decision p2 choose
+offered choose @mine
+offered choose @fourth
+not-offered choose @guarded
+not-offered choose @herd

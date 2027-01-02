@@ -1,0 +1,77 @@
+# CR 101.4, 608.2d, 608.2c. The last ability of a planeswalker (2588f348) has each opponent choose an artifact, a creature, an
+# enchantment and a planeswalker among their nonland permanents and sacrifice the rest. One permanent may be chosen for two
+# of them. Lands stay, and so does all that p1 controls.
+scenario a-real-walker-leaves-each-opponent-one-permanent-of-each-kind
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag choice sacrifice loyalty oracle multiplayer
+def "Stand-in Main" oracle 2588f348-d7a3-46c8-9ace-dca53ed5ef99
+def "Tin Imp" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Round Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Loud Song" oracle e3886fe8-9b76-4613-8891-4ec74657c087
+def "Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Main" as @w back-face counter loyalty 4
+card p1 battlefield "Round Ring" as @m
+card p1 battlefield "Plain Cub" as @x
+card p2 battlefield "Tin Imp" as @a
+card p2 battlefield "Round Ring" as @r
+card p2 battlefield "Plain Cub" as @c
+card p2 battlefield "Loud Song" as @e
+card p2 battlefield "Wood" as @f
+card p3 battlefield "Plain Cub" as @g
+card p3 battlefield "Plain Cub" as @h
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 activate @w ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @a
+offered choose @r
+not-offered choose @c
+
+[actions]
+p2 choose @a
+
+[expect]
+decision p2 choose
+offered choose @a
+offered choose @c
+
+[actions]
+p2 choose @a
+p2 choose @e
+
+[expect]
+decision p3 choose
+zone @r battlefield
+
+[actions]
+p3 choose @h
+
+[expect]
+zone @a battlefield
+zone @e battlefield
+zone @f battlefield
+zone @h battlefield
+zone @r graveyard
+zone @c graveyard
+zone @g graveyard
+zone @m battlefield
+zone @x battlefield
+stack 0

@@ -12,8 +12,8 @@
 
 use super::control::{NO_BODY, frame};
 use super::triggers::{
-    LKI_WORDS as TRIG_LKI_WORDS, RECORD_WORDS as TRIG_RECORD_WORDS, group_lki_cause, pend,
-    pending_lki, source_lki_cause,
+    LKI_WORDS as TRIG_LKI_WORDS, RECORD_WORDS as TRIG_RECORD_WORDS, delayed_add, group_lki_cause,
+    pend, pending_lki, source_lki_cause,
 };
 use super::{K, Regions};
 use crate::event::{Event, SourceFlag};
@@ -83,6 +83,7 @@ const STAGED_TABLE: [bool; 256] = {
 pub(super) fn stages(kind: K, ev: &Event) -> bool {
     STAGED_TABLE.get(kind as usize).copied().unwrap_or(false)
         && !(kind == K::FramePush && ev.a == NO_BODY)
+        && !(matches!(kind, K::CeAdd | K::PatchAdd) && ev.flags() & super::ce::ADD_MADE != 0)
 }
 
 /// The generator an `Rng` `Shuffle` folds from, taken before its fold
@@ -142,6 +143,7 @@ pub fn staged_len(kind: K, ev: &Event, staged: &[u16], set_words: usize) -> Opti
         K::FramePush if ev.a != NO_BODY => {
             Some((((ev.c() >> 8) & 0xfff) as usize * 8).saturating_sub(frame::HEADER) / 2)
         }
+        K::CeAdd if ev.flags() & super::ce::ADD_MADE != 0 => None,
         K::CeAdd => {
             let locked = super::ce::record_from_words(staged)
                 .and_then(|rec| super::ce::scope::set(rec.scope))
@@ -172,7 +174,13 @@ pub fn staged_len(kind: K, ev: &Event, staged: &[u16], set_words: usize) -> Opti
         K::SourceLki => Some(TRIG_LKI_WORDS + facts_words(ev.cause & source_lki_cause::FACTS != 0)),
         K::TargetLki => Some(TRIG_LKI_WORDS),
         K::SetLki => Some(if ev.cause == 1 { 0 } else { TRIG_LKI_WORDS }),
+        K::DelayedAdd if ev.cause & delayed_add::SOURCE != 0 => {
+            Some(TRIG_LKI_WORDS + facts_words(ev.cause & delayed_add::FACTS != 0))
+        }
         K::DelayedAdd => Some(TRIG_RECORD_WORDS),
+        K::ShieldAdd if ev.cause & super::shields::shield_add::SOURCE != 0 => {
+            Some(TRIG_LKI_WORDS + facts_words(ev.cause & super::shields::shield_add::FACTS != 0))
+        }
         K::ShieldAdd => Some(super::shields::SHIELD_WORDS),
         K::PatchAdd => Some(super::patch::PATCH_WORDS),
         K::LibraryOrder => staged.first().map(|h| 1 + usize::from(h & 0xff)),

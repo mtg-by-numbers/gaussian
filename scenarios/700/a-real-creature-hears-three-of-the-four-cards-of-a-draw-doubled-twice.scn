@@ -1,0 +1,66 @@
+# Four seats. p1 controls a real creature (4ae972ea-d5d8-4064-9d91-5b2040d7dcbf). p2 has two permanents that each draw two cards in place of one (692a6833-3014-42f6-b1ad-333bb3292c65).
+# In p2's draw step one draw becomes four: the first of them is the first draw of the step, the other three are heard.
+scenario a-real-creature-hears-three-of-the-four-cards-of-a-draw-doubled-twice
+cites 700.1
+source cr-rule 700.1
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Leela" oracle 4ae972ea-d5d8-4064-9d91-5b2040d7dcbf
+def "Card Twin" oracle 692a6833-3014-42f6-b1ad-333bb3292c65
+
+[setup]
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+card p1 battlefield "Card Leela" as @w
+card p2 battlefield "Card Twin" as @t
+card p2 battlefield "Card Twin" as @u
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p2 hand 4
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 order 1
+
+[expect]
+stack 3
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+counter @w +1/+1 3

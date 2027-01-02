@@ -1,0 +1,46 @@
+# One creature that taps for mana and the one with the ability are one short of its waterbend cost of {3}, for a creature is
+# tapped for mana or to help (CR 701.67a, 605.3a).
+scenario waterbend-c93bb65a-is-one-short-with-a-source-of-mana
+cites 701.67 701.67a
+source cr-rule 701.67a
+seats 4
+format commander
+tag cost waterbend oracle multiplayer
+def "Card Under Test" oracle c93bb65a-a74a-499b-a538-65272079aab8
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Relic" oracle 011ff7a5-6bce-4784-a19b-e74f7b49b8f1
+def "Stand-in Myr" oracle 6c5cbab6-ee27-46f5-97a7-df85698d1e9f
+
+[setup]
+card p1 battlefield "Card Under Test" as @c
+card p1 battlefield "Stand-in Myr" as @m1
+card p1 battlefield "Stand-in Relic" as @r tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @c 0
+
+[actions]
+p1 op ADD_MANA p1 75008
+
+[expect]
+offered activate @c 0
+
+[actions]
+p1 activate @c
+p1 convoke
+p1 choose @c
+p1 choose @m1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+tapped @m1

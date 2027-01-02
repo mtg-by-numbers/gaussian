@@ -1,0 +1,88 @@
+# CR 702.76a: exercises b1461f2a (Kindred Sorcery — Rogue, Prowl {5}{U}, X tokens = damage dealt to opponents
+# this turn, extra turn if prowled) and e0bffcf3 (Kindred Instant — Rogue, Prowl {U}, look at top 4, 1 to hand,
+# rest bottom) across four seats.
+scenario a-real-prowl-tokens-extra-turn-and-instant-look
+cites 702.76a
+source cr-rule 702.76a
+seats 4
+format commander
+tag keyword cost alternative combat oracle multiplayer
+def "Card P3" oracle b1461f2a-2f12-49ae-8821-d934dddcb567
+def "Card P4" oracle e0bffcf3-8d34-461b-a1e4-ae47c1e7b19e
+def "Sneak Rogue" oracle 5a55641b-0818-4418-a2e5-44157056353c
+def "Spark" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Blue Cove" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+autopay
+card p1 hand "Card P3" as @throng
+card p1 hand "Card P4" as @fort
+card p1 hand "Spark" as @spark
+card p1 battlefield "Sneak Rogue" as @rogue
+card p1 battlefield "Red Ridge" as @r1
+card p1 battlefield "Blue Cove" as @u1
+card p1 battlefield "Blue Cove" as @u2
+card p1 battlefield "Blue Cove" as @u3
+card p1 battlefield "Blue Cove" as @u4
+card p1 battlefield "Blue Cove" as @u5
+card p1 battlefield "Blue Cove" as @u6
+card p1 battlefield "Blue Cove" as @u7
+card p1 library "Filler Card" as @l1
+card p1 library "Filler Card" as @l2
+card p1 library "Filler Card" as @l3
+card p1 library "Filler Card" as @l4
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+# Deal 1 combat damage to p2 with Rogue and 2 damage to p3 with Spark (3 total damage to opponents).
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @rogue p2
+p1 pass-to p1 main2
+p1 cast @spark target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Cast e0bffcf3 for Prowl {U} (choose alt = 1).
+p1 cast @fort
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Look at top 4 -> pick @l1 to hand, order rest on bottom (last card auto-placed).
+p1 choose @l1
+p1 choose @l2
+p1 choose @l3
+
+[expect]
+count p1 hand 2
+
+[actions]
+# Cast b1461f2a for Prowl {5}{U} (choose alt = 1) -> creates 3 1/1 Faerie Rogue tokens + extra turn!
+p1 cast @throng
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 3 creature
+
+[actions]
+# End p1's turn -> extra turn belongs to p1 (not p2)!
+p1 pass-to p1 main1
+
+[expect]
+decision p1 priority main1

@@ -1,0 +1,50 @@
+# Four seats. A real creature (Oracle id c2affd47-2404-44b0-a571-e64e948130eb) with
+# cumulative upkeep—discard a card starts with two age counters, and its controller has
+# only two cards in hand (one too few for three counters, CR 118.3, 702.24a). No partial
+# payment is offered: the creature is sacrificed, both hand cards stay, and its dies
+# trigger draws three cards.
+scenario a-real-sphinx-cumulative-upkeep-sacrifices-when-short-or-declined
+cites 702.24a
+source cr-rule 702.24a
+seats 4
+format commander
+tag keyword trigger cost discard oracle multiplayer
+def "Stand-in Sphinx" oracle c2affd47-2404-44b0-a571-e64e948130eb
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Sphinx" as @s counter age 2
+card p1 hand "Stand-in Forest" as @h1
+card p1 hand "Stand-in Forest" as @h2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s graveyard
+zone @h1 hand
+zone @h2 hand
+decision p1 priority upkeep
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 5
+decision p1 priority upkeep

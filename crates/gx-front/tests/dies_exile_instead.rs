@@ -9,6 +9,7 @@ gx_alloc::install!();
 
 use gx_front::ir::ability::{Ability, Repl};
 use gx_front::ir::filter::{CardType, Filter, PlayerRef, Relation};
+use gx_front::ir::shield::BodyAct;
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability;
 
@@ -75,10 +76,6 @@ fn other_shapes_keep_the_refusal() {
     for (name, a) in [
         ("hand", replacement("Battlefield", OBJECTS, "Hand", true)),
         ("from", replacement("Hand", OBJECTS, "Exile", true)),
-        (
-            "objects",
-            replacement("Battlefield", OWN_OBJECTS, "Exile", true),
-        ),
     ] {
         assert!(ability::ability(&a).is_err(), "{name} must refuse");
     }
@@ -145,10 +142,24 @@ fn reflexive_rider_edges_refuse() {
     for (name, a) in [
         ("a condition", reflexive(ANY_OPP, r#"{"kind":"Always"}"#, MOVE)),
         ("a destination other than exile", reflexive(ANY_OPP, "null", &hand)),
-        ("own creatures", reflexive(OWN_OBJECTS, "null", MOVE)),
         ("not the event subject", reflexive(ANY_OPP, "null", &MOVE.replace("EventSubject", "Source"))),
         ("an arrival", reflexive(ANY_OPP, "null", &counted)),
     ] {
         assert!(ability::ability(&a).is_err(), "{name} must refuse");
+    }
+}
+
+/// Of any other permanents the token is made by a text behind the move (CR 614.6), either way it is said.
+#[test]
+fn a_token_for_other_creatures_is_a_text_behind_the_move() {
+    for a in [
+        replacement("Battlefield", OWN_OBJECTS, "Exile", true),
+        reflexive(OWN_OBJECTS, "null", MOVE),
+    ] {
+        let Ok(Ability::Replacement(Repl::MovedThen { moved, then })) = ability::ability(&a) else {
+            panic!("not lowered: {:?}", ability::ability(&a));
+        };
+        assert!(matches!(*moved, Repl::DiesInstead { .. }));
+        assert!(matches!(&then[..], [s] if matches!(s.act, BodyAct::Run(_))));
     }
 }

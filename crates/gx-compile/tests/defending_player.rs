@@ -184,3 +184,43 @@ fn the_defending_player_of_another_object_refuses() {
     .expect_err("refused");
     assert_eq!(e, "engine:defending player of object");
 }
+
+/// CR 506.2, 509.1b, 611.3a: "can't be blocked as long as the defending player controls a land" is a
+/// combat check with the place of its condition, a count of that player's permanents. On a set, whose
+/// members each have a defending player of their own (CR 508.5a), it refuses.
+#[test]
+fn a_condition_on_the_defending_player_stands_beside_the_check() {
+    use gx_ir::change::Change;
+    use gx_ir::filter::{ObjSet, Zone};
+    use gx_ir::rule::Rule;
+    use gx_ir::statics::{Scope, StaticAbility, StaticCond};
+    use gx_prog::player_rule::gate;
+    let of = |scope: Scope| {
+        let s = StaticAbility {
+            scope,
+            changes: vec![Change::Rule(Box::new(Rule::CantBeBlocked))],
+            cond: Some(StaticCond::DefenderControls {
+                filter: Box::new(Filter::Type(CardType::Land)),
+                n: 2,
+            }),
+        };
+        let card = Card {
+            types: vec![CardType::Creature],
+            abilities: vec![Ability::Static(s)],
+            ..Card::default()
+        };
+        layout::compile(&card, &Subtypes::default())
+    };
+    let row = of(Scope::This).expect("compiles");
+    assert_eq!((row.combat.len(), row.repl_conds.len()), (1, 1));
+    assert_eq!(gate::index(row.combat[0].cond()), Some(0));
+    let (cond, _) = &row.repl_conds[0];
+    assert_eq!((cond.cmp, cond.value), (cmp::GE, 2));
+    assert!(cond.filter.reads_defending());
+    let all = Scope::Objects(ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::Type(CardType::Creature),
+    });
+    assert_eq!(of(all).err().as_deref(), Some("engine:defending player condition scope"));
+}

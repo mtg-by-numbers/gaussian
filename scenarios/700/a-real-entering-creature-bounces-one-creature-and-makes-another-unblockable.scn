@@ -1,0 +1,67 @@
+# Four seats. The same real creature (Oracle id 5c3cbb08-cbe1-42f5-9ac7-e558b85648bb), with its
+# second and third modes: a creature of mana value 2 goes to its owner's hand, one of mana value 6
+# is no choice for that mode, and the one of the third mode can't be blocked this turn (CR 700.2b,
+# 509.1b).
+scenario a-real-entering-creature-bounces-one-creature-and-makes-another-unblockable
+cites 700.2b
+source cr-rule 700.2b
+seats 4
+format commander
+tag trigger modes bounce evasion oracle multiplayer
+def "Young Officer" oracle 5c3cbb08-cbe1-42f5-9ac7-e558b85648bb
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Great Worm" oracle 67419470-3418-466f-b3c1-4ded1d0ee34b
+
+[setup]
+card p1 hand "Young Officer" as @x
+card p1 battlefield "Great Worm" as @mine
+card p2 battlefield "Moss Bear" as @bear
+card p2 battlefield "Great Worm" as @worm
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {2}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 choose 2
+
+[expect]
+offered target @bear
+not-offered target @worm
+not-offered target @mine
+
+[actions]
+p1 choose @bear
+p1 choose @mine
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear hand
+count p2 hand 1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @mine p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered block @worm @mine

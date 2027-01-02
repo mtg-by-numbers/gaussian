@@ -429,6 +429,10 @@ fn choice_pool_folds_are_all_or_nothing() {
     let shares = word(1, 2 | 1 << 16);
     assert!(all_or_nothing(&g, &d, shares, &[]) >= 1);
     em::<NoJournal>(&mut g, &mut d, shares, &[]).unwrap();
+    // An object that a run names is alone in it: a run of shares takes no second length, so
+    // `gx_blob::canon` looks for objects in runs of one word only.
+    let alone = shares.with_c(stack_word::c(stack_word::CHOICES, 0, 1));
+    assert!(em::<NoJournal>(&mut g, &mut d, alone, &[]).is_err());
     let x = Event::new(K::StackWord, 1)
         .with_a(o)
         .with_b(7)

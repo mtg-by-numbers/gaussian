@@ -1,0 +1,49 @@
+# A permanent of p3 (Oracle id 6d03297b) lets creatures with mountainwalk be blocked as though they
+# didn't have it (CR 609.4). p1, who has a land of either kind, may block that attacker and not the
+# one with islandwalk (CR 702.14c).
+scenario a-real-permanent-lets-mountainwalkers-be-blocked-6d03297b
+cites 609.4
+source cr-rule 609.4
+seats 4
+format commander
+tag combat evasion oracle multiplayer
+def "Stand-in Gate" oracle 6d03297b-fa54-438e-99c8-37f92163aeff
+def "Stand-in Climber" oracle 356e2df2-2b41-4d9d-8723-3e6a17a090e8
+def "Stand-in Wader" oracle 568c4d02-501e-44ce-871c-adf9e4b9d8d6
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p3 battlefield "Stand-in Gate" as @gate
+card p1 battlefield "Stand-in Mountain" as @land
+card p1 battlefield "Stand-in Island" as @land2
+card p1 battlefield "Stand-in Bear" as @blocker
+card p2 battlefield "Stand-in Climber" as @walker
+card p2 battlefield "Stand-in Wader" as @other
+card p2 battlefield "Stand-in Bear" as @plain
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @walker p1
+p2 attack @other p1
+p2 attack @plain p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 blockers
+offered block @blocker @walker
+not-offered block @blocker @other
+offered block @blocker @plain

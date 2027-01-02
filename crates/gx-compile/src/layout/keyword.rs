@@ -72,6 +72,9 @@ pub const PROTECTION_ARG: u32 = 48;
 /// Where a granted ward's compact cost code sits in the granted-keyword argument, as
 /// `gx_view::chars::WARD_ARG`.
 pub const WARD_ARG: u32 = 56;
+/// The high half of a granted ward's code whose cost is life, the amount in the low half:
+/// `gx_view::chars::WARD_LIFE`.
+pub const WARD_LIFE: u8 = 0x80;
 
 /// Where a granted toxic's value `N` (`1..=255`) sits in an `AddKeywords`
 /// part's argument: bits 56 to 63, equal to `gx_view::chars::TOXIC_ARG`
@@ -82,6 +85,12 @@ pub const TOXIC_ARG: u32 = 56;
 /// part's argument: bits 48 to 55 (CR 702.14a, 702.14b, 613.1f). Equal to
 /// `gx_view::chars::LANDWALK_ARG`.
 pub const LANDWALK_ARG: u32 = 48;
+
+/// Where a granted "hexproof from" keeps its colour byte: `gx_view::chars::HEXPROOF_ARG`.
+pub const HEXPROOF_ARG: u32 = 48;
+
+/// Where it keeps a card type instead, its bit number plus one: `gx_view::chars::HEXPROOF_TYPE_ARG`.
+pub const HEXPROOF_TYPE_ARG: u32 = 56;
 
 /// The `AddKeywords` argument that grants keyword `k` (CR 613.1f): its
 /// signature bit, for protection from colours the colours at
@@ -97,9 +106,20 @@ pub fn granted_bits(k: Keyword) -> u64 {
         // layer-6 reader ors it onto the ward base); a cost with no compact form grants none.
         Keyword::Ward(_) if crate::toggle::on("granted-ward-no-cost") => keyword_bit(k),
         Keyword::Ward(m) => ward_code(&m).map_or(0, |c| keyword_bit(k) | u64::from(c) << WARD_ARG),
+        // CR 702.21a, 119.4: a life cost of 1 to 15 is the codes no mana cost has.
+        Keyword::WardLife(n @ 1..=15) => keyword_bit(k) | u64::from(WARD_LIFE | n) << WARD_ARG,
         Keyword::WardLife(_) | Keyword::WardCost(_) => 0,
         Keyword::Landwalk(0) => 0,
         Keyword::Landwalk(m) => keyword_bit(k) | u64::from(m) << LANDWALK_ARG,
+        // CR 702.11d, 613.1f: a granted "hexproof from" carries its colour byte; one card type has
+        // a byte of its own; a quality of several, or of both, grants nothing.
+        Keyword::HexproofFrom(ref f) => match crate::mech::hexproof_masks(f) {
+            Some((colours, 0)) => keyword_bit(k.clone()) | u64::from(colours) << HEXPROOF_ARG,
+            Some((0, types)) if types.is_power_of_two() => {
+                keyword_bit(k.clone()) | u64::from(types.trailing_zeros() + 1) << HEXPROOF_TYPE_ARG
+            }
+            _ => 0,
+        },
         // CR 702.164a-b, 613.1f: a granted toxic carries its value `N` in
         // `TOXIC_ARG` so `layer6::toxic_total` sums every grant; `0` refuses.
         Keyword::Toxic(0) => 0,

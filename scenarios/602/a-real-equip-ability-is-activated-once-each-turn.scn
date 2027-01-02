@@ -1,0 +1,70 @@
+# An Equipment gives +0/+1 and ward {1}, and its equip ability costs nothing and may be activated only once
+# each turn (Oracle id 7a6ce270-c261-422f-845f-11c22602a274): it is offered again in its controller's next turn, and not in its combat. An opponent's spell aimed at the
+# equipped creature is countered as the ward is not paid.
+scenario a-real-equip-ability-is-activated-once-each-turn
+cites 602.5b
+source cr-rule 602.5b
+seats 3
+format commander
+tag attach keyword activate oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hide Coat" oracle 7a6ce270-c261-422f-845f-11c22602a274
+def "Stand-in Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Hide Coat" as @coat
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Bear" as @cub
+card p2 hand "Stand-in Spark" as @spark
+mana p2 {R}
+card p3 library "Filler Card" x 8
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @coat 0
+
+[actions]
+p1 activate @coat target @bear
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+attached @coat @bear
+stats @bear 2 3
+not-offered activate @coat 0
+
+[actions]
+p1 pass
+p2 cast @spark target @bear
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+zone @spark graveyard
+zone @bear battlefield
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p1 attack done
+p1 pass-to p2 end
+p2 pass
+p3 pass
+p1 pass
+p1 pass-to p1 main1
+
+[expect]
+offered activate @coat 0
+
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+not-offered activate @coat 0

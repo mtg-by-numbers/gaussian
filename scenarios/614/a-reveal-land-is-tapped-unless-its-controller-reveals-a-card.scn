@@ -31,7 +31,7 @@ card p4 library "Filler Card" x 5
 turn p1 main1
 priority p1
 
-# An Island in hand: asked; 0 reveals it and the land stays untapped.
+# An Island in hand: asked; picking it reveals it and the land stays untapped.
 [expect]
 not-known @isle p2
 
@@ -42,7 +42,7 @@ p1 play @a
 decision p1 choose
 
 [actions]
-p1 choose 0
+p1 choose @isle
 
 # The revealed Island card is shown to every player.
 [expect]
@@ -52,8 +52,8 @@ known @isle p2
 known @isle p3
 known @isle p4
 
-# Declining the reveal: the land put onto the battlefield asks again, 1
-# declines, and it enters tapped with nothing revealed.
+# Declining the reveal: the land put onto the battlefield asks again, no card
+# is picked, and it enters tapped with nothing revealed.
 [actions]
 p1 cast @s1
 p1 pass
@@ -66,7 +66,7 @@ p1 choose @b
 decision p1 choose
 
 [actions]
-p1 choose 1
+p1 choose done
 
 [expect]
 zone @b battlefield

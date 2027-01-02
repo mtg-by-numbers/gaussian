@@ -1,0 +1,87 @@
+scenario a-real-wall-taps-what-it-copied-and-keeps-it-tapped-while-it-is-there
+cites 611.2b 603.7c
+source cr-rule 611.2b
+seats 4
+format commander
+tag copy entry trigger reflexive tapped untap oracle
+def "Still Glass Twin" oracle 92c58354-e106-402f-8348-6c7cdb67c6df
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dark Blow" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Black Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+life p1 20
+life p2 20
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+card p1 hand "Still Glass Twin" as @e
+card p2 battlefield "Bear" as @g
+card p2 battlefield "Bear" as @o
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p2 battlefield "Black Fen" as @l0
+card p2 battlefield "Black Fen" as @l1
+card p2 battlefield "Black Fen" as @l2
+card p2 hand "Dark Blow" as @k
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @g
+
+[expect]
+stats @e 2 2
+has-keyword @e defender
+subtype @e Wall
+untapped @g
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @g
+untapped @o
+untapped @e
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+tapped @g
+
+[actions]
+p2 activate @l0
+p2 activate @l1
+p2 activate @l2
+p2 cast @k target @e
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @e graveyard
+tapped @g
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 main1
+p1 pass-to p2 main1
+
+[expect]
+untapped @g

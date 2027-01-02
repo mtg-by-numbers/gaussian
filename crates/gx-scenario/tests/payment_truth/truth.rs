@@ -7,10 +7,12 @@
 use std::collections::BTreeSet;
 
 use super::board::{Board, Paid, Play};
-use super::cards::{ANY, Ability, Cards, Cost, Kind, Made, Perm, Pool, Power, UNITS, When};
+use super::cards::{self, ANY, Ability, Cards, Cost, Kind, Made, Perm, Pool, Power, UNITS, When};
 
 /// Mana abilities that wait for their own mana at one time, at most.
 const WAITING: usize = 4;
+/// Permanents of a board, at most.
+const PERMS: usize = 10;
 /// Positions looked at before the search gives up.
 const CAP: usize = 400_000;
 
@@ -30,6 +32,8 @@ struct At {
     waiting: [u8; WAITING],
     pool: Pool,
     life: i8,
+    /// The counters on each permanent.
+    marks: [u8; PERMS],
 }
 
 /// An ability on the board: of permanent `of`, there while permanent `by` is.
@@ -73,7 +77,7 @@ impl Sources {
 }
 
 fn only_taps(c: &Cost) -> bool {
-    let more = !c.mana.is_empty() || c.life > 0 || c.sac_self || c.exile > 0;
+    let more = !c.mana.is_empty() || c.life > 0 || c.sac_self || c.exile > 0 || c.marks > 0;
     c.tap && !more && c.sac.is_none() && c.tap_others.is_none()
 }
 
@@ -143,6 +147,12 @@ impl Table<'_> {
         self.perms[j].types.contains(&k.letter) && !(k.other && j == me)
     }
 
+    /// Whether `j` is one only because another permanent makes it so.
+    fn turned(&self, s: &At, j: usize, k: Kind) -> bool {
+        let makes = |p: &Perm| p.turns.is_some_and(|(of, to)| to == k.letter && self.is(j, of));
+        self.all().any(|i| has(s.on, i) && makes(self.perms[i]))
+    }
+
     fn is(&self, j: usize, letter: u8) -> bool {
         self.perms[j].types.contains(&letter)
     }
@@ -183,10 +193,11 @@ impl Table<'_> {
 
     /// Every way to pay what `c` costs besides its mana, for permanent `me`.
     fn objects(&self, s: At, me: usize, c: &Cost) -> Vec<At> {
-        if (c.tap && !has(s.on & !s.tapped, me)) || (c.life > 0 && s.life < c.life) {
+        if (c.tap && !has(s.on & !s.tapped, me)) || (c.life > 0 && s.life < c.life) || s.marks[me] < c.marks {
             return Vec::new();
         }
         let mut s = s;
+        s.marks[me] -= c.marks;
         s.life -= c.life;
         s.tapped |= u16::from(c.tap) << me;
         let mut out = vec![s];
@@ -214,6 +225,19 @@ impl Table<'_> {
                 ..*s
             }));
             out = next;
+        }
+        if let Some(m) = c.marks_of {
+            // CR 118.3, 122.1: those that are there now, and each of them once.
+            let (times, n) = if m.one { (1, m.n) } else { (m.n, 1) };
+            for _ in 0..times {
+                out = self.each(&out, |s, j| {
+                    let turned = self.turned(s, j, m.kind) && !(m.kind.other && j == me);
+                    let fits = self.fits(m.kind, me, j) || turned;
+                    let mut t = *s;
+                    t.marks[j] = s.marks[j].checked_sub(n).filter(|_| has(s.on, j) && fits)?;
+                    Some(t)
+                });
+            }
         }
         if let Some(k) = c.craft {
             // CR 702.167a: a card there was a permanent here that was given up for mana, or it is none of
@@ -305,7 +329,7 @@ impl Table<'_> {
                 self.paid(t, h, &mut out);
             }
             // Only its mana (and life) is asked for: it can wait while others are activated.
-            let waits = !c.mana.is_empty() && !c.tap && !c.sac_self && c.sac.is_none();
+            let waits = !c.mana.is_empty() && !c.tap && !c.sac_self && c.sac.is_none() && c.marks == 0;
             if waits {
                 // It is not begun again before it has resolved (CR 605.3c).
                 let same = |w: u8| w != 0 && (w == tag || (w, n) == self.first);
@@ -458,6 +482,14 @@ fn new(cards: &'a Cards, b: &Board, from: Sources) -> Payment<'a> {
         }
     };
     perms.extend(b.perms.iter().map(|p| cards.perm(p)));
+    let mut marks = [0; PERMS];
+    let host = match &b.play {
+        Play::Use(h) => Some(h),
+        Play::Cast(_) => None,
+    };
+    for (n, word) in marks.iter_mut().zip(host.into_iter().chain(&b.perms)) {
+        *n = cards::counters(word);
+    }
     let life_mod = b.life_mod.as_ref().map(|m| cards.life_mod(m));
     perms.extend(life_mod.map(|m| &m.0));
     let mut abilities = Vec::new();
@@ -498,6 +530,7 @@ fn new(cards: &'a Cards, b: &Board, from: Sources) -> Payment<'a> {
         waiting: [0; WAITING],
         pool: super::cards::pool(&b.pool),
         life: b.life,
+        marks,
     };
     Payment {
         table,

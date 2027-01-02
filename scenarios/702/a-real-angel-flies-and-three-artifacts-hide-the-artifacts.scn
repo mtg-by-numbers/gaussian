@@ -1,0 +1,73 @@
+# A real creature (Oracle id 0f9269eb) flies, and while its controller has three artifacts those have shroud:
+# a spell of any player may not name one of them, their other permanents and the artifacts of others may be
+# named. When one artifact is gone the other two can be named again.
+scenario a-real-angel-flies-and-three-artifacts-hide-the-artifacts
+cites 702.9b 611.3a
+source cr-rule 702.9b
+seats 4
+format commander
+tag keyword static target combat oracle
+def "Stand-in Angel" oracle 0f9269eb-6a6c-4b32-8b3d-73724c12ca6b
+def "Stand-in Walker" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Sunder" oracle 84d32e68-72b9-432d-a023-7bc6a26b8ad0
+
+[setup]
+card p1 battlefield "Stand-in Angel" as @x
+card p1 battlefield "Stand-in Walker" as @a1
+card p1 battlefield "Stand-in Walker" as @a2
+card p2 battlefield "Stand-in Walker" as @o
+card p2 battlefield "Stand-in Bear" as @b
+card p1 hand "Stand-in Walker" as @a3
+card p1 hand "Stand-in Sunder" as @s
+mana p1 {R}{R}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+has-keyword @x flying
+
+[actions]
+p1 cast @s
+
+[expect]
+offered target @a1
+
+[actions]
+p1 choose target @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-keyword @a1 shroud
+
+[actions]
+p1 cast @a3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @a1 shroud
+has-keyword @a3 shroud
+not-keyword @x shroud
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p2
+p1 attack done
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 36

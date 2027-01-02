@@ -1,0 +1,36 @@
+# One spell names the same creature with both of its target words. The creature counters what makes it a target
+# for the first time each turn: one trigger (CR 603.2), and the spell is countered, so neither part happens.
+scenario a-real-spell-with-two-target-words-on-one-creature-is-countered-once
+cites 603.2
+source cr-rule 603.2
+seats 2
+format duel
+tag trigger target stack oracle
+def "Stand-in Watcher" oracle 0a661f7a-5d56-4d73-bab7-22bfc5cef22e
+def "Stand-in Strike" oracle 08122109-6287-4d78-9242-2da8a25022b0
+
+[setup]
+card p1 battlefield "Stand-in Watcher" as @w
+card p2 hand "Stand-in Strike" as @s
+mana p2 {1}{B}
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+
+[actions]
+p2 cast @s mode 0 mode 1
+p2 choose target @w
+p2 choose target @w
+
+[expect]
+count p1 stack 1
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+zone @s graveyard
+count p1 stack 0
+counter @w +1/+1 0

@@ -1,0 +1,68 @@
+# A card exiled by 13cb958f may be cast with mana spent as though it were mana of any colour (CR 609.4b).
+# It costs {X} and one coloured mana more, and its caster has four lands of another colour: X is 3 at
+# most (CR 601.2b, 107.3a).
+scenario an-x-paid-with-mana-of-any-colour-is-as-high-as-the-lands-pay
+cites 609.4b
+source cr-rule 609.4b
+seats 4
+format commander
+tag oracle
+def "Taker" oracle 13cb958f-1e66-4219-901a-ff58275c8475
+def "Red Hydra" oracle b7daa74c-6142-4107-9355-be98af6ccf13
+def "Black Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Taker" as @d
+card p1 battlefield "Black Land" as @s1
+card p1 battlefield "Black Land" as @s2
+card p1 battlefield "Black Land" as @s3
+card p1 battlefield "Black Land" as @s4
+card p1 library "Filler Card" x 5
+card p2 library "Red Hydra" as @x
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x exile
+
+[actions]
+p1 pass-to p2 upkeep
+p1 pass-to p1 main1
+
+[expect]
+castable-as @x held-colour
+
+[actions]
+p1 cast @x as held-colour
+
+[expect]
+offered mode 3
+not-offered mode 4
+
+[actions]
+p1 choose 3
+p1 activate @s1
+p1 activate @s2
+p1 activate @s3
+p1 activate @s4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x battlefield
+controller @x p1
+counter @x +1/+1 3
+tapped @s1
+tapped @s4

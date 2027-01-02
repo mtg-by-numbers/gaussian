@@ -1,0 +1,57 @@
+# Two seats. A real kicker instant phases out one target creature; kicked, it targets a player and
+# each creature that player controls phases out (CR 702.33g, 702.26a).
+scenario a-real-kicked-phasing-spell-phases-out-each-creature-of-the-player-it-targets
+cites 702.33g
+source cr-rule 702.33g
+seats 2
+format duel
+tag oracle kicker target phasing
+def "Card A" oracle e46d0b57-5eec-4ab6-b9a7-a5c5cc01cc34
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Field Ox" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+
+[setup]
+card p1 hand "Card A" as @kicked
+card p1 hand "Card A" as @plain
+card p1 battlefield "Bear" as @mine
+card p2 battlefield "Bear" as @a
+card p2 battlefield "Field Ox" as @b
+mana p1 {W}{W}{W}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @kicked kick 1
+
+[expect]
+decision p1 choose
+offered choose p2
+not-offered target @a
+
+[actions]
+p1 choose target p2
+p1 pass
+p2 pass
+
+[expect]
+phased-out @a
+phased-out @b
+phased-in @mine
+
+[actions]
+p1 cast @plain
+
+[expect]
+decision p1 choose
+offered target @mine
+not-offered choose p1
+
+[actions]
+p1 choose target @mine
+p1 pass
+p2 pass
+
+[expect]
+phased-out @mine

@@ -31,6 +31,9 @@ group! {
     /// A copied ability's new targets are compared with the ability on the stack, not with its
     /// source (CR 113.7, 707.10c broken).
     NewTargetReadsTheAbility,
+    /// A target that the copy keeps is judged as one for the player who sits as far from the copy's
+    /// controller, not for the player it was chosen for (CR 707.10c, 608.2b broken).
+    CopiedTargetChangesItsPlayer,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -42,6 +45,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::NewTargetsAddOne, "new-targets-adds-one"),
     (M::NewTargetsDivideAgain, "new-targets-divides-again"),
     (M::NewTargetReadsTheAbility, "new-target-reads-the-ability"),
+    (M::CopiedTargetChangesItsPlayer, "copied-target-changes-its-player"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -85,6 +89,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-copy-of-a-divided-spell-keeps-the-division-it-was-cast-with",
             "new-targets-for-a-divided-spell-keep-its-division",
+            "a-real-copy-of-a-divided-spell-gives-new-targets-its-shares",
         ],
     ),
     (
@@ -95,6 +100,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-copied-abilitys-new-target-is-compared-with-its-source",
         ],
     ),
+    (M::CopiedTargetChangesItsPlayer, &["707.10c"], &["a-real-copy-by-an-opponent-takes-what-the-kept-targets-of-its-own-opponents-name","a-real-copy-by-an-opponent-exiles-the-kept-target-of-each-player","a-real-copy-by-an-opponent-may-aim-at-the-caster-in-place-of-its-own-creature"]),
 ];
 
 /// The module each engine point breaks.
@@ -106,4 +112,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::NewTargetsAddOne, "gx-core::control::cast::modes"),
     (M::NewTargetsDivideAgain, "gx-core::control::cast::modes"),
     (M::NewTargetReadsTheAbility, "gx-core::control::cast::candidates"),
+    (M::CopiedTargetChangesItsPlayer, "gx-core::control::cast::places"),
 ];

@@ -17,12 +17,26 @@ use gx_ir::cost::CostPart;
 use gx_ir::keyword::Keyword;
 use gx_ir::value::Value as Number;
 
+/// The cost `c` of a printed ward, in which the permanent that has the ward is the ability's source
+/// ("ward - pay life equal to this creature's power", CR 113.7, 702.21a).
+fn of_the_holder(c: &Value) -> Result<gx_ir::cost::Cost, Refusal> {
+    let node = |k: &str| Value::Obj(vec![("kind".to_owned(), Value::Str(k.to_owned()))]);
+    let own = crate::lower::players::who::renamed(c, &node("AbilityHolder"), &node("Source"));
+    if own == *c {
+        return super::cost(c);
+    }
+    let since = crate::fields::mark();
+    let cost = super::cost(&own)?;
+    crate::fields::read_rewritten(since, c, &own);
+    Ok(cost)
+}
+
 /// The ward keyword of a `Keyword` ability's argument `x`, or `None` when
 /// it is not ward.
 pub(crate) fn ward(x: &Value) -> Option<Result<Keyword, Refusal>> {
     let k = keyword_node(x);
     (kind(k) == Some("Ward")).then(|| {
-        let cost = super::cost(args(k))?;
+        let cost = of_the_holder(args(k))?;
         let x = |p: &CostPart| matches!(p, CostPart::Mana(m) if m.x > 0);
         let zero = |p: &CostPart| matches!(p, CostPart::PayLife(Number::Fixed(0)));
         let life = |p: &&CostPart| matches!(p, CostPart::PayLife(_));

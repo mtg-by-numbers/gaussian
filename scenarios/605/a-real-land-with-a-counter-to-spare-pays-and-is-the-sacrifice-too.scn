@@ -1,0 +1,39 @@
+# Four seats. A real land that keeps a counter stays as its mana ability resolves (CR 605.3b), so one land gives the
+# mana for a spell and is sacrificed for it as well (CR 601.2g, 601.2h).
+scenario a-real-land-with-a-counter-to-spare-pays-and-is-the-sacrifice-too
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag cast mana costs counters oracle multiplayer
+def "Spent Vale" oracle 26259c65-8f4e-42a6-b8a7-f65c36d35c4d
+def "Quick Till" oracle 28b46183-c62f-47b1-9fee-3ba148202cab
+
+[setup]
+card p1 battlefield "Spent Vale" as @v counter depletion 2
+card p1 hand "Quick Till" as @r
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @r
+
+[actions]
+p1 cast @r
+p1 activate @v
+
+[expect]
+decision p1 choose
+counter @v depletion 1
+offered choose @v
+
+[actions]
+p1 choose @v
+
+[expect]
+zone @v graveyard
+stack 1

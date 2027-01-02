@@ -6,7 +6,7 @@
 
 use super::copy_original::CopyOriginal;
 use super::{Exec, ExecError, Routine};
-use crate::control::cast::paid_object;
+use crate::control::cast::{cost_link, paid_object};
 use crate::control::resolve::splice;
 use gx_prog::op::{Arg, Ctx, Instr, Opcode};
 use gx_state::event::{EmitStore, Event, EventKind as K, stack_word};
@@ -127,7 +127,8 @@ impl Exec<'_> {
         Ok(())
     }
 
-    /// Stages the objects paid for the original that its text refers to as the copy's too: a copy
+    /// Stages the objects paid for the original that its text refers to, and the cards exiled for its cost, as the
+    /// copy's too: a copy
     /// refers to the objects that paid for the original (CR 707.10). With no room for them all
     /// (`paid_object::room`) none is, counted in `unlinked`: they are no choices for the copy.
     pub(super) fn stage_paid_objects<G: EmitStore + ?Sized>(
@@ -137,17 +138,25 @@ impl Exec<'_> {
         orig: ObjRef,
         pc: u16,
     ) -> Result<(), ExecError> {
-        // Engine point (CR 707.10): wrong, a copy refers to none of them.
-        if gx_state::mutant::on("copy-forgets-a-paid-object") {
-            return Ok(());
-        }
         // On the stack the copy is a new object of its slot (CR 400.7).
         let now = ObjRef {
             incarnation: gx_state::zone::next_incarnation(copy.incarnation),
             ..copy
         };
         let r = g.regions();
-        let rows = || paid_object::rows(r.links, r.links_free, orig.to_u32());
+        // Engine point (CR 707.10): wrong, a copy refers to none of them.
+        let of = (!gx_state::mutant::on("copy-forgets-a-paid-object")).then_some(orig.to_u32());
+        let links = (&*r.links, &*r.links_free);
+        let paid = || {
+            of.into_iter()
+                .flat_map(|o| paid_object::rows(r.links, r.links_free, o))
+        };
+        let rows = || {
+            paid()
+                .map(|x| paid_object::row(now.to_u32(), x, 0))
+                .chain(cost_link::copied(r.slots, links, orig, now))
+                .chain(cost_link::copied_convoke(links, orig, now))
+        };
         let n = rows().count();
         if n == 0 {
             return Ok(());
@@ -158,8 +167,8 @@ impl Exec<'_> {
             self.unlinked = self.unlinked.saturating_add(1);
             return Ok(());
         }
-        for paid in rows() {
-            self.stage(paid_object::row(now.to_u32(), paid, 0), pc)?;
+        for ev in rows() {
+            self.stage(ev, pc)?;
         }
         Ok(())
     }

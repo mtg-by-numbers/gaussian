@@ -171,3 +171,72 @@ fn a_trigger_with_a_limit_refuses() {
         Some("engine:tapped for mana trigger limit")
     );
 }
+
+/// CR 106.12a, 605.1b, 607.2d: a "whenever enchanted Forest is tapped for mana,
+/// its controller adds an additional one mana of the chosen color" trigger
+/// (00d8efa6) compiles as a `FOR_MANA | FOR_MANA_TAPPER` tap row adding
+/// one unit of `Mana::Chosen`.
+#[test]
+fn chosen_colour_tapped_for_mana_compiles() {
+    let text = r#"{
+        "characteristics": {
+            "card_types": ["Enchantment"],
+            "supertypes": [],
+            "subtypes": ["Aura"],
+            "mana_cost": [{"Color": "Green"}]
+        },
+        "abilities": [
+            {"kind": "Enchant", "args": {"hosts": {"Permanents": {"kind": "Subtype", "args": "Forest"}}}},
+            {"kind": "Triggered", "args": {
+                "intervening_if": null,
+                "limits": {"per_turn": null, "total": null},
+                "event": {"Object": {
+                    "event": "TappedForMana",
+                    "objects": {"kind": "SameObject", "args": {"kind": "AttachedTo", "args": {"kind": "Source"}}}
+                }},
+                "announcement": {"modes": null, "targets": []},
+                "body": {"instructions": [
+                    {"kind": "Effect", "args": {"operation": {
+                        "kind": "AddMana",
+                        "args": {
+                            "players": {"kind": "One", "args": {"kind": "ControllerOf", "args": {"kind": "EventSubject"}}},
+                            "restriction": null,
+                            "mana": {"Amount": {"amount": {"kind": "Constant", "args": 1}, "color": "Chosen"}}
+                        }
+                    }}}
+                ]}
+            }}
+        ]
+    }"#;
+    let row = compile(text).expect("chosen-colour tapped-for-mana trigger compiles");
+    assert_eq!(row.triggers.len(), 1);
+    let t = &row.triggers[0];
+    assert_eq!(t.on, On::Tapped);
+    assert_eq!(
+        t.this & (this::FOR_MANA | this::FOR_MANA_TAPPER),
+        this::FOR_MANA | this::FOR_MANA_TAPPER
+    );
+    assert_eq!(t.adds, vec![(gx_ir::effect::Mana::Chosen as u8, 1)]);
+}
+
+/// CR 106.12a: "add one mana of any type that land produced" reads the types that the tap made and picks among them,
+/// for a tap of any type; the row that hears one type adds that type, never this.
+#[test]
+fn one_more_of_a_type_that_the_tap_made_reads_those_types() {
+    let made = r#"{"kind":"AddMana","args":{"players":{"kind":"One","args":{"kind":"AbilityController"}},
+        "restriction":null,"mana":"SameTypeAsProduced"}}"#;
+    let none = r#"{"per_turn":null,"total":null}"#;
+    let hears = card(made, none, "[]");
+    assert_eq!(
+        compile(&hears).err().as_deref(),
+        Some("engine:tapped for mana shape")
+    );
+    let from = hears.find(r#"{"TappedForManaOf""#).expect("the event");
+    let to = hears.find(r#""announcement""#).expect("what follows it");
+    let event = r#"{"Player":{"event":"TapsForMana","objects":{"kind":"Any"},
+        "players":{"kind":"One","args":{"kind":"AbilityController"}}}},"#;
+    let row = compile(&format!("{}{event}{}", &hears[..from], &hears[to..])).expect("it compiles");
+    let t = &row.triggers[0];
+    assert!(gx_prog::op::adds_of_tap(&t.ops));
+    assert_ne!(t.this & this::FOR_MANA_TAPPER, 0, "for whoever taps");
+}

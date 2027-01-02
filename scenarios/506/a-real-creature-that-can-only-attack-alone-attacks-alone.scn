@@ -1,0 +1,35 @@
+# The enchanted creature (Oracle id fee455f2) can only attack alone. It is declared, and no other
+# creature is asked about.
+scenario a-real-creature-that-can-only-attack-alone-attacks-alone
+cites 506.5
+source cr-rule 506.5
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Raider" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Stand-in Oath" oracle fee455f2-fcc4-47b1-a533-92fa1ae8ae63
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Raider" as @raider
+card p1 battlefield "Stand-in Bear" as @c
+card p1 battlefield "Stand-in Oath" as @oath attached @raider
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @raider p3
+
+[expect]
+decision p1 priority
+attacking @raider
+out-of-combat @bear
+out-of-combat @c

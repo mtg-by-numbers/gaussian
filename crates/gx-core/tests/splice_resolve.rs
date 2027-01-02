@@ -79,8 +79,8 @@ impl Program for Book {
         let types = if card != 9 && self.splices.iter().any(Option::is_some) { 1 << 6 } else { 0 };
         Face { power: 1, toughness: 1, types, ..Face::default() }
     }
-    fn subtypes(&self, card: u16, _: u8) -> [u16; 4] {
-        if self.arcane && card == 1 { [7, 0, 0, 0] } else { [0; 4] }
+    fn subtypes(&self, card: u16, _: u8) -> gx_prog::filter::Subtypes {
+        if self.arcane && card == 1 { [7, 0, 0, 0, 0, 0] } else { [0; gx_prog::filter::SUBTYPE_CELLS] }
     }
     fn features(&self) -> Features {
         Features { faces: self.halves.is_some(), ..Features::NONE }

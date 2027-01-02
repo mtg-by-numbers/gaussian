@@ -1,0 +1,32 @@
+# fe902db2: p1 has two lands for {2}{U}: nothing is asked and the creature is sacrificed.
+scenario a-real-mana-cost-that-can-not-be-paid-takes-the-creature
+cites 118.12a 118.3
+source cr-rule 118.12a
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Card A" oracle fe902db2-3b1d-4266-88eb-307f878fc317
+def "Card B" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+def "Card C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Card B" as @x
+card p2 battlefield "Card A" attached @x as @a
+card p1 battlefield "Card C" as @l1
+card p1 battlefield "Card C" as @l2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority
+zone @x graveyard

@@ -140,12 +140,16 @@ enum End {
 }
 
 /// The part of kind `k` that the board can pay.
-fn part_of(k: u8) -> Leg {
+fn part_of(k: u8, of: Use) -> Leg {
     let n = match k {
         part::ADD_COUNTERS_SELF | part::REMOVE_COUNTERS_SELF => 1 | u16::from(counter::PLUS_ONE) << 8,
-        part::REMOVE_COUNTERS_FROM => 1 | (atom::ANY_COUNTER as u16) << 8,
-        // A change of the total by nothing.
-        part::REDUCE_EACH | part::REDUCE_IF | part::RECORD_PAID => 0,
+        part::GET_COUNTERS => 1 | u16::from(gx_state::event::counter::POISON) << 8,
+        // One or more of them.
+        part::REMOVE_COUNTERS_SELF_X => 1 | u16::from(counter::PLUS_ONE) << 8,
+        part::REMOVE_COUNTERS_FROM | part::REMOVE_COUNTERS_AMONG => 1 | (atom::ANY_COUNTER as u16) << 8,
+        // A change of the total by nothing: where its number is counted, or none.
+        part::MANA_CHANGE => 1 + u16::from(of == Use::Inside),
+        part::LESS_BY_OWN_COST | part::RECORD_PAID => 0,
         part::REQUIRES_OPPONENT => spell_legs::OPP_POISON,
         part::COULD_PRODUCE => 5,
         part::FORAGE => 3,
@@ -161,7 +165,7 @@ fn part_of(k: u8) -> Leg {
         kind: k,
         n,
         filter: match k {
-            part::REMOVE_COUNTERS_FROM => CREATURE_ONLY,
+            part::REMOVE_COUNTERS_FROM | part::REMOVE_COUNTERS_AMONG => CREATURE_ONLY,
             _ => Filter::ANY,
         },
     }
@@ -171,8 +175,8 @@ struct Book {
     of: Use,
     part: [Leg; 1],
     records: [[Casting; 1]; 2],
-    add: [Op; 3],
-    ret: [Op; 2],
+    add: [Op; 4],
+    ret: [Op; 3],
     toll: [Op; 8],
 }
 
@@ -184,9 +188,10 @@ fn generic(n: u8) -> Pips {
 
 impl Book {
     fn new(k: u8, of: Use) -> Self {
-        let (mut add, mut ret, mut toll) = ([Op::ZERO; 3], [Op::ZERO; 2], [Op::ZERO; 8]);
-        assemble("ADD_MANA ctx.controller, k0\nRET", &mut add).unwrap();
-        assemble("RET", &mut ret).unwrap();
+        let (mut add, mut ret, mut toll) = ([Op::ZERO; 4], [Op::ZERO; 3], [Op::ZERO; 8]);
+        // Behind the end of each stands the number, 0, that a change of the total counts.
+        assemble("ADD_MANA ctx.controller, k0\nRET\nLOAD r0, #0", &mut add).unwrap();
+        assemble("RET\nLOAD r0, #0", &mut ret).unwrap();
         let text = "PAY_COST r0, #0, #0\nPAY_COST r0, #16, #0\nJUMP_IF_NOT r0, #4\n\
                     DRAW ctx.controller, #3\nRET";
         assemble(text, &mut toll).unwrap();
@@ -194,13 +199,13 @@ impl Book {
             [Casting {
                 flags,
                 pips,
-                alt: part_of(k),
+                alt: part_of(k, of),
                 ..Default::default()
             }]
         };
         Self {
             of,
-            part: [part_of(k)],
+            part: [part_of(k, of)],
             records: [
                 record(flag::ADDITIONAL, [0; 8]),
                 record(flag::ALTERNATIVE, generic(2)),
@@ -347,6 +352,8 @@ struct World {
     x: Box<Scratch>,
     book: Book,
     next: u32,
+    /// The first creature, if there is one.
+    beast: Option<ObjRef>,
 }
 
 fn decision(o: Outcome) -> Decision {
@@ -376,6 +383,7 @@ impl World {
             x: Box::new(Scratch::ZERO),
             book: Book::new(k, of),
             next: 300,
+            beast: None,
         };
         w.g.set_rng(&Xoshiro256::from_seed(17));
         let deck = [FILL; 40];
@@ -418,6 +426,7 @@ impl World {
             let ev = Event::new(EventKind::AddCounters, 9).with_a(o.to_u32());
             w.emit(&ev.with_c(u32::from(kind) | 5 << 8));
         }
+        w.beast = beasts.first().copied();
         if k == part::LIFE_IDENTITY {
             // CR 903.4: a commander with one colour.
             let o = w.put(FILL, zone::command(4));
@@ -515,14 +524,19 @@ impl World {
         } else {
             code(class::ACTIVATE, operand(play.slot, 0))
         };
-        // CR 107.6: a source that is untapped as a cost has to be tapped, which it is now, after its
-        // untap step.
-        if let Some(o) = has.filter(|_| k == part::UNTAP_SELF) {
+        // CR 107.6, 118.3: what is untapped as a cost, the source or another permanent, has to be tapped, which
+        // it is now, after its untap step.
+        let tapped = match k {
+            part::UNTAP_SELF => has,
+            part::UNTAP => self.beast,
+            _ => None,
+        };
+        if let Some(o) = tapped {
             self.emit(&Event::new(EventKind::Tap, 9).with_a(o.to_u32()));
         }
         let library = self.len(zone::library(0));
         let (mut asked, mut inside) = (false, false);
-        if k == part::UNTAP_SELF && of == Use::Ability {
+        if tapped.is_some() && of == Use::Ability {
             // The list that is posed is of the board before the tap.
             d = self.begin(&d, play);
         } else {
@@ -591,20 +605,22 @@ fn played(k: u8, of: Use, sources: &[u16]) -> End {
 /// The kinds that no cost of that use has. A kind that is neither here nor paid fails the test, a new one
 /// too.
 const NONE_SUCH: [(Use, &[u8]); 6] = [
+    // Unattaching is a part of a given ability alone, with no mana beside it (`gx-compile` `layout::granted`).
     // For the cost of a spell alone.
-    (Use::Ability, &[part::DISCARD_X, part::EXILE_GY_X, part::REVEAL_HAND, ]),
+    (Use::Ability, &[part::UNATTACH, part::BLIGHT_X, part::DISCARD_X, part::EXILE_GY_X, part::REVEAL_HAND, ]),
     // About the permanent whose ability it is, a limit on using one, or a word that only the cost of an
     // ability has.
-    (Use::Added, &[part::SACRIFICE_SELF, part::LOYALTY_ADD, part::LOYALTY_REMOVE, part::ONCE_PER_TURN, part::INSTANT_ONLY, part::REQUIRES_CONTROL, part::LIFE_IDENTITY, part::ADD_COUNTERS_SELF, part::REMOVE_COUNTERS_SELF, part::REQUIRES_SAME_NAME, part::FLEX_PIP, part::X_MANA, part::DISCARD_RANDOM, part::MOVE_SELF, part::MOVE_SELF_EXILE, part::UNTAP_SELF, part::LOYALTY_REMOVE_X, part::LIFE_HALF, part::ONCE_EVER, part::DISCARD_HAND, part::COULD_PRODUCE, part::TAP_UNTAPPED_X, part::REQUIRES_POWER_SUM, part::REQUIRES_POWERS, part::REQUIRES_YARD, part::PAY_ENERGY, part::EXERT_SELF, part::MAX_PER_TURN, part::TAP_HOST, part::MANA_COST_OF_SOURCE, part::REQUIRES_OPPONENT, part::SACRIFICE_ALL, ]),
+    (Use::Added, &[part::UNATTACH, part::GET_COUNTERS, part::SACRIFICE_SELF, part::LOYALTY_ADD, part::LOYALTY_REMOVE, part::ONCE_PER_TURN, part::INSTANT_ONLY, part::REQUIRES_CONTROL, part::LIFE_IDENTITY, part::ADD_COUNTERS_SELF, part::REMOVE_COUNTERS_SELF, part::REQUIRES_SAME_NAME, part::FLEX_PIP, part::X_MANA, part::DISCARD_RANDOM, part::MOVE_SELF, part::MOVE_SELF_EXILE, part::MOVE_SELF_BOTTOM, part::UNTAP_SELF, part::LOYALTY_REMOVE_X, part::LIFE_HALF, part::ONCE_EVER, part::DISCARD_HAND, part::LIFE_VALUE, part::COULD_PRODUCE, part::TAP_UNTAPPED_X, part::CRAFT_EXILE_X, part::REQUIRES_POWER_SUM, part::REQUIRES_POWERS, part::REQUIRES_YARD, part::PAY_ENERGY, part::EXERT_SELF, part::MAX_PER_TURN, part::TAP_HOST, part::MANA_COST_OF_SOURCE, part::REQUIRES_OPPONENT, part::SACRIFICE_ALL, part::EXILE_GRAVEYARD, part::REVEAL_X, part::PAY_ENERGY_X, part::REMOVE_COUNTERS_SELF_X]),
     // An alternative cost with a part of another kind is not compiled, and the engine reads none there.
-    (Use::Other, &[part::SACRIFICE_SELF, part::SACRIFICE_OTHER, part::LOYALTY_ADD, part::LOYALTY_REMOVE, part::ONCE_PER_TURN, part::INSTANT_ONLY, part::REQUIRES_CONTROL, part::LIFE_IDENTITY, part::SACRIFICE_OTHER_POWER, part::TAP_POWER, part::REDUCE_EACH, part::ADD_COUNTERS_SELF, part::REMOVE_COUNTERS_SELF, part::REQUIRES_SAME_NAME, part::FLEX_PIP, part::X_MANA, part::DISCARD_RANDOM, part::SACRIFICE_POWER, part::SACRIFICE_TOUGHNESS, part::SACRIFICE_OTHER_TOUGHNESS, part::SACRIFICE_MANA_VALUE, part::MOVE_SELF, part::MOVE_SELF_EXILE, part::UNTAP_SELF, part::LOYALTY_REMOVE_X, part::BEHOLD, part::LIFE_HALF, part::ONCE_EVER, part::SACRIFICE_OTHER_MANA_VALUE, part::REDUCE_IF, part::RECORD_PAID, part::DISCARD_HAND, part::COULD_PRODUCE, part::TAP_UNTAPPED_X, part::REQUIRES_POWER_SUM, part::REQUIRES_POWERS, part::REQUIRES_YARD, part::PAY_ENERGY, part::SACRIFICE_X, part::COLLECT_EVIDENCE, part::BLIGHT, part::FORAGE, part::EXERT_SELF, part::REMOVE_COUNTERS_FROM, part::MAX_PER_TURN, part::TAP_HOST, part::TAP_POWER_SADDLE, part::LIFE_VALUE, part::DISCARD_X, part::EXILE_GY_X, part::PUT_FROM_HAND_TOP, part::CRAFT_EXILE, part::MANA_COST_OF_SOURCE, part::REQUIRES_OPPONENT, part::SACRIFICE_ALL]),
+    (Use::Other, &[part::UNATTACH, part::BLIGHT_X, part::GET_COUNTERS, part::REMOVE_COUNTERS_AMONG, part::SACRIFICE_SELF, part::SACRIFICE_OTHER, part::LOYALTY_ADD, part::LOYALTY_REMOVE, part::ONCE_PER_TURN, part::INSTANT_ONLY, part::REQUIRES_CONTROL, part::LIFE_IDENTITY, part::SACRIFICE_OTHER_POWER, part::TAP_POWER, part::MANA_CHANGE, part::ADD_COUNTERS_SELF, part::REMOVE_COUNTERS_SELF, part::REQUIRES_SAME_NAME, part::FLEX_PIP, part::X_MANA, part::DISCARD_RANDOM, part::SACRIFICE_POWER, part::SACRIFICE_TOUGHNESS, part::SACRIFICE_OTHER_TOUGHNESS, part::SACRIFICE_MANA_VALUE, part::MOVE_SELF, part::MOVE_SELF_EXILE, part::MOVE_SELF_BOTTOM, part::UNTAP_SELF, part::LOYALTY_REMOVE_X, part::BEHOLD, part::LIFE_HALF, part::ONCE_EVER, part::SACRIFICE_OTHER_MANA_VALUE, part::LESS_BY_OWN_COST, part::RECORD_PAID, part::DISCARD_HAND, part::COULD_PRODUCE, part::TAP_UNTAPPED_X, part::CRAFT_EXILE_X, part::REQUIRES_POWER_SUM, part::REQUIRES_POWERS, part::REQUIRES_YARD, part::PAY_ENERGY, part::SACRIFICE_X, part::COLLECT_EVIDENCE, part::BLIGHT, part::FORAGE, part::EXERT_SELF, part::REMOVE_COUNTERS_FROM, part::MAX_PER_TURN, part::TAP_HOST, part::TAP_POWER_SADDLE, part::LIFE_VALUE, part::DISCARD_X, part::EXILE_GY_X, part::PUT_FROM_HAND_TOP, part::CRAFT_EXILE, part::MANA_COST_OF_SOURCE, part::REQUIRES_OPPONENT, part::SACRIFICE_ALL, part::EXILE_GRAVEYARD, part::HELPED, part::REVEAL_X, part::PAY_ENERGY_X, part::REMOVE_COUNTERS_SELF_X]),
     // CR 606.1: a loyalty cost is that of an ability of its permanent.
-    (Use::Resolving, &[part::LOYALTY_ADD, part::LOYALTY_REMOVE, part::LOYALTY_REMOVE_X, part::DISCARD_X, part::EXILE_GY_X, part::REVEAL_HAND, ]),
-    // CR 118.3, 400.7: what is gone can't be tapped, untapped, given up or marked.
-    (Use::Gone, &[part::SACRIFICE_SELF, part::LOYALTY_ADD, part::LOYALTY_REMOVE, part::ADD_COUNTERS_SELF, part::REMOVE_COUNTERS_SELF, part::MOVE_SELF, part::MOVE_SELF_EXILE, part::UNTAP_SELF, part::LOYALTY_REMOVE_X, part::EXERT_SELF, part::TAP_HOST, part::DISCARD_X, part::EXILE_GY_X, part::REVEAL_HAND, ]),
+    (Use::Resolving, &[part::UNATTACH, part::BLIGHT_X, part::LOYALTY_ADD, part::LOYALTY_REMOVE, part::LOYALTY_REMOVE_X, part::DISCARD_X, part::EXILE_GY_X, part::REVEAL_HAND, ]),
+    // CR 118.3, 400.7: what is gone can't be tapped, untapped, given up or marked, and "its mana cost" is asked
+    // of the object itself.
+    (Use::Gone, &[part::UNATTACH, part::BLIGHT_X, part::MANA_COST_OF_SOURCE, part::SACRIFICE_SELF, part::LOYALTY_ADD, part::LOYALTY_REMOVE, part::ADD_COUNTERS_SELF, part::REMOVE_COUNTERS_SELF, part::MOVE_SELF, part::MOVE_SELF_EXILE, part::MOVE_SELF_BOTTOM, part::UNTAP_SELF, part::LOYALTY_REMOVE_X, part::EXERT_SELF, part::TAP_HOST, part::DISCARD_X, part::EXILE_GY_X, part::REVEAL_HAND, part::REMOVE_COUNTERS_SELF_X]),
     // CR 605.1a, 605.3a: an ability with a loyalty cost makes no mana, and one that is used as an instant
     // is no part of a payment. The others are not in the list of a payment window.
-    (Use::Inside, &[part::LOYALTY_ADD, part::LOYALTY_REMOVE, part::LOYALTY_REMOVE_X, part::DISCARD_X, part::EXILE_GY_X, part::REVEAL_HAND, part::INSTANT_ONLY, part::FLEX_PIP, part::DISCARD_RANDOM, part::UNTAP_SELF, part::DISCARD_HAND, part::MANA_COST_OF_SOURCE]),
+    (Use::Inside, &[part::UNATTACH, part::BLIGHT_X, part::LOYALTY_ADD, part::LOYALTY_REMOVE, part::LOYALTY_REMOVE_X, part::DISCARD_X, part::EXILE_GY_X, part::REVEAL_HAND, part::INSTANT_ONLY, part::FLEX_PIP, part::DISCARD_RANDOM, part::UNTAP_SELF, part::DISCARD_HAND, part::MANA_COST_OF_SOURCE]),
 ];
 
 /// CR 601.2g, 601.2h, 602.2b, 605.3a, 118.12: automatic payment makes the mana of a cost that the

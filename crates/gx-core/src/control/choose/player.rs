@@ -7,13 +7,17 @@
 //!
 //! A single chooser's `Choose` frame posed by a resolving spell or ability
 //! (its `dest` is a `Resolve` frame) whose chooser left the game is not
-//! finished: `choose::run` records [`PASS_ON`](super::PASS_ON) in the frame's
-//! choice byte and pushes a frame of this kind above it, posed to the
+//! finished: `choose::run` pushes a frame of this kind above it, posed to the
 //! resolving frame's controller. The legal list is `CHOOSE | seat` for every
 //! live seat but the controller, ascending (CR 102.3: every other seat is an
 //! opponent, and the rule's "another opponent" branch names the same seats);
 //! a single candidate is taken with no decision, and with no candidate left
 //! the frame below declines as it did before (CR 800.4a).
+//!
+//! When that controller has left too, was the chooser, or leaves at the question who chooses,
+//! nobody picks a player: the next live seat after the controller in turn order makes the choice
+//! itself (CR 800.4g, 800.4h). No rule states that chain outright; what may not happen is that the
+//! game carries out an answer nobody gave.
 //!
 //! What passes on is who chooses, not whose objects they are: a sacrifice, a discard or another
 //! choice among the chooser's own objects has nothing left once they have gone (CR 800.4a), so
@@ -21,8 +25,7 @@
 //! (CR 101.3).
 //!
 //! [`answer`] keeps the picked seat in the frame's pick set; [`deliver_picks`]
-//! writes it into the `seat` byte of the frame below and clears `PASS_ON`, so
-//! that frame poses its own choice to the new seat, unchanged otherwise. The
+//! writes it into the `seat` byte of the frame below, so that frame poses its own choice to the new seat, unchanged otherwise. The
 //! filter that marked the candidates was tested against the resolving spell's
 //! controller when the choice was posed (CR 109.5), so the object's own
 //! relations do not move.
@@ -36,6 +39,7 @@
 //! entry asks for a player.
 
 use gx_prog::chosen::kind as table;
+use gx_prog::op::{Arg, Instr, Opcode};
 use gx_state::event::{EmitStore, Event};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -43,9 +47,8 @@ use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::FrameResolve;
 use gx_view::derive::View;
 
-use super::{
-    APNAP, CKIND, DEST, PASS_ON, PICKED, Pick, SEAT, SET, Spec, byte, deliver_all, has, kind,
-};
+use super::{APNAP, CKIND, DEST, PICKED, Pick, SEAT, SET, Spec, byte, deliver_all, has, kind};
+use crate::control::resolve::fused;
 use crate::control::{
     Ask, Ctx, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError, step,
 };
@@ -149,7 +152,7 @@ pub(super) fn pass_on<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     (ck, seat, live): (u8, u8, u8),
     left: bool,
 ) -> Result<bool, StepError> {
-    if ck & (APNAP | PASS_ON) != 0 {
+    if ck & APNAP != 0 {
         return Ok(false);
     }
     // CR 800.4g passes on who chooses, not whose objects they are: with nothing left to choose (what the
@@ -158,29 +161,39 @@ pub(super) fn pass_on<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     if !left && !gx_state::mutant::on("leavers-own-choice-passes-on") {
         return Ok(false);
     }
-    let Some(ctl) = pass_on_to(cx, usize::from(at), seat)?.filter(|&c| seats(live, c) != 0) else {
+    let Some(ctl) = pass_on_to(cx, usize::from(at))? else {
         return Ok(false);
     };
-    cx.set(usize::from(at) + CKIND, 1, u64::from(ck | PASS_ON))?;
+    if ctl == seat || !has(live, ctl) {
+        // Engine point (CR 800.4h): wrong, a choice whose controller has left is made by nobody.
+        if live == 0 || gx_state::mutant::on("departed-controllers-choice-dropped") {
+            return Ok(false);
+        }
+        let to = super::priority::next_live(ctl, live, cx.seats());
+        cx.set(usize::from(at) + SEAT, 1, u64::from(to))?;
+        return Ok(true);
+    }
+    if seats(live, ctl) == 0 {
+        return Ok(false);
+    }
     pose(cx, at, ctl)?;
     Ok(true)
 }
 
-/// Whether a choice that has lost its chooser passes on (CR 800.4g), and to
-/// whose decision: a kind that is not whether to pay a cost (800.4f), posed
-/// by a resolving spell or ability (its destination is a `Resolve` frame)
-/// whose controller is still in the game and is not the chooser. The caller
-/// checks the frame's round (a single chooser, not an APNAP round, and not
-/// already passed on); anything this refuses is declined as it was (CR
-/// 800.4a).
+/// The controller of the resolving spell or ability that asks the choice at `at`, when a choice that has
+/// lost its chooser passes on (CR 800.4g): not whether to pay a cost, nor how much (800.4f), and not a
+/// "may", which offers its player something to do (608.2d) that a player who left can't do. The
+/// controller may be the chooser, or have left. The caller checks the frame's round (a single chooser,
+/// not an APNAP round); anything this refuses is declined (CR 800.4a).
 fn pass_on_to<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: usize,
-    seat: u8,
 ) -> Result<Option<u8>, StepError> {
     let ck = byte(cx.g, at + CKIND);
     let k = ck & 0x0f;
-    let pay_stays = k == kind::PAY && !gx_state::mutant::on("departed-payer-choice-passes-on");
+    // Engine point (CR 800.4f): wrong, another player decides for the departed one whether to pay.
+    let wrong = gx_state::mutant::on("departed-payer-choice-passes-on");
+    let pay_stays = k == kind::PAY && !wrong;
     if pay_stays
         || matches!(k, kind::YES_NO | kind::FLOW)
         || (k == kind::SET && ck & super::set::BOOL_REG != 0)
@@ -188,15 +201,44 @@ fn pass_on_to<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(None);
     }
     let dest = cx.read(at + DEST, 2) as u16;
-    let Some(d) = cx.frame(dest) else {
+    let Some(d) = cx.frame(dest).filter(|d| d.kind == FrameKind::Resolve) else {
         return Ok(None);
     };
-    if d.kind != FrameKind::Resolve {
+    // How much to pay, or which card its controller casts (or as which face), when they have left: a
+    // departed player pays and casts nothing.
+    let pays = k == kind::OPTION && op_at(cx, d, d.pc.wrapping_sub(1)) == Some(Opcode::PayCost);
+    let cast = matches!(k, kind::OPTION | kind::SET)
+        .then(|| instr_at(cx, d, d.pc))
+        .flatten()
+        .filter(|i| i.op == Opcode::Cast);
+    // The cast of a player the text names is no one else's (CR 608.2g, 800.4f).
+    let theirs = cast
+        .is_some_and(|i| matches!(i.args[1], Arg::Imm(f) if f & crate::exec::cast_flag::BY != 0));
+    let ctl = cx.read(usize::from(dest) + CTRL, 1) as u8;
+    if !wrong && (pays || theirs || (cast.is_some() && !has(cx.live_mask(), ctl))) {
         return Ok(None);
     }
-    let ctl = cx.read(dest as usize + CTRL, 1) as u8;
-    let live = cx.live_mask();
-    Ok((ctl != seat && has(live, ctl)).then_some(ctl))
+    Ok(Some(ctl))
+}
+
+/// The op at `pc` of the text the `Resolve` frame `d` runs. An op that asks once has its question
+/// open with the frame at the next op, and `CAST`, which runs again with the answer, at itself.
+fn op_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    d: FrameRef,
+    pc: u16,
+) -> Option<Opcode> {
+    instr_at(cx, d, pc).map(|i| i.op)
+}
+
+/// [`op_at`] with its operands.
+fn instr_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    d: FrameRef,
+    pc: u16,
+) -> Option<Instr> {
+    let (prog, r) = (cx.env.derive.prog, cx.g.regions());
+    fused::instr_in(prog, r.slots, r.frames, usize::from(d.at), pc)
 }
 
 /// The `Resolve` frame's controller byte (04-frame-resolve.toml).
@@ -236,13 +278,13 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let ctl = byte(cx.g, at + SEAT);
     if byte(cx.g, at + PICKED) == 0 {
         let live = cx.live_mask();
-        // Nobody is left to name another player once the controller has gone too: the frame below
-        // declines (CR 800.4a).
+        // A controller who has gone too names nobody: the frame below passes itself on (CR 800.4h).
         // Engine point (CR 800.4g): wrong, a controller who left is asked who chooses.
         let names = has(live, ctl) || gx_state::mutant::on("departed-controller-names-the-chooser");
         let mask = if names { seats(live, ctl) } else { 0 };
         match mask.count_ones() {
-            // No seat left to make it: the frame below declines (CR 800.4a).
+            // The frame below looks again: at the next player once the controller has left, else at no
+            // seat, and then it declines (CR 800.4a).
             0 => {
                 cx.pop()?;
                 return Ok(Flow::Continue);
@@ -311,8 +353,7 @@ pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     take(cx, f, seat)
 }
 
-/// Hands the choice to `seat`: the frame below at this frame's `dest` loses
-/// `PASS_ON` and takes `seat` as its chooser.
+/// Hands the choice to `seat`: the frame below at this frame's `dest` takes it as its chooser.
 fn take<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -323,8 +364,5 @@ fn take<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if d.kind != FrameKind::Choose {
         return Err(StepError::Unbuilt(d.kind));
     }
-    let at = dest as usize;
-    let ck = byte(cx.g, at + CKIND);
-    cx.set(at + SEAT, 1, u64::from(seat))?;
-    cx.set(at + CKIND, 1, u64::from(ck & !PASS_ON))
+    cx.set(usize::from(dest) + SEAT, 1, u64::from(seat))
 }

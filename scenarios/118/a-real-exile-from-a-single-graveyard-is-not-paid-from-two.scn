@@ -1,0 +1,25 @@
+# The enchantment's cost is {1} and two creature cards from a single graveyard. Two players have one creature card each in
+# theirs (CR 118.3): the ability can't be activated.
+scenario a-real-exile-from-a-single-graveyard-is-not-paid-from-two
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost graveyard oracle multiplayer
+def "Test Soil" oracle 3165fe8f-52d7-40f7-bb14-8f4300a564e6
+def "Test Bear" oracle bb52b3c3-09f0-4506-b7c0-250ab0b91866
+
+[setup]
+mana p1 {C}
+card p1 battlefield "Test Soil" as @s
+card p1 graveyard "Test Bear"
+card p2 graveyard "Test Bear"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @s

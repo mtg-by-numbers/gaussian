@@ -1,0 +1,47 @@
+# Four seats. p1 searches their library beside their own creature (08b13e1f-27ca-40a8-b5ed-88ac933d24bf), which hears
+# opponents only.
+scenario a-real-creature-hears-no-search-of-its-own-player
+cites 701.23a
+source cr-rule 701.23a
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Oghma" oracle 08b13e1f-27ca-40a8-b5ed-88ac933d24bf
+def "Card Tutor" oracle 8539f295-5d58-4436-a73a-b9277c4c7795
+def "Card Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card Oghma" as @c
+card p1 hand "Card Tutor" as @t
+mana p1 {1}{G}
+card p1 library "Card Wood" as @k
+card p1 library "Card Bear" as @o
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+tape shuffle p1 13 12 11 10 9 8 7 6 5 4 3 2 1
+
+[actions]
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @k
+not-offered choose @o
+known @o p1
+
+[actions]
+p1 choose @k
+
+[expect]
+stack 0
+zone @k battlefield
+life p1 40

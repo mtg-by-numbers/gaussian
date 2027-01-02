@@ -29,6 +29,9 @@ pub enum Scope {
     /// Every player of the set (CR 102.1, 102.3): a rule that names a player
     /// rather than the battlefield (CR 402.2, 305.2, 601.3e, 702.11c).
     Players(crate::filter::PlayerSet),
+    /// The cards that are not on the battlefield, in whatever other zone, and pass the filter ("creature
+    /// cards you own that aren't on the battlefield"; CR 109.2a, 611.3a).
+    Elsewhere(Filter),
 }
 
 /// A game-state condition on a static ability: when it does not hold, the
@@ -67,6 +70,10 @@ pub enum StaticCond {
     /// Applies only during its controller's turn: the controller is the
     /// active player (CR 102.1, 500.1, 611.3a). "During your turn".
     DuringYourTurn,
+    /// Applies only during combat (CR 506.1, 611.3a): kept by a ban on activating abilities.
+    DuringCombat,
+    /// Applies only during a named part of a turn (CR 500.1, 500.7, 506.8, 611.3a).
+    DuringWindow(crate::casting::Period, crate::casting::Turns),
     // M1Z-4 (seam M1Z-3)
     /// Applies only while the controller of the object the static's source is
     /// attached to is the monarch (CR 726, 611.3a).
@@ -86,6 +93,14 @@ pub enum StaticCond {
         /// The permanents counted.
         filter: Box<Filter>,
         /// The least count.
+        n: u8,
+    },
+    /// Applies only while the permanents the filter accepts have at least `n` counters on them, of
+    /// every kind and all of them together (CR 122.1, 611.3a).
+    CountersAmong {
+        /// The permanents whose counters count.
+        filter: Box<Filter>,
+        /// The least number of counters.
         n: u8,
     },
     // M1P-18b: a count of cards in a graveyard.
@@ -119,6 +134,10 @@ pub enum StaticCond {
     /// has at least `u8` seat counters of kind `Counter` (CR 122.1f,
     /// 611.3a, 102.2, 800.4a; corrupted: `OpponentCountersAtLeast(Poison, 3)`).
     OpponentCountersAtLeast(crate::effect::Counter, u8),
+    // fam-entering (D-LABEL append)
+    /// Applies only while the word of this index is the one chosen as the static's source entered
+    /// (CR 607.2f, 607.2m, 614.12b).
+    ChosenWord(u8),
     // #2736 slice 2 (D-LABEL append)
     /// Applies only while the static's own source passes the filter ("as long
     /// as this has four or more charge counters", "as long as it is equipped";
@@ -165,9 +184,9 @@ pub enum StaticCond {
     /// The controller's devotion to the colours of the mask (WUBRG bits 0 to 4)
     /// is at least the number (CR 700.5, 611.3a).
     DevotionAtLeast(u8, u8),
-    /// Applies only while the source's alternative cost was paid and the inner
+    /// Applies only while this alternative cost of the source was paid and the inner
     /// condition holds (CR 118.9, 611.3a, 702.176a).
-    AltCostPaid(Box<StaticCond>),
+    AltCostPaid(crate::casting::AltCost, Box<StaticCond>),
     // fam-state-condition
     /// Applies only while every one of the conditions holds (CR 611.3a).
     All(Vec<StaticCond>),
@@ -204,6 +223,84 @@ pub enum StaticCond {
     /// Applies only while the static's controller has at most half the life they started
     /// with, rounded down (CR 611.3a, 119.1, 103.4).
     LifeAtMostHalfStart,
+    // fam-conditions
+    /// Applies only while the defending player of its source has at least so many counters of the
+    /// kind (CR 122.1, 506.2): read as [`Self::DefenderControls`] is.
+    DefenderCounters(crate::effect::Counter, u8),
+    /// Applies only while no other player controls more permanents the filter accepts than the
+    /// defending player of its source does (CR 506.2, 611.3a): read as [`Self::DefenderControls`] is.
+    DefenderControlsMost(Box<Filter>),
+    /// Applies only while the static's controller has completed at least so many dungeons (CR
+    /// 309.7, 611.3a).
+    DungeonsCompleted(u8),
+    /// Applies only while the static's controller has more cards in hand than each of their
+    /// opponents (CR 402.3, 611.3a).
+    MostCardsInHand,
+    /// Applies only while the colour is the most common one among all permanents, or tied for it (CR
+    /// 105.1, 611.3a): colourless is no colour, and with no coloured permanent none is.
+    MostCommonColour(crate::filter::Colour),
+    /// Applies only while there is a colour that every permanent the filter accepts has, and one permanent
+    /// at least (CR 105.2, 611.3a).
+    ShareColour(Box<Filter>),
+    /// Applies only while the permanents the filter accepts have at least `n` different powers
+    /// among them (CR 208.1, 611.3a): read of the finished characteristics, so it serves only a rule
+    /// for players (CR 613.11).
+    PowersAtLeast {
+        /// The permanents whose powers are told apart.
+        filter: Box<Filter>,
+        /// The least number.
+        n: u8,
+    },
+    /// Applies only while some opponent of the static's controller has more of what is measured
+    /// than the controller (CR 102.2, 109.4, 611.3a): it serves only a rule for players.
+    OpponentHasMore(crate::flow::Measure),
+    // conditions, appended (D-LABEL append)
+    /// At least `n` cards in exile that the filter accepts, whoever owns them unless it says so (CR
+    /// 611.3a, 406.1).
+    ExileAtLeast {
+        /// The cards counted ([`Filter::Any`]: every card, face down too).
+        filter: Box<Filter>,
+        /// The least count.
+        n: u8,
+    },
+    /// At least `n` cards exiled with the source under `link` (CR 611.3a, 607.2a).
+    LinkedAtLeast {
+        /// The link.
+        link: u8,
+        /// The least count.
+        n: u8,
+    },
+    /// At least `n` cards in the static's controller's library (CR 611.3a, 401.3).
+    LibraryAtLeast(u8),
+    /// At least `n` unspent mana of the static's controller (CR 611.3a, 106.4).
+    UnspentAtLeast(u8),
+    /// At least `n` card types among the cards exiled with the source under `link` (CR 611.3a, 607.2a,
+    /// 205.2a).
+    LinkedTypes {
+        /// The link.
+        link: u8,
+        /// The types there must be.
+        n: u8,
+    },
+    /// Applies only while the permanents the filter accepts have at least `n` different kinds of
+    /// counters among them, counted once for each kind (CR 122.1, 611.3a): read in the layer walk.
+    CounterKindsAmong {
+        /// The permanents whose counters' kinds count.
+        filter: Box<Filter>,
+        /// The least number of kinds.
+        n: u8,
+    },
+    /// Applies only while the permanents the filter accepts have at least `n` unlocked doors among
+    /// them: a Room with both doors unlocked has two (CR 709.5, 611.3a).
+    DoorsAmong {
+        /// The Rooms whose doors count.
+        filter: Box<Filter>,
+        /// The least number of doors.
+        n: u8,
+    },
+    /// Applies only while the top card of the static's controller's library passes the filter
+    /// (CR 401.5, 611.3a).
+    LibraryTopMatches(Box<Filter>),
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an
@@ -227,15 +324,15 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Amount::Fixed(n) => i32::from(n),
         Amount::X => i32::MAX,
     };
+    let two = |a: &bool, b: &bool| i32::from(*a) | i32::from(*b) << 1;
+    let cda = |(a, b): (i32, i32)| (3, a, b, None);
     match c {
         Change::Pump { power, toughness } => (0, n(*power), n(*toughness), None),
         Change::GrantKeyword(k) => (1, 0, 0, Some(k.clone())),
         Change::Control => (2, 0, 0, None),
+        Change::MonarchControls => (2, 1, 0, None),
         // The `cda` family orders by `Cda::code`; the `rule` family by `Rule::key`.
-        Change::Cda(x) => {
-            let (a, b) = x.code();
-            (3, a, b, None)
-        }
+        Change::Cda(x) => cda(x.code()),
         Change::Rule(x) => x.key(),
         Change::PumpExpr { .. } => (5, 0, 0, None),
         Change::Times { power, toughness } => (6, i32::from(*power), i32::from(*toughness), None),
@@ -253,28 +350,22 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
             any_mana_type,
             any_colour,
             ..
-        } => (
-            15,
-            i32::from(*look),
-            i32::from(*any_mana_type) | i32::from(*any_colour) << 1,
-            None,
-        ),
+        } => (15, i32::from(*look), two(any_mana_type, any_colour), None),
         Change::CastFromHandFree(_) => (16, 0, 0, None),
         Change::PlayFromGraveyardPerType => (17, 0, 0, None),
         Change::RetainMana(c) => (18, *c as i32, 0, None),
         Change::NoLifeGain => (19, 0, 0, None),
+        Change::NoLifeLoss => (19, 1, 0, None),
         Change::PlayFromTopGrant {
             look,
             any_mana_type,
             any_colour,
             grant,
             ..
-        } => (
-            21,
-            i32::from(*look),
-            i32::from(*any_mana_type) | i32::from(*any_colour) << 1,
-            Some(grant.clone()),
-        ),
+        } => {
+            let any = two(any_mana_type, any_colour);
+            (21, i32::from(*look), any, Some(grant.clone()))
+        }
         Change::LoseKeyword(k) => (22, 0, 0, Some(k.clone())),
         // The filter holds no bits in the key, as the other permissions'.
         Change::PlayLandsFromGraveyard(_) => (23, 0, 0, None),
@@ -284,10 +375,11 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
             free,
             your_turn,
             any_number,
+            lands,
             ..
         } => (
             24,
-            i32::from(*free) | i32::from(*your_turn) << 1 | i32::from(*any_number) << 2,
+            two(free, your_turn) | two(any_number, lands) << 2,
             match from {
                 crate::filter::Zone::Graveyard => 0,
                 crate::filter::Zone::Hand => 1,
@@ -295,16 +387,57 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
             },
             None,
         ),
+        Change::PlayFromYards { lands, .. } => (37, i32::from(*lands), 0, None),
         // The values hold no bits in the key, as `PumpExpr`'s.
         Change::SetBasePtExpr { .. } => (25, 0, 0, None),
         // The counted filter holds no bits in the key, as the permissions'.
         Change::BoastCostLess { generic, each } => {
             (26, i32::from(*generic), i32::from(each.is_some()), None)
         }
-        Change::NoDraws => (28, 0, 0, None),
+        Change::NoDraws(n) => (28, i32::from(*n), 0, None),
         // The set holds no bits in the key, as the filters above.
         Change::GainActivatedOf(_) => (29, 0, 0, None),
+        Change::GainLoyaltyOf(_) => (37, 0, 0, None),
         Change::PlayRevealed { hand, alone } => (30, i32::from(*hand), i32::from(*alone), None),
+        Change::PlayFromExile { .. } => (31, terms(c), 0, None),
+        Change::CostInstead { .. } | Change::CastCost { .. } => (38, terms(c), 0, None),
+        Change::LookFaceDown => (32, 0, 0, None),
+        Change::CantHaveKeyword(k) => (33, 0, 0, Some(k.clone())),
+        Change::CastEnters { .. } => (34, terms(c), 0, None),
+        // The set and the list hold no bits in the key, as the filters above.
+        Change::GainKeywordsOf(_) => (35, 0, 0, None),
+        Change::LookExiled(_) => (36, 0, 0, None),
+    }
+}
+
+/// The terms of a [`Change::PlayFromExile`], a [`Change::CastEnters`] or a [`Change::CostInstead`] as bits; the
+/// cards, the cost and the spells hold none, as the filters of [`key`].
+fn terms(c: &Change) -> i32 {
+    let of = |bits: &[bool]| bits.iter().fold(0, |n, b| n << 1 | i32::from(*b));
+    match c {
+        Change::PlayFromExile {
+            lands,
+            casts,
+            any_mana_type,
+            flash,
+            ..
+        } => of(&[*lands, *casts, *any_mana_type, *flash]),
+        Change::CastEnters {
+            tapped,
+            finality,
+            plus,
+            exiled,
+            heard,
+            flash,
+        } => of(&[*flash, *heard, *tapped, *finality, *exiled, *plus]),
+        Change::CostInstead {
+            once,
+            your_turn,
+            first,
+            ..
+        } => of(&[*first, *once, *your_turn]),
+        Change::CastCost { added, .. } => of(&[true, *added, false]),
+        _ => 0,
     }
 }
 

@@ -1,0 +1,84 @@
+# Four seats. CR 606.2, 606.4: a real {2}{B}{G} planeswalker (Oracle id
+# 8c5fe985-69e1-4a03-99fc-a6fd2314a9a7) has a -6 loyalty ability creating an
+# emblem that triggers whenever its controller gains life to make target
+# opponent lose that much life. At loyalty 5 under p1, -6 is not offered while
+# +2 is. On p2's turn, p2's copy at loyalty 6 activates -6, sending the
+# planeswalker to the graveyard as a state-based action while the ability
+# resolves to create the emblem; when p2 then gains 3 life, the emblem still
+# triggers targeting p3 (not p2) and causes p3 to lose 3 life.
+scenario real-std-loyalty-minus-six-lifegain-drain-emblem-8c5fe985-a3
+cites 606.2 606.4
+source cr-rule 606.4
+seats 4
+format commander
+tag oracle standard multiplayer planeswalker loyalty emblem lifegain
+def "Stand-in Walker" oracle 8c5fe985-69e1-4a03-99fc-a6fd2314a9a7
+def "Stand-in Balm" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "Stand-in Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @pw_low counter loyalty 5
+card p2 battlefield "Stand-in Walker" as @pw_six counter loyalty 6
+card p2 battlefield "Stand-in Meadow" as @w1
+card p2 battlefield "Stand-in Meadow" as @w2
+card p2 hand "Stand-in Balm" as @balm
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @pw_low 3
+offered activate @pw_low 0
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+offered activate @pw_six 3
+
+[actions]
+p2 activate @pw_six ability 3
+
+[expect]
+zone @pw_six graveyard
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p2 stack 0
+
+[actions]
+p2 activate @w1
+p2 activate @w2
+p2 cast @balm
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p2 45
+offered choose p3
+offered choose p4
+offered choose p1
+not-offered choose p2
+
+[actions]
+p2 choose target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p3 35
+life p4 40
+life p1 40

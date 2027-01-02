@@ -1,0 +1,59 @@
+# Four seats. CR 603.3, 601.2d: a real 2/3 flying Vehicle (Oracle id
+# f7467fce-61e4-401a-8a3d-b0a2bc347088) triggers on entry to distribute two
+# +1/+1 counters among one or two other target Vehicles and/or creatures its
+# controller controls. Neither itself nor an opponent's creature is offered;
+# distributing 1 counter to a Bear and 1 to an uncrewed Vehicle puts one +1/+1
+# counter on each.
+scenario real-std-vehicle-etb-distribute-two-counters-f7467fce-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger enters distribute counters vehicle multiplayer
+def "Stand-in Flyer" oracle f7467fce-61e4-401a-8a3d-b0a2bc347088
+def "Stand-in Vehicle" oracle e3016295-00f7-4daf-91b0-57653733b103
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Flyer" as @fly
+card p1 battlefield "Stand-in Bear" as @ally
+card p1 battlefield "Stand-in Vehicle" as @veh
+card p2 battlefield "Stand-in Bear" as @foe
+mana p1 {2}{R}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @fly
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered target @ally
+offered target @veh
+not-offered target @fly
+not-offered target @foe
+
+[actions]
+p1 choose target @ally
+p1 choose target @veh
+p1 choose 1
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @ally +1/+1 1
+power @ally 3
+toughness @ally 3
+counter @veh +1/+1 1
+counter @fly +1/+1 0

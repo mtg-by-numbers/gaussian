@@ -10,13 +10,8 @@
 
 use crate::json::Value;
 use crate::lower::dmgtrig::by_hit;
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::{Refusal, args, field as at, kind, shape};
 use gx_ir::filter::Filter;
-
-/// The member `k` of object `v`, null when absent.
-fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// Whether member `k` of `v` is the string `want`, else the refusal `why`.
 fn is(v: &Value, k: &str, want: &str, why: &str) -> Result<(), String> {
@@ -67,7 +62,7 @@ pub(super) fn by_source(h: &Value, t: &Value) -> Result<bool, String> {
 }
 
 /// "At least one": `Compare { comparison GreaterOrEqual, value Constant 1 }`.
-pub(super) fn at_least_one(t: &Value) -> Result<(), String> {
+pub(in crate::lower) fn at_least_one(t: &Value) -> Result<(), String> {
     let a = args(t);
     let one = kind(at(a, "value")) == Some("Constant") && args(at(a, "value")).int() == Some(1);
     if kind(t) == Some("Compare") && at(a, "comparison").str() == Some("GreaterOrEqual") && one {

@@ -11,6 +11,8 @@
 //! multi-face layout keeps its one `Layout::<layout>` refusal. A `meld` record lowers as
 //! [`Layout::Meld`] (CR 701.42, 712.1) with its partner and melded card named
 //! ([`Lowered::meld`]).
+//! A `flip` layout with two faces lowers as [`Layout::Flip`] (CR 710.1): face 1 is
+//! the lower half, with the card's own mana cost (CR 710.1c).
 //! A `prepare` layout with two faces lowers as [`Layout::Prepare`] (CR 723.1): the
 //! card is its main face, and face 1 is the prepare spell, never cast from the
 //! card (CR 723.3, 723.4).
@@ -48,6 +50,7 @@ pub fn judge_card(schema: &Schema, faces: &[&FaceRec]) -> Result<Lowered, Vec<Re
         // the partner and the melded card come from the record's context.
         let meld = front.layout == "meld";
         let mut one = judge_as(schema, front, meld)?;
+        mark_own_name(&mut one);
         if meld {
             one.layout = Layout::Meld;
             one.meld = front.meld.clone();
@@ -57,6 +60,7 @@ pub fn judge_card(schema: &Schema, faces: &[&FaceRec]) -> Result<Lowered, Vec<Re
     let layout = match (front.layout.as_str(), rest.len()) {
         ("transform", 1) => Layout::Transforming,
         ("modal_dfc", 1) => Layout::Modal,
+        ("flip", 1) => Layout::Flip,
         ("adventure", 1) => {
             let inset = subtypes(&rest[0].card);
             // CR 721.1: an Omen's inset carries the Omen subtype.
@@ -110,10 +114,21 @@ pub fn judge_card(schema: &Schema, faces: &[&FaceRec]) -> Result<Lowered, Vec<Re
         out.faces.push(back.card);
     }
     out.layout = layout;
+    keep_cost(&mut out);
     if matches!(layout, Layout::Split | Layout::Room) {
         return split::combine_card(out);
     }
     Ok(out)
+}
+
+/// CR 710.1c: flipping changes neither colour nor mana cost, and the lower half of a
+/// flip card prints none: it has the card's.
+fn keep_cost(l: &mut Lowered) {
+    if l.layout == Layout::Flip && !crate::toggle::on("lower-half-has-no-cost") {
+        for lower in &mut l.faces {
+            lower.cost.clone_from(&l.card.cost);
+        }
+    }
 }
 
 /// How many release face records `l` lowered from: a split card's face 0 is
@@ -123,6 +138,34 @@ pub fn records(l: &Lowered) -> usize {
         l.faces.len()
     } else {
         l.faces.len() + 1
+    }
+}
+
+/// Rewrites `Filter::Named(card.name)` inside `GainKeywordsOf` to `SharesNameWith(Source)`
+/// so the compiler knows the exclusion names the source's own printed name.
+fn mark_own_name(one: &mut Lowered) {
+    use gx_ir::ability::Ability;
+    use gx_ir::change::Change;
+    use gx_ir::filter::{Filter, ObjRef, ObjSet};
+    fn rewrite(f: &mut Filter, own: &str) {
+        match f {
+            Filter::Named(n) if n == own => *f = Filter::SharesNameWith(ObjRef::Source),
+            Filter::Not(inner) => rewrite(inner, own),
+            Filter::AllOf(v) | Filter::AnyOf(v) => v.iter_mut().for_each(|x| rewrite(x, own)),
+            _ => {}
+        }
+    }
+    let own = one.name.clone();
+    for a in &mut one.card.abilities {
+        if let Ability::Static(s) = a {
+            for c in &mut s.changes {
+                if let Change::GainKeywordsOf(of) = c
+                    && let ObjSet::Zone { filter, .. } = &mut of.set
+                {
+                    rewrite(filter, &own);
+                }
+            }
+        }
     }
 }
 

@@ -8,12 +8,15 @@ mod mutants;
 
 use super::pips::pips;
 use super::{ABILITIES, Ids, Row, ScenarioProgram, TRIGGER_ROUTINES, TriggerWord, words};
-use crate::dsl::{Def, FilterWords};
+use crate::dsl::{Def, FilterWords, Where};
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_costs::M;
 use gx_prog::casting::{self, Casting};
 use gx_prog::costmod::{self, CostMod};
-use gx_prog::spell::{Cond, GENERIC, Leg, ModePick, Pips, cond, leg};
+use gx_prog::filter::MAX_WORDS;
+use gx_prog::side::{self, CAST_PARTS, CastExtra};
+use gx_prog::spell::{Cond, CountRead, GENERIC, Leg, ModePick, Pips, cond, leg};
+use gx_view::ce::part::zone_bit;
 
 /// The `costs` lane's `triggered` event words.
 pub(super) const TRIGGERS: &[TriggerWord] = &[];
@@ -47,6 +50,7 @@ pub(super) fn row(
             None => words::filter(x.types, &[], 0, ids, mutation)?,
         };
         row.cost_mods.push(CostMod {
+            which: 0,
             flags,
             per_counter: x.per_counter,
             per_type: 0,
@@ -56,6 +60,8 @@ pub(super) fn row(
             counted: gx_prog::filter::Filter::ANY,
             nth: 0,
             tally: 0,
+            when: 0,
+            floor: 0,
         });
     }
     row.gift = w.gift;
@@ -64,6 +70,7 @@ pub(super) fn row(
         row.mode_pick = ModePick {
             min,
             max,
+            by: Default::default(),
             surcharge: pips(w.surcharge.as_deref().unwrap_or(""), false)?,
             budget: w.mode_budget,
         };
@@ -227,19 +234,10 @@ fn push_counted(d: &Def, ids: &mut Ids, row: &mut Row, mutation: Mutation) -> Re
             });
             continue;
         }
-        let mut alt = Casting::NONE.alt;
-        if let Some(fw) = &r.counted {
-            // CR 601.2f: as the compile path emits it, the counted filter in
-            // `alt.filter` with no type mask and no subtype.
-            alt.filter = words::words_filter(fw, 0, ids, mutation)?;
-        }
         row.casting.push(Casting {
             flags: casting::flag::REDUCE | casting::flag::PER_TYPE | r.flags,
-            alt,
             pips: pips(&r.mana, false)?,
             per_types: r.types,
-            subtype: r.subtype.as_deref().map_or(0, |s| ids.id(s)),
-            at_least: r.at_least,
             ..Default::default()
         });
     }
@@ -289,17 +287,44 @@ pub(super) fn link(
         let w = &d.cr2_costs;
         if let Some(name) = &w.yard_cast_while {
             // CR 601.3, 113.6: a permission at the card's own cost, held while
-            // its controller controls a permanent with subtype `id`;
-            // `yard_subtype` holds `id + 1` so 0 names no permission.
-            let id = ids.id(name);
+            // its controller controls a permanent with subtype `id`, the
+            // number beside the record.
+            let named = Where::Subtype(name.clone());
+            let mut who = vec![&Where::YouControl];
+            // CR 601.3 broken: a permanent of any subtype satisfies the condition.
+            if mutation != Mutation::Cr2Costs(M::YardCastIgnoresCondition) {
+                who.push(&named);
+            }
+            let filter =
+                words::filter(0, &who, zone_bit::BATTLEFIELD, ids, mutation).map_err(|e| (i, e))?;
             let row = p
                 .rows
                 .get_mut(i)
                 .ok_or_else(|| (i, "no row for the def".to_string()))?;
+            let key = side::key(i as u16, 0, row.casting.len() as u8);
             row.casting.push(Casting {
-                yard_subtype: id.saturating_add(1),
+                yard_own: true,
                 ..Default::default()
             });
+            // Its number is how many such permanents there are, counted behind the routine's end.
+            row.consts = vec![0; MAX_WORDS];
+            filter.encode(&mut row.consts);
+            row.ops = super::routine(Some("RET; COUNT r1, #0; RET")).map_err(|e| (i, e))?;
+            row.regs = 2;
+            row.spell = true;
+            let number = CountRead {
+                from: 1,
+                to: 2,
+                reg: 1,
+                ..Default::default()
+            };
+            p.cast_extra.insert(
+                key,
+                CastExtra {
+                    number: Some(number),
+                    parts: [None; CAST_PARTS],
+                },
+            );
         }
         if w.if_gift && mutation != Mutation::InterveningOnResolveOnly {
             for k in 0..d.triggered.len() {
@@ -336,46 +361,7 @@ pub(super) fn link(
             }
         }
     }
-    if mutation == Mutation::Cr2Costs(M::YardCastIgnoresCondition) {
-        mutants::ignore_yard_condition(p);
-    }
     Ok(())
-}
-
-/// One "costs `per` less for each ..." leg (CR 601.2f, 118.7). The wrong
-/// engine of M1T-2 counts nothing: the per-object amount is 0, so the whole
-/// mana cost is charged.
-pub(super) fn reduce_each(
-    per: u8,
-    fw: &FilterWords,
-    ids: &mut Ids,
-    m: Mutation,
-) -> Result<Leg, String> {
-    Ok(Leg {
-        kind: leg::REDUCE_EACH,
-        n: if m == Mutation::ActivationReductionDropped {
-            0
-        } else {
-            u16::from(per)
-        },
-        filter: words::words_filter(fw, 0, ids, m)?,
-    })
-}
-
-/// One "costs `n` less if an opponent controls `k` or more ..." leg (CR 601.2f,
-/// 118.7): `n` generic in the low byte, `k` in the high byte.
-pub(super) fn reduce_if(
-    n: u8,
-    k: u8,
-    fw: &FilterWords,
-    ids: &mut Ids,
-    m: Mutation,
-) -> Result<Leg, String> {
-    Ok(Leg {
-        kind: leg::REDUCE_IF,
-        n: u16::from(n) | u16::from(k) << 8,
-        filter: words::words_filter(fw, 0, ids, m)?,
-    })
 }
 
 /// One "activate only if you control ..." leg (CR 602.1b, 602.5): `same_name`

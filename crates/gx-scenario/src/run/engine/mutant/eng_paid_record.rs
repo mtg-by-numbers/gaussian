@@ -50,11 +50,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::PaidObjectLkiDropped,
-        &["608.2h", "702.184a"],
+        &["608.2h", "702.184a", "707.2"],
         &[
             "station-reads-the-tapped-creatures-power-as-it-resolves",
             "a-real-exiled-cost-card-copied-after-leaving-exile-uses-last-known-values",
+            "a-real-skaab-copies-the-zombie-it-sacrificed-a-token-too",
+            "a-real-shapeshifter-becomes-the-creature-it-sacrificed-and-keeps-its-ability",
         ],
+    ),
+    (
+        M::PaidObjectLkiDropped,
+        &["608.2h"],
+        &["a-station-counts-toughness-under-the-rule"],
     ),
 ];
 

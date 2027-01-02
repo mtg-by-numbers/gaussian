@@ -1,0 +1,84 @@
+# An instant card that prints miracle for {U} is given miracle for {2} too. The player is asked about each (CR 702.94a), the card's
+# own first, and reveals it for both: the trigger of the given one resolves first, and the card is cast for {2} as {U} was never
+# made. The other trigger finds a new object and does nothing (CR 400.7).
+scenario a-real-card-with-miracle-is-offered-for-its-own-cost-and-for-the-one-it-was-given
+cites 702.94a
+source cr-rule 702.94a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Old Teller" oracle 61a41cf1-60cc-45ba-aa98-493c14e87d9d
+def "Gone Away" oracle a2ae1a1b-5c4f-46ed-90da-bd50ca914e7c
+def "Stand-in Bell" oracle fc8032e9-c83a-4cf9-92e1-b1d2d9642695
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+card p1 battlefield "Old Teller" as @g
+card p1 battlefield "Stand-in Bell" as @b
+card p1 library "Gone Away" as @m
+mana p1 {2}
+card p2 battlefield "Plain Cub" as @x
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+zone @m hand
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+decision p1 priority main1
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 choose @x
+
+[expect]
+zone @m stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x library
+zone @m graveyard
+count p1 stack 0

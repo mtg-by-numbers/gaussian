@@ -1,0 +1,130 @@
+# Attached planeswalker (Oracle id 483c747a): while attached to a creature, it cannot be attacked
+# (CR 508.5, 508.1c) and gains a combat-damage loyalty trigger during its controller's turn; once
+# the creature leaves the battlefield it unattaches and can be attacked again.
+scenario a-real-attached-planeswalker-cannot-be-attacked
+cites 508.5
+source cr-rule 508.5
+seats 4
+format commander
+tag combat planeswalker equipment oracle multiplayer
+def "Spark Engine" oracle 483c747a-b602-4747-95bc-72c2c17ed509
+def "Small Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Spark Engine" as @spark counter loyalty 4
+card p1 battlefield "Small Bear" as @bear
+card p2 battlefield "Small Bear" as @att
+card p2 battlefield "Red Land" as @m1
+card p2 hand "Red Bolt" as @bolt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+# +1 attaches @spark to @bear and puts a +1/+1 counter on @bear (loyalty 4 -> 5)
+p1 activate @spark ability 0
+p1 choose @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @spark loyalty 5
+counter @bear +1/+1 1
+
+[actions]
+# Combat on p1's turn: @bear (3/3) attacks p3 unblocked -> +3 loyalty counters (5 -> 8)
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Combat damage trigger resolves
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+counter @spark loyalty 8
+
+[actions]
+# Advance to p2 declare attackers
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+# While attached to @bear, @spark cannot be attacked by p2's creature
+[expect]
+offered attack @att p1
+not-offered attack @att @spark
+
+[actions]
+p2 attack done
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+# p2 kills @bear (3/3) in main2: @spark unattaches
+p2 activate @m1
+p2 cast @bolt target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @bear graveyard
+zone @spark battlefield

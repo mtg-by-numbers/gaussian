@@ -1,0 +1,44 @@
+# Only its controller's lands are heard.
+scenario a-real-beast-loses-a-counter-for-each-land-its-controller-taps
+cites 113.3c
+source cr-rule 113.3c
+seats 4
+format commander
+tag trigger mana oracle
+def "Melting Beast" oracle 084e11d9-dd1d-4e8e-afc1-9be4ee04a510
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Melting Beast" as @m counter +1/+1 3
+card p1 battlefield "Stand-in Forest" as @f
+card p1 battlefield "Stand-in Forest" as @h
+card p2 battlefield "Stand-in Forest" as @g
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @m +1/+1 2
+
+[actions]
+p1 activate @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 activate @g
+
+[expect]
+stack 0
+counter @m +1/+1 1

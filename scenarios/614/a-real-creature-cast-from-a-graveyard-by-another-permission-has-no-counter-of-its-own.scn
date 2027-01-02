@@ -1,0 +1,41 @@
+# A real creature (Oracle id b1012ac3) enters with a finality counter if it was cast from the graveyard as its own text
+# allows. Another permanent (Oracle id e4625704) lets its controller cast a creature spell from there too. Cast by that
+# one, it enters without the counter, and dies as any creature does (CR 614.1c, 601.3).
+scenario a-real-creature-cast-from-a-graveyard-by-another-permission-has-no-counter-of-its-own
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag cast graveyard counters replacement oracle multiplayer
+def "Stand-in Veteran" oracle b1012ac3-77f8-4384-b947-84c094d6b59e
+def "Stand-in Avatar" oracle e4625704-1d52-44e4-804f-2f45644d76ac
+
+[setup]
+card p1 battlefield "Stand-in Avatar" as @avatar
+card p1 graveyard "Stand-in Veteran" as @dead
+mana p1 {B}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[expect]
+castable-yard @dead
+
+[actions]
+p1 cast @dead as grave-creature
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @dead finality 0
+
+[actions]
+p1 op DESTROY @dead
+
+[expect]
+zone @dead graveyard

@@ -73,8 +73,9 @@ the next front-end work. The steps for one card or one kind:
    `crates/gx-front/src/lower/`, or an op pattern under `crates/gx-compile/src/`.
 2. Write a scenario that uses a real card by its Oracle id (section 3). It fails before
    the change.
-3. Add the lowering or the pattern. If it changes what a lowering emits, bump that
-   module's `VERSION` const, and have tests compare against the const, never its string.
+3. Add the lowering or the pattern in the one reader that owns the form, and refuse by name
+   every kind and member it does not read. No list of kinds and no lowering version is kept:
+   `unknown_kind` in `gx-compile`'s tests checks that an unread kind refuses.
 4. Add a compile toggle: a one-line wrong branch behind `toggle::on("name")` in
    `gx-front` or `gx-compile`, registered as a scoped mutant of a `cr_compile*` group. The
    scenario must fail with it on.

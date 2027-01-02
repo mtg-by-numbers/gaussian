@@ -1,0 +1,54 @@
+# It deals 2 damage to a 5/5, which another spell destroys later in the turn: exiled instead. A creature that the instant
+# did not damage goes to the graveyard.
+scenario a-real-instant-exiles-what-it-damaged-when-that-dies-later
+cites 614.1a
+source cr-rule 614.1a
+seats 4
+format commander
+tag replacement destroy oracle multiplayer
+def "Stand-in Torch" oracle 10d33e95-3e5d-447e-ba4a-acd3c33b4045
+def "Stand-in Flyer" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Doom" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p2 battlefield "Stand-in Flyer" as @f
+card p2 battlefield "Stand-in Bear" as @b
+card p1 hand "Stand-in Torch" as @t
+card p1 hand "Stand-in Doom" as @z
+card p1 hand "Stand-in Bolt" as @x
+mana p1 {R}{R}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @t target @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @f 2
+zone @f battlefield
+
+[actions]
+p1 cast @x target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @z target @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b graveyard
+zone @f exile

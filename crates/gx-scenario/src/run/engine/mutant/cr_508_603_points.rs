@@ -44,6 +44,15 @@ group! {
     /// seat alone, so attacking a planeswalker that seat controls is free
     /// (CR 508.1g, 508.1h).
     TaxIgnoresWalkers,
+    /// What a cost to attack or block counts is not paid for: "{1} for each"
+    /// costs nothing (CR 508.1h, 509.1d).
+    DeclareCostNumberUnread,
+    /// A cost to attack or block that is for some creatures alone, or for
+    /// blocks of some attackers, is asked of all (CR 508.1h, 509.1d).
+    DeclareCostOfEveryCreature,
+    /// A cost of {0} to attack or block is taken as no cost, so a requirement
+    /// makes the creature attack or block for it (CR 118.5, 508.1d, 509.1c).
+    DeclareCostOfZeroIsNone,
     /// Whether an attack can be paid for is judged without the total cost
     /// locked for the declaration (CR 508.1h).
     AttackOfferIgnoresTheTotal,
@@ -128,6 +137,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AttackedThisTurnReadsDefender, "attacked-this-turn-reads-defender"),
     (M::AttackersStayUntapped, "attackers-stay-untapped"),
     (M::TaxIgnoresWalkers, "tax-ignores-walkers"),
+    (M::DeclareCostNumberUnread, "declare-cost-number-unread"),
+    (M::DeclareCostOfEveryCreature, "declare-cost-of-every-creature"),
+    (M::DeclareCostOfZeroIsNone, "declare-cost-of-zero-is-none"),
     (M::AttackOfferIgnoresTheTotal, "attack-offer-ignores-the-total"),
     (M::AttackCondCountsAttackersOnly, "attack-cond-counts-attackers-only"),
     (M::AttackersPriorityToNext, "attackers-priority-to-next"),
@@ -192,6 +204,31 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::TaxIgnoresWalkers,
         &["508.1g", "508.1h"],
         &["an-attack-tax-on-you-or-your-planeswalkers"],
+    ),
+    (
+        M::DeclareCostNumberUnread,
+        &["508.1h", "509.1d"],
+        &[
+            "a-real-cost-to-attack-counts-the-counters-on-the-attacker",
+            "a-real-cost-to-attack-counts-the-basic-land-types-of-the-player-attacked",
+            "a-real-cost-to-attack-counts-the-enchantments-of-the-player-attacked",
+            "a-real-cost-to-attack-counts-its-own-counters-of-one-kind",
+            "a-real-aura-s-cost-to-attack-counts-the-hand-of-its-controller",
+            "a-real-cost-to-block-counts-the-blocker-s-counters",
+        ],
+    ),
+    (
+        M::DeclareCostOfEveryCreature,
+        &["509.1d"],
+        &["a-real-creature-pays-to-block-only-an-attacker-of-power-three"],
+    ),
+    (
+        M::DeclareCostOfZeroIsNone,
+        &["508.1d", "509.1c"],
+        &[
+            "nobody-has-to-attack-for-a-real-cost-of-zero",
+            "nobody-has-to-block-for-a-real-cost-of-zero",
+        ],
     ),
     (
         M::AttackOfferIgnoresTheTotal,
@@ -343,6 +380,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttackedThisTurnReadsDefender, "gx-core::trigger::cond"),
     (M::AttackersStayUntapped, "gx-core::control::combat::attack_tap"),
     (M::TaxIgnoresWalkers, "gx-core::control::combat::checks"),
+    (M::DeclareCostNumberUnread, "gx-core::control::combat::checks::costs"),
+    (M::DeclareCostOfEveryCreature, "gx-core::control::combat::checks::costs"),
+    (M::DeclareCostOfZeroIsNone, "gx-core::control::combat::checks::costs"),
     (M::AttackOfferIgnoresTheTotal, "gx-core::control::combat::afford"),
     (M::AttackCondCountsAttackersOnly, "gx-core::trigger::cond"),
     (M::AttackersPriorityToNext, "gx-core::control::combat"),

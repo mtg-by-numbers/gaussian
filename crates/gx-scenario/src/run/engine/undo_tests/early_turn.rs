@@ -15,6 +15,9 @@ fn an_early_choice_after_the_orders_of_other_players_is_undone_saved_and_loaded(
         "101/a-plain-choice-of-the-first-player-is-asked-before-the-order-of-a-later-one",
         "101/a-plain-choice-an-order-and-a-copy-are-asked-in-turn-order",
         "101/a-type-chosen-before-a-later-players-order-brings-its-counter",
+        "101/a-token-for-the-first-player-is-ordered-before-the-later-player-goes-on",
+        "101/a-choice-of-the-first-player-comes-before-the-order-for-a-later-players-token",
+        "101/a-players-choices-for-a-token-come-before-the-order-of-the-next-player",
         "101/devours-after-hundreds-of-creatures-are-asked-in-turn-order",
         "614/a-creature-a-later-player-devours-still-taps-an-earlier-one",
     ] {
@@ -27,6 +30,8 @@ fn an_early_choice_after_the_orders_of_other_players_is_undone_saved_and_loaded(
 fn an_order_for_the_counters_of_a_chosen_type_is_undone_saved_and_loaded() {
     for name in [
         "616/the-counter-of-a-chosen-type-is-ordered-by-two-effects-as-any-other",
+        "616/an-effect-for-the-named-type-is-ordered-with-one-that-doubles-counters",
+        "614/a-type-named-as-it-enters-meets-an-effect-on-the-counters-of-that-type",
         "616/a-returned-creatures-type-counter-is-ordered-by-two-effects",
         "616/a-type-counter-is-ordered-before-the-counters-of-a-later-player",
         "616/the-counters-of-two-creatures-and-of-a-chosen-type-are-ordered-one-by-one",

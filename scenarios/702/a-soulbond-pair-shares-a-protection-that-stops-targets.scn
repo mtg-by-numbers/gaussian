@@ -1,0 +1,184 @@
+# Four seats, each with an unpaired soulbond creature (ded0316f, a85f7e34, f28a67d8, 6a5b1cd4) and
+# a 2/2. On their turn each pairs it with another 2/2 as that one enters: both of that pair have
+# what the soulbond creature gives, the 2/2 beside them has not, and the pairs of the others give
+# nobody else anything.
+scenario a-soulbond-pair-shares-a-protection-that-stops-targets
+cites 702.95a 702.95b
+source cr-rule 702.95a
+seats 4
+format commander
+tag oracle multiplayer trigger static keyword
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Bond Cub" oracle 6a5b1cd4-e597-4122-8fc7-4dce241d7c01
+def "Bond Shield" oracle a85f7e34-7783-474c-ac96-9b075b296b8f
+def "Bond Knight" oracle ded0316f-5eed-4a80-91ad-ca236fd16f01
+def "Bond Escort" oracle f28a67d8-05ec-4d72-aa17-670ce1136f5c
+def "Bond Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Bond Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Spark" as @k
+card p1 battlefield "Bond Mountain" as @m
+card p1 battlefield "Bond Knight" as @s1
+card p1 battlefield "Moss Bear" as @b1
+card p1 hand "Moss Bear" as @a1
+mana p1 {1}{G}
+card p2 battlefield "Bond Shield" as @s2
+card p2 battlefield "Moss Bear" as @b2
+card p2 hand "Moss Bear" as @a2
+card p2 battlefield "Bond Forest" as @z21
+card p2 battlefield "Bond Forest" as @z22
+card p3 battlefield "Bond Escort" as @s3
+card p3 battlefield "Moss Bear" as @b3
+card p3 hand "Moss Bear" as @a3
+card p3 battlefield "Bond Forest" as @z31
+card p3 battlefield "Bond Forest" as @z32
+card p4 battlefield "Bond Cub" as @s4
+card p4 battlefield "Moss Bear" as @b4
+card p4 hand "Moss Bear" as @a4
+card p4 battlefield "Bond Forest" as @z41
+card p4 battlefield "Bond Forest" as @z42
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[expect]
+not-keyword @s1 double-strike
+not-keyword @b1 double-strike
+
+[actions]
+p1 cast @a1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+has-keyword @s1 double-strike
+has-keyword @a1 double-strike
+not-keyword @b1 double-strike
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+not-keyword @s2 hexproof
+not-keyword @b2 hexproof
+
+[actions]
+p2 activate @z21
+p2 activate @z22
+p2 cast @a2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose yes
+
+[expect]
+has-keyword @s2 hexproof
+has-keyword @a2 hexproof
+not-keyword @b2 hexproof
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @m
+p1 cast @k
+[expect]
+decision p1 choose
+not-offered target @s2
+not-offered target @a2
+offered target @b2
+
+[actions]
+p1 choose target @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @b2 graveyard
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p3 main1
+
+[expect]
+not-keyword @s3 protection
+not-keyword @b3 protection
+
+[actions]
+p3 activate @z31
+p3 activate @z32
+p3 cast @a3
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 choose yes
+
+[expect]
+has-keyword @s3 protection
+has-keyword @a3 protection
+not-keyword @b3 protection
+
+[actions]
+p3 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack done
+p3 pass-to p4 main1
+
+[expect]
+stats @s4 2 2
+
+[actions]
+p4 activate @z41
+p4 activate @z42
+p4 cast @a4
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 choose yes
+
+[expect]
+stats @s4 4 4
+stats @a4 4 4
+stats @b4 2 2

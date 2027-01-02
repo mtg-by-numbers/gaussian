@@ -1,0 +1,60 @@
+# Whenever a real creature (Oracle id 8c709873-84b5-46c2-bb29-85b041a6df88) attacks, its controller
+# takes a lore counter off each of any number of their Sagas and it gets as many +1/+1 counters as
+# came off (CR 122.6, 608.2d). A picked Saga that has no lore counter gives none. Another player's
+# Saga is not offered.
+scenario a-real-attack-takes-a-lore-counter-off-each-picked-saga
+cites 122.6
+source cr-rule 122.6
+seats 4
+format commander
+tag counters combat choice oracle multiplayer
+def "Card A" oracle 8c709873-84b5-46c2-bb29-85b041a6df88
+def "Stand-in Saga" oracle fc315174-d063-41dd-9379-11d95c5fd4ed
+
+[setup]
+card p1 battlefield "Card A" as @g
+card p1 battlefield "Stand-in Saga" as @a counter lore 2
+card p1 battlefield "Stand-in Saga" as @b counter lore 1
+card p1 battlefield "Stand-in Saga" as @c counter lore 1
+card p1 battlefield "Stand-in Saga" as @bare
+card p2 battlefield "Stand-in Saga" as @theirs counter lore 1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @g p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+offered choose @c
+offered choose @bare
+not-offered choose @theirs
+
+[actions]
+p1 choose @a
+p1 choose @b
+p1 choose @bare
+p1 choose done
+
+[expect]
+counter @a lore 1
+counter @b lore 0
+counter @c lore 1
+counter @bare lore 0
+counter @g +1/+1 2
+power @g 4

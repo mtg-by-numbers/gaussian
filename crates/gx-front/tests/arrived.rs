@@ -76,8 +76,16 @@ fn an_arrival_is_the_moved_set() {
     }
 }
 
-/// CR 614.6: a move to another zone than the words name, a destroy (whose set keeps a permanent a
-/// replacement sent elsewhere), another origin and an unknown result all refuse.
+/// CR 614.6, 701.8a: of what was destroyed, only what went to a graveyard counts, not a permanent a
+/// replacement sent elsewhere.
+#[test]
+fn what_was_destroyed_counts_only_in_a_graveyard() {
+    let got = spell(&[destroy(), gain("null", "Graveyard", "Before", 0)]).expect("lowers");
+    assert!(got.contains("Count(MovedWhere(0, Zone(Graveyard)))"), "{got}");
+}
+
+/// CR 614.6: a move to another zone than the words name, another origin and an unknown result all
+/// refuse.
 #[test]
 fn an_arrival_no_such_move_makes_refuses() {
     for (first, read) in [
@@ -85,7 +93,6 @@ fn an_arrival_no_such_move_makes_refuses() {
         (exile(), gain(r#""Graveyard""#, "Exile", "Before", 0)),
         (mill(), gain("null", "Exile", "After", 0)),
         (mill(), gain(r#""Hand""#, "Graveyard", "After", 0)),
-        (destroy(), gain("null", "Graveyard", "Before", 0)),
         (exile(), gain("null", "Exile", "Before", 5)),
     ] {
         let why = spell(&[first, read.clone()]).expect_err(&read);

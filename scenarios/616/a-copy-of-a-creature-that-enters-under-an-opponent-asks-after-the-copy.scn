@@ -1,0 +1,39 @@
+# A creature enters as a copy of one that enters under the control of an opponent. What it copies is chosen first, for only
+# the copy has that ability; then its caster chooses the opponent (CR 616.1b, 616.1c, 616.1f, 707.5).
+scenario a-copy-of-a-creature-that-enters-under-an-opponent-asks-after-the-copy
+cites 616.1b 707.5
+source cr-rule 616.1b
+seats 3
+format commander
+tag replace entry counter oracle multiplayer
+def "Sleeper" oracle 0f0f3712-8d13-41a5-b332-2ab34e48d79d
+def "Mirror Shape" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+
+[setup]
+card p2 battlefield "Sleeper" as @s
+card p1 hand "Mirror Shape" as @c
+mana p1 {U}{3}
+card p3 library "Filler Card" x 9
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p1 choose @s
+
+[expect]
+decision p1 choose
+offered choose p3
+
+[actions]
+p1 choose p3
+
+[expect]
+zone @c battlefield
+controller @c p3
+power @c 5

@@ -1,0 +1,46 @@
+# Four seats. When the top card of a library has {X} in its mana cost, X is 0
+# for determining its mana value (CR 202.3e, 608.2d). Here p2 reveals {X}{R}
+# (mana value 1) while the others reveal lands (mana value 0), so the random
+# opponent takes 1 damage.
+scenario random-opponent-damage-reads-x-as-zero-in-library
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle multiplayer choice random damage
+def "Ship Fool" oracle d629311f-a7fc-4af5-91ce-5bf506a3cdb3
+def "Red X Spell" oracle 0596920f-9946-42f4-a03b-24aab67f9f1b
+def "Blue Land" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Ship Fool" as @fool
+card p1 library "Blue Land" as @top1
+card p1 library "Filler Card" x 6
+card p2 library "Red X Spell" as @top2
+card p2 library "Filler Card" x 6
+card p3 library "Blue Land" as @top3
+card p3 library "Filler Card" x 6
+card p4 library "Blue Land" as @top4
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+tape pick 3 1
+
+[actions]
+p1 activate @fool
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top1 hand
+zone @top2 hand
+zone @top3 hand
+zone @top4 hand
+life p1 40
+life p2 40
+life p3 39
+life p4 40
+events DamageDealt 1
+stack 0

@@ -52,6 +52,12 @@ group! {
     ReplRecipientsSplit,
     /// "Prevent all but 1 of that damage" prevents 1 of it (wrong, CR 615.1).
     AllButPrevented,
+    /// The row of an effect about "that player" forgets who they are: every player and what each controls
+    /// is meant (wrong, CR 608.2c, 611.2c).
+    MadeRowForgetsItsPlayer,
+    /// "Equipped creature" in the source filter of a static is not read from the attachment, so no source
+    /// passes (wrong, CR 301.5a, 614.1a).
+    SourceRowForgetsItsHost,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -68,6 +74,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ReplCondGateIgnored, "repl-cond-gate-ignored"),
     (M::ReplReflexInEvent, "repl-reflex-in-event"),
     (M::AllButPrevented, "all-but-prevented"),
+    (M::MadeRowForgetsItsPlayer, "made-row-forgets-its-player"),
+    (M::SourceRowForgetsItsHost, "source-row-forgets-its-host"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -75,6 +83,21 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::MadeRowForgetsItsPlayer,
+        &["611.2c"],
+        &["a-player-hit-once-is-dealt-double-damage-until-the-next-turn"],
+    ),
+    (
+        M::SourceRowForgetsItsHost,
+        &["614.1a"],
+        &["an-equipment-doubles-the-damage-its-creature-deals"],
+    ),
+    (
+        M::ReplCondGateIgnored,
+        &["611.3a"],
+        &["four-card-types-in-a-graveyard-double-noncombat-damage"],
+    ),
     (
         M::ReplProgramFilterIgnored,
         &["614.1a"],
@@ -189,7 +212,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ReplCondGateIgnored,
         &["614.10", "611.3a"],
-        &["a-real-hellbent-skip-upkeep-skips-only-with-an-empty-hand"],
+        &[
+            "a-real-hellbent-skip-upkeep-skips-only-with-an-empty-hand",
+            "a-real-hound-stops-its-opponents-creatures-turning-up-in-its-controllers-turn",
+        ],
     ),
     (
         M::ReplRecipientsSplit,
@@ -232,6 +258,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DiesRiderSparesTokens, "gx-compile::replace"),
     (M::ReplCondGateIgnored, "gx-core::replace::program_filter"),
     (M::ReplReflexInEvent, "gx-core::replace::rider"),
+    (M::MadeRowForgetsItsPlayer, "gx-core::replace::program_filter"),
+    (M::SourceRowForgetsItsHost, "gx-core::replace::program_filter"),
     (
         M::ReplRecipientsSplit,
         "gx-compile::routine::m1p_dmgrepl_any",

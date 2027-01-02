@@ -1,0 +1,76 @@
+# CR 608.2h, 101.4. Four seats with Oracle id e6f2ba06 (rulings 2023-11-03):
+# 1. First cast with only 1 instant in p1's graveyard (spell on stack does not count):
+#    p2 chooses among two tied greatest-power creatures, p3 and p4 exile theirs; 0 damage dealt.
+# 2. Second cast with 2 instants in p1's graveyard (spell mastery active):
+#    p2 chooses among tied 2/2s, p3 exiles a 2/2 with two +1/+1 counters (LKI power 4), p4 exiles 2/2 ->
+#    damage equals each exiled creature's LKI power (p2 takes 2, p3 takes 4, p4 takes 2).
+scenario a-real-each-opponent-exiles-greatest-power-and-takes-its-lki-power
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag exile spell-mastery lki damage oracle multiplayer
+def "Light Spell" oracle e6f2ba06-2c92-48b7-a95f-ea6bf35aa0fe
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Red Bolt" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 hand "Light Spell" as @s1
+card p1 hand "Light Spell" as @s2
+card p1 graveyard "Red Bolt" as @gy1
+card p2 battlefield "Stand-in Bear" as @p2a
+card p2 battlefield "Stand-in Bear" as @p2b
+card p2 battlefield "Stand-in Bear" as @p2c
+card p3 battlefield "Stand-in Bear" as @p3a
+card p3 battlefield "Stand-in Bear" as @p3b counter +1/+1 2
+card p4 battlefield "Stand-in Bear" as @p4a
+card p4 battlefield "Stand-in Bear" as @p4b
+mana p1 {4}{R}{R}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+# 1. Only 1 instant in p1's graveyard -> spell mastery false (stack spell does not count); 0 damage.
+[actions]
+p1 cast @s1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @p2a
+p3 choose @p3b
+p4 choose @p4a
+
+[expect]
+zone @p2a exile
+zone @p3b exile
+zone @p4a exile
+life p2 40
+life p3 40
+life p4 40
+stack 0
+
+# 2. Now 2 instants in p1's graveyard (@gy1 and @s1) -> spell mastery true!
+#    Buff @p3a with +2/+2 counters (LKI power 4) before casting @s2.
+[actions]
+p1 op ADD_COUNTERS @p3a +1/+1 2
+p1 cast @s2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @p2b
+p3 choose @p3a
+p4 choose @p4b
+
+[expect]
+zone @p2b exile
+zone @p3a exile
+zone @p4b exile
+life p2 38
+life p3 36
+life p4 38
+stack 0

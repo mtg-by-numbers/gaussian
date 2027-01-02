@@ -8,7 +8,7 @@
 //! damage row's `PER_RECIPIENT` bit and the batch bit on a row `THIS` marks as
 //! counters: no such row is a move, damage or a batch.
 
-use crate::filter::Refusal;
+use crate::filter::{Refusal, Subtypes};
 use gx_ir::ability::TriggerEvent;
 use gx_ir::effect::Counter;
 
@@ -29,11 +29,38 @@ pub const LAST: u8 = 0x80;
 /// zone move or batch reads (`gx-view::trig_index::last` reads the same).
 pub const MODE: [u8; 3] = [0x04, 0x08, 0x20];
 
+/// Whether `ev` with the count `nth` is "for the first time each turn" of the permanent that counters are put
+/// on (CR 603.2), which the row's condition asks and no once-each-turn mark says.
+pub(super) fn first(ev: &TriggerEvent, nth: Option<u8>, once: bool) -> bool {
+    nth == Some(1) && !once && matches!(ev, TriggerEvent::CountersPut { .. })
+}
+
+/// The count of the once-each-turn mark: none for a "for the first time each turn" ([`first`]).
+pub(super) fn limit(ev: &TriggerEvent, nth: Option<u8>, once: bool) -> Option<u8> {
+    nth.filter(|_| !first(ev, nth, once))
+}
+
+/// What a [`first`] row asks for (`spell::first_time`): the kinds of counters that are noted. A row that names
+/// who puts them would ask for that player's first time: refused.
+pub(super) fn first_bit(ev: &TriggerEvent) -> Result<u16, Refusal> {
+    use gx_prog::spell::{GOT_CHARGE, GOT_COUNTER, GOT_PLUS_ONE};
+    let TriggerEvent::CountersPut { counter, by, .. } = ev else {
+        return Err("engine:first counters trigger".into());
+    };
+    match counter {
+        _ if by.is_some() => Err("engine:first counters of a player".into()),
+        None => Ok(GOT_COUNTER),
+        Some(Counter::PlusOne) => Ok(GOT_PLUS_ONE),
+        Some(Counter::Charge) => Ok(GOT_CHARGE),
+        Some(_) => Err("engine:first counters of another kind".into()),
+    }
+}
+
 /// The counter-pool id of a placement `ev` that is an [`On::Counter`] row, which these marks do not
 /// name (CR 122.6): any kind but +1/+1 and -1/-1 (CR 122.1a), the Nth counter, every kind
 /// ([`On::ANY_COUNTER`]), and any kind at all on a row that triggers once for a batch of objects or
 /// reads the object, `grouped` (the marks have the bits of both).
-fn own_row(ev: &TriggerEvent, grouped: bool) -> Option<Result<u8, Refusal>> {
+fn own_row(ev: &TriggerEvent, grouped: bool, st: &Subtypes) -> Option<Result<u8, Refusal>> {
     use gx_prog::spell::On;
     let (counter, marked) = match ev {
         TriggerEvent::CountersPut { counter, .. } => (*counter, !grouped),
@@ -44,14 +71,19 @@ fn own_row(ev: &TriggerEvent, grouped: bool) -> Option<Result<u8, Refusal>> {
     match counter {
         None => Some(Ok(On::ANY_COUNTER)),
         Some(Counter::PlusOne | Counter::MinusOne) if marked => None,
-        Some(kind) => Some(crate::routine::counter::of(kind)),
+        Some(kind) => Some(crate::routine::counter::of(kind, st)),
     }
 }
 
 /// Whether `ev` is a counters row, refusing the shapes the engine cannot run:
 /// a batch of anything but one or more counters put, and a count above one.
-pub(super) fn marks(ev: &TriggerEvent, batch: bool, nth: Option<u8>) -> Result<bool, Refusal> {
-    let plain = own_row(ev, batch).is_some();
+pub(super) fn marks(
+    ev: &TriggerEvent,
+    batch: bool,
+    nth: Option<u8>,
+    st: &Subtypes,
+) -> Result<bool, Refusal> {
+    let plain = own_row(ev, batch, st).is_some();
     let counters = !plain
         && matches!(
             ev,
@@ -75,16 +107,19 @@ pub(super) fn grouped(
     ev: &TriggerEvent,
     on: gx_prog::spell::On,
     (group, marked): (bool, bool),
+    st: &Subtypes,
 ) -> Result<(gx_prog::spell::On, bool), Refusal> {
-    let own = own_row(ev, true).filter(|_| group && marked).transpose()?;
+    let own = own_row(ev, true, st)
+        .filter(|_| group && marked)
+        .transpose()?;
     Ok(own.map_or((on, marked), |k| (gx_prog::spell::On::Counter(k), false)))
 }
 
 /// The `this` bits of the placement `ev`: those of a marked row ([`this_bits`]), or for an
 /// `On::Counter` row only the mark of one that hears each counter.
-pub(super) fn put_bits(ev: &TriggerEvent, grouped: bool, nth: Option<u8>) -> u8 {
+pub(super) fn put_bits(ev: &TriggerEvent, grouped: bool, nth: Option<u8>, st: &Subtypes) -> u8 {
     let each = matches!(ev, TriggerEvent::EachCounterPut { .. });
-    if own_row(ev, grouped).is_some() {
+    if own_row(ev, grouped, st).is_some() {
         return u8::from(each) * EACH;
     }
     let minus = matches!(
@@ -155,10 +190,11 @@ pub(super) fn removal_bits(
 /// The event, seat and subject of a counters row `ev` (CR 603.2, 122.6): an `On::Counter` row
 /// ([`own_row`]), or an inert `On::Enter` row its marker bits name. The count of the Nth counter is
 /// the row's condition (`nth::counter`). A removal is [`removed_parts`]'s.
-pub(super) fn parts(
-    ev: &TriggerEvent,
+pub(super) fn parts<'a>(
+    ev: &'a TriggerEvent,
     batch: bool,
-) -> Result<(gx_prog::spell::On, u8, &gx_ir::filter::Filter), Refusal> {
+    st: &Subtypes,
+) -> Result<(gx_prog::spell::On, u8, &'a gx_ir::filter::Filter), Refusal> {
     use gx_prog::spell::{On, seat};
     let (by, objects) = match ev {
         TriggerEvent::CountersPut { objects, by, .. }
@@ -166,7 +202,7 @@ pub(super) fn parts(
         TriggerEvent::NthCounterPut { objects, .. } => (None, objects),
         _ => return removed_parts(ev),
     };
-    let on = own_row(ev, batch)
+    let on = own_row(ev, batch, st)
         .transpose()?
         .map_or(On::Enter, On::Counter);
     let by = by.map(super::parts::seat_of).transpose()?;

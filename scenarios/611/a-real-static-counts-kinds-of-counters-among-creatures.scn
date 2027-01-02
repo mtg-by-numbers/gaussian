@@ -1,0 +1,102 @@
+# CR 122.1, 611.3a, 613.1f: a static asks for three or more different kinds of counters among
+# creatures its controller controls, counting each kind once rather than each counter. Two
+# copies of the source are on the battlefield, one goes to a graveyard and the other keeps
+# working. A creature that changes controller stops counting, a destroyed creature's counters
+# stop counting, and a finality counter is a kind of its own.
+scenario a-real-static-counts-kinds-of-counters-among-creatures
+cites 611.3a 613.1f
+source cr-rule 611.3a
+seats 4
+format commander
+tag oracle static counters multiplayer
+def "Stand-in Veteran" oracle 9ed6aa5b-4369-42f7-9853-aae1ac9b17e2
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Filler Card" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Veteran" as @vet
+card p1 battlefield "Stand-in Veteran" as @vet2
+card p1 battlefield "Stand-in Bear" as @bear counter +1/+1 2
+card p1 battlefield "Stand-in Bear" as @bird counter flying 1
+card p2 battlefield "Stand-in Bear" as @foebear counter shield 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+card p1 hand "Stand-in End" as @end
+mana p1 {1}{B}{B}
+turn p1 main1
+priority p1
+
+[expect]
+power @vet 4
+toughness @vet 2
+power @vet2 4
+toughness @vet2 2
+
+[actions]
+p1 op ADD_COUNTERS @bear shield 1
+
+[expect]
+power @vet 6
+toughness @vet 6
+power @vet2 6
+toughness @vet2 6
+
+[actions]
+p1 cast @end target @vet
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @vet graveyard
+power @vet2 6
+toughness @vet2 6
+
+[actions]
+p1 op DESTROY @bird
+
+[expect]
+zone @bird graveyard
+power @vet2 4
+toughness @vet2 2
+
+[actions]
+p1 op ADD_COUNTERS @bear flying 1
+
+[expect]
+power @vet2 6
+toughness @vet2 6
+
+[actions]
+p1 op EXCHANGE_CONTROL @bear @foebear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @bear p2
+controller @foebear p1
+power @vet2 4
+toughness @vet2 2
+
+[actions]
+p1 op ADD_COUNTERS @foebear +1/+1 1
+
+[expect]
+counter @foebear shield 1
+counter @foebear +1/+1 1
+power @vet2 4
+toughness @vet2 2
+
+[actions]
+p1 op ADD_COUNTERS @foebear finality 1
+
+[expect]
+counter @foebear finality 1
+power @vet2 6
+toughness @vet2 6

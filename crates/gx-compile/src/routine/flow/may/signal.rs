@@ -30,7 +30,9 @@ pub(in crate::routine::flow) fn counted(
 ) -> Result<u8, Refusal> {
     let before = t.reg()?;
     let after = t.reg()?;
-    if before == PICK_REG || after == PICK_REG {
+    // With more registers `fit` keeps this one free.
+    let few = t.limit != crate::routine::fit::WIDE;
+    if few && (before == PICK_REG || after == PICK_REG) {
         return Err("compile:registers".into());
     }
     let tally = |r| format!("GET_TALLY r{r}, ctx.controller, #{}", tally::CASTS);
@@ -58,7 +60,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     // dropped, so a card that can be cast is cast.
     let forced = crate::toggle::on("split-found-choice-skipped");
     let after = counted(c, t, |c, t| match cast {
-        Effect::PlayCards(x) => crate::routine::reveal_top::may_cast(x, !forced, c, t),
+        Effect::PlayCards(x) => crate::routine::play_shown::may_cast(x, !forced, c, t),
         Effect::PlayHidden { link } if forced => crate::routine::hidden::line(*link, true, t),
         Effect::PlayHidden { link } => {
             let d = t.reg()?;

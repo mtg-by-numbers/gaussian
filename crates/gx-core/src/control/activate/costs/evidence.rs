@@ -12,6 +12,8 @@
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md).
 
 use gx_prog::spell::{Ability, Leg};
+use gx_prog::spell_legs;
+use gx_state::event::emit::act_kind;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::derive::Buffer;
@@ -23,7 +25,7 @@ use super::{Paid, SLOT_BASE, Who, event, fit_set, tap};
 use crate::legal::{Sink, class, code};
 
 /// The mana value of the card in `si` (CR 202.3), 0 for none.
-fn value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     si: usize,
 ) -> i64 {
@@ -42,11 +44,79 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     w: Who,
 ) -> bool {
     let set = fit_set(cx, l, w);
-    total(cx, &set) >= i64::from(l.n)
+    enough(cx, &set, l)
+}
+
+/// Whether the cards in `set` total `l.n` or more (CR 701.59a, 701.59b), for an ability and for a
+/// spell. Expects `chars` pulled.
+pub(in crate::control) fn enough<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    set: &SlotSet,
+    l: &Leg,
+) -> bool {
+    total(cx, set) >= i64::from(l.n)
+}
+
+/// Whether the cards in `set` can pay two parts of one cost, of which the first still asks for a total of `n` and the
+/// second for `later` (CR 118.3, 701.59a): some of them total `n` or more and leave `later` or more. Expects
+/// `chars` pulled.
+pub(in crate::control) fn both<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    set: &SlotSet,
+    (n, later): (i64, i64),
+) -> bool {
+    let most = total(cx, set) - later;
+    // A bit for each total that some of them have. No part asks for more than fits.
+    let sums = members(set, 0).fold(1u128, |sums, si| {
+        let v = u32::try_from(value(cx, si)).unwrap_or(0);
+        sums | sums.checked_shl(v).unwrap_or(0)
+    });
+    (n.max(0)..=most.min(127)).any(|t| sums >> t & 1 != 0)
+}
+
+/// Stages after the `n` rows of a finished payment of a part what was done by it ([`deed`]), and returns how many rows
+/// there are then. Every payment ends here, an ability's or a spell's cost and an instruction alike, so the act is of
+/// the batch that takes the cards.
+pub(in crate::control) fn collected<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    n: usize,
+    by: (u8, u8),
+) -> Result<usize, StepError> {
+    let Some(act) = deed(cx, by) else {
+        return Ok(n);
+    };
+    super::super::super::step::stage(cx, n, act)?;
+    Ok(n + 1)
+}
+
+/// The act of `seat` who pays a part of kind `part` in full: they collected evidence or foraged (CR 701.59a, 701.61a).
+/// `None` for any other part, and where no trigger hears it.
+pub(in crate::control) fn deed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (part, seat): (u8, u8),
+) -> Option<gx_state::event::Event> {
+    // Engine points (CR 701.59a, 701.61a): wrong, no trigger hears that a player did it.
+    let (did, unheard) = match part {
+        spell_legs::COLLECT_EVIDENCE => (
+            act_kind::COLLECTED_EVIDENCE,
+            gx_state::mutant::on("evidence-collected-unheard"),
+        ),
+        spell_legs::FORAGE => (act_kind::FORAGED, gx_state::mutant::on("forage-unheard")),
+        _ => return None,
+    };
+    if unheard || !crate::act::acts_on::heard(cx.env.derive.prog) {
+        return None;
+    }
+    Some(crate::act::acts_on::event(did, seat, (0, 0)))
 }
 
 /// The total mana value of the cards in `set`. Expects `chars` pulled.
-pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     set: &SlotSet,
 ) -> i64 {

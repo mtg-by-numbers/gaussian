@@ -1,0 +1,50 @@
+# A real enchantment (Oracle id df54b79d), board 2 of 3, played on its own text and rulings.
+scenario a-real-enchantment-df54b79d-2
+cites 608.1 603.3
+source cr-rule 608.1
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle df54b79d-f31d-4582-86c0-1d34ec77be0f
+def "Stand-in B" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in C" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Stand-in D" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 battlefield "Card Under Test" as @s
+card p1 graveyard "Stand-in B" as @a
+card p1 graveyard "Stand-in C" as @b2
+card p1 graveyard "Stand-in D" as @x
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered target @x
+
+[actions]
+p1 choose target @a
+p1 choose target @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a hand
+zone @b2 hand
+decision p1 priority

@@ -1,0 +1,27 @@
+# Oracle id 8f4f0cd2-9777-4ea1-944d-306347dc48a2 may attack, and need not, while its controller controls a creature with the name it asks for
+# (Oracle id 1208cb6e-34b4-4a23-9a5b-a01229113e38).
+scenario a-real-creature-need-not-attack-beside-the-one-with-the-name
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format duel
+tag static oracle combat name
+def "Stand-in Maul" oracle 8f4f0cd2-9777-4ea1-944d-306347dc48a2
+def "Stand-in Advocate" oracle 1208cb6e-34b4-4a23-9a5b-a01229113e38
+
+[setup]
+card p1 battlefield "Stand-in Maul" as @m
+card p1 battlefield "Stand-in Advocate" as @own
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+done-offered
+offered attack @m p2

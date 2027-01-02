@@ -10,6 +10,7 @@
 //! | `ChooseCards { set: MovedWhere(i, f), to }` after it | `CHOOSE_HAND sN, #f, rK` with the set bit of the count word (candidates: the milled cards in a graveyard or in exile that pass `f`; the picks replace `sN`); `MOVE_SET sN, #zone, #cause` (`put_from_hand::cards`) | 608.2c, 608.2d, 701.17a |
 //!
 //! | `Count`, `Sum` or `Most` of `MovedBefore(i, f)` | `LOAD rA, #0`; `FOR_EACH_IN rO, sN, #end`; per test of `f`, `GET rV, rO, #(code \| MOVED_LKI)`; `EQ rV, rV, want` (the controller, or a card type bit `LKI_TYPE + t` equal to 1 or 0), or `TEST rV, #nontoken, rO` on the member now; `JUMP_IF_NOT` past it for each but a count's last; then the fold | 608.2h, 111.7 |
+//! | `ForEach` whose body is the bound player's `Mill` alone, or that under `Kept` ([`each_own`]) | one event over the seats, each with its own number ([`together`]) | 101.4, 701.17a |
 //!
 //! A move over a discard's set skips a card a replacement put into a library: a later part finds a card only in a public zone (CR 400.7j), while a count or a test still reads it (CR 701.9c).
 //!
@@ -19,20 +20,320 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+use super::flow::{self, fill, hole};
 use super::m1p::look;
 use super::results::{self, Place, fact};
-use super::{Compiled, Text, amount, dest, filter_ref, player, sacrifice};
+use super::{Compiled, Text, amount, dest, each_seat, filter_ref, player, players, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::effect::{Destination, Effect, KEPT};
-use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
+use gx_ir::flow::Cond;
+use gx_ir::players::ForEach;
 use gx_ir::value::Value;
-use gx_prog::filter::{prop, seats};
+use gx_prog::filter::prop;
 
 /// `MOVE_SET`'s zone operand: the graveyard (3), cards moved in library order
 /// (`gx-core::exec::position::IN_LIBRARY_ORDER`, bit 4 of the position byte).
 const GRAVEYARD_IN_ORDER: u16 = 0x10 << 8 | 3;
 /// `MOVE_SET`'s cause operand: `Cause::Mill` (`gx-state::zone`).
 const MILL: u8 = 5;
+
+/// The cards that several players put from the top of their libraries at the same time, as the move `(to, cause)`:
+/// `loops` writes a loop over the players around the lines it is given for a player's register and number. One set
+/// takes them all and one `MOVE_SET` moves it, one event however many cards they are (CR 101.4; `gx-core::exec::sets`).
+/// Returns the register of that set.
+pub(super) fn together(
+    (to, cause): (u16, u8),
+    t: &mut Text<'_>,
+    loops: impl FnOnce(&mut Text<'_>, &dyn Fn(&str, &str) -> String) -> Result<(), Refusal>,
+) -> Result<u8, Refusal> {
+    let all = sacrifice::free_set(t, "cards of each library")?;
+    t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
+    // Not `s1`, which a later scry or look takes.
+    let one = sacrifice::free_set_past_library(t, "cards of each library")?;
+    // Test-only wrong compiles (CR 101.4): an event for each player.
+    let split = crate::toggle::on(if cause == MILL {
+        "each-player-mills-in-turn"
+    } else {
+        "each-player-exiles-in-turn"
+    });
+    let go = |s: u8| format!("MOVE_SET s{s}, #{to}, #{cause}");
+    loops(t, &|seat, n| {
+        let own = if split { go(one) + "\n" } else { String::new() };
+        format!("TAKE_TOP s{one}, {seat}, {n}\n{own}SET_OP s{all}, s{one}, #2")
+    })?;
+    if !split {
+        t.lines.push(go(all));
+    }
+    Ok(all)
+}
+
+/// [`together`] of a mill (CR 701.17a).
+pub(super) fn mill_together(
+    t: &mut Text<'_>,
+    loops: impl FnOnce(&mut Text<'_>, &dyn Fn(&str, &str) -> String) -> Result<(), Refusal>,
+) -> Result<u8, Refusal> {
+    together((GRAVEYARD_IN_ORDER, MILL), t, loops)
+}
+
+/// The single per-player action of a loop that [`each_own`] combines into one event batch.
+enum Sole<'a> {
+    Mill(&'a Value),
+    ExileTop { n: &'a Value, to: u16 },
+    ExileUntil(&'a gx_ir::library::ExileStop),
+    RevealUntilGrave(&'a Filter),
+}
+
+/// The one action on a loop's own player that is all of its body, for every player or for those in
+/// the kept set ("any number of target players each mill"). A loop that does anything else for a
+/// player keeps its order (CR 608.2c).
+fn sole(x: &ForEach) -> Option<(Option<&Cond>, Sole<'_>)> {
+    use gx_ir::library::{Dest, Library, Rest};
+    let (only, steps) = match &x.body[..] {
+        [
+            Effect::If {
+                cond,
+                then,
+                otherwise,
+            },
+        ] if otherwise.is_empty() => match cond {
+            Cond::Kept(_) => (Some(cond), &then[..]),
+            _ => return None,
+        },
+        body => (None, body),
+    };
+    let kind = match steps {
+        [Effect::Mill(PlayerSet::One(PlayerRef::Bound(b)), n)] if *b == x.binding => Sole::Mill(n),
+        [Effect::Library(l)] => match &**l {
+            Library::ExileTop {
+                player: PlayerRef::Bound(b),
+                n,
+            } if *b == x.binding => Sole::ExileTop {
+                n,
+                to: super::library::EXILE_IN_ORDER,
+            },
+            Library::ExileTopFaceDown {
+                player: PlayerRef::Bound(b),
+                n,
+            } if *b == x.binding => Sole::ExileTop {
+                n,
+                to: super::library::EXILE_IN_ORDER | super::library::EXILE_FACE_DOWN,
+            },
+            Library::ExileUntil {
+                player: PlayerRef::Bound(b),
+                stop,
+                found: None,
+                rest: None,
+            } if *b == x.binding => Sole::ExileUntil(stop),
+            Library::RevealUntilRest {
+                player: PlayerRef::Bound(b),
+                filter,
+                to: Dest::Zone(Destination::Graveyard),
+                rest: Rest::Graveyard,
+                cast_free: None,
+                into: 0,
+            } if *b == x.binding => Sole::RevealUntilGrave(filter),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    Some((only, kind))
+}
+
+/// "Each player mills half their library", "target players each mill two cards", and the same
+/// single-batch form for multi-player top-card exile, exile-until, and reveal-until-graveyard
+/// (CR 101.4, 701.17a, 406.1, 701.20a). `Ok(false)` for any other loop.
+pub(super) fn each_own(
+    x: &ForEach,
+    code: u16,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<bool, Refusal> {
+    let Some((only, kind)) = sole(x) else {
+        return Ok(false);
+    };
+    // These two leave the set of what every player's pass moved.
+    let leaves = matches!(kind, Sole::ExileTop { .. } | Sole::ExileUntil(_));
+    if t.batched || (t.this_way.read() && !leaves) {
+        return Ok(false);
+    }
+    match kind {
+        Sole::Mill(n) => {
+            c.library = true;
+            mill_together(t, |t, take| {
+                own_loop((x.binding, code, only, n), c, t, take)
+            })?;
+        }
+        Sole::ExileTop { n, to } => {
+            if c.in_mana_ability() {
+                return Err("engine:exile top in a mana ability".into());
+            }
+            if let Value::Fixed(k) = n
+                && (*k < 0 || *k > i16::MAX.into())
+            {
+                return Err("engine:exile top amount".into());
+            }
+            if matches!(n, Value::Fixed(1)) && format!("{:?}", t.effects).contains("Exiled(") {
+                return Err("engine:exile top ref in a loop".into());
+            }
+            c.library = true;
+            each_exile_top((x.binding, code, only, n), to, c, t)?;
+        }
+        Sole::ExileUntil(stop) => {
+            if c.in_mana_ability() {
+                return Err("engine:look in a mana ability".into());
+            }
+            c.library = true;
+            each_until((x.binding, code, only), Ok(stop), c, t)?;
+        }
+        Sole::RevealUntilGrave(filter) => {
+            super::library::look::guard(&PlayerRef::You, c, t)?;
+            t.look_used = true;
+            c.library = true;
+            each_until((x.binding, code, only), Err(filter), c, t)?;
+        }
+    }
+    Ok(true)
+}
+
+/// One `MOVE_SET` of top-card exiles across all looped seats.
+fn each_exile_top(
+    own: (u8, u16, Option<&Cond>, &Value),
+    to: u16,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let exile = super::library::EXILE;
+    let all = together((to, exile), t, |t, take| own_loop(own, c, t, take))?;
+    results::leave(t, t.this_way.at, Place::Set(all));
+    results::capture(all, true, t)?;
+    super::linked::moved(all, to, t)
+}
+
+/// Scans every looped seat's library from the top (without moving cards) into one set, then moves
+/// all collected cards in one `MOVE_SET`.
+fn each_until(
+    (binding, code, only): (u8, u16, Option<&Cond>),
+    stop: Result<&gx_ir::library::ExileStop, &Filter>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let (exile, to, cause) = match stop {
+        Ok(_) => (true, super::library::EXILE_IN_ORDER, super::library::EXILE),
+        Err(_) => (false, GRAVEYARD_IN_ORDER, 0u8),
+    };
+    let all = sacrifice::free_set(t, "each player")?;
+    t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
+    let top = sacrifice::free_set(t, "each player")?;
+    let mark = t.next;
+    let s = t.reg()?;
+    let head = hole(t);
+    // Wrong compile (scenario mutant, CR 101.4): what the players before exiled is forgotten.
+    if crate::toggle::on("each-exile-of-the-last-player") {
+        t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
+    }
+    let past = kept_jump(only, binding, s, c, t)?;
+    let f = match stop {
+        Ok(gx_ir::library::ExileStop::Found(f)) | Err(f) => {
+            Some(super::operand::filter_ref_regs_with(c, f, t, None)?)
+        }
+        Ok(gx_ir::library::ExileStop::ManaValue(_)) => None,
+        Ok(gx_ir::library::ExileStop::FoundMany(..) | gx_ir::library::ExileStop::Asked) => {
+            return Err("engine:exile until asked for each player".into());
+        }
+    };
+    let (i, o, yes) = (t.reg()?, t.reg()?, t.reg()?);
+    let one = super::library::look::ONE_ROOT;
+    t.lines.push(format!("LOAD r{i}, #{one}"));
+    t.lines.push(format!("MUL r{i}, r{i}, #{one}"));
+    let sum = match stop {
+        Ok(gx_ir::library::ExileStop::ManaValue(n)) => {
+            let r = t.reg()?;
+            t.lines.push(format!("LOAD r{r}, #0"));
+            Some((r, *n))
+        }
+        _ => None,
+    };
+    let again = t.pc();
+    t.lines.push(format!("ADD r{i}, r{i}, #1"));
+    t.lines.push(format!("TAKE_TOP s{top}, r{s}, r{i}"));
+    let in_head = hole(t);
+    if !exile {
+        t.lines.push(format!(
+            "REVEAL r{o}, #{}",
+            super::library::look::reveal_mask()
+        ));
+    }
+    super::m1p::reveal::stops(f.as_deref(), sum, (yes, o), t)?;
+    t.lines.push(format!("SET_ADD s{all}, r{o}, #0"));
+    t.lines.push(format!("JUMP_IF_NOT r{yes}, #{again}"));
+    let next = t.pc();
+    let go = format!("MOVE_SET s{all}, #{to}, #{cause}");
+    // Test-only wrong compile (CR 101.4): an event for each player.
+    if crate::toggle::on("each-player-exiles-in-turn") {
+        t.lines.push(go.clone());
+    }
+    fill(t, in_head, format!("FOR_EACH_IN r{o}, s{top}, #{next}"));
+    if let Some((d, at)) = past {
+        fill(t, at, format!("JUMP_IF_NOT {d}, #{next}"));
+    }
+    t.lines.push(format!("NEXT #{head}"));
+    let scanned = t.pc();
+    fill(t, head, format!("FOR_EACH_SEAT r{s}, #{code}, #{scanned}"));
+    t.release(mark, c);
+    t.lines.push(go);
+    if exile {
+        super::linked::moved(all, to, t)?;
+    }
+    if exile && t.this_way.read() {
+        results::leave(t, t.this_way.at, Place::Set(all));
+        results::capture(all, true, t)?;
+    }
+    Ok(())
+}
+
+/// The test and hole to skip a seat that does not pass `only`, when present.
+fn kept_jump(
+    only: Option<&Cond>,
+    binding: u8,
+    s: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Option<(String, usize)>, Refusal> {
+    match only {
+        Some(k) => {
+            let d = flow::test(&players::cond(k, binding, s), c, t)?;
+            Ok(Some((d, hole(t))))
+        }
+        None => Ok(None),
+    }
+}
+
+/// The lines of `act` for each player of the loop `(binding, seats, only, n)`, given the player's register
+/// and number.
+fn own_loop(
+    (binding, code, only, n): (u8, u16, Option<&Cond>, &Value),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+    act: &dyn Fn(&str, &str) -> String,
+) -> Result<(), Refusal> {
+    let mark = t.next;
+    let s = t.reg()?;
+    let head = hole(t);
+    let past = kept_jump(only, binding, s, c, t)?;
+    let n = amount(&players::number(n, binding, s), c, t)?;
+    let lines = act(&format!("r{s}"), &n);
+    t.lines.extend(lines.lines().map(String::from));
+    let next = t.pc();
+    if let Some((d, at)) = past {
+        fill(t, at, format!("JUMP_IF_NOT {d}, #{next}"));
+    }
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    fill(t, head, format!("FOR_EACH_SEAT r{s}, #{code}, #{end}"));
+    t.release(mark, c);
+    Ok(())
+}
 
 /// Compiles `Mill(p, n)` that a later `MovedWhere` reads: the top cards go to
 /// a set register, then to the graveyard as one batch that collects them
@@ -43,16 +344,19 @@ pub(super) fn line(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    emit(p, n, c, t).map(|_| ())
+    emit(p, n, None, c, t)
 }
 
-/// [`line`], returning the set register that holds the milled cards (a reflexive trigger counts it, `routine::reflexive`).
+/// [`line`]; for a mill of one player, `count` is a register that gets how many cards it takes from
+/// the library, fewer than `n` from a shorter one (CR 701.17b). A card that a replacement moves
+/// elsewhere, a hidden zone too, was milled all the same (CR 701.17c), so it counts.
 pub(super) fn emit(
     p: &PlayerSet,
     n: &Value,
+    count: Option<u8>,
     c: &mut Compiled,
     t: &mut Text<'_>,
-) -> Result<u8, Refusal> {
+) -> Result<(), Refusal> {
     if t.batched {
         return Err(results::THIS_WAY.into());
     }
@@ -63,6 +367,9 @@ pub(super) fn emit(
             let seat = player(who, t)?;
             let n = amount(n, c, t)?;
             t.lines.push(format!("TAKE_TOP s{reg}, {seat}, {n}"));
+            if let Some(r) = count {
+                t.lines.push(format!("COUNT_SET r{r}, s{reg}, #0"));
+            }
             t.lines
                 .push(format!("MOVE_SET s{reg}, #{GRAVEYARD_IN_ORDER}, #{MILL}"));
             results::record_this_way(t);
@@ -73,34 +380,15 @@ pub(super) fn emit(
                     0
                 };
             results::note(t, bits);
-            Ok(reg)
+            Ok(())
         }
         PlayerSet::All | PlayerSet::Opponents(PlayerRef::You) => {
             c.library = true;
-            let reg = sacrifice::free_set(t, "mill")?;
-            t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
-            let tmp = sacrifice::free_set(t, "mill")?;
             let n = amount(n, c, t)?;
-            let scope = if matches!(p, PlayerSet::All) {
-                seats::ALL
-            } else {
-                seats::OPPONENTS
-            };
-            let seat = t.reg()?;
-            let head = t.pc();
-            t.lines.push(String::new());
-            t.lines.push(format!("TAKE_TOP s{tmp}, r{seat}, {n}"));
-            t.lines
-                .push(format!("MOVE_SET s{tmp}, #{GRAVEYARD_IN_ORDER}, #{MILL}"));
-            t.lines.push(format!("SET_OP s{reg}, s{tmp}, #2"));
-            t.lines.push(format!("NEXT #{head}"));
-            let end = t.pc();
-            if let Some(l) = t.lines.get_mut(head) {
-                *l = format!("FOR_EACH_SEAT r{seat}, #{scope}, #{end}");
-            }
+            let reg = mill_together(t, |t, take| each_seat(p, true, t, |s| take(s, &n)))?;
             results::leave(t, t.this_way.at, Place::Set(reg));
             results::note(t, fact::MILLED);
-            Ok(reg)
+            Ok(())
         }
         _ => Err(results::THIS_WAY.into()),
     }
@@ -135,18 +423,34 @@ fn found(k: u8, f: &Filter, t: &Text<'_>) -> Option<Filter> {
     Some(Filter::AllOf(vec![zone, f.clone()]))
 }
 
-/// `f` without its test "owned by the loop's player", and that player's seat register: a
-/// filter's words read a target of the stack object, never a register of the routine.
-fn of_loops_player(f: &Filter, t: &Text<'_>) -> (Option<u8>, Filter) {
-    let looped = |x: &Filter| match x {
-        Filter::Owner(Relation::TargetPlayer(r)) if t.bound.iter().any(|b| b.1 == *r) => Some(*r),
-        _ => None,
+/// `f` without its test "owned" or "controlled by the loop's player", and what is read of a member
+/// ([`prop::OWNER`], [`prop::CONTROLLER`]) to be that player's seat register: a filter's words read a
+/// target of the stack object, never a register of the routine.
+fn of_loops_player(f: &Filter, t: &Text<'_>) -> (Option<(u8, u8, bool)>, Filter) {
+    let looped = |x: &Filter| {
+        let (whose, r, inv) = match x {
+            Filter::Owner(Relation::TargetPlayer(r)) => (prop::OWNER, *r, false),
+            Filter::Controller(Relation::TargetPlayer(r)) => (prop::CONTROLLER, *r, false),
+            Filter::Not(inner) => match &**inner {
+                Filter::Owner(Relation::TargetPlayer(r)) => (prop::OWNER, *r, true),
+                _ => return None,
+            },
+            _ => return None,
+        };
+        t.bound.iter().any(|b| b.1 == r).then_some((whose, r, inv))
     };
     match f {
-        Filter::AllOf(v) => (
-            v.iter().find_map(looped),
-            Filter::AllOf(v.iter().filter(|x| looped(x).is_none()).cloned().collect()),
-        ),
+        Filter::AllOf(v) => {
+            let flat = v.iter().flat_map(|x| match x {
+                Filter::AllOf(inner) => &inner[..],
+                x => std::slice::from_ref(x),
+            });
+            let (whose, rest): (Vec<_>, Vec<_>) = flat.partition(|x| looped(x).is_some());
+            (
+                whose.first().and_then(|x| looped(x)),
+                Filter::AllOf(rest.into_iter().cloned().collect()),
+            )
+        }
         x => looped(x).map_or_else(|| (None, x.clone()), |r| (Some(r), Filter::Any)),
     }
 }
@@ -187,12 +491,13 @@ pub(super) fn count(
     let head = t.pc();
     t.lines.push(String::new());
     t.lines.push(format!("TEST r{yes}, {f}, r{o}"));
-    if let Some(s) = seat {
-        // CR 108.3: whose card it is, compared with the loop's seat. A member that
+    if let Some((whose, s, inv)) = seat {
+        // CR 108.3, 109.5: whose it is, compared with the loop's seat. A member that
         // moved on is no object now (400.7): its dead register skips the ADD.
         let own = t.reg()?;
-        t.lines.push(format!("GET r{own}, r{o}, #{}", prop::OWNER));
-        t.lines.push(format!("EQ r{own}, r{own}, r{s}"));
+        let cmp = if *inv { "NE" } else { "EQ" };
+        t.lines.push(format!("GET r{own}, r{o}, #{whose}"));
+        t.lines.push(format!("{cmp} r{own}, r{own}, r{s}"));
         let at = t.lines.len();
         t.lines.push(format!("JUMP_IF r{own}, #{}", at + 2));
         t.lines.push(format!("JUMP #{}", at + 3));
@@ -220,6 +525,9 @@ pub(super) fn move_matching(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    if super::pick::one_pile_shown(k, t.effects) {
+        return super::pile::moved(k, f, d, c, t);
+    }
     if d == Destination::LibraryBottomRandom {
         // CR 401.4, 400.7, 608.2c: collect the remaining cards and move them
         // to the bottom of their owner's library in a random order (position 4).
@@ -232,7 +540,8 @@ pub(super) fn move_matching(
         c.library = true;
         // Wrong compile (mutant `exiled-rest-top-of-library`): put the rest on top.
         let zone = u16::from(!crate::toggle::on("exiled-rest-top-of-library")) * 1024;
-        t.lines.push(format!("MOVE_SET s{tmp}, #{zone}, #0"));
+        let cause = super::pick::shown(k, d, t);
+        t.lines.push(format!("MOVE_SET s{tmp}, #{zone}, #{cause}"));
         return Ok(());
     }
     let bottom = d == Destination::LibraryBottom;
@@ -264,9 +573,15 @@ pub(super) fn move_matching(
             // CR 401.4: the picks go there together, and their owner arranges them there.
             t.lines.push(format!("MOVE_SET s1, #{zone}, #0"));
         }
-        return look::order_rest(zone, "ctx.controller", c, t);
+        let shown = super::pick::shown(k, d, t) != 0;
+        return look::order_rest(zone, "ctx.controller", shown, c, t);
     }
     let op = dest::move_op(d, c)?;
+    let shown = super::pick::shown(k, d, t);
+    let op = match op.strip_suffix("#0").filter(|_| shown != 0) {
+        Some(op) => format!("{op}#{shown}"),
+        None => op,
+    };
     each_moved(k, f, !t.batched, c, t, |o| op.replace("{o}", o))
 }
 
@@ -293,7 +608,7 @@ fn picks_in_exile(k: u8, f: &Filter, t: &Text<'_>) -> Result<bool, Refusal> {
 /// (and is where a mill's cards are found, [`found`],
 /// CR 701.17c; a discard's set is read wherever its cards are, CR 701.9c) and emits `op` on each member. When `wrap`
 /// is true, wraps the loop in `BATCH_OPEN` / `BATCH_CLOSE` (CR 400.6, 608.2f).
-pub(super) fn each_moved(
+pub(crate) fn each_moved(
     k: u8,
     f: &Filter,
     wrap: bool,
@@ -313,7 +628,6 @@ pub(super) fn each_moved_ops(
     t: &mut Text<'_>,
     op: impl Fn(&str, &mut Vec<String>),
 ) -> Result<(), Refusal> {
-    let reg = results::moved_reg(k, t)?;
     let f_bits = results::facts(k, t);
     let milled = f_bits & fact::MILLED != 0;
     // Test-only wrong compile: drop the filter and move every milled card.
@@ -322,7 +636,18 @@ pub(super) fn each_moved_ops(
     } else {
         f
     };
-    each_in(reg, to_act_on(k, f, t).as_ref(), wrap, c, t, op)
+    match results::moved_reg(k, t) {
+        Ok(reg) => each_in(reg, to_act_on(k, f, t).as_ref(), wrap, c, t, op),
+        // CR 608.2c, 400.7: one card a search put or a draw left in a register of its
+        // own is read as a set of that one card.
+        Err(e) => match results::read(&gx_ir::filter::ObjSet::Moved(k)).and_then(|r| r.card(t)) {
+            Some(_) if crate::toggle::on("searched-one-card-moves-nothing") => Ok(()),
+            Some(reg) => {
+                super::each_obj::one_card(reg, to_act_on(k, f, t).as_ref(), wrap, t, c, op)
+            }
+            None => Err(e),
+        },
+    }
 }
 
 /// The test of the cards of effect `k`'s set that pass `f` and that a later instruction can move;
@@ -360,12 +685,30 @@ pub(super) fn each_in(
     op: impl Fn(&str, &mut Vec<String>),
 ) -> Result<(), Refusal> {
     let mark = t.next;
-    let flt = match f {
-        Some(filt) => Some(filter_ref(c, filt, t)?),
-        None => None,
+    // Whose they are of a loop's players is no word of a filter ([`of_loops_player`]).
+    let (seat, f) = match f.map(|f| of_loops_player(f, t)) {
+        Some((seat, f)) => (seat, Some(f)),
+        None => (None, None),
     };
+    let flt = f.map(|f| filter_ref(c, &f, t)).transpose()?;
+    // Wrong compile (scenario mutant `LoopOffersEveryPlayersCards`, CR 108.3).
+    let seat = seat.filter(|_| !crate::toggle::on("loop-offers-every-players-cards"));
     let o = t.reg()?;
     let yes = if flt.is_some() { Some(t.reg()?) } else { None };
+    // CR 701.24a: a shuffled pile is taken one member at random at a time out of a copy of its set.
+    // Wrong compile (scenario mutant): the pile comes back in the order of the old places.
+    let random =
+        core::mem::take(&mut t.this_way.random) && !crate::toggle::on("pile-is-not-shuffled");
+    let pile = if random {
+        if !wrap {
+            return Err("compile:shuffled pile".into());
+        }
+        let s = super::sacrifice::free_set(t, "shuffled pile")?;
+        t.lines.push(format!("SET_OP s{s}, s{reg}, #1"));
+        Some(s)
+    } else {
+        None
+    };
     if wrap {
         t.lines.push("BATCH_OPEN".into());
     }
@@ -379,20 +722,44 @@ pub(super) fn each_in(
     } else {
         None
     };
+    // CR 108.3: whose it is, compared with the loop's player.
+    let other = match seat {
+        Some((whose, s, inv)) => {
+            let own = t.reg()?;
+            let cmp = if inv { "NE" } else { "EQ" };
+            t.lines.push(format!("GET r{own}, r{o}, #{whose}"));
+            t.lines.push(format!("{cmp} r{own}, r{own}, r{s}"));
+            Some((hole(t), own))
+        }
+        None => None,
+    };
     op(&format!("r{o}"), &mut t.lines);
     let next = t.pc();
-    t.lines.push(format!("NEXT #{head}"));
+    // The random head takes what it loads out of the set, so it is its own next.
+    t.lines.push(match pile {
+        Some(_) => format!("JUMP #{head}"),
+        None => format!("NEXT #{head}"),
+    });
     let end = t.pc();
     if wrap {
         t.lines.push("BATCH_CLOSE".into());
     }
     if let Some(l) = t.lines.get_mut(head) {
-        *l = format!("FOR_EACH_IN r{o}, s{reg}, #{end}");
+        *l = match pile {
+            Some(s) => format!(
+                "FOR_EACH_IN r{o}, #{}, #{end}",
+                gx_prog::op::RANDOM_ORDER | u16::from(s)
+            ),
+            None => format!("FOR_EACH_IN r{o}, s{reg}, #{end}"),
+        };
     }
     if let Some((at, yes)) = skip
         && let Some(l) = t.lines.get_mut(at)
     {
         *l = format!("JUMP_IF_NOT r{yes}, #{next}");
+    }
+    if let Some((at, own)) = other {
+        fill(t, at, format!("JUMP_IF_NOT r{own}, #{next}"));
     }
     c.regs = c.regs.max(t.next);
     t.next = mark;
@@ -410,7 +777,18 @@ pub(crate) fn collect_into(
     if let Some((k, f)) = results::as_set(s, t) {
         return each_moved(k, f, false, c, t, |o| format!("SET_ADD s{reg}, {o}, #0"));
     }
+    if let Some(cards) = super::follow::both_cards(s, t)? {
+        super::follow::each_card(&cards, t, |o, lines| {
+            lines.push(format!("SET_ADD s{reg}, {o}, #0"));
+        });
+        return Ok(());
+    }
     match s {
+        ObjSet::One(ObjRef::SourceBecame) if !t.batched => {
+            let o = super::follow::source_destination(t)?;
+            t.lines.push(format!("SET_ADD s{reg}, {o}, #0"));
+            Ok(())
+        }
         ObjSet::One(oref) => super::one_obj(*oref, false, false, t, |o| {
             format!("SET_ADD s{reg}, {o}, #0")
         }),
@@ -446,22 +824,58 @@ pub(super) fn fold(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
+    let found = found_in(k, t).unwrap_or(Filter::Any);
+    fold_where(op, p, (k, &found), c, t)
+}
+
+/// [`fold`] over the members of effect `k`'s set that pass `f` as they are now; `f` may ask for the
+/// cards the loop's player owns (CR 108.3).
+pub(super) fn fold_where(
+    op: &str,
+    p: Prop,
+    (k, f): (u8, &Filter),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
     let reg = results::moved_reg(k, t)?;
     let code = match p {
         Prop::Power => prop::POWER,
         Prop::Toughness => prop::TOUGHNESS,
         Prop::ManaValue => prop::MANA_VALUE,
         Prop::ColorCount => prop::COLOR_COUNT,
+        Prop::StationPower => prop::STATION_POWER,
     };
-    let found = found_in(k, t).unwrap_or(Filter::Any);
-    let found = filter_ref(c, &found, t)?;
-    let (acc, o, yes, val) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
-    t.lines.push(format!("LOAD r{acc}, #0"));
+    let (seat, f) = &of_loops_player(f, t);
+    let found = filter_ref(c, f, t)?;
+    let acc = t.reg()?;
+    let mark = t.next;
+    let (o, yes, val) = (t.reg()?, t.reg()?, t.reg()?);
+    // Wrong compiles (scenario mutants `MinFoldInitializesZero` / `MaxFoldInitializesZero`, CR 107.1b):
+    // MIN or MAX starts at 0 instead of the extreme sentinel.
+    let min = op == "MIN" && !crate::toggle::on("min-fold-initializes-zero");
+    let max = op == "MAX" && !crate::toggle::on("max-fold-initializes-zero");
+    let sent = i16::MAX as u16;
+    if min {
+        t.lines.push(format!("LOAD r{acc}, #{sent}"));
+    } else if max {
+        t.lines.push(format!("LOAD r{acc}, #0"));
+        t.lines.push(format!("SUB r{acc}, r{acc}, #{sent}"));
+    } else {
+        t.lines.push(format!("LOAD r{acc}, #0"));
+    }
     let head = t.pc();
     t.lines.push(String::new());
     t.lines.push(format!("TEST r{yes}, {found}, r{o}"));
     let skip = t.pc();
     t.lines.push(String::new());
+    // Wrong compile (scenario mutant, CR 108.3): each player's number is of every player's cards.
+    let seat = seat.filter(|_| !crate::toggle::on("moved-sum-of-every-owner"));
+    let other = seat.map(|(whose, s, inv)| {
+        let cmp = if inv { "NE" } else { "EQ" };
+        t.lines.push(format!("GET r{val}, r{o}, #{whose}"));
+        t.lines.push(format!("{cmp} r{val}, r{val}, r{s}"));
+        hole(t)
+    });
     t.lines.push(format!("GET r{val}, r{o}, #{code}"));
     t.lines.push(format!("{op} r{acc}, r{acc}, r{val}"));
     let next = t.pc();
@@ -473,6 +887,23 @@ pub(super) fn fold(
     if let Some(l) = t.lines.get_mut(skip) {
         *l = format!("JUMP_IF_NOT r{yes}, #{next}");
     }
+    if let Some(at) = other {
+        fill(t, at, format!("JUMP_IF_NOT r{val}, #{next}"));
+    }
+    if min {
+        t.lines.push(format!("EQ r{val}, r{acc}, #{sent}"));
+        let done = t.pc() + 2;
+        t.lines.push(format!("JUMP_IF_NOT r{val}, #{done}"));
+        t.lines.push(format!("LOAD r{acc}, #0"));
+    } else if max {
+        t.lines.push(format!("LOAD r{val}, #0"));
+        t.lines.push(format!("SUB r{val}, r{val}, #{sent}"));
+        t.lines.push(format!("EQ r{val}, r{acc}, r{val}"));
+        let done = t.pc() + 2;
+        t.lines.push(format!("JUMP_IF_NOT r{val}, #{done}"));
+        t.lines.push(format!("LOAD r{acc}, #0"));
+    }
+    t.release(mark, c);
     Ok(format!("r{acc}"))
 }
 
@@ -531,30 +962,47 @@ pub(super) fn no_regen(
     super::each_obj(s, alone, true, t, c, sacrifice::destroy_no_regen)
 }
 
-/// `Count(MovedBefore(k, f))` (`fold = None`), `Sum` (`Some(("ADD", p))`) or
-/// `Most` (`Some(("MAX", p))`): reads each moved member as it last existed from
+/// What [`read_before`] makes of the members that pass.
+#[derive(Clone, Copy)]
+pub(super) enum Fold<'a> {
+    /// How many they are.
+    Count,
+    /// A property of each, folded by this op: `ADD` or `MAX`.
+    Of(&'a str, Prop),
+    /// They themselves, added to this set register.
+    Into(u8),
+}
+
+/// `Count(MovedBefore(k, f))` ([`Fold::Count`]), `Sum` or `Most` ([`Fold::Of`]), or the
+/// members as they are now ([`Fold::Into`]): reads each moved member as it last existed from
 /// the frame's captured set LKI (CR 608.2h, 400.7j), and folds property `p` of
 /// the members that pass `f`. `f` is `Filter::Any` (a fold over every member)
 /// or a conjunction of a controller test, card type tests (`GET` of the image's
 /// type bit) and "nontoken", read of the member now: a token stays one when it
 /// leaves the battlefield (CR 111.7, 704.5d).
 pub(super) fn read_before(
-    fold: Option<(&str, Prop)>,
+    fold: Fold<'_>,
     k: u8,
     f: &Filter,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
+    let counts = matches!(fold, Fold::Count);
     let atoms: &[Filter] = match f {
         Filter::AllOf(v) => v,
-        Filter::Any if fold.is_some() => &[],
+        Filter::Any if !counts => &[],
         one => core::slice::from_ref(one),
     };
     let reg = results::set_at(usize::from(k), true, t)?;
     let lki = |p: u8| lki_code(p, reg);
-    let tests = before_tests(atoms, reg)?;
-    if tests.is_empty() && fold.is_none() {
+    let mut tests = before_tests(atoms, reg)?;
+    if tests.is_empty() && counts {
         return Err(results::THIS_WAY.into());
+    }
+    // CR 713.8e, 731.3: a permanent of several cards is one object that moved, read by its first card.
+    if !matches!(fold, Fold::Into(_)) {
+        let kept = matches!(fold, Fold::Of(..)) || tests.iter().any(Result::is_ok);
+        tests.insert(0, Ok((leads_code(kept.then_some(reg)), "#1".into())));
     }
     let acc = t.reg()?;
     let mark = t.next;
@@ -563,11 +1011,7 @@ pub(super) fn read_before(
     let head = t.pc();
     t.lines.push(String::new());
     // A count adds the last test's 1 or 0; every other test skips the member.
-    let last = if fold.is_none() {
-        tests.len() - 1
-    } else {
-        tests.len()
-    };
+    let last = tests.len() - usize::from(counts);
     let mut skips = Vec::new();
     for (i, test) in tests.iter().enumerate() {
         match test {
@@ -585,12 +1029,14 @@ pub(super) fn read_before(
             t.lines.push(String::new());
         }
     }
-    if let Some((op, p)) = fold {
-        let code = super::arith::prop_code(p) as u8;
-        t.lines.push(format!("GET r{v}, r{o}, #{}", lki(code)));
-        t.lines.push(format!("{op} r{acc}, r{acc}, r{v}"));
-    } else {
-        t.lines.push(format!("ADD r{acc}, r{acc}, r{v}"));
+    match fold {
+        Fold::Count => t.lines.push(format!("ADD r{acc}, r{acc}, r{v}")),
+        Fold::Of(op, p) => {
+            let code = super::arith::prop_code(p) as u8;
+            t.lines.push(format!("GET r{v}, r{o}, #{}", lki(code)));
+            t.lines.push(format!("{op} r{acc}, r{acc}, r{v}"));
+        }
+        Fold::Into(set) => t.lines.push(format!("SET_ADD s{set}, r{o}, #0")),
     }
     let next = t.pc();
     t.lines.push(format!("NEXT #{head}"));
@@ -606,6 +1052,11 @@ pub(super) fn read_before(
     c.regs = c.regs.max(t.next);
     t.next = mark;
     Ok(format!("r{acc}"))
+}
+
+/// The `GET` code of [`prop::LEADS`], for a member of the set register `kept` whose move kept images.
+pub(super) fn leads_code(kept: Option<u8>) -> u16 {
+    kept.map_or(prop::LEADS.into(), |reg| lki_code(prop::LEADS, reg))
 }
 
 /// The `GET` code of image property `p` of a member of set register `reg`.

@@ -1,0 +1,95 @@
+# CR 603.3, 113.7a: a real {2}{U}{R} 4/4 Djinn (Oracle id
+# 1c45e872-3af8-47a4-9dc7-a99c293338f8) triggers whenever it enters or attacks
+# to optionally draw a card, discarding a card if you do. Declining on entry
+# leaves library and hand untouched; attacking on a later turn triggers again,
+# and destroying it in response still lets p1 accept, draw 1, and discard 1.
+# Four seats.
+scenario real-std-etb-decline-then-attack-loot-source-gone-1c45e872-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger enters attack loot
+def "Stand-in Djinn" oracle 1c45e872-3af8-47a4-9dc7-a99c293338f8
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Stand-in Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 hand "Stand-in Djinn" as @djinn
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Stand-in Bear" as @d2
+card p1 library "Stand-in Bear" as @d3
+card p1 library "Filler Card" x 8
+card p2 hand "Stand-in Doom" as @kill
+card p2 battlefield "Stand-in Fen" as @f1
+card p2 battlefield "Stand-in Fen" as @f2
+card p2 battlefield "Stand-in Fen" as @f3
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{U}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @djinn
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+zone @d1 library
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @djinn p2
+p1 pass
+p2 cast @kill target @djinn pay @f1 pay @f2 pay @f3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @djinn graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @d1
+
+[expect]
+zone @d1 graveyard
+zone @d2 hand
+zone @d3 library

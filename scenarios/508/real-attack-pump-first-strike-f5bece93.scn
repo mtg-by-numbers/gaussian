@@ -1,0 +1,37 @@
+# CR 508.1, 702.7a: a real 2/4 creature (Oracle id
+# f5bece93-afb3-4fa4-83a8-d7eaac032522) gives a target attacking creature +1/+0
+# and first strike until end of turn whenever its controller attacks.
+scenario real-attack-pump-first-strike-f5bece93
+cites 508.1m
+source cr-rule 508.1m
+seats 2
+format duel
+tag oracle trigger combat keyword
+def "Stand-in Warrior" oracle f5bece93-afb3-4fa4-83a8-d7eaac032522
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Warrior" as @war
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @bear p2
+p1 choose target @bear
+p1 pass
+p2 pass
+
+[expect]
+power @bear 3
+has-keyword @bear first-strike
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+power @bear 2
+not-keyword @bear first-strike

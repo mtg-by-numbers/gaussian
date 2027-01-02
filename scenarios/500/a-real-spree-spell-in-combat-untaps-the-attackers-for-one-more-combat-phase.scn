@@ -1,0 +1,66 @@
+# CR 500.8, 702.172a. In p1's combat, after the attack, p1 pays for two modes: p1's creatures untap and there is one more
+# combat phase after this one, and each gets +1/+0 and first strike until end of turn. The main phase follows the second.
+scenario a-real-spree-spell-in-combat-untaps-the-attackers-for-one-more-combat-phase
+cites 500.8
+source cr-rule 500.8
+seats 4
+format commander
+tag combat extra modes oracle multiplayer
+def "Night Train" oracle afe2f7a4-9440-4d93-801f-a18b627efb21
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Night Train" as @t
+card p1 battlefield "Plain Cub" as @a
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 op ADD_MANA p1 598784
+p1 cast @t mode 0 mode 1 mode done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+untapped @a
+power @a 3
+has-keyword @a first-strike
+
+[actions]
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+life p2 37
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p3
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main2
+life p3 37
+tokens p1 0 artifact

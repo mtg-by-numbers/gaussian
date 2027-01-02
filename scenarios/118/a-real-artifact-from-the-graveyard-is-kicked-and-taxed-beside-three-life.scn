@@ -1,0 +1,48 @@
+# Spells cost {1} more. An artifact spell from the graveyard costs that, two for its kicker and three life; with one mana of that artifact
+# the next is not cast for one and the tax.
+scenario a-real-artifact-from-the-graveyard-is-kicked-and-taxed-beside-three-life
+cites 118.3 601.2h
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Prince" oracle 2d44bdd2-aa31-415a-be71-d9e98ef12334
+def "Stand-in Sphere" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+def "Stand-in Chalice" oracle 0a79237e-0811-4a8a-bd4d-db3ca91bff22
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 battlefield "Stand-in Prince" as @src
+card p2 battlefield "Stand-in Sphere" as @sphere
+card p1 graveyard "Stand-in Chalice" as @a
+card p1 graveyard "Stand-in Ring" as @b
+mana p1 {C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @a grave-limited
+
+[actions]
+p1 cast @a as grave-limited
+p1 choose 1
+
+[expect]
+life p1 37
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+counter @a charge 1
+counter @a finality 1
+not-castable-as @b grave-limited

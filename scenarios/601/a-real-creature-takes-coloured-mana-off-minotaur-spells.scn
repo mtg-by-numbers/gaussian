@@ -1,0 +1,42 @@
+# A real creature (Oracle id 0fcfc145) takes {B}{R} off the Minotaur spells its controller casts, and never
+# generic mana: a creature of every type for {1}{G} still costs both; a red Minotaur for {2}{R} costs two.
+scenario a-real-creature-takes-coloured-mana-off-minotaur-spells
+cites 601.2f 118.7
+source cr-rule 601.2f
+seats 4
+format commander
+tag cost cast static oracle
+def "Stand-in Source" oracle 0fcfc145-9371-40a8-9194-84e5fd700a8d
+def "Stand-in Shifter" oracle 338f0ab6-f744-4e5a-a358-05e71b93758d
+def "Stand-in Minotaur" oracle 53fb9a9b-1f5d-48c9-88c0-0864c187f15e
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+card p1 hand "Stand-in Shifter" as @h
+card p1 hand "Stand-in Minotaur" as @m
+mana p1 {C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @m
+not-castable @h
+
+[actions]
+p1 cast @m
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m battlefield

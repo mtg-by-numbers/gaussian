@@ -1,0 +1,57 @@
+# Four seats. CR 712.9, 117.1d (ruling 2020-09-25): a real modal double-faced
+# land (Oracle id 144119bc-7fd1-45c5-9e29-f742e7c255ac) has a front face tapping
+# for {U} and a back face tapping for {B}. p1 plays it front-face up and taps it
+# for {U} (enabling a {U} spell and not a {B} spell); p2 plays a copy back-face
+# up and taps it for {B} (enabling a {B} spell and not a {U} spell).
+scenario real-precon-modal-land-front-blue-back-black-144119bc-a0
+cites 712.3 605.3b 117.1d
+source cr-rule 712.3
+seats 4
+format commander
+tag oracle modal-dfc land mana-ability multiplayer
+def "Stand-in Pathway" oracle 144119bc-7fd1-45c5-9e29-f742e7c255ac
+def "Stand-in Sprite" oracle 1bbddbd2-9c85-4a1d-87aa-0c2eb2e0fb73
+def "Stand-in Rat" oracle bca13a12-6723-4a5e-8f1b-21646a8b3e7e
+
+[setup]
+card p1 hand "Stand-in Pathway" as @path1
+card p1 hand "Stand-in Sprite" as @u1
+card p1 hand "Stand-in Rat" as @b1
+card p2 hand "Stand-in Pathway" as @path2
+card p2 hand "Stand-in Sprite" as @u2
+card p2 hand "Stand-in Rat" as @b2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+playable @path1 face 0
+playable @path1 face 1
+
+[actions]
+p1 play @path1 face 0
+p1 activate @path1
+
+[expect]
+zone @path1 battlefield
+front-face-up @path1
+tapped @path1
+pool p1 1
+castable @u1
+not-castable @b1
+
+[actions]
+p1 pass-to p2 main1
+p2 play @path2 face 1
+p2 activate @path2
+
+[expect]
+zone @path2 battlefield
+back-face-up @path2
+tapped @path2
+pool p2 1
+castable @b2
+not-castable @u2

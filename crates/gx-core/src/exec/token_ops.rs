@@ -138,14 +138,21 @@ impl Exec<'_> {
                     self.kill(a);
                     return Ok(());
                 };
-                let seat = Self::seat(g, who, pc, op)?;
+                // The high byte: another player's library, that seat plus one.
+                let seat = Self::seat(g, who & 0xff, pc, op)?;
+                let of = match who >> 8 {
+                    0 => seat,
+                    s => Self::seat(g, s - 1, pc, op)?,
+                };
                 match kind {
-                    0 => self.manifest::<J, L, G>(g, d, log, a, (seat, face_down::MANIFEST), pc),
+                    0 => {
+                        self.manifest::<J, L, G>(g, d, log, a, (seat, of, face_down::MANIFEST), pc)
+                    }
                     // Engine point `cloak-has-no-ward` (CR 701.58a).
                     1 if gx_state::mutant::on("cloak-has-no-ward") => {
-                        self.manifest::<J, L, G>(g, d, log, a, (seat, face_down::MANIFEST), pc)
+                        self.manifest::<J, L, G>(g, d, log, a, (seat, of, face_down::MANIFEST), pc)
                     }
-                    1 => self.manifest::<J, L, G>(g, d, log, a, (seat, face_down::CLOAK), pc),
+                    1 => self.manifest::<J, L, G>(g, d, log, a, (seat, of, face_down::CLOAK), pc),
                     _ => self.manifest_dread::<J, L, G, C>(g, d, log, chance, (a, seat), pc),
                 }
             }
@@ -193,8 +200,8 @@ impl Exec<'_> {
         Ok(crate::act::entering::made_ref_of(g, &ev, slot))
     }
 
-    /// `MANIFEST` `#0` / `#1` (CR 701.40a, 701.58a): the top card of `seat`'s
-    /// library onto the battlefield face down with `profile`; register `a`
+    /// `MANIFEST` `#0` / `#1` (CR 701.40a, 701.58a): the top card of the
+    /// library of player `of` onto the battlefield face down with `profile`; register `a`
     /// holds it after. An empty library does nothing.
     fn manifest<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
@@ -202,7 +209,7 @@ impl Exec<'_> {
         d: &mut G::Derived,
         log: &mut L,
         a: Arg,
-        (seat, profile): (u8, u8),
+        (seat, of, profile): (u8, u8, u8),
         pc: u16,
     ) -> Result<(), ExecError>
     where
@@ -224,8 +231,8 @@ impl Exec<'_> {
         }
         let top = {
             let r = g.regions();
-            let lib = zone::segment(r.order, r.zones, r.index, zone::library(seat as usize));
-            lib.first().copied()
+            let lib = (zone::library(of as usize), r.n);
+            zone::cards(r.order, r.zones, r.index, r.slots, lib).next()
         };
         let Some(slot) = top else {
             self.kill(a);
@@ -243,12 +250,19 @@ impl Exec<'_> {
             0
         };
         self.aux = prev;
-        self.manifest_slot::<J, L, G>(g, d, log, a, (slot, profile), pc)?;
+        self.manifest_slot::<J, L, G>(
+            g,
+            d,
+            log,
+            a,
+            (slot, profile, (of != seat).then_some(seat)),
+            pc,
+        )?;
         self.aux = 0;
         Ok(())
     }
 
-    /// Puts `slot` onto the battlefield face down with `profile` in one batch
+    /// Puts `slot` onto the battlefield face down with `profile`, `under` a player who does not own it, in one batch
     /// and writes its new `ObjRef` to `a` (CR 701.40a, 701.58a, 708.3).
     /// Cards are manifested or cloaked one at a time (CR 701.40e, 701.58e),
     /// so inside an open batch it is refused, as manifest dread is.
@@ -258,7 +272,7 @@ impl Exec<'_> {
         d: &mut G::Derived,
         log: &mut L,
         a: Arg,
-        (slot, profile): (u16, u8),
+        (slot, profile, under): (u16, u8, Option<u8>),
         pc: u16,
     ) -> Result<(), ExecError>
     where
@@ -291,10 +305,14 @@ impl Exec<'_> {
         // CR 101.3, 111.12, 609.3: kill `a` before flushing so `self.set`
         // revives it only if the card actually enters the battlefield.
         self.kill(a);
-        self.stage(
-            Event::zone_move(0, obj.to_u32(), pack_dest(bf, Pos::Top), Cause::Effect),
-            pc,
-        )?;
+        let ev = Event::zone_move(0, obj.to_u32(), pack_dest(bf, Pos::Top), Cause::Effect);
+        // CR 701.40a: a card another player owns enters under the player who manifests it, whom the row names.
+        // Engine point (CR 701.40a): wrong, it enters under its owner.
+        let ev = match under.filter(|_| !gx_state::mutant::on("manifest-enters-under-its-owner")) {
+            None => ev,
+            Some(seat) => ev.with_c(pack_dest(bf, Pos::Bottom)).with_seat(seat),
+        };
+        self.stage(ev, pc)?;
         // Engine point (CR 701.40, 701.40a): wrong, the card enters face up.
         if !gx_state::mutant::on("manifest-enters-face-up") {
             self.stage(
@@ -375,12 +393,11 @@ impl Exec<'_> {
         }
         self.iter = 0;
         match dread::phase(self.aux) {
-            dread::START => self.dread_start::<J, L, G>(g, d, log, a, seat, pc),
+            dread::START => self.dread_start::<J, L, G, C>(g, d, log, chance, (a, seat), pc),
             dread::CHOSEN => self.dread_chosen::<J, L, G, C>(g, d, log, chance, (a, seat), pc),
             dread::GRAVEYARD => {
-                let other = dread::other(self.aux);
                 self.follow_dread(g, a);
-                self.dread_graveyard::<J, L, G, C>(g, d, log, chance, (seat, other), pc)?;
+                self.dread_graveyard::<J, L, G, C>(g, d, log, chance, seat, pc)?;
                 self.dread_notify::<J, L, G>(g, d, log, seat, pc)
             }
             dread::NOTIFY => {
@@ -415,27 +432,25 @@ impl Exec<'_> {
         }
     }
 
-    /// Packs the `(slot, incarnation)` to follow into `a` across a suspension.
-    fn dread_follow_args<G: EmitStore + ?Sized>(g: &mut G, a: Arg, slot: u16) -> (u16, u16) {
-        if !matches!(a, Arg::Reg(_)) {
-            return (dread::NO_SLOT, 0);
-        }
-        let inc = g
-            .regions()
-            .slots
-            .get(usize::from(slot))
-            .map_or(0, |s| s.incarnation);
-        (slot, inc)
+    /// The [`Exec::aux`] word while the card in slot `chosen` is manifested, with `other` looked at beside it.
+    fn dread_word<G: EmitStore + ?Sized>(g: &mut G, other: u16, chosen: u16) -> u32 {
+        let slot = g.regions().slots.get(usize::from(chosen));
+        dread::pack(
+            dread::GRAVEYARD,
+            other,
+            chosen,
+            slot.map_or(0, |s| s.incarnation),
+        )
     }
 
     /// Phase 0 of manifest dread: inspect top up to two cards.
-    fn dread_start<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+    fn dread_start<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, C: ChanceSource>(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
         log: &mut L,
-        a: Arg,
-        seat: u8,
+        chance: &mut C,
+        (a, seat): (Arg, u8),
         pc: u16,
     ) -> Result<(), ExecError>
     where
@@ -451,16 +466,17 @@ impl Exec<'_> {
                 self.aux = 0;
                 return Ok(());
             }
+            self.aux = dread::pack(dread::NOTIFY, dread::NO_SLOT, dread::NO_SLOT, 0);
             return self.dread_notify::<J, L, G>(g, d, log, seat, pc);
         }
         self.look_at_slots::<J, L, G>(g, d, log, seat, top.get(..len).unwrap_or(&[]), pc)?;
         if len == 1 {
-            let (follow, inc) = Self::dread_follow_args(g, a, first);
-            self.aux = dread::pack(dread::NOTIFY, dread::NO_SLOT, follow, inc);
-            self.manifest_slot::<J, L, G>(g, d, log, a, (first, face_down::MANIFEST), pc)?;
+            self.aux = Self::dread_word(g, dread::NO_SLOT, first);
+            self.manifest_slot::<J, L, G>(g, d, log, a, (first, face_down::MANIFEST, None), pc)?;
             if !matches!(a, Arg::Reg(_)) {
                 self.flush::<J, L, G>(g, d, log, pc)?;
             }
+            self.dread_graveyard::<J, L, G, C>(g, d, log, chance, seat, pc)?;
             return self.dread_notify::<J, L, G>(g, d, log, seat, pc);
         }
         let bad = ExecError::Operand {
@@ -516,61 +532,77 @@ impl Exec<'_> {
         } else {
             (first, dread::NO_SLOT)
         };
-        let (follow, inc) = Self::dread_follow_args(g, a, chosen);
-        self.aux = dread::pack(dread::GRAVEYARD, other, follow, inc);
-        self.manifest_slot::<J, L, G>(g, d, log, a, (chosen, face_down::MANIFEST), pc)?;
+        self.aux = Self::dread_word(g, other, chosen);
+        self.manifest_slot::<J, L, G>(g, d, log, a, (chosen, face_down::MANIFEST, None), pc)?;
         if !matches!(a, Arg::Reg(_)) {
             self.flush::<J, L, G>(g, d, log, pc)?;
         }
-        self.dread_graveyard::<J, L, G, C>(g, d, log, chance, (seat, other), pc)?;
+        self.dread_graveyard::<J, L, G, C>(g, d, log, chance, seat, pc)?;
         self.dread_notify::<J, L, G>(g, d, log, seat, pc)
     }
 
-    /// Phase 2 of manifest dread: put the looked-at card that was not
-    /// manifested into its owner's graveyard (CR 701.62a).
+    /// Phase 2 of manifest dread: put the looked-at cards that were not
+    /// manifested into their owner's graveyard at once (CR 701.62a). The
+    /// chosen one is among them when it could not enter (CR 701.40f).
     fn dread_graveyard<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, C: ChanceSource>(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
         log: &mut L,
         chance: &mut C,
-        (seat, other): (u8, u16),
+        seat: u8,
         pc: u16,
     ) -> Result<(), ExecError>
     where
         G::Derived: Buffer,
     {
-        self.aux = dread::pack(dread::NOTIFY, dread::NO_SLOT, dread::NO_SLOT, 0);
+        let (other, chosen, inc) = (
+            dread::other(self.aux),
+            dread::chosen(self.aux),
+            dread::inc5(self.aux),
+        );
+        // What it put there is what [`Exec::dread_notify`] names: both cards stay in the word.
+        self.aux = dread::pack(
+            dread::NOTIFY,
+            dread::other(self.aux),
+            dread::chosen(self.aux),
+            dread::inc5(self.aux),
+        );
         // Engine point (CR 701.62a): wrong, the other card stays in the library.
-        if other == dread::NO_SLOT || gx_state::mutant::on("dread-no-graveyard") {
+        let other = (!gx_state::mutant::on("dread-no-graveyard")).then_some(other);
+        // Engine point (CR 701.62a, 701.40f): wrong, a chosen card that can't be manifested stays there.
+        let chosen = (!gx_state::mutant::on("dread-refused-card-stays")).then_some(chosen);
+        let library = zone::library(usize::from(seat));
+        let mut goes = false;
+        for (slot, still) in [(other, None), (chosen, Some(inc))] {
+            let r = g.regions();
+            let s = slot.and_then(|slot| r.slots.get(usize::from(slot)));
+            let same = |i: u16| still.is_none_or(|was| i & 0x1f == was);
+            if let (Some(slot), Some(s)) = (slot, s)
+                && s.zone == library
+                && same(s.incarnation)
+            {
+                let o = ObjRef {
+                    slot,
+                    incarnation: s.incarnation,
+                };
+                let to = pack_dest(zone::graveyard(usize::from(s.owner())), Pos::Top);
+                self.stage(Event::zone_move(0, o.to_u32(), to, Cause::Effect), pc)?;
+                goes = true;
+            }
+        }
+        if !goes {
             return Ok(());
         }
-        let info = {
-            let r = g.regions();
-            r.slots
-                .get(usize::from(other))
-                .filter(|s| s.zone == zone::library(usize::from(seat)))
-                .map(|s| (s.incarnation, s.owner()))
-        };
-        let Some((inc, owner)) = info else {
-            return Ok(());
-        };
-        let o = ObjRef {
-            slot: other,
-            incarnation: inc,
-        };
-        let gy = zone::graveyard(usize::from(owner));
-        self.stage(
-            Event::zone_move(0, o.to_u32(), pack_dest(gy, Pos::Top), Cause::Effect),
-            pc,
-        )?;
         // A replacement that shuffles the milled card away draws from `chance` (CR 614.6, 701.24a).
         self.flush_via::<J, L, G, C>(g, d, log, chance, pc)
     }
 
     /// Phase 3 of manifest dread: stage and flush the completion event so
     /// "whenever a player manifests dread" triggers fire after the process
-    /// completes (CR 701.62b), clearing `aux` on completion.
+    /// completes (CR 701.62b), clearing `aux` on completion. It names the card
+    /// put into the graveyard; two that went there are two rows of one batch,
+    /// and with none the one row names nothing.
     fn dread_notify<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -582,13 +614,28 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
+        let yard = zone::graveyard(usize::from(seat));
+        // Engine point (CR 701.62a, 603.2): wrong, the event does not say which card it was.
+        let told = !gx_state::mutant::on("dread-names-no-card");
+        let cards = [dread::other(self.aux), dread::chosen(self.aux)].map(|slot| {
+            let s = g.regions().slots.get(usize::from(slot)).copied();
+            s.filter(|s| told && s.zone == yard).map_or(0, |s| {
+                ObjRef {
+                    slot,
+                    incarnation: s.incarnation,
+                }
+                .to_u32()
+            })
+        });
         self.aux = dread::pack(dread::DONE, dread::NO_SLOT, dread::NO_SLOT, 0);
-        self.stage(
-            Event::new(K::Act, 0)
-                .with_seat(seat)
-                .with_cause(act_kind::MANIFEST_DREAD),
-            pc,
-        )?;
+        let did = Event::new(K::Act, 0)
+            .with_seat(seat)
+            .with_cause(act_kind::MANIFEST_DREAD);
+        let [first, second] = cards;
+        self.stage(did.with_a(if first == 0 { second } else { first }), pc)?;
+        if first != 0 && second != 0 {
+            self.stage(did.with_a(second), pc)?;
+        }
         self.flush::<J, L, G>(g, d, log, pc)?;
         self.aux = 0;
         Ok(())
@@ -633,10 +680,10 @@ impl Exec<'_> {
     /// Top up to two slots of `seat`'s library.
     fn top2<G: EmitStore + ?Sized>(g: &mut G, seat: u8) -> ([u16; 2], usize) {
         let r = g.regions();
-        let lib = zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat)));
+        let lib = (zone::library(usize::from(seat)), r.n);
         let mut out = [0u16; 2];
         let mut n = 0;
-        for &si in lib.iter().take(2) {
+        for si in zone::cards(r.order, r.zones, r.index, r.slots, lib).take(2) {
             if let Some(dst) = out.get_mut(n) {
                 *dst = si;
                 n += 1;

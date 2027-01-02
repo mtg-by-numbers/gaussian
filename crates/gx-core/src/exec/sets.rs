@@ -14,7 +14,7 @@
 
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_state::event::emit::{COLLECT_NONE, NO_REGEN, frame_set, set_tail};
-use gx_state::event::{EmitStore, Event, EventKind as K, emit};
+use gx_state::event::{EmitStore, Event, EventKind as K, emit, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
@@ -50,8 +50,19 @@ pub mod set_op {
     /// `FIT_ON + r`: the members of `b` that can be attached to the object of
     /// scalar register `r` now.
     pub const FIT_ON: u16 = HOSTS_OF + 16;
-    /// One past the last code.
-    pub const END: u16 = FIT_ON + 16;
+    /// `ENTERS_ON + r`: the members of `b` that the card of scalar register `r`, put onto the battlefield under
+    /// the ability's controller now, could be attached to as it enters (CR 303.4h, 301.5e).
+    pub const ENTERS_ON: u16 = FIT_ON + 16;
+    /// One past the last code that names a scalar register.
+    pub const END: u16 = ENTERS_ON + 16;
+    /// `a` = the members of `b` that can be sacrificed now (CR 608.2d, 614.17b).
+    pub const GIVES: u16 = END;
+    /// `a` = the members of `b` that are permanents whose copiable card is the one that the nearest `CREATE_TOKEN` or
+    /// `CREATE_TOKEN_SIZED` before this op names (CR 111.3, 707.2); none without such an op.
+    pub const MADE: u16 = 0x80;
+    /// `TAKES + k`: `a` = the members of `b` that a counter of kind `k` (1 to 255) can be put on now
+    /// (CR 122.1, 608.2d, 614.17c).
+    pub const TAKES: u16 = 0x100;
 }
 
 /// `CAST`'s `b` flags (02 "Planned ops": free, may, copy, any number).
@@ -61,6 +72,19 @@ pub mod cast_flag {
     /// "You may cast": a `Choose` (`kind::FLOW`) first, after `begin_cast`
     /// verifies at least one face is legally and affordably castable (CR 608.2g).
     pub const MAY: u16 = 2;
+    /// "That player may cast it": operand `c` is the seat that casts and is asked, in the
+    /// controller's place (CR 608.2d, 608.2g); above its low byte `c` is 0 for no cap or one more than
+    /// the most mana value ([`by`]). Beside no other reader of `c`
+    /// and no `PLAY`, `TRANSFORMED`, `MADNESS` or `SUSPEND`, which are its controller's own.
+    pub const BY: u16 = 4;
+    /// The seat and the most mana value (`0xFFFF`: any) that the operand `c` of a [`BY`] holds.
+    pub const fn by(c: u32) -> (u32, u32) {
+        let cap = match c >> 8 {
+            0 => 0xFFFF,
+            n => n - 1,
+        };
+        (c & 0xFF, cap)
+    }
     /// Any number of the candidates, one at a time, the caster's choice each
     /// time (CR 608.2g, 608.2d, 107.1c): one pick list (min 0, `DONE`) over
     /// the castable candidates, posed again after each cast until `DONE` or
@@ -89,6 +113,9 @@ pub mod cast_flag {
     /// Cast by paying its madness cost rather than its mana cost (CR
     /// 702.35a, 702.35b): the madness trigger's cast of the card it exiled
     /// (`trigger::madness`), cast-as mode `control::cast::origin::MADNESS`.
+    /// With `c` a number and not `#65535`: rather by paying the cost of permission `c` of the routine
+    /// (`gx_prog::side::Permit::cost`), "you may cast that card by paying .. rather than paying its mana cost"
+    /// (CR 118.9). Beside it no cap and no filter.
     pub const MADNESS: u16 = 128;
     /// "You may play it", not "cast it": an option whose face is a land counts while its
     /// controller has a land play left (CR 305.2, 305.3, 712.9), which
@@ -98,6 +125,9 @@ pub mod cast_flag {
     /// The bit of `HIDDEN`'s link operand for "you may cast that card": it is not played,
     /// so an option whose face is a land never counts (CR 305.9, 601.1).
     pub const HIDDEN_CAST: u16 = 0x100;
+    /// Mana of any type may be spent to cast the spell (`CAST` only; shares bit 16 with `NEW_TARGETS`,
+    /// which only names a spell already on the stack, CR 609.4b).
+    pub const ANY_TYPE: u16 = 16;
     /// "Cast an instant spell": only a face that is one is cast (CR 601.3e, 715.3a,
     /// 709.3a). The type asked for is the spell's, not the card's.
     pub const INSTANT_FACE: u16 = 1024;
@@ -112,6 +142,9 @@ pub mod cast_flag {
     /// "If that spell would be put into a graveyard, exile it instead" (CR 614.1a): the spell gets
     /// `facts::id::INTO_EXILE` as its cast commits (`control::cast::origin::rebound`).
     pub const INTO_EXILE: u16 = 16384;
+    /// Beside [`INTO_EXILE`] and [`FACE_FILTER`]: only a spell that passes a filter of its own gets it, asked of
+    /// the face as it is cast; the filter's words are behind those of the face's.
+    pub const EXILE_FILTER: u16 = 32768;
     /// `ExecError::Cast`'s `face` when `MAY` asks `control::resolve::begin_cast`
     /// to filter `mode`'s mask to legally and affordably playable options
     /// (CR 601.2, 608.2g) and pose `YES`/`NO` only when at least one remains.
@@ -133,6 +166,24 @@ pub mod cast_flag {
     pub const SET_ASKED: u32 = 0x400;
     /// The `aux` bit of a `CAST` with [`INTO_EXILE`] while its `Cast` frame is above it.
     pub const EXILES: u32 = 1 << 27;
+    /// The `aux` bits of a `CAST` that asks the frame for a cast by the cost of a permission ([`MADNESS`]): one more
+    /// than the permission's row, or 0.
+    pub const COST_AT: u32 = 12;
+    const COST: u32 = 0x1FFF << COST_AT;
+    const _: () = assert!(gx_prog::side::PERMIT_ROWS < 0x1FFF);
+
+    /// `aux` with the permission row `row`, or none, in its place.
+    pub(crate) fn with_cost(aux: u32, row: Option<u16>) -> u32 {
+        aux & !COST | row.map_or(0, |r| (u32::from(r) + 1) << COST_AT & COST)
+    }
+
+    /// The permission row that `aux` holds.
+    pub(crate) const fn cost_of(aux: u32) -> Option<u16> {
+        match (aux & COST) >> COST_AT {
+            0 => None,
+            r => Some((r - 1) as u16),
+        }
+    }
 }
 
 /// Whether a face with card types `types` is one a `CAST` with `flags` may cast
@@ -156,6 +207,15 @@ pub(crate) fn face_value(prog: &dyn gx_view::derive::Program, card: u16, face: u
 /// register value, as `LOAD r, #256` then `MUL r, r, #256` makes it).
 pub const TAKE_ONE: u32 = 0x1_0000;
 
+/// The most cards of more than one library that one batch puts into graveyards: a replacement can make them
+/// several times as many, and the undo records of all have to fit the mark buffer (03 "Savepoints").
+const TOGETHER: usize = 80;
+/// A batch that ends inside a library is a full one ([`crate::replace::rider::FULL`]).
+const _: () = assert!(
+    crate::replace::rider::FULL <= stack_word::MAX_GROUP
+        && crate::replace::rider::FULL <= gx_state::store::n2::S / 2
+);
+
 /// The geometry of the frame's set tail.
 #[derive(Clone, Copy)]
 pub(super) struct Tail {
@@ -171,6 +231,20 @@ impl Tail {
     fn reg(self, i: usize) -> Option<usize> {
         (i < self.k).then_some(self.at + set_tail::SETS + i * self.len)
     }
+}
+
+/// The slot that `SET_ADD` of object `v` marks. What is done to a set is not done to a permanent that is phased
+/// out, though a trigger still knows it (CR 702.26b).
+fn addable<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<usize> {
+    let si = live_existing(g, v);
+    // Engine points (CR 702.26b, 702.26e): wrong, an effect on the set reaches it.
+    if si.is_none()
+        && (gx_state::mutant::on("set-takes-a-phased-out-member")
+            || super::each::reaches_phased_out())
+    {
+        return live(g, v);
+    }
+    si
 }
 
 impl Exec<'_> {
@@ -189,6 +263,26 @@ impl Exec<'_> {
             k,
             len: r.slots.len() / 8,
         })
+    }
+
+    /// `prop::DEALT` of `v`: what the last damage step this frame collected dealt (CR 120.3, 608.2c).
+    #[cold]
+    #[inline(never)]
+    pub(super) fn dealt<G: EmitStore + ?Sized>(&self, g: &mut G, v: u32, arg: u8) -> u32 {
+        let Some(at) = self.sets else {
+            return 0;
+        };
+        // Engine point: the damage of the step reads as none.
+        if gx_state::mutant::on("dealt-damage-unread") {
+            return 0;
+        }
+        let word = Self::word(g, at as usize + set_tail::RUN);
+        let hurt = u32::from((word >> 16) as u8);
+        match arg {
+            0 => (word >> 32) as u32,
+            1 => u32::from(v < 8 && hurt & 1 << v != 0),
+            _ => hurt.count_ones(),
+        }
     }
 
     /// The byte offset of register `a` (an immediate set index).
@@ -282,32 +376,33 @@ impl Exec<'_> {
     /// card first), after the `*k` library cards already visited; `*k` moves
     /// past the one returned.
     fn library_member<G: EmitStore + ?Sized>(g: &mut G, reg: usize, k: &mut usize) -> Option<u32> {
-        let n = g.regions().n;
-        let mut seen = 0usize;
-        for s in 0..n {
-            let mut j = 0;
-            loop {
-                let (si, incarnation) = {
-                    let r = g.regions();
-                    let lib = zone::segment(r.order, r.zones, r.index, zone::library(s));
-                    let Some(&si) = lib.get(j) else { break };
-                    (si, r.slots.get(usize::from(si))?.incarnation)
-                };
-                j += 1;
-                seen += 1;
-                if seen > *k && Self::has(g, reg, usize::from(si)) {
-                    *k = seen;
-                    return Some(
-                        ObjRef {
-                            slot: si,
-                            incarnation,
-                        }
-                        .to_u32(),
-                    );
-                }
-            }
+        let r = g.regions();
+        let libs = (0..r.n).flat_map(|s| {
+            let lib = (zone::library(s), r.n);
+            zone::cards(r.order, r.zones, r.index, r.slots, lib)
+        });
+        let member = |&(_, si): &(usize, u16)| {
+            let byte = r.frames.get(reg + usize::from(si) / 8);
+            byte.is_some_and(|b| b & 1 << (si % 8) != 0)
+        };
+        let (at, slot) = libs.enumerate().skip(*k).find(member)?;
+        *k = at + 1;
+        let incarnation = r.slots.get(usize::from(slot))?.incarnation;
+        Some(ObjRef { slot, incarnation }.to_u32())
+    }
+
+    /// The next member of the register at `reg` a `MOVE_SET` moves, in library or in slot order; `at` is where it goes on.
+    fn next_member<G: EmitStore + ?Sized>(
+        g: &mut G,
+        (t, reg, by_library): (Tail, usize, bool),
+        at: &mut usize,
+    ) -> Option<u32> {
+        if by_library {
+            return Self::library_member(g, reg, at);
         }
-        None
+        let o = Self::member_from(g, t, reg, *at)?;
+        *at = usize::from(ObjRef::from_u32(o).slot) + 1;
+        Some(o)
     }
 
     /// The first member at or after slot `from`, as its current ObjRef.
@@ -352,15 +447,8 @@ impl Exec<'_> {
     {
         let op = ins.op;
         let [a, b, c] = ins.args;
-        let bad = ExecError::Operand { pc, op };
         match op {
-            Opcode::ForEachIn => {
-                let (t, reg) = self.set_reg(g, b, pc, op)?;
-                match Self::member_from(g, t, reg, 0) {
-                    Some(o) => self.set(a, o),
-                    None => self.pc = Self::imm(c),
-                }
-            }
+            Opcode::ForEachIn => self.for_each_in(g, ins, pc)?,
             Opcode::Next => self.next_in(g, routine, ins, pc)?,
             Opcode::CountSet | Opcode::InSet => {
                 let (t, reg) = self.set_reg(g, b, pc, op)?;
@@ -370,59 +458,124 @@ impl Exec<'_> {
                     };
                     u32::from(live(g, v).is_some_and(|si| Self::has(g, reg, si)))
                 } else {
-                    // A filter other than 0 needs the filter tables (02).
-                    if Self::imm(c) != 0 {
+                    // 1: the objects a move took. A filter needs the filter tables (02).
+                    if Self::imm(c) > 1 {
                         return Err(ExecError::Unsupported(op));
                     }
-                    let r = g.regions();
-                    r.frames
-                        .get(reg..reg + t.len)
-                        .map_or(0, |s| s.iter().map(|b| b.count_ones()).sum())
+                    Self::members(g, (t, reg), Self::imm(c) == 1)
                 };
                 self.set(a, n);
             }
-            Opcode::SetAdd => {
-                let (_, reg) = self.set_reg(g, a, pc, op)?;
-                let Some(v) = self.val(routine, b, pc, op)? else {
-                    return Ok(());
-                };
-                let Some(si) = live(g, v) else {
-                    return Ok(());
-                };
-                let at = reg + si / 64 * 8;
-                let bit = 1u64 << (si % 64);
-                let w = Self::word(g, at);
-                let w = match Self::imm(c) {
-                    0 => w | bit,
-                    1 => w & !bit,
-                    _ => return Err(bad),
-                };
-                Self::put_word::<J, L, G>(g, d, log, at, w, pc)?;
-            }
-            Opcode::SetOp => {
-                let (t, left) = self.set_reg(g, a, pc, op)?;
-                let (_, right) = self.set_reg(g, b, pc, op)?;
-                let code = Self::imm(c);
-                if code > set_op::INTERSECTION {
-                    let what = self.attaching(routine, code, pc)?;
-                    return self.keep_hosts::<J, L, G>(g, d, log, (what, code, t, left, right), pc);
-                }
-                for w in (0..t.len).step_by(8) {
-                    let (x, y) = (Self::word(g, left + w), Self::word(g, right + w));
-                    let v = match code {
-                        set_op::CLEAR => 0,
-                        set_op::COPY => y,
-                        set_op::UNION => x | y,
-                        set_op::DIFFERENCE => x & !y,
-                        _ => x & y,
-                    };
-                    Self::put_word::<J, L, G>(g, d, log, left + w, v, pc)?;
-                }
-            }
+            Opcode::SetAdd => self.set_add::<J, L, G>(g, d, log, routine, ins, pc)?,
+            Opcode::SetOp => self.set_op::<J, L, G>(g, d, log, routine, ins, pc)?,
             Opcode::TakeTop => self.take_top::<J, L, G>(g, d, log, routine, ins, pc)?,
             Opcode::CopyCard => self.copy_card::<J, L, G>(g, d, log, routine, ins, pc)?,
+            Opcode::CopyOfCard => self.copy_of_card::<J, L, G>(g, d, log, routine, ins, pc)?,
             Opcode::Cast => self.cast::<J, L, G>(g, d, log, routine, ins, pc)?,
             other => return Err(ExecError::Unsupported(other)),
+        }
+        Ok(())
+    }
+
+    /// `SET_ADD a, b, #c`: the object `b` holds goes into the set `a` (`c = 0`), or out of it
+    /// (`c = 1`). With `c = 2`, the slot of `b` goes into `a` even if `b` has left its zone or
+    /// changed incarnation, so a pick among a trigger's event group keeps departed members for
+    /// last-known-information reads (CR 608.2h). With `c = 3`, the slot goes into `a` only when
+    /// `b` is still live, or its event-group row's public-zone `new_ref` is still live in that
+    /// zone (CR 400.7e): a look-back trigger's member that is still where the event put it.
+    fn set_add<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let op = ins.op;
+        let [a, b, c] = ins.args;
+        let bad = ExecError::Operand { pc, op };
+        let (_, reg) = self.set_reg(g, a, pc, op)?;
+        let Some(v) = self.val(routine, b, pc, op)? else {
+            return Ok(());
+        };
+        let code = Self::imm(c);
+        let Some(si) = (if code == 2 {
+            (v >= SEAT_LIMIT)
+                .then(|| usize::from(ObjRef::from_u32(v).slot))
+                .filter(|&si| si < g.regions().slots.len())
+        } else if code == 3 {
+            self.find_for_action(g, v)
+        } else {
+            addable(g, v)
+        }) else {
+            return Ok(());
+        };
+        let at = reg + si / 64 * 8;
+        let bit = 1u64 << (si % 64);
+        let w = Self::word(g, at);
+        let w = match code {
+            0 | 2 | 3 => w | bit,
+            1 => w & !bit,
+            _ => return Err(bad),
+        };
+        Self::put_word::<J, L, G>(g, d, log, at, w, pc)?;
+        Ok(())
+    }
+
+    /// `SET_OP a, b, #code` ([`set_op`]).
+    fn set_op<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let op = ins.op;
+        let [a, b, c] = ins.args;
+        let (t, left) = self.set_reg(g, a, pc, op)?;
+        let (_, right) = self.set_reg(g, b, pc, op)?;
+        let code = Self::imm(c);
+        if code > set_op::TAKES {
+            return self.keep_takers::<J, L, G>(g, d, log, (code, t, left, right), pc);
+        }
+        if code == set_op::MADE {
+            return self.keep_made::<J, L, G>(g, d, log, routine, (t, left, right), pc);
+        }
+        if code == set_op::GIVES {
+            for w in (0..t.len).step_by(8) {
+                let v = Self::word(g, right + w);
+                Self::put_word::<J, L, G>(g, d, log, left + w, v, pc)?;
+            }
+            // Nothing in the game's cards forbids a move: every member stays.
+            if !self.work.derive.prog.has_cant_move() {
+                return Ok(());
+            }
+            let (pc, reg) = (pc.wrapping_add(1), Self::imm(a) as u8);
+            return Err(ExecError::Sift { pc, reg });
+        }
+        if code > set_op::INTERSECTION {
+            let what = self.attaching(routine, code, pc)?;
+            return self.keep_hosts::<J, L, G>(g, d, log, (what, code, t, left, right), pc);
+        }
+        for w in (0..t.len).step_by(8) {
+            let (x, y) = (Self::word(g, left + w), Self::word(g, right + w));
+            let v = match code {
+                set_op::CLEAR => 0,
+                set_op::COPY => y,
+                set_op::UNION => x | y,
+                set_op::DIFFERENCE => x & !y,
+                _ => x & y,
+            };
+            Self::put_word::<J, L, G>(g, d, log, left + w, v, pc)?;
         }
         Ok(())
     }
@@ -449,7 +602,8 @@ impl Exec<'_> {
     /// [`set_op::HOSTS`], [`set_op::HOSTS_OF`]: register `left` holds the
     /// members of `right` that `what` can be attached to, or with
     /// [`set_op::FIT_ON`] that can be attached to it, by its and their
-    /// characteristics now; none when `what` is no live permanent.
+    /// characteristics now, or with [`set_op::ENTERS_ON`] that it could enter attached to; none when `what` is
+    /// no live permanent, or no card that could enter.
     #[cold]
     #[inline(never)]
     fn keep_hosts<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
@@ -471,16 +625,15 @@ impl Exec<'_> {
                 let bit = rest.isolate_lowest_one();
                 rest ^= bit;
                 let h = w * 8 + bit.trailing_zeros() as usize;
-                let pair = |x| {
-                    if code < set_op::FIT_ON {
-                        (x, h)
-                    } else {
-                        (h, x)
-                    }
+                let Some(x) = me else { continue };
+                let ok = if code < set_op::FIT_ON {
+                    self.can_attach(g, d, (x, h), pc)?
+                } else if code < set_op::ENTERS_ON {
+                    self.can_attach(g, d, (h, x), pc)?
+                } else {
+                    self.enters_on(g, d, (x, h), pc)?
                 };
-                if let Some(x) = me
-                    && self.can_attach(g, d, pair(x), pc)?
-                {
+                if ok {
                     v |= bit;
                 }
             }
@@ -489,10 +642,107 @@ impl Exec<'_> {
         Ok(())
     }
 
+    /// [`set_op::MADE`]: register `left` holds the members of `right` made as the creation before `pc` says.
+    #[cold]
+    #[inline(never)]
+    fn keep_made<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        routine: &Routine<'_>,
+        (t, left, right): (Tail, usize, usize),
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let before = routine.ops.get(..usize::from(pc)).unwrap_or_default();
+        let card = before.iter().rev().find_map(|op| {
+            let i = Instr::decode(*op).ok()?;
+            match (i.op, i.args) {
+                (Opcode::CreateToken | Opcode::CreateTokenSized, [_, Arg::Imm(card), _]) => {
+                    Some(card)
+                }
+                _ => None,
+            }
+        });
+        self.pull_chars(g, d, pc)?;
+        for w in (0..t.len).step_by(8) {
+            let mut rest = Self::word(g, right + w);
+            let mut v = 0u64;
+            while rest != 0 {
+                let bit = rest.isolate_lowest_one();
+                rest ^= bit;
+                let si = w * 8 + bit.trailing_zeros() as usize;
+                let e = gx_view::chars::get(&d.view(), si);
+                if e.is_some_and(|e| Some(gx_view::ce::part::copy_val::card(e.copy)) == card) {
+                    v |= bit;
+                }
+            }
+            Self::put_word::<J, L, G>(g, d, log, left + w, v, pc)?;
+        }
+        Ok(())
+    }
+
+    /// [`set_op::TAKES`]: register `left` holds the members of `right` that are live permanents and
+    /// that no rule keeps a counter of the kind off.
+    #[cold]
+    #[inline(never)]
+    fn keep_takers<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        (code, t, left, right): (u16, Tail, usize, usize),
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let op = Opcode::SetOp;
+        let kind = u8::try_from(code - set_op::TAKES).map_err(|_| ExecError::Operand { pc, op })?;
+        for w in (0..t.len).step_by(8) {
+            let mut rest = Self::word(g, right + w);
+            let mut v = 0u64;
+            while rest != 0 {
+                let bit = rest.isolate_lowest_one();
+                rest ^= bit;
+                let si = w * 8 + bit.trailing_zeros() as usize;
+                let o = g.regions().slots.get(si).map(|s| ObjRef {
+                    slot: si as u16,
+                    incarnation: s.incarnation,
+                });
+                if o.is_some_and(|o| self.takes(g, d, o.to_u32(), kind)) {
+                    v |= bit;
+                }
+            }
+            Self::put_word::<J, L, G>(g, d, log, left + w, v, pc)?;
+        }
+        Ok(())
+    }
+
+    /// `FOR_EACH_IN dst, set, #end`: loads the first live member of set register
+    /// `set` into `dst`, or jumps to `#end` when the set is empty.
+    pub(super) fn for_each_in<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let [a, b, c] = ins.args;
+        let (t, reg) = self.set_reg(g, b, pc, ins.op)?;
+        match Self::member_from(g, t, reg, 0) {
+            Some(o) => self.set(a, o),
+            None => self.pc = Self::imm(c),
+        }
+        Ok(())
+    }
+
     /// `NEXT` over a `FOR_EACH_IN` loop: the member after the loop
     /// register's slot, in slot order, back to the op after the head; past
     /// the last it falls through. Other loop heads are not built.
-    fn next_in<G: EmitStore + ?Sized>(
+    pub(super) fn next_in<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
         routine: &Routine<'_>,
@@ -551,33 +801,47 @@ impl Exec<'_> {
         if (n as i32) < 0 || super::each::left(g, s) {
             return Ok(());
         }
-        let from_bottom = n & 0x8000 != 0;
-        let one = n >> 16 == TAKE_ONE >> 16;
+        let from_bottom = n & 0x8000 != 0 && !gx_state::mutant::on("take-bottom-reads-top");
+        let one = n & TAKE_ONE != 0;
+        let graveyard = n & 0x2_0000 != 0 && !gx_state::mutant::on("take-graveyard-reads-library");
         let n = (n & 0x7fff) as usize;
-        for i in if one { n.saturating_sub(1)..n } else { 0..n } {
-            let slot = {
-                let r = g.regions();
-                let lib = zone::segment(r.order, r.zones, r.index, zone::library(s as usize));
-                let k = if from_bottom {
-                    lib.len().checked_sub(i + 1)
-                } else {
-                    Some(i)
-                };
-                match k.and_then(|k| lib.get(k)) {
-                    Some(&si) => si as usize,
-                    None => break,
-                }
+        let taken = if one { n.saturating_sub(1)..n } else { 0..n };
+        // One walk of the library or graveyard, gathered before a word is written.
+        let mut words = [0u64; crate::control::activate::SLOT_WORDS / 2];
+        {
+            let r = g.regions();
+            let z = if graveyard {
+                zone::graveyard(s as usize)
+            } else {
+                zone::library(s as usize)
             };
-            let at = reg + slot / 64 * 8;
-            let w = Self::word(g, at) | 1u64 << (slot % 64);
-            Self::put_word::<J, L, G>(g, d, log, at, w, pc)?;
+            let mut cards = zone::cards(r.order, r.zones, r.index, r.slots, (z, r.n));
+            let mut from_bottom = from_bottom.then(|| cards.clone().rev());
+            let mut next = || {
+                from_bottom
+                    .as_mut()
+                    .map_or_else(|| cards.next(), Iterator::next)
+            };
+            for i in 0..taken.end {
+                let Some(slot) = next().map(usize::from) else {
+                    break;
+                };
+                if let Some(w) = words.get_mut(slot / 64).filter(|_| i >= taken.start) {
+                    *w |= 1 << (slot % 64);
+                }
+            }
+        }
+        for (at, w) in (reg..).step_by(8).zip(words).take(t.len / 8) {
+            if w != 0 {
+                Self::put_word::<J, L, G>(g, d, log, at, w, pc)?;
+            }
         }
         Ok(())
     }
 
     /// `MOVE_SET`'s position code: the position, whether the members move in library order, and
     /// whether they are exiled face down (CR 406.3).
-    fn set_position(zop: u16, op: Opcode) -> Result<(Pos, bool, bool), ExecError> {
+    fn set_position(&self, zop: u16, pc: u16, op: Opcode) -> Result<(Pos, bool, bool), ExecError> {
         let how = (zop >> 8) as u8;
         let down = how & position::FACE_DOWN != 0 && zop as u8 == zone_code::EXILE;
         let how = if down {
@@ -585,6 +849,17 @@ impl Exec<'_> {
         } else {
             how
         };
+        // CR 401.7: each member with that many cards above it; its owner arranges them after (CR 401.4).
+        if how > position::FROM_TOP && zop as u8 == zone_code::LIBRARY {
+            let above = u16::from(how & !position::FROM_TOP);
+            return Ok((Pos::FromTop(above), false, false));
+        }
+        // The same, with a number that was counted before.
+        if how & !position::REGISTER == position::BENEATH && zop as u8 == zone_code::LIBRARY {
+            let r = usize::from(how & position::REGISTER);
+            let above = self.regs.r.get(r).ok_or(ExecError::Operand { pc, op })?;
+            return Ok((Pos::FromTop(*above.min(&0xFFFE) as u16), false, false));
+        }
         let by_library = how == position::IN_LIBRARY_ORDER;
         let pos = match how & !position::IN_LIBRARY_ORDER {
             // Engine point `top-position-goes-to-bottom` (CR 701.24g).
@@ -618,6 +893,8 @@ impl Exec<'_> {
     /// For `Cause::Destroy`, only permanents on the battlefield that are not
     /// indestructible are staged (CR 701.8a, 702.12b); a phased-out member is
     /// staged for no cause at all (CR 702.26b).
+    /// Cards put from libraries into exile or graveyards may be more than the staged rows hold: the set then keeps those that
+    /// don't fit and [`Self::move_rest`] moves them as more of the same event.
     pub(super) fn move_set<
         J: Journal,
         L: FullLog + ?Sized,
@@ -645,39 +922,40 @@ impl Exec<'_> {
         let cause = Cause::from_u8(Self::imm(c) as u8).ok_or(bad)?;
         // Bit 8 of the cause operand: keep the members' last-known images
         // (CR 608.2h, 400.7j), which `act::lki` captures before the batch.
-        // Bit 9: a destroy that can't be regenerated (CR 701.8, 701.19c).
+        // Bit 9: a destroy that can't be regenerated (CR 701.8, 701.19c). Bit 10: every player sees
+        // which cards move ([`super::zone_move::shown`]). Bit 12: see [`kept`]. Bit 13: `set_tail::CAPTURE_ONE`.
         let no_regen =
             Self::imm(c) & 0x200 != 0 && !gx_state::mutant::on("move-set-ignores-no-regen");
         if matches!(cause, Cause::Create | Cause::Cease | Cause::Meld)
-            || Self::imm(c) > 0x3ff
+            || Self::imm(c) & !(gx_prog::op::FOUND_IN_PUBLIC | gx_prog::op::ONE_FOR_EACH) > 0x7ff
             || (no_regen && cause != Cause::Destroy)
         {
             return Err(bad);
         }
-        let capture = u64::from(Self::imm(c) >> 8 & 1);
-        let (pos, by_library, down) = Self::set_position(zop, op)?;
+        let one = Self::imm(c) & gx_prog::op::ONE_FOR_EACH != 0;
+        let capture =
+            u64::from(Self::imm(c) >> 8 & 1) | (u64::from(one) * u64::from(set_tail::CAPTURE_ONE));
+        let (pos, by_library, down) = self.set_position(zop, pc, op)?;
         let n = g.regions().n;
         let destroy = cause == Cause::Destroy;
-        let (mut si, mut k) = (0, 0u8);
-        while let Some(o) = if by_library {
-            Self::library_member(g, reg, &mut si)
-        } else {
-            Self::member_from(g, t, reg, si)
-        } {
+        let (mut si, mut k, mut split, mut lib) = (0, 0u8, false, zone::NONE);
+        while let Some(o) = Self::next_member(g, (t, reg, by_library), &mut si) {
             let r = ObjRef::from_u32(o);
-            if !by_library {
-                si = r.slot as usize + 1;
+            if !self.has_room(g, (reg, zop), r, &mut lib) {
+                split = true;
+                break;
             }
-            let (zn, owner, st, exit) =
-                g.regions()
-                    .slots
+            let at = g.regions();
+            let (zn, owner, exit, gone) =
+                at.slots
                     .get(r.slot as usize)
-                    .map_or((zone::NONE, 0, 0, None), |s| {
+                    .map_or((zone::NONE, 0, None, false), |s| {
                         (
                             s.zone,
                             s.owner(),
-                            s.status,
                             super::zone_move::stack_exit(s, n),
+                            s.zone == zone::battlefield(n) && s.status & status::PHASED_OUT != 0
+                                || super::obj_ops::ceased(&at, s),
                         )
                     });
             // CR 701.8a, 702.12b: only a non-indestructible permanent is destroyed.
@@ -688,32 +966,30 @@ impl Exec<'_> {
             }
             // CR 702.26b: a phased-out permanent is treated as though it does
             // not exist and cannot be affected, whatever the cause.
-            if (zn == zone::battlefield(n) && st & status::PHASED_OUT != 0) || past_eight(&mut k) {
+            // CR 800.4a: nor does the resolving spell itself once its caster has left.
+            if gone || past_eight(&mut k) {
                 continue;
             }
             let to = zone_of(zop as u8, owner as usize, n).ok_or(bad)?;
             // CR 702.34a: a spell cast from a graveyard is exiled instead.
             let (to, pos) = exit.map_or((to, pos), |z| (z, Pos::Top));
             let ev = Event::zone_move(0, o, pack_dest(to, pos), cause);
-            self.stage(
-                if no_regen {
-                    ev.with_flags(NO_REGEN)
-                } else {
-                    ev
-                },
-                pc,
-            )?;
+            let ev = ev.with_b(super::zone_move::shown(Self::imm(c), to, n));
+            let flags = if no_regen { NO_REGEN } else { ev.flags() };
+            self.stage(ev.with_flags(flags), pc)?;
             if down {
                 self.stage_unseen(r, owner, pc)?;
             }
+            // Engine point (CR 603.10a): a batch for each object, so none leaves with the others.
+            if gx_state::mutant::on("batch-split") {
+                self.flush_via::<J, L, G, C>(g, d, log, chance, pc)?;
+            }
         }
-        // The register is cleared and collects the batch (02 algorithm).
-        for w in (0..t.len).step_by(8) {
-            Self::put_word::<J, L, G>(g, d, log, reg + w, 0, pc)?;
-        }
+        // The register is cleared and collects the batch (02 algorithm); what has still to move stays in it.
+        self.aux = u32::from(split) * Self::members(g, (t, reg), false);
+        self.take_staged::<J, L, G>(g, d, log, (t, reg, !split), pc)?;
         // The batch `act` takes next is the header's `batch_next` (peeked).
         let batch = u64::from(g.regions().header.batch_next);
-        let i = Self::imm(a) as u64;
         // Only `collect`, `batch` and `capture` change: the head's `k` and
         // `lki_n` stay as the first entry wrote them
         // (04-frame-resolve-sets.toml; CR 400.7, 608.2h).
@@ -721,13 +997,159 @@ impl Exec<'_> {
         let bb = 8 * set_tail::BATCH;
         let cb = 8 * set_tail::CAPTURE;
         let keep = !((0xffu64 << sh) | (0xffff_ffffu64 << bb) | (0xffu64 << cb));
-        let head = (Self::word(g, t.at) & keep) | i << sh | batch << bb | capture << cb;
+        let head = (Self::word(g, t.at) & keep)
+            | u64::from(Self::imm(a)) << sh
+            | batch << bb
+            | capture << cb;
         Self::put_word::<J, L, G>(g, d, log, t.at, head, pc)?;
         // A suspension leaves the collect set; the restart ends it. A
         // replacement that shuffles its object in draws from `chance`
         // (CR 614.6, 701.24a), as the one-object moves do.
         self.flush_via::<J, L, G, C>(g, d, log, chance, pc)?;
+        self.move_rest::<J, L, G, C>(g, d, log, chance, ins, pc)
+    }
+
+    /// The staged rows of one card of a `MOVE_SET` to `zop` that goes on in a further batch when they are full, three
+    /// for one exiled face down. Only a move from libraries, in their order, into exile or graveyards does, for no
+    /// ability of a card in a library hears the others go; any other move has no such end.
+    fn splits(zop: u16) -> Option<usize> {
+        let how = (zop >> 8) as u8;
+        let to = matches!(zop as u8, zone_code::EXILE | zone_code::GRAVEYARD);
+        let down = how & position::FACE_DOWN != 0;
+        (to && how & position::IN_LIBRARY_ORDER != 0).then_some(if down { 3 } else { 1 })
+    }
+
+    /// Whether the card `r` goes in the batch being staged, always where the move to `zop` has no end ([`Self::splits`]). The members of the register at `reg` in
+    /// one library go together when one batch holds them, for what is about one player's cards asks or hears
+    /// of them once: "if a player would mill" (CR 614.5), "whenever a player mills" (CR 603.2c). `lib` is the library of
+    /// the card before. No batch is larger than the event group of a trigger, which also leaves the rows a
+    /// replacement needs for a mill of twice as many. A batch is undone whole, so into graveyards it takes the cards of
+    /// several libraries only while they are few ([`TOGETHER`]).
+    fn has_room<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        (reg, zop): (usize, u16),
+        r: ObjRef,
+        lib: &mut u8,
+    ) -> bool {
+        let Some(each) = Self::splits(zop) else {
+            return true;
+        };
+        let most = (self.work.staged.len()).min(stack_word::MAX_GROUP);
+        let z = (g.regions().slots.get(usize::from(r.slot))).map_or(zone::NONE, |s| s.zone);
+        let first = core::mem::replace(lib, z) != z;
+        // Engine point (CR 614.5): wrong, a library's cards go in two batches though one holds them.
+        let cut = gx_state::mutant::on("large-mill-cuts-a-library");
+        let whole = first && !cut;
+        let cards = if whole && self.staged > 0 {
+            let at = g.regions();
+            let own = zone::cards(at.order, at.zones, at.index, at.slots, (z, at.n));
+            let bit = |s: u16| {
+                at.frames
+                    .get(reg + usize::from(s) / 8)
+                    .map(|b| b >> (s % 8) & 1)
+            };
+            own.filter(|&s| bit(s) == Some(1)).count()
+        } else {
+            1
+        };
+        let milled = zop as u8 == zone_code::GRAVEYARD;
+        let most = if milled && self.staged > 0 && (first || cut) {
+            TOGETHER
+        } else {
+            most
+        };
+        let room = self.staged + cards * each <= most;
+        if !room && milled {
+            let rows = self.work.staged.get_mut(..self.staged).unwrap_or(&mut []);
+            crate::replace::milled::cut(g, rows, z, reg);
+        }
+        room
+    }
+
+    /// Ends the `MOVE_SET` `ins`, whose first batch is done: the members it had no room for are
+    /// still in their libraries, and go in further batches that keep the first one's id. They are one event
+    /// (CR 101.4, 608.2e): an ability that hears "one or more" of them is pending for that id already, and
+    /// the set tail collects by it. A suspension comes back here.
+    pub(super) fn move_rest<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: EmitStore + Source,
+        C: gx_state::rng::ChanceSource,
+    >(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        chance: &mut C,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let [a, b, c] = ins.args;
+        let (zop, cause) = (Self::imm(b), Self::imm(c));
+        if Self::splits(zop).is_some() {
+            let (t, reg) = self.set_reg(g, a, pc, ins.op)?;
+            let (pos, _, down) = self.set_position(zop, pc, ins.op)?;
+            let n = g.regions().n;
+            let bad = ExecError::Operand { pc, op: ins.op };
+            let why = Cause::from_u8(cause as u8).ok_or(bad)?;
+            // `aux` is how many there were at first, kept over a suspension; 0 when one batch held them. It bounds
+            // the batches, whatever a replacement does with a card on its way.
+            while self.aux != 0 && u32::from(self.iter) <= self.aux {
+                let (mut k, mut lib) = (0, zone::NONE);
+                while let Some(o) = Self::library_member(g, reg, &mut k) {
+                    let r = ObjRef::from_u32(o);
+                    if !self.has_room(g, (reg, zop), r, &mut lib) {
+                        break;
+                    }
+                    let owner =
+                        (g.regions().slots.get(usize::from(r.slot))).map_or(0, |s| s.owner());
+                    let to = zone_of(zop as u8, usize::from(owner), n).ok_or(bad)?;
+                    let ev = Event::zone_move(0, o, pack_dest(to, pos), why);
+                    self.stage(ev.with_b(super::zone_move::shown(cause, to, n)), pc)?;
+                    if down {
+                        self.stage_unseen(r, owner, pc)?;
+                    }
+                }
+                if self.staged == 0 {
+                    break;
+                }
+                self.take_staged::<J, L, G>(g, d, log, (t, reg, false), pc)?;
+                let first = Self::word(g, t.at) >> (8 * set_tail::BATCH);
+                // Engine point (CR 101.4): wrong, the cards that had no room go after the others.
+                if !gx_state::mutant::on("large-exile-is-many-events") {
+                    self.goes_on = Some(first as u16);
+                }
+                self.flush_via::<J, L, G, C>(g, d, log, chance, pc)?;
+            }
+            self.aux = 0;
+        }
         self.end_collect::<J, L, G>(g, d, log, zop, cause, pc)
+    }
+
+    /// Takes the cards the staged rows move out of the set register at `reg`: the batch collects those that
+    /// move, and one a replacement keeps where it is isn't tried again with the rest. `every`: empties the register, nothing is left to move.
+    fn take_staged<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        (t, reg, every): (Tail, usize, bool),
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let rows = self.work.staged.get(..self.staged).unwrap_or(&[]);
+        for w in 0..t.len / 8 {
+            let slots = (rows.iter().filter(|e| e.kind == K::ZoneMove as u8))
+                .map(|e| usize::from(ObjRef::from_u32(e.a).slot));
+            let gone = (slots.filter(|s| s / 64 == w)).fold(0u64, |m, s| m | 1 << (s % 64));
+            let at = reg + w * 8;
+            let left = if every { 0 } else { Self::word(g, at) & !gone };
+            Self::put_word::<J, L, G>(g, d, log, at, left, pc)?;
+        }
+        Ok(())
     }
 
     /// Ends a `MOVE_SET`'s collect: `collect` back to none. For `Cause::Destroy`,
@@ -744,9 +1166,14 @@ impl Exec<'_> {
         d: &mut G::Derived,
         log: &mut L,
         zop: u16,
-        cause: Cause,
+        cause: u16,
         pc: u16,
     ) -> Result<(), ExecError> {
+        let public = cause & gx_prog::op::FOUND_IN_PUBLIC != 0;
+        let cause = Cause::from_u8(cause as u8).ok_or(ExecError::Operand {
+            pc,
+            op: Opcode::MoveSet,
+        })?;
         let Ok(t) = self.tail(g, pc, Opcode::MoveSet) else {
             return Ok(());
         };
@@ -764,7 +1191,7 @@ impl Exec<'_> {
                     let si = w * 8 + bits.trailing_zeros() as usize;
                     bits &= bits - 1;
                     let slot = g.regions().slots.get(si);
-                    let keep = slot.is_some_and(|s| kept(cause, s, zop as u8, n));
+                    let keep = slot.is_some_and(|s| kept((cause, public), s, zop as u8, n));
                     if !keep {
                         v &= !(1 << (si % 64));
                     }
@@ -775,7 +1202,7 @@ impl Exec<'_> {
         Self::put_word::<J, L, G>(g, d, log, t.at, reset, pc)
     }
 
-    /// CR 205.4e: pulls `chars` and checks whether the routine's controller
+    /// CR 205.4e: pulls `chars` and checks whether `seat`
     /// controls a phased-in legendary creature or planeswalker.
     #[cold]
     #[inline(never)]
@@ -783,19 +1210,12 @@ impl Exec<'_> {
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
+        seat: u8,
         pc: u16,
-        op: Opcode,
     ) -> Result<bool, ExecError>
     where
         G::Derived: Buffer,
     {
-        let ctl = self
-            .ctx
-            .slots
-            .get(gx_prog::op::Ctx::Controller as usize)
-            .copied()
-            .unwrap_or(0);
-        let seat = Self::seat(g, ctl, pc, op)?;
         self.work
             .derive
             .pull(&*g, d, gx_view::derive::ViewId::Chars)
@@ -818,6 +1238,9 @@ impl Exec<'_> {
     {
         use gx_prog::filter::prop as P;
         let (p, arg) = (prop as u8, (prop >> 8) as u8);
+        if p == P::LEADS {
+            return Ok(Some(u32::from(Self::leads(g, v, arg))));
+        }
         if arg & P::MOVED_LKI != 0
             && !matches!(p, P::PIPS | P::MANA_SPENT)
             && !gx_state::mutant::on("moved-set-reads-now")
@@ -827,12 +1250,44 @@ impl Exec<'_> {
         self.get(g, d, v, p, arg, pc)
     }
 
+    /// Whether card `v`, which a move took from the battlefield, is the one card that stands for its permanent
+    /// ([`gx_prog::filter::prop::LEADS`]).
+    fn leads<G: EmitStore + ?Sized>(g: &mut G, v: u32, arg: u8) -> bool {
+        use gx_prog::filter::prop::MOVED_LKI;
+        let slot = ObjRef::from_u32(v).slot;
+        // Engine point (CR 713.8e, 731.3): wrong, each card of a permanent is an object that moved.
+        v < SEAT_LIMIT
+            || gx_state::mutant::on("merged-permanent-moves-as-many")
+            || if arg & MOVED_LKI != 0 {
+                crate::act::moved_lki(g, (usize::from(arg & !MOVED_LKI), true), slot).is_some()
+            } else {
+                crate::act::lki::beside_first(g, usize::from(slot)).is_none()
+            }
+    }
+
+    /// How many members the set register at `reg` has; `moved`: how many objects that is, for what a move took
+    /// from the battlefield (CR 713.8e, 731.3).
+    fn members<G: EmitStore + ?Sized>(g: &mut G, (t, reg): (Tail, usize), moved: bool) -> u32 {
+        let bytes = g.regions().frames.get(reg..reg + t.len);
+        let all = bytes.map_or(0, |s| s.iter().map(|b| b.count_ones()).sum());
+        let r = g.regions();
+        if !moved || crate::control::step::none_used(r.links_free, r.links.len()) {
+            return all;
+        }
+        let (mut n, mut si) = (0, 0);
+        while let Some(o) = Self::member_from(g, t, reg, si) {
+            si = usize::from(ObjRef::from_u32(o).slot) + 1;
+            n += u32::from(Self::leads(g, o, 0));
+        }
+        n
+    }
+
     #[cold]
     #[inline(never)]
     fn get_moved_lki<G: EmitStore + ?Sized>(g: &mut G, v: u32, p: u8, arg: u8) -> Option<u32> {
         use gx_prog::filter::prop;
         let slot = (v >= SEAT_LIMIT).then(|| ObjRef::from_u32(v).slot)?;
-        let l = crate::act::moved_lki(g, usize::from(arg & !prop::MOVED_LKI), slot)?;
+        let l = crate::act::moved_lki(g, (usize::from(arg & !prop::MOVED_LKI), false), slot)?;
         let e = gx_view::chars::from_bytes(&l.chars_copy);
         match p {
             prop::CONTROLLER => Some(u32::from(l.controller())),
@@ -853,8 +1308,9 @@ fn past_eight(k: &mut u8) -> bool {
 }
 
 /// Whether `s`, a member a `MOVE_SET` of `cause` to the zone of code `zop` moved, stays in
-/// the set as the move ends ([`Exec::end_collect`]), in a game of `n` seats.
-fn kept(cause: Cause, s: &Slot, zop: u8, n: usize) -> bool {
+/// the set as the move ends ([`Exec::end_collect`]), in a game of `n` seats. With `public`
+/// ([`gx_prog::op::FOUND_IN_PUBLIC`]) one that went to another public zone stays too.
+fn kept((cause, public): (Cause, bool), s: &Slot, zop: u8, n: usize) -> bool {
     let own = s.owner() as usize;
     let moved_from = |z: u8| s.zone != zone::NONE && s.zone != z;
     match cause {
@@ -877,6 +1333,16 @@ fn kept(cause: Cause, s: &Slot, zop: u8, n: usize) -> bool {
         // CR 701.17c: a milled card is found in the zone it moved to instead,
         // unless that zone is hidden.
         Cause::Mill => moved_from(zone::library(own)) && s.zone != zone::hand(own),
+        // CR 400.7j, 400.2: found wherever it went, but in a library or a hand it was not sent to. One still on the
+        // battlefield is phased out and never moved (CR 702.26b).
+        _ if public && !gx_state::mutant::on("found-in-public-is-dropped") => {
+            let hidden = s.zone == zone::library(own) || s.zone == zone::hand(own);
+            // CR 903.9b: a commander that went to the command zone in place of its library may do so
+            // each time it would go there: it is left there and its owner is not asked again.
+            let commander = zop == zone_code::LIBRARY && s.zone == zone::command(n);
+            zone_of(zop, own, n) == Some(s.zone)
+                || (moved_from(zone::battlefield(n)) && !hidden && !commander)
+        }
         _ => zone_of(zop, own, n) == Some(s.zone),
     }
 }

@@ -18,6 +18,8 @@ group! {
     LethalDamageUnread,
     /// A deathtouch mark destroys nothing (CR 704.5h).
     DeathtouchMarkUnread,
+    /// A planeswalker with loyalty 0 stays on the battlefield (CR 704.5i).
+    ZeroLoyaltyStays,
     /// No permanent is legendary to the legend rule (CR 704.5j).
     LegendRuleUnread,
     /// Two legends with one of two names in common are no group: all their names have to be the
@@ -34,6 +36,8 @@ group! {
     LegendPendsThoughSpared,
     /// +1/+1 and -1/-1 counters stay side by side (CR 704.5q).
     OpposedCountersStay,
+    /// A legend that came back after a departure is not offered at the open choice (wrong, CR 704.5j, 800.4a).
+    LegendReturnedNotOffered,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -44,6 +48,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ZeroToughnessStays, "zero-toughness-stays"),
     (M::LethalDamageUnread, "lethal-damage-unread"),
     (M::DeathtouchMarkUnread, "deathtouch-mark-unread"),
+    (M::ZeroLoyaltyStays, "zero-loyalty-stays"),
     (M::LegendRuleUnread, "legend-rule-unread"),
     (M::LegendsNeedEveryName, "legends-need-every-name"),
     (M::LegendKeptAfterItLost, "legend-kept-after-it-lost"),
@@ -53,6 +58,7 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::LegendPendsThoughSpared, "legend-pends-though-spared"),
     (M::OpposedCountersStay, "opposed-counters-stay"),
+    (M::LegendReturnedNotOffered, "legend-returned-not-offered"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -97,6 +103,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.2"],
         &["deathtouch-twice-destroys-the-blocker"],
     ),
+    (
+        M::ZeroLoyaltyStays,
+        &["704.5i"],
+        &[
+            "zero-loyalty-planeswalker",
+            "a-real-planeswalker-with-no-loyalty-goes-to-the-graveyard",
+        ],
+    ),
     (M::LegendRuleUnread, &["704.5j"], &["legend-rule-keeps-one"]),
     (
         M::LegendsNeedEveryName,
@@ -129,4 +143,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-legend-rule-stops-applying-when-the-player-who-took-its-ban-leaves"],
     ),
     (M::OpposedCountersStay, &["704.5q"], &["counters-annihilate"]),
+    (
+        M::LegendReturnedNotOffered,
+        &["704.5j"],
+        &["a-legend-that-comes-back-is-offered-at-the-open-choice"],
+    ),
 ];

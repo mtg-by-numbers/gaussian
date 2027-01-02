@@ -1,0 +1,370 @@
+# Real cards. An artifact for which a creature type was chosen (Oracle id 8c220dbd), and an attack
+# with a hundred and sixty creatures. Each deals its damage to the player it attacks, all at
+# once (CR 510.1b, 510.2): no card here asks who was dealt combat damage by what, so nothing is noted of it
+# and the table of such notes, which holds one for each attacker already, has room (#6576).
+scenario a-hundred-and-sixty-attackers-all-deal-their-damage
+cites 510.1b
+source cr-rule 510.1b
+seats 4
+format commander
+tag combat attack damage oracle multiplayer
+def "Kin Plaque" oracle 8c220dbd-6572-4715-aae6-dd09a4252d68
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+life p3 400
+card p1 hand "Kin Plaque" as @q
+card p1 battlefield "Bear" as @a0
+card p1 battlefield "Bear" as @a1
+card p1 battlefield "Bear" as @a2
+card p1 battlefield "Bear" as @a3
+card p1 battlefield "Bear" as @a4
+card p1 battlefield "Bear" as @a5
+card p1 battlefield "Bear" as @a6
+card p1 battlefield "Bear" as @a7
+card p1 battlefield "Bear" as @a8
+card p1 battlefield "Bear" as @a9
+card p1 battlefield "Bear" as @a10
+card p1 battlefield "Bear" as @a11
+card p1 battlefield "Bear" as @a12
+card p1 battlefield "Bear" as @a13
+card p1 battlefield "Bear" as @a14
+card p1 battlefield "Bear" as @a15
+card p1 battlefield "Bear" as @a16
+card p1 battlefield "Bear" as @a17
+card p1 battlefield "Bear" as @a18
+card p1 battlefield "Bear" as @a19
+card p1 battlefield "Bear" as @a20
+card p1 battlefield "Bear" as @a21
+card p1 battlefield "Bear" as @a22
+card p1 battlefield "Bear" as @a23
+card p1 battlefield "Bear" as @a24
+card p1 battlefield "Bear" as @a25
+card p1 battlefield "Bear" as @a26
+card p1 battlefield "Bear" as @a27
+card p1 battlefield "Bear" as @a28
+card p1 battlefield "Bear" as @a29
+card p1 battlefield "Bear" as @a30
+card p1 battlefield "Bear" as @a31
+card p1 battlefield "Bear" as @a32
+card p1 battlefield "Bear" as @a33
+card p1 battlefield "Bear" as @a34
+card p1 battlefield "Bear" as @a35
+card p1 battlefield "Bear" as @a36
+card p1 battlefield "Bear" as @a37
+card p1 battlefield "Bear" as @a38
+card p1 battlefield "Bear" as @a39
+card p1 battlefield "Bear" as @a40
+card p1 battlefield "Bear" as @a41
+card p1 battlefield "Bear" as @a42
+card p1 battlefield "Bear" as @a43
+card p1 battlefield "Bear" as @a44
+card p1 battlefield "Bear" as @a45
+card p1 battlefield "Bear" as @a46
+card p1 battlefield "Bear" as @a47
+card p1 battlefield "Bear" as @a48
+card p1 battlefield "Bear" as @a49
+card p1 battlefield "Bear" as @a50
+card p1 battlefield "Bear" as @a51
+card p1 battlefield "Bear" as @a52
+card p1 battlefield "Bear" as @a53
+card p1 battlefield "Bear" as @a54
+card p1 battlefield "Bear" as @a55
+card p1 battlefield "Bear" as @a56
+card p1 battlefield "Bear" as @a57
+card p1 battlefield "Bear" as @a58
+card p1 battlefield "Bear" as @a59
+card p1 battlefield "Bear" as @a60
+card p1 battlefield "Bear" as @a61
+card p1 battlefield "Bear" as @a62
+card p1 battlefield "Bear" as @a63
+card p1 battlefield "Bear" as @a64
+card p1 battlefield "Bear" as @a65
+card p1 battlefield "Bear" as @a66
+card p1 battlefield "Bear" as @a67
+card p1 battlefield "Bear" as @a68
+card p1 battlefield "Bear" as @a69
+card p1 battlefield "Bear" as @a70
+card p1 battlefield "Bear" as @a71
+card p1 battlefield "Bear" as @a72
+card p1 battlefield "Bear" as @a73
+card p1 battlefield "Bear" as @a74
+card p1 battlefield "Bear" as @a75
+card p1 battlefield "Bear" as @a76
+card p1 battlefield "Bear" as @a77
+card p1 battlefield "Bear" as @a78
+card p1 battlefield "Bear" as @a79
+card p1 battlefield "Bear" as @a80
+card p1 battlefield "Bear" as @a81
+card p1 battlefield "Bear" as @a82
+card p1 battlefield "Bear" as @a83
+card p1 battlefield "Bear" as @a84
+card p1 battlefield "Bear" as @a85
+card p1 battlefield "Bear" as @a86
+card p1 battlefield "Bear" as @a87
+card p1 battlefield "Bear" as @a88
+card p1 battlefield "Bear" as @a89
+card p1 battlefield "Bear" as @a90
+card p1 battlefield "Bear" as @a91
+card p1 battlefield "Bear" as @a92
+card p1 battlefield "Bear" as @a93
+card p1 battlefield "Bear" as @a94
+card p1 battlefield "Bear" as @a95
+card p1 battlefield "Bear" as @a96
+card p1 battlefield "Bear" as @a97
+card p1 battlefield "Bear" as @a98
+card p1 battlefield "Bear" as @a99
+card p1 battlefield "Bear" as @a100
+card p1 battlefield "Bear" as @a101
+card p1 battlefield "Bear" as @a102
+card p1 battlefield "Bear" as @a103
+card p1 battlefield "Bear" as @a104
+card p1 battlefield "Bear" as @a105
+card p1 battlefield "Bear" as @a106
+card p1 battlefield "Bear" as @a107
+card p1 battlefield "Bear" as @a108
+card p1 battlefield "Bear" as @a109
+card p1 battlefield "Bear" as @a110
+card p1 battlefield "Bear" as @a111
+card p1 battlefield "Bear" as @a112
+card p1 battlefield "Bear" as @a113
+card p1 battlefield "Bear" as @a114
+card p1 battlefield "Bear" as @a115
+card p1 battlefield "Bear" as @a116
+card p1 battlefield "Bear" as @a117
+card p1 battlefield "Bear" as @a118
+card p1 battlefield "Bear" as @a119
+card p1 battlefield "Bear" as @a120
+card p1 battlefield "Bear" as @a121
+card p1 battlefield "Bear" as @a122
+card p1 battlefield "Bear" as @a123
+card p1 battlefield "Bear" as @a124
+card p1 battlefield "Bear" as @a125
+card p1 battlefield "Bear" as @a126
+card p1 battlefield "Bear" as @a127
+card p1 battlefield "Bear" as @a128
+card p1 battlefield "Bear" as @a129
+card p1 battlefield "Bear" as @a130
+card p1 battlefield "Bear" as @a131
+card p1 battlefield "Bear" as @a132
+card p1 battlefield "Bear" as @a133
+card p1 battlefield "Bear" as @a134
+card p1 battlefield "Bear" as @a135
+card p1 battlefield "Bear" as @a136
+card p1 battlefield "Bear" as @a137
+card p1 battlefield "Bear" as @a138
+card p1 battlefield "Bear" as @a139
+card p1 battlefield "Bear" as @a140
+card p1 battlefield "Bear" as @a141
+card p1 battlefield "Bear" as @a142
+card p1 battlefield "Bear" as @a143
+card p1 battlefield "Bear" as @a144
+card p1 battlefield "Bear" as @a145
+card p1 battlefield "Bear" as @a146
+card p1 battlefield "Bear" as @a147
+card p1 battlefield "Bear" as @a148
+card p1 battlefield "Bear" as @a149
+card p1 battlefield "Bear" as @a150
+card p1 battlefield "Bear" as @a151
+card p1 battlefield "Bear" as @a152
+card p1 battlefield "Bear" as @a153
+card p1 battlefield "Bear" as @a154
+card p1 battlefield "Bear" as @a155
+card p1 battlefield "Bear" as @a156
+card p1 battlefield "Bear" as @a157
+card p1 battlefield "Bear" as @a158
+card p1 battlefield "Bear" as @a159
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @q
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Elf
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a0 p3
+p1 attack @a1 p3
+p1 attack @a2 p3
+p1 attack @a3 p3
+p1 attack @a4 p3
+p1 attack @a5 p3
+p1 attack @a6 p3
+p1 attack @a7 p3
+p1 attack @a8 p3
+p1 attack @a9 p3
+p1 attack @a10 p3
+p1 attack @a11 p3
+p1 attack @a12 p3
+p1 attack @a13 p3
+p1 attack @a14 p3
+p1 attack @a15 p3
+p1 attack @a16 p3
+p1 attack @a17 p3
+p1 attack @a18 p3
+p1 attack @a19 p3
+p1 attack @a20 p3
+p1 attack @a21 p3
+p1 attack @a22 p3
+p1 attack @a23 p3
+p1 attack @a24 p3
+p1 attack @a25 p3
+p1 attack @a26 p3
+p1 attack @a27 p3
+p1 attack @a28 p3
+p1 attack @a29 p3
+p1 attack @a30 p3
+p1 attack @a31 p3
+p1 attack @a32 p3
+p1 attack @a33 p3
+p1 attack @a34 p3
+p1 attack @a35 p3
+p1 attack @a36 p3
+p1 attack @a37 p3
+p1 attack @a38 p3
+p1 attack @a39 p3
+p1 attack @a40 p3
+p1 attack @a41 p3
+p1 attack @a42 p3
+p1 attack @a43 p3
+p1 attack @a44 p3
+p1 attack @a45 p3
+p1 attack @a46 p3
+p1 attack @a47 p3
+p1 attack @a48 p3
+p1 attack @a49 p3
+p1 attack @a50 p3
+p1 attack @a51 p3
+p1 attack @a52 p3
+p1 attack @a53 p3
+p1 attack @a54 p3
+p1 attack @a55 p3
+p1 attack @a56 p3
+p1 attack @a57 p3
+p1 attack @a58 p3
+p1 attack @a59 p3
+p1 attack @a60 p3
+p1 attack @a61 p3
+p1 attack @a62 p3
+p1 attack @a63 p3
+p1 attack @a64 p3
+p1 attack @a65 p3
+p1 attack @a66 p3
+p1 attack @a67 p3
+p1 attack @a68 p3
+p1 attack @a69 p3
+p1 attack @a70 p3
+p1 attack @a71 p3
+p1 attack @a72 p3
+p1 attack @a73 p3
+p1 attack @a74 p3
+p1 attack @a75 p3
+p1 attack @a76 p3
+p1 attack @a77 p3
+p1 attack @a78 p3
+p1 attack @a79 p3
+p1 attack @a80 p3
+p1 attack @a81 p3
+p1 attack @a82 p3
+p1 attack @a83 p3
+p1 attack @a84 p3
+p1 attack @a85 p3
+p1 attack @a86 p3
+p1 attack @a87 p3
+p1 attack @a88 p3
+p1 attack @a89 p3
+p1 attack @a90 p3
+p1 attack @a91 p3
+p1 attack @a92 p3
+p1 attack @a93 p3
+p1 attack @a94 p3
+p1 attack @a95 p3
+p1 attack @a96 p3
+p1 attack @a97 p3
+p1 attack @a98 p3
+p1 attack @a99 p3
+p1 attack @a100 p3
+p1 attack @a101 p3
+p1 attack @a102 p3
+p1 attack @a103 p3
+p1 attack @a104 p3
+p1 attack @a105 p3
+p1 attack @a106 p3
+p1 attack @a107 p3
+p1 attack @a108 p3
+p1 attack @a109 p3
+p1 attack @a110 p3
+p1 attack @a111 p3
+p1 attack @a112 p3
+p1 attack @a113 p3
+p1 attack @a114 p3
+p1 attack @a115 p3
+p1 attack @a116 p3
+p1 attack @a117 p3
+p1 attack @a118 p3
+p1 attack @a119 p3
+p1 attack @a120 p3
+p1 attack @a121 p3
+p1 attack @a122 p3
+p1 attack @a123 p3
+p1 attack @a124 p3
+p1 attack @a125 p3
+p1 attack @a126 p3
+p1 attack @a127 p3
+p1 attack @a128 p3
+p1 attack @a129 p3
+p1 attack @a130 p3
+p1 attack @a131 p3
+p1 attack @a132 p3
+p1 attack @a133 p3
+p1 attack @a134 p3
+p1 attack @a135 p3
+p1 attack @a136 p3
+p1 attack @a137 p3
+p1 attack @a138 p3
+p1 attack @a139 p3
+p1 attack @a140 p3
+p1 attack @a141 p3
+p1 attack @a142 p3
+p1 attack @a143 p3
+p1 attack @a144 p3
+p1 attack @a145 p3
+p1 attack @a146 p3
+p1 attack @a147 p3
+p1 attack @a148 p3
+p1 attack @a149 p3
+p1 attack @a150 p3
+p1 attack @a151 p3
+p1 attack @a152 p3
+p1 attack @a153 p3
+p1 attack @a154 p3
+p1 attack @a155 p3
+p1 attack @a156 p3
+p1 attack @a157 p3
+p1 attack @a158 p3
+p1 attack @a159 p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 80

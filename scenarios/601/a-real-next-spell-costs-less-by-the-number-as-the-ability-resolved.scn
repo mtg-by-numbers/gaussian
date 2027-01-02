@@ -1,0 +1,84 @@
+# A real Wizard (Oracle id 0b8517c0-0441-4fd9-99ec-2274e57c3cb6) taps: the next instant or sorcery
+# spell its controller casts this turn costs {X} less, X the Wizards they control as the ability
+# resolves (CR 608.2h). X is two and stays two when one of them dies. A creature spell costs all of
+# its mana and leaves the reduction to the instant after it.
+scenario a-real-next-spell-costs-less-by-the-number-as-the-ability-resolved
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost effect oracle multiplayer
+def "Dark Removal" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Kiln Hulk" oracle 7cfb32af-ac59-4459-ac9e-2762488e9180
+def "Plain Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Sky Sultan" oracle 30b03dda-409f-4615-b392-477d66eb49f4
+def "Kite Wizard" oracle 0b8517c0-0441-4fd9-99ec-2274e57c3cb6
+def "Deep Study" oracle ce588fd3-642e-4df9-8061-6fcfc6e81270
+def "Plain Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Brief Study" oracle 7bff8d4a-1c7d-48b8-b3e3-737dd6f01823
+
+[setup]
+autopay
+card p1 battlefield "Kite Wizard" as @w
+card p1 battlefield "Sky Sultan" as @d
+card p1 hand "Deep Study" as @one
+card p1 hand "Deep Study" as @two
+card p1 hand "Kiln Hulk" as @golem
+card p2 hand "Dark Removal" as @kill
+card p2 battlefield "Plain Swamp" x 3
+card p1 hand "Brief Study" as @small
+card p1 battlefield "Plain Island" x 11
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+
+[actions]
+p1 pass
+p2 cast @kill target @d
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @d graveyard
+
+[actions]
+p1 cast @golem
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @golem battlefield
+castable @one
+
+[actions]
+p1 cast @one
+
+[expect]
+not-castable @two
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-castable @two
+castable @small

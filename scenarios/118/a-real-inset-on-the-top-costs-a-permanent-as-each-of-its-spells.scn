@@ -1,0 +1,45 @@
+# The top card is cast as its inset, for that cost and a nonland permanent.
+scenario a-real-inset-on-the-top-costs-a-permanent-as-each-of-its-spells
+cites 118.3 715.3a
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Pit" oracle e330412f-46a1-4e7c-8766-f644606049e0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Giant" oracle d6d72f5f-8f5d-4180-b514-f22ff5482902
+
+[setup]
+card p1 battlefield "Stand-in Pit" as @src
+card p1 battlefield "Stand-in Bear" as @own
+card p1 library "Stand-in Giant" as @t
+mana p1 {R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @t top-limited
+castable-as @t top-limited-other
+
+[actions]
+p1 cast @t as top-limited-other target p3
+p1 choose @own
+
+[expect]
+zone @t stack
+zone @own graveyard
+pool p1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t exile
+life p3 38

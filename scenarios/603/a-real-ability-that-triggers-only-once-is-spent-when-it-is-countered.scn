@@ -1,0 +1,55 @@
+# Four seats. The one trigger of a real creature (Oracle id d8ce3f18-26fe-47e8-be8b-0d89d7de7038) is countered by
+# a real instant (Oracle id 0c2abd2a-ca98-45d2-8dd1-984d2c0c266a): no counter comes, and it has triggered all the
+# same (CR 603.2h). It does not trigger in p1's next turn. A real creature that makes the abilities of small
+# creatures trigger again (Oracle id 245d0ccf-87b6-460a-8b99-9e2079f2d375) adds none to a trigger that comes only
+# once (CR 603.2d).
+scenario a-real-ability-that-triggers-only-once-is-spent-when-it-is-countered
+cites 603.2h
+source cr-rule 603.2h
+seats 4
+format commander
+tag keyword trigger counters oracle multiplayer
+def "Tired Flyer" oracle d8ce3f18-26fe-47e8-be8b-0d89d7de7038
+def "Stand-in Bind" oracle 0c2abd2a-ca98-45d2-8dd1-984d2c0c266a
+def "Small Echo" oracle 245d0ccf-87b6-460a-8b99-9e2079f2d375
+
+[setup]
+card p1 battlefield "Tired Flyer" as @c tapped
+card p1 battlefield "Small Echo" as @e tapped
+card p2 hand "Stand-in Bind" as @b
+await-ability @x @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 op ADD_MANA p2 139520
+p2 cast @b target @x
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 stack 0
+counter @c flying 0
+
+[actions]
+p1 op ADD_TURN p1
+p1 pass-to p1 main1
+p1 op TAP @c
+p1 op TAP @e
+p1 pass-to p1 main2
+
+[expect]
+count p1 stack 0

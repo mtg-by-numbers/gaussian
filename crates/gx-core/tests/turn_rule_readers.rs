@@ -8,7 +8,7 @@ gx_alloc::install!();
 use gx_compile::layout::types::CREATURE;
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Env, StoreRng, land};
-use gx_core::marks::{link, turn_rule};
+use gx_core::marks::turn_rule;
 use gx_prog::player_rule::{PlayerRule, kind};
 use gx_state::event::{Event, EventKind as K, emit, next_batch};
 use gx_state::journal::{FullLog, FullLogError, FullMark, NoJournal};
@@ -139,11 +139,11 @@ impl World {
 
     /// The row `GRANT_RULE` writes: `owner` gave `seat` `n` more land plays.
     fn grant(&mut self, owner: ObjRef, seat: u8, n: u8) {
-        let value = turn_rule::pack(seat, kind::EXTRA_LANDS, n);
+        let (id, value) = turn_rule::pack(seat, kind::EXTRA_LANDS, n);
         let b = next_batch(&mut *self.g).unwrap();
         let ev = Event::new(K::LinkSet, b)
             .with_a(owner.to_u32())
-            .with_b(u32::from(link::TURN_RULE) | (u32::from(value) << 16));
+            .with_b(u32::from(id) | (u32::from(value) << 16));
         emit::<J, _, _>(&mut *self.g, &mut *self.d, &mut NoLog, &ev, &[]).unwrap();
     }
 

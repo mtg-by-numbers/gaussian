@@ -1,0 +1,82 @@
+# Four seats. A real artifact (Oracle id b175e826-09e8-4fae-9f2e-b902f95b282d) is harnessed, and an
+# enchantment makes it a creature. p2 takes all its abilities until the end of the turn: with them goes the one it has
+# while harnessed, so nothing triggers at that end step. The designation is no ability and stays, so the next end
+# step of p1 finds the ability there again.
+scenario a-real-harnessed-artifact-that-loses-all-abilities-for-a-turn-is-harnessed-still
+cites 701.64b
+source cr-rule 701.64b
+seats 4
+format commander
+tag oracle multiplayer keyword activated trigger designation layer
+def "Stand-in Mind" oracle b175e826-09e8-4fae-9f2e-b902f95b282d
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Iron March" oracle 51092634-308e-4779-aa51-182715dbc734
+def "Pond Word" oracle 74c4c1e2-c50d-4c8f-889a-0d5674dc6d67
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Mind" as @s
+card p1 battlefield "Iron March" as @march
+card p2 hand "Pond Word" as @frog
+mana p2 {1}{U}
+card p1 battlefield "Pale Field"
+card p1 battlefield "Pale Field"
+card p1 battlefield "Pale Field"
+card p1 battlefield "Pale Field"
+card p1 battlefield "Pale Field"
+card p1 battlefield "Pale Field"
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 activate @s ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @frog target @s
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+harnessed @s
+stats @s 1 1
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+decision p1 priority end
+stack 0
+harnessed @s
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+harnessed @s
+
+[actions]
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered target @march
+not-offered target @s

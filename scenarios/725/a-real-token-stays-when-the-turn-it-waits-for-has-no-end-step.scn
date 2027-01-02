@@ -1,0 +1,52 @@
+# The token of a creature waits to be sacrificed at the end step of its player's next turn. That turn is ended early: the
+# trigger waited for that turn alone, so the token stays through the end step of the turn after it.
+scenario a-real-token-stays-when-the-turn-it-waits-for-has-no-end-step
+cites 725.1
+source cr-rule 725.1
+seats 2
+format duel
+tag turn extra trigger delayed oracle
+def "Scout" oracle 528fe479-dab9-4cf8-bda0-1d226a644366
+def "Night Clock" oracle 79d46e09-2548-440f-9c02-3c3dc39a0cd1
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Scout" as @k
+card p1 battlefield "Night Clock" as @e
+card p1 battlefield "Red Land" as @m
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @k battlefield
+p1 pass
+p2 pass
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p2 pass-to p2 end
+p2 pass
+p1 pass
+p1 pass-to p1 upkeep
+p1 activate @e pay @m
+p1 pass
+p2 pass
+
+[expect]
+count p1 battlefield 4
+
+[actions]
+p2 pass-to p2 end
+p2 pass
+p1 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+stack 0
+count p1 battlefield 4

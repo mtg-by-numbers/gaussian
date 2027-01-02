@@ -5,7 +5,7 @@ use super::Driver;
 use crate::dsl::Zone;
 use crate::run::engine::ObjectRead;
 use gx_oracle::vizier::Refusal;
-use gx_oracle::vizier::case::{Act, COLOURS, Target};
+use gx_oracle::vizier::case::{Act, COLOURS, PickList, Target};
 use std::collections::BTreeMap;
 
 /// Deterministic `created_token_N`, `stack_ability_N` and
@@ -35,14 +35,22 @@ pub(super) fn token_aliases(
     number(&mut out, "materialized_component", loose.to_vec());
     // An emblem is the one object of the command zone that no card stands for
     // (CR 114.1, 114.5).
-    let emblems: Vec<usize> = zones
+    let emblems = zones
         .iter()
         .filter(|(z, _, _)| *z == Zone::Command)
         .flat_map(|(_, _, objs)| objs)
-        .filter(|o| !o.token() && o.handles.is_empty())
-        .map(|o| o.slot)
-        .collect();
-    number(&mut out, "created_emblem", emblems);
+        .filter(|o| !o.token() && o.handles.is_empty());
+    // A dungeon card comes from outside the game (CR 309.2a).
+    let (dungeons, emblems): (Vec<&ObjectRead>, _) =
+        emblems.partition(|o| o.types & super::types::DUNGEON != 0);
+    let slots = |of: Vec<&ObjectRead>| of.iter().map(|o| o.slot).collect();
+    number(&mut out, "entered_dungeon", slots(dungeons));
+    number(&mut out, "created_emblem", slots(emblems));
+    // A copy of a spell, on the stack or, with its prepared permanent, in exile (CR 707.10).
+    let copies = zones.iter().flat_map(|(_, _, objs)| objs).filter(|o| {
+        o.copy() && !o.stack_ability && !o.handles.iter().any(|h| alias_of.contains_key(h))
+    });
+    number(&mut out, "created_copy", slots(copies.collect()));
     for (prefix, want_tok) in [("created_token", true), ("stack_ability", false)] {
         let slots: Vec<usize> = zones
             .iter()
@@ -68,16 +76,30 @@ fn number_of(alias: &str, prefix: &str) -> Option<usize> {
 }
 
 impl Driver<'_> {
-    /// Binds what a cast or an activation names that no line made: the N-th
-    /// `$created_copy_N` of the spells on the stack (CR 707.10),
+    /// Binds what an action names that no line made: the N-th
+    /// `$created_copy_N` of the spells on the stack and the copies of cards in exile
+    /// (CR 707.10, 707.12),
     /// `$created_ability_N` of its abilities (CR 113.3b, 113.7) and
     /// `$created_emblem_N` of the command zone (CR 114.1), each in slot order.
     pub(super) fn name_made(&mut self, a: &Act) -> Result<(), Refusal> {
+        let shared: Vec<Target>;
         let (targets, source) = match a {
-            Act::Cast { targets, .. } => (targets, None),
+            Act::Cast { targets, card, .. } => (&targets[..], Some(card)),
             Act::Activate {
                 targets, source, ..
-            } => (targets, Some(source)),
+            } => (&targets[..], Some(source)),
+            // With "do you?" open the name of the ability, or of the copy, is the yes.
+            Act::Choose { value, .. } if !self.yes_no_pending()? => {
+                (std::slice::from_ref(value), None)
+            }
+            Act::ChooseMany { picks, .. } | Act::ChooseOrdered { picks, .. } => match picks {
+                PickList::Targets(ts) => (&ts[..], None),
+                PickList::Ordinals(_) => return Ok(()),
+            },
+            Act::ChooseDivision { shares, .. } => {
+                shared = shares.iter().map(|(t, _)| t.clone()).collect();
+                (&shared[..], None)
+            }
             _ => return Ok(()),
         };
         let aimed = targets.iter().filter_map(|t| match t {
@@ -93,6 +115,12 @@ impl Driver<'_> {
                 .into_iter()
                 .find_map(|p| Some((p, number_of(alias, p)?.checked_sub(1)?)));
             let Some((kind, i)) = found else { continue };
+            // A copy that was bound to such a name keeps its place among them.
+            let other: Vec<String> = (self.handles.iter())
+                .filter(|(a, _)| number_of(a, kind).is_none())
+                .map(|(_, h)| h.clone())
+                .collect();
+            let unnamed = |o: &ObjectRead| !o.handles.iter().any(|h| other.contains(h));
             let mut slots: Vec<usize> = self
                 .read()?
                 .zones
@@ -100,10 +128,18 @@ impl Driver<'_> {
                 .flat_map(|z| z.2.iter().map(move |o| (z.0, o)))
                 .filter(|(z, o)| match kind {
                     "created_copy" => {
-                        *z == Zone::Stack && o.copy() && !o.stack_ability && o.handles.is_empty()
+                        matches!(z, Zone::Stack | Zone::Exile)
+                            && o.copy()
+                            && !o.stack_ability
+                            && unnamed(o)
                     }
                     "created_ability" => *z == Zone::Stack && o.stack_ability,
-                    _ => *z == Zone::Command && !o.token() && o.handles.is_empty(),
+                    _ => {
+                        *z == Zone::Command
+                            && !o.token()
+                            && o.handles.is_empty()
+                            && o.types & super::types::DUNGEON == 0
+                    }
                 })
                 .map(|(_, o)| o.slot)
                 .collect();
@@ -115,11 +151,12 @@ impl Driver<'_> {
         Ok(())
     }
 
-    /// Whether `value` is `$created_ability_N`, the ability itself: the answer
-    /// that takes its "you may" (CR 608.2d).
+    /// Whether `value` is `$created_ability_N`, the ability itself, or `$created_copy_N`, the copy
+    /// it offers to cast: the answer that takes its "you may" (CR 608.2d, 707.12).
     pub(super) fn names_own_ability(&self, value: &Target) -> bool {
         matches!(value, Target::Object(a)
-            if !self.handles.contains_key(a) && number_of(a, "created_ability").is_some())
+            if (!self.handles.contains_key(a) && number_of(a, "created_ability").is_some())
+                || number_of(a, "created_copy").is_some())
     }
 
     /// `$created_token_N` in `a` once that token is gone: the suite numbers the
@@ -157,7 +194,7 @@ impl Driver<'_> {
             .unwrap_or(&[])
             .iter()
             .find_map(|a| match a {
-                Act::ChooseNumber { by: b, n } if *b == by => Some(*n),
+                Act::ChooseNumber { by: b, n, .. } if *b == by => Some(*n),
                 _ => None,
             });
         let n = COLOURS.iter().position(|k| *k == c).map(|i| i as i64 + 1);

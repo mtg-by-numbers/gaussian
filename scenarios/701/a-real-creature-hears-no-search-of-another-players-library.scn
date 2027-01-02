@@ -1,0 +1,47 @@
+# Four seats. p2 searches p1's library, and p3 has a creature (08b13e1f-27ca-40a8-b5ed-88ac933d24bf) that hears only an
+# opponent who searches their own.
+scenario a-real-creature-hears-no-search-of-another-players-library
+cites 701.23a
+source cr-rule 701.23a
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Oghma" oracle 08b13e1f-27ca-40a8-b5ed-88ac933d24bf
+def "Card Raid" oracle 0c1d5e6b-f6b6-4dc6-9bc1-3cc00b78da36
+def "Card Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p3 battlefield "Card Oghma" as @c
+card p2 hand "Card Raid" as @s
+mana p2 {4}{B}{B}
+card p1 library "Card Bear" as @k
+card p1 library "Card Wood" as @o
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+tape shuffle p1 13 12 11 10 9 8 7 6 5 4 3 2 1
+
+[actions]
+p2 cast @s target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @k
+not-offered choose @o
+known @o p2
+
+[actions]
+p2 choose @k
+
+[expect]
+stack 0
+zone @k graveyard
+life p3 40

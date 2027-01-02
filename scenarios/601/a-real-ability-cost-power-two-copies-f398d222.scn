@@ -1,0 +1,34 @@
+# CR 704.5j, 601.2f: the legend rule leaves one Agatha, so the {3} ability is
+# reduced by one to {2}; with {1} it is not offered.
+scenario a-real-ability-cost-power-two-copies-f398d222
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag oracle activate cost reduce power sba creature multiplayer
+def "Stand-in f398d222" oracle f398d222-f8e7-4983-9a77-267adef7f551
+def "Stand-in Duskworker" oracle 14d85a83-323b-4e42-88bf-71167a8174e3
+
+[setup]
+card p1 battlefield "Stand-in f398d222" as @a1
+card p1 battlefield "Stand-in f398d222" as @a2
+card p1 battlefield "Stand-in Duskworker" as @dusk
+mana p1 {1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @a1
+
+[expect]
+decision p1 priority main1
+zone @a1 battlefield
+zone @a2 graveyard
+not-offered activate @dusk 0

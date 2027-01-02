@@ -1,6 +1,7 @@
 //! Layer 0 of a slot: the face's values and the store's identity, zone and
 //! status as `chars` seeds its entry.
 
+use super::trace::Would;
 use super::{ChEntry, ch_flag, chosen, colour_byte, copy, kw, seat_bit, set_field, sig};
 use crate::ce::{
     self,
@@ -63,14 +64,13 @@ pub(super) fn write_base(
     write_base_slot(f, prog, si, slot, sizes, e);
 }
 
-/// [`write_base`] with `status::FACE_DOWN` cleared on `si`: layer 0 as the
-/// permanent would stand if it were face up (CR 702.37e, 702.168d, 708.8).
+/// [`write_base`] of `si` as it would stand [`Would`]: face up, as a spell, or turned face down.
 #[cold]
 #[inline(never)]
-pub(super) fn write_base_face_up(
+pub(super) fn write_base_would(
     f: &Facts<'_>,
     prog: &dyn Program,
-    si: usize,
+    (si, would): (usize, Would),
     sizes: bool,
     e: &mut ChEntry,
 ) {
@@ -79,8 +79,52 @@ pub(super) fn write_base_face_up(
         return;
     };
     let mut slot = raw;
-    slot.status &= !zone::status::FACE_DOWN;
+    match would {
+        Would::FaceUp | Would::FaceDown(_) => slot.status &= !zone::status::FACE_DOWN,
+        Would::Spell { by, face, down } => as_spell(&mut slot, f.n, (by, face, down)),
+    }
     write_base_slot(f, prog, si, &slot, sizes, e);
+    if let Would::FaceDown(profile) = would {
+        turn_down(prog, profile, e);
+    }
+}
+
+/// Gives the entry `e` of a card where it is the characteristics of the face-down profile `profile`, and
+/// none of its own (CR 702.37c, 708.2a). Its zone, owner and controller stay.
+fn turn_down(prog: &dyn Program, profile: u8, e: &mut ChEntry) {
+    let face = prog.face_down(profile);
+    let mut s = u128::from_le_bytes(e.signature);
+    set_field(&mut s, sig::TYPES, 16, face.types.into());
+    set_field(&mut s, sig::SUPER, 8, face.supertypes.into());
+    set_field(&mut s, sig::COLOURS, 8, colour_byte(face.colours.into()));
+    set_field(&mut s, sig::KEYWORDS, 48, face.keywords);
+    e.signature = s.to_le_bytes();
+    (e.name, e.mana_value) = (face.name, face.mana_value);
+    (e.power, e.toughness) = (face.power, face.toughness);
+    e.protection = face.protection;
+    e.flags &= !ch_flag::ALL_CREATURE_TYPES;
+    e.copy = copy_val::pack(0, copy_val::PROFILE | profile, 0);
+}
+
+/// Makes `slot` the spell its card would be with its face `face` up, or the face-down profile
+/// `down`, cast by seat `by` with X at 0 (CR 601.2a, 601.3e, 708.4).
+fn as_spell(
+    slot: &mut gx_state::store::d01_store_identity_zones::Slot,
+    n: usize,
+    (by, face, down): (u8, u8, Option<u8>),
+) {
+    slot.zone = zone::stack(n);
+    slot.face = face;
+    slot.cast_x = 0;
+    slot.cast_as = gx_state::event::emit::cast_as::NORMAL;
+    slot.status &= !zone::status::FACE_DOWN;
+    slot.set_controller(by);
+    slot.ctl_base = 0;
+    if let Some(profile) = down {
+        slot.status |= zone::status::FACE_DOWN;
+        slot.cast_as = gx_state::event::emit::cast_as::FACE_DOWN;
+        slot.down = profile;
+    }
 }
 
 /// Engine points (CR 205.2a, 205.4a, 205.4d, 205.4g): wrong, layer 0 keeps
@@ -100,7 +144,7 @@ fn face_points(face: &mut crate::ce::part::Face) {
 }
 
 #[inline(always)]
-fn write_base_slot(
+pub(super) fn write_base_slot(
     f: &Facts<'_>,
     prog: &dyn Program,
     si: usize,
@@ -112,8 +156,8 @@ fn write_base_slot(
         return;
     }
     let (mut face, copy) = copy::layer0_of(f, prog, slot);
-    if copy_val::patch(copy) != 0 {
-        copy::apply_patch_face(prog, f.patches, copy, &mut face, Some(e));
+    if copy_val::more_than_a_face(copy) {
+        copy::shown(prog, f.patches, copy, &mut face, e);
     }
     // Test-only wrong engines (CR 200.3, 205.2c): a token reads no colour, or
     // no card type.
@@ -232,6 +276,25 @@ pub(super) fn stack_mana_value(
     } else {
         face_value
     }
+}
+
+/// The mana value of the spell with entry `e` cast for `x`, whole: the entry holds no more than 255 (CR 202.3e, 107.3).
+/// `x` is `None` of an object that is no spell on the stack. Known limit: a spell that left the stack is known by its
+/// entry alone, so its value stays at 255 for a trigger that still waits (CR 608.2h).
+pub fn whole_mana_value(
+    prog: &dyn Program,
+    patches: &[gx_state::store::d11_copy_faces::Patch],
+    e: &ChEntry,
+    x: Option<u32>,
+) -> u32 {
+    let held = u32::from(e.mana_value);
+    // Engine point (CR 202.3e): wrong, a mana value is 255 at most.
+    if held != u32::from(u8::MAX) || gx_state::mutant::on("mana-value-stops-at-255") {
+        return held;
+    }
+    let of_x = x.map_or(0, |x| x.saturating_mul(x_times(prog, e.copy).into()));
+    let face = u32::from(super::own_mana_value(prog, patches, e.copy));
+    held.max(face.saturating_add(of_x))
 }
 
 /// A slot's `cast_as` byte for a spell cast for its alternative cost from

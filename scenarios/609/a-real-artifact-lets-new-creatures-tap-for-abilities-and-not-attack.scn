@@ -1,0 +1,62 @@
+# A creature that came this turn taps for its ability though it has no haste, and may not attack (ruling of 2007-10-01). A new creature of
+# another player's waits as ever (CR 302.6).
+scenario a-real-artifact-lets-new-creatures-tap-for-abilities-and-not-attack
+cites 609.4
+source cr-rule 609.4
+seats 4
+format commander
+tag oracle multiplayer static combat activate multiplayer
+def "Quick Potion" oracle 4dc5726e-2f7e-4c2b-9616-c3301d212f78
+def "Small Archer" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Plain Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Quick Potion" as @e
+card p1 hand "Small Archer" as @a
+card p1 battlefield "Plain Ox" as @x
+card p2 hand "Small Archer" as @o
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @a battlefield
+p2 op MOVE @o battlefield
+
+[expect]
+offered activate @a
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers
+offered attack @x p2
+not-offered attack @a p2
+
+[actions]
+p1 attack @x p2
+
+
+[actions]
+p1 activate @a target p3
+p1 pass
+
+[expect]
+decision p2 priority
+not-offered activate @o
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 39

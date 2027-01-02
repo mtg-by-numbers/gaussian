@@ -1,0 +1,27 @@
+# The God's cost is historic cards with total mana value 30 or more from its player's graveyard. Artifacts with 8, 7, 7 and 7
+# have 29, and the Bear with 2 isn't historic (CR 202.3).
+scenario a-real-exile-by-total-mana-value-is-not-paid-with-one-less
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost graveyard mana-value oracle multiplayer
+def "Test God" oracle e0321049-a3ed-4378-b607-7fb190b6f0fd
+def "Test Rod" oracle 7810915f-df4d-445a-8ba8-fe6ed3abf1ae
+def "Test Golem" oracle a8b9e29d-e757-4758-8c5e-7013853e2e92
+def "Test Bear" oracle bb52b3c3-09f0-4506-b7c0-250ab0b91866
+
+[setup]
+card p1 battlefield "Test God" as @g
+card p1 graveyard "Test Rod"
+card p1 graveyard "Test Golem" x 3
+card p1 graveyard "Test Bear"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @g

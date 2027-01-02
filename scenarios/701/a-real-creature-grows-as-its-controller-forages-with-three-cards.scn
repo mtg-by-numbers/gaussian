@@ -1,0 +1,60 @@
+# Four seats. As combat begins on p1's turn, the controller of a real creature (Oracle id
+# 5ded56df-c7d5-4043-85df-410f47219faa) may forage. They exile three cards from their graveyard, which is one
+# forage (CR 701.61a): the creature gets one +1/+1 counter, not three, and the same creature of p2 gets none.
+scenario a-real-creature-grows-as-its-controller-forages-with-three-cards
+cites 701.61a
+source cr-rule 701.61a
+seats 4
+format commander
+tag keyword trigger counters oracle multiplayer
+def "Forage Friend" oracle 5ded56df-c7d5-4043-85df-410f47219faa
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Forage Friend" as @c
+card p2 battlefield "Forage Friend" as @o
+card p1 graveyard "Ash Bear" as @g1
+card p1 graveyard "Ash Bear" as @g2
+card p1 graveyard "Ash Bear" as @g3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+
+[expect]
+zone @g3 exile
+count p1 stack 1
+count p2 stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c +1/+1 1
+stats @c 3 4
+counter @o +1/+1 0
+count p1 stack 0

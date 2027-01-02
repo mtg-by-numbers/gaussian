@@ -1,0 +1,40 @@
+# 31b990e3 taps and takes a counter off an artifact or creature of its player. The creature picked has two kinds,
+# and its player says which goes (CR 601.2h, 602.2b).
+scenario a-real-counter-off-another-permanent-is-of-the-kind-its-player-says
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost counters oracle multiplayer
+def "Card A" oracle 31b990e3-9bad-4b0a-a9d5-f5b9ed2ad0b0
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @b counter +1/+1 1 counter shield 1
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 1
+[expect]
+decision p1 choose
+offered choose @b
+not-offered choose @a
+[actions]
+p1 choose @b
+[expect]
+decision p1 choose
+offered choose +1/+1
+offered choose shield
+not-offered choose done
+[actions]
+p1 choose shield
+[expect]
+counter @b +1/+1 1
+counter @b shield 0
+tapped @a

@@ -1,0 +1,113 @@
+# CR 610.3: a returned card that no longer fits the rest of the total is not
+# offered, while another returned card that fits is.
+scenario a-total-choice-does-not-offer-a-returned-card-that-no-longer-fits
+cites 610.3
+source cr-rule 610.3
+seats 4
+format commander
+tag exile return concede oracle multiplayer
+def "Stand-in Lamp" oracle f90b00f6-36e0-4988-9409-57297483a952
+def "Stand-in Verdict" oracle 7a3569a0-a55f-40c9-9588-92db35e26567
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Ogre" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 hand "Stand-in Lamp" as @lamp1
+card p1 hand "Stand-in Lamp" as @lamp2
+card p2 battlefield "Stand-in Ogre" as @x
+card p2 battlefield "Stand-in Elf" as @y
+card p2 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Elf" as @b
+card p2 hand "Stand-in Verdict" as @verdict
+mana p1 {6}{W}{W}
+card p2 battlefield "Stand-in Plains" x 3
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @lamp1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x exile
+
+[actions]
+p1 cast @lamp2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @y
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @y exile
+
+[actions]
+p1 pass-to p2 main1
+p2 cast @verdict
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @a
+offered choose @b
+not-offered choose @y
+not-offered choose @x
+offered choose done
+
+[actions]
+p2 choose @a
+
+[expect]
+decision p2 choose
+not-offered choose @a
+offered choose @b
+not-offered choose @y
+not-offered choose @x
+offered choose done
+
+[actions]
+p1 concede
+
+[expect]
+lost p1
+zone @x battlefield
+zone @y battlefield
+decision p2 choose
+not-offered choose @a
+offered choose @b
+offered choose @y
+not-offered choose @x
+offered choose done
+
+[actions]
+p2 choose @b
+p2 choose @y
+
+[expect]
+zone @a battlefield
+zone @b battlefield
+zone @y battlefield
+zone @x graveyard

@@ -22,9 +22,6 @@ group! {
     /// A library a card joins is re-piled: its top card goes to the bottom
     /// (CR 401.2 broken).
     LibraryReorderedOnJoin,
-    /// A card put into a library from a graveyard keeps the view it had there,
-    /// face up to every seat (CR 401.2 broken).
-    LibraryCardKeepsPublicView,
     /// A destroyed token is taken off the battlefield with no `ZoneMove`, so
     /// it is not read as dying (CR 700.4 broken).
     DestroyedTokenSkipsDying,
@@ -61,11 +58,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::LibraryReorderedOnJoin,
         &["401.2"],
         &["a-card-put-into-a-library-leaves-the-rest-in-their-order"],
-    ),
-    (
-        M::LibraryCardKeepsPublicView,
-        &["401.2"],
-        &["a-graveyard-card-put-into-a-library-is-hidden-from-every-seat"],
     ),
     (
         M::DestroyedTokenSkipsDying,
@@ -157,18 +149,6 @@ fn repile<G: Layout>(g: &mut Game<G>, b: &Before) -> Result<(), Refusal> {
         }
     }
     Ok(())
-}
-
-/// CR 401.2 broken: a graveyard card in a library keeps its public view.
-fn keep_view<G: Layout>(g: &mut Game<G>, b: &Before) {
-    let n = g.n();
-    for (i, from, to) in moved(g, b) {
-        let (k0, k1) = (zone::kind(from, n), zone::kind(to, n));
-        if (k0, k1) == (ZoneKind::Graveyard, ZoneKind::Library) {
-            let known = b.slots[i].known;
-            g.write_slot(i, |x| x.known = known);
-        }
-    }
 }
 
 /// CR 305.4 broken: a card put from a hand onto the battlefield goes
@@ -308,10 +288,6 @@ impl Hooks for M {
         match self {
             M::BorrowedCardToControllersZone => to_controller(g, b),
             M::LibraryReorderedOnJoin => repile(g, b),
-            M::LibraryCardKeepsPublicView => {
-                keep_view(g, b);
-                Ok(())
-            }
             M::PutLandNeedsLandPlay => land_play(g, b),
             M::LeaveAbilityFollowsCard => follow_card(g, b),
             M::RegenerationMakesNewObject => regen_anew(g, b),

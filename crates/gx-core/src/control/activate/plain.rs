@@ -28,13 +28,16 @@
 //! A memo lives for one walk (stack only, nothing allocated) and holds at
 //! most [`WAYS`] keys; a key it does not hold is decoded as before.
 
-use gx_prog::spell::{Ability, Timing};
+use gx_prog::spell::{Ability, Timing, priced};
 use gx_state::event::EmitStore;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
 use gx_state::zone;
 use gx_view::act_sets::{self, Reader};
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program};
 
+use super::super::{Ctx, GameStore};
 use super::hand;
 
 /// Keys one memo holds (fits basics + single-ability + multi-plain mana sources).
@@ -96,31 +99,55 @@ pub(in crate::control) fn mana_grants_ignored() -> bool {
     gx_state::mutant::on("granted-mana-ability-ignored")
 }
 
-/// Ability `i` of the permanent in `slot` whose face is `at` ([`face_of`]),
-/// and whether it is printed: the face's own, else past them a granted one
+/// Ability `i` of the permanent in `slot` whose face is `at` ([`face_of`]), with what other objects change in its
+/// cost ([`counted`]), and whether it is printed: the face's own, else past them a granted one
 /// (`act_sets::ability_at`; CR 113.10a, 605.1a). A face-down permanent has
 /// only granted ones. Only a printed one may be memoised: a granted one's
 /// index names no face's ability. A slot with no grant reads `prog.ability`
-/// alone and, past the face, one `chars` grant test.
+/// alone and, past the face, one `chars` grant test. The caller has pulled `chars`.
 #[inline]
-pub(crate) fn ability_in<'p, D: Buffer + ?Sized>(
-    d: &D,
-    prog: &'p dyn Program,
+pub(crate) fn ability_in<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, 'p, J, L, G, C>,
     at: Option<(u16, u8)>,
     slot: u16,
     i: u8,
 ) -> Option<(Ability<'p>, bool)> {
-    let v = d.view();
+    let (v, prog) = (cx.d.view(), cx.env.derive.prog);
     if let Some(ab) = at
-        .filter(|_| chars::flags_at(v.chars, usize::from(slot)) & chars::ch_flag::LOST_ALL == 0)
         .and_then(|(c, f)| prog.ability(c, f, i))
+        .filter(|_| act_sets::printed_lost_at(prog, &v, at, slot.into()) >> i & 1 == 0)
     {
-        return Some((ab, true));
+        return Some(counted(cx, slot, (ab, true)));
     }
     if mana_grants_ignored() {
         return None;
     }
-    gx_view::act_sets::ability_at(prog, &v, at, slot.into(), i).map(|ab| (ab, false))
+    let ab = act_sets::ability_at(prog, &v, at, slot.into(), i)?;
+    Some(counted(cx, slot, (ab, false)))
+}
+
+/// The ability `ab` of the object in `slot` with what other objects change in its cost for the controller of its
+/// source (CR 601.2f, 602.2b), and whether it may be memoised: `own`, but for one whose cost can change. It is
+/// not the same on every permanent with that face, nor for the whole payment (CR 601.2h). The caller has pulled `chars`.
+#[inline]
+pub(in crate::control) fn counted<
+    'p,
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, 'p, J, L, G, C>,
+    slot: u16,
+    (ab, own): (Ability<'p>, bool),
+) -> (Ability<'p>, bool) {
+    if ab.priced() & priced::OPEN == 0 {
+        return (ab, own);
+    }
+    (
+        super::for_controller(cx.g, &*cx.d, cx.env.derive.prog, slot, ab),
+        false,
+    )
 }
 
 /// One slot's abilities past its printed ones, read once for the indices a
@@ -137,73 +164,72 @@ impl Past {
     }
 
     /// [`ability_in`], with whether the ability is printed (`true`) or granted.
-    pub(crate) fn ability_in_own<'p, D: Buffer + ?Sized>(
+    pub(crate) fn ability_in_own<
+        'p,
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: GameStore,
+        C: ChanceSource,
+    >(
         &mut self,
-        d: &D,
-        prog: &'p dyn Program,
+        cx: &mut Ctx<'_, 'p, J, L, G, C>,
         at: Option<(u16, u8)>,
         (slot, i, more): (u16, u8, bool),
     ) -> Option<(Ability<'p>, bool)> {
-        let printed = at.and_then(|(c, f)| prog.ability(c, f, i));
-        if let Some(ab) = printed {
-            let flags = chars::flags_at(d.view().chars, usize::from(slot));
-            return (flags & chars::ch_flag::LOST_ALL == 0).then_some((ab, true));
-        }
-        if mana_grants_ignored() {
-            return None;
-        }
-        self.beyond(d, prog, at, (slot, i, more))
-            .map(|ab| (ab, false))
+        self.read(cx, at, (slot, i, more), mana_grants_ignored())
     }
 
     /// `act_sets::ability_at` of index `i`; `more` as for [`Self::ability_in_own`].
-    pub(crate) fn get<'p, D: Buffer + ?Sized>(
+    pub(crate) fn get<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut self,
-        d: &D,
-        prog: &'p dyn Program,
+        cx: &mut Ctx<'_, 'p, J, L, G, C>,
         at: Option<(u16, u8)>,
         (slot, i, more): (u16, u8, bool),
     ) -> Option<Ability<'p>> {
-        let printed = at.and_then(|(c, f)| prog.ability(c, f, i));
-        self.get_with(d, prog, at, (slot, i, more), printed)
+        self.read(cx, at, (slot, i, more), false).map(|(ab, _)| ab)
     }
 
-    fn get_with<'p, D: Buffer + ?Sized>(
+    /// Both; `bare`: the granted ones are left out.
+    fn read<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut self,
-        d: &D,
-        prog: &'p dyn Program,
+        cx: &mut Ctx<'_, 'p, J, L, G, C>,
         at: Option<(u16, u8)>,
         (slot, i, more): (u16, u8, bool),
-        printed: Option<Ability<'p>>,
-    ) -> Option<Ability<'p>> {
-        // A printed ability is suppressed when all are lost (CR 613.1f).
-        if printed.is_some() {
-            let flags = chars::flags_at(d.view().chars, usize::from(slot));
-            return printed.filter(|_| flags & chars::ch_flag::LOST_ALL == 0);
+        bare: bool,
+    ) -> Option<(Ability<'p>, bool)> {
+        let prog = cx.env.derive.prog;
+        // A printed ability is suppressed when it is lost (CR 613.1f, 305.6).
+        if let Some(ab) = at.and_then(|(c, f)| prog.ability(c, f, i)) {
+            let lost = act_sets::printed_lost_at(prog, &cx.d.view(), at, slot.into());
+            return (lost >> i & 1 == 0).then(|| counted(cx, slot, (ab, true)));
         }
-        self.beyond(d, prog, at, (slot, i, more))
+        if bare {
+            return None;
+        }
+        self.beyond(cx, at, (slot, i, more)).map(|ab| (ab, false))
     }
 
     /// [`Self::get`] for an index the face prints no ability at: the granted
     /// ones, then the basic land types' (CR 113.10a, 305.6).
-    pub(crate) fn beyond<'p, D: Buffer + ?Sized>(
+    pub(crate) fn beyond<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut self,
-        d: &D,
-        prog: &'p dyn Program,
+        cx: &mut Ctx<'_, 'p, J, L, G, C>,
         at: Option<(u16, u8)>,
         (slot, i, more): (u16, u8, bool),
     ) -> Option<Ability<'p>> {
-        let v = d.view();
-        if self.0.is_none() && !more {
-            return act_sets::ability_at(prog, &v, at, slot.into(), i);
-        }
-        let reader = self
-            .0
-            .get_or_insert_with(|| Reader::of(prog, &v, at, slot.into()));
-        match reader {
-            Some(r) => r.get(prog, at, i),
-            None => act_sets::ability_at(prog, &v, at, slot.into(), i),
-        }
+        let (v, prog) = (cx.d.view(), cx.env.derive.prog);
+        let ab = if self.0.is_none() && !more {
+            act_sets::ability_at(prog, &v, at, slot.into(), i)
+        } else {
+            let reader = self
+                .0
+                .get_or_insert_with(|| Reader::of(prog, &v, at, slot.into()));
+            match reader {
+                Some(r) => r.get(prog, at, i),
+                None => act_sets::ability_at(prog, &v, at, slot.into(), i),
+            }
+        }?;
+        Some(counted(cx, slot, (ab, false)).0)
     }
 }
 
@@ -213,12 +239,14 @@ pub(super) const fn key(card: u16, face: u8, i: u8) -> u32 {
 }
 
 /// Whether `ab` is plain (see the module docs): its readiness on a permanent
-/// the walk admitted is the permanent's `{T}` test alone.
+/// the walk admitted is the permanent's `{T}` test alone. One whose cost other objects may still change is none
+/// ([`counted`]).
 pub(super) fn is_plain(prog: &dyn Program, ab: &Ability<'_>) -> bool {
     let r = ab.effect.routine;
     ab.mana
         && ab.tap
         && ab.cost == [0; 8]
+        && ab.priced() & priced::OPEN == 0
         && ab.costs.is_empty()
         && ab.identity == 0
         && ab.zone == 0

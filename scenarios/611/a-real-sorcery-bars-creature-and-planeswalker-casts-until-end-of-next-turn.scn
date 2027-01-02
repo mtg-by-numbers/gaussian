@@ -1,0 +1,96 @@
+# Four seats. A real sorcery (Oracle id 822ef47e-3f1b-40a6-8c5c-fea3d7deba5b) has each player
+# choose a creature or planeswalker they control and sacrifice the rest, then bars all players from
+# casting creature or planeswalker spells until the end of its controller's next turn (CR 611.2a,
+# 101.2). Noncreature/nonplaneswalker spells stay castable; the ban persists through opponents'
+# turns and the controller's next turn, then ends when that turn ends.
+scenario a-real-sorcery-bars-creature-and-planeswalker-casts-until-end-of-next-turn
+cites 611.2a
+source cr-rule 611.2a
+seats 4
+format commander
+tag oracle sacrifice cast prohibition duration multiplayer
+def "Stand-in Combat" oracle 822ef47e-3f1b-40a6-8c5c-fea3d7deba5b
+def "Field Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Vine Wall" oracle 3a7478d7-b33e-4227-8cc3-b30643624d56
+def "Stand-in Walker" oracle b7ac6e89-941f-4ad9-a437-38ec38ec5263
+def "Quick Aid" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "White Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Green Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Blue Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Red Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Black Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 hand "Stand-in Combat" as @combat
+card p1 hand "Field Bear" as @p1_cre
+card p1 hand "Quick Aid" as @p1_inst
+card p1 battlefield "Vine Wall" as @p1a
+card p1 battlefield "Vine Wall" as @p1b
+card p1 battlefield "White Plain" as @w1
+card p1 battlefield "White Plain" as @w2
+card p1 battlefield "Green Forest" as @g1
+card p1 battlefield "Green Forest" as @g2
+card p1 battlefield "Blue Island" as @u1
+card p2 hand "Field Bear" as @p2_cre
+card p2 hand "Stand-in Walker" as @p2_pw
+card p2 battlefield "Vine Wall" as @p2a
+card p2 battlefield "Vine Wall" as @p2b
+card p2 battlefield "Green Forest" as @p2g1
+card p2 battlefield "Green Forest" as @p2g2
+card p2 battlefield "White Plain" as @p2w1
+card p2 battlefield "White Plain" as @p2w2
+card p2 battlefield "White Plain" as @p2w3
+card p2 battlefield "White Plain" as @p2w4
+card p2 battlefield "Blue Island" as @p2u1
+card p2 battlefield "Red Mountain" as @p2r1
+card p2 battlefield "Black Swamp" as @p2b1
+card p3 battlefield "Vine Wall" as @p3a
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @combat pay @w1 pay @w2 pay @g1 pay @g2 pay @u1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Each player chooses one creature to keep.
+p1 choose @p1a
+p2 choose @p2a
+p3 choose @p3a
+
+[expect]
+zone @p1a battlefield
+zone @p1b graveyard
+zone @p2a battlefield
+zone @p2b graveyard
+zone @p3a battlefield
+not-castable @p1_cre
+
+[actions]
+# Advance to p2's turn: creature and planeswalker spells are barred.
+p1 pass-to p2 main1
+
+[expect]
+not-castable @p2_cre
+not-castable @p2_pw
+
+[actions]
+# Advance to p1's next turn: ban is STILL active (until the END of p1's next turn), instant still castable.
+p2 pass-to p1 main1
+
+[expect]
+not-castable @p1_cre
+castable @p1_inst
+
+[actions]
+# Advance past the end of p1's next turn to p2's next turn: ban has ended.
+p1 pass-to p2 main1
+
+[expect]
+castable @p2_cre
+castable @p2_pw

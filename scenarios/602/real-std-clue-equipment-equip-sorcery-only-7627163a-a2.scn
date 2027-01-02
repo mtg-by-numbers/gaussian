@@ -1,0 +1,74 @@
+# Four seats. CR 602.1c, 702.6a: a real {R} Clue Equipment (Oracle id
+# 7627163a-1689-446f-b5aa-a6c56aefb532) equips for {2} at sorcery speed and
+# grants +1/+0 and first strike during its controller's turn. Equipping on p1's
+# main phase buffs the bearer, moving to p2's turn with untapped lands refuses
+# equip and turns off the buff, and next turn re-equipping moves it cleanly.
+scenario real-std-clue-equipment-equip-sorcery-only-7627163a-a2
+cites 602.1c 702.6a
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle activated equip sorcery-only multiplayer
+def "Stand-in Blade" oracle 7627163a-1689-446f-b5aa-a6c56aefb532
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Blade" as @eq
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 battlefield "Stand-in Bear" as @b2
+card p1 battlefield "Stand-in Peak" as @m1
+card p1 battlefield "Stand-in Peak" as @m2
+mana p1 {2}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @eq 1
+
+[actions]
+p1 activate @eq ability 1 target @b1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @b1 3 2
+stats @b2 2 2
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+p1 activate @m1 ability 0
+p1 activate @m2 ability 0
+
+[expect]
+not-offered activate @eq 1
+stats @b1 2 2
+
+[actions]
+p1 pass-to p1 main1
+p1 activate @m1 ability 0
+p1 activate @m2 ability 0
+p1 activate @eq ability 1 target @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @b1 2 2
+stats @b2 3 2

@@ -1,0 +1,55 @@
+# Card A (Oracle id ee00a42d) lets p1 use the loyalty abilities of each of p1's planeswalkers twice a turn.
+# p1 uses one once, then Card A is destroyed: the second use is no longer allowed (CR 606.3, 611.3a). p1's other
+# planeswalker, not used yet, is still used once.
+scenario a-real-freedom-of-a-second-use-ends-with-the-permanent-that-gives-it
+cites 606.3
+source cr-rule 606.3
+seats 4
+format commander
+tag activate loyalty oracle multiplayer
+def "Stand-in Vow" oracle ee00a42d-6ee4-4e46-92d6-62e8e5910880
+def "Stand-in Walker" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+def "Stand-in Hall" oracle 7c9c3060-ca9d-4868-84c6-2a95b0fa8885
+
+[setup]
+card p1 battlefield "Stand-in Hall" as @hall
+card p1 battlefield "Stand-in Vow" as @vow
+card p1 battlefield "Stand-in Walker" as @one counter loyalty 3
+card p1 battlefield "Stand-in Walker" as @two counter loyalty 3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @one ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @one 0
+offered activate @two 0
+
+[actions]
+p1 op DESTROY @vow
+
+[expect]
+zone @vow graveyard
+not-offered activate @one 0
+offered activate @two 0
+
+[actions]
+p1 activate @two ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @one loyalty 5
+counter @two loyalty 5
+not-offered activate @two 0

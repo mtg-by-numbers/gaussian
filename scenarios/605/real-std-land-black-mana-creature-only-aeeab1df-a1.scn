@@ -1,0 +1,52 @@
+# Four seats. CR 605.3b, 117.1d: a real colorless land (Oracle id
+# aeeab1df-0b8b-4bc4-a5f9-aac413449bec) taps without using the stack to add {B}
+# spendable only to cast a creature spell. Tapping under p1 (ability 1) adds
+# {B} making a {B} creature castable while a {1}{B} noncreature artifact (with
+# {1} in pool) stays uncastable, and casting the creature spends the restricted
+# {B}.
+scenario real-std-land-black-mana-creature-only-aeeab1df-a1
+cites 605.3b 117.1d
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle standard multiplayer land mana-ability restricted creature-only
+def "Stand-in Cavern" oracle aeeab1df-0b8b-4bc4-a5f9-aac413449bec
+def "Stand-in Rat" oracle bca13a12-6723-4a5e-8f1b-21646a8b3e7e
+def "Stand-in Blade" oracle 883a4180-9ede-4249-a4b8-3a29c998fb63
+
+[setup]
+card p1 battlefield "Stand-in Cavern" as @cav
+card p1 hand "Stand-in Rat" as @crea
+card p1 hand "Stand-in Blade" as @art
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @cav 1
+
+[actions]
+p1 activate @cav ability 1
+
+[expect]
+tapped @cav
+count p1 stack 0
+pool p1 2
+castable @crea
+not-castable @art
+not-offered activate @cav 1
+
+[actions]
+p1 cast @crea
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @crea battlefield
+pool p1 1

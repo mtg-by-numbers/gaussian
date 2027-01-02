@@ -4,7 +4,7 @@
 # that player or a planeswalker they control. p1 attacks p2 with it; p3 has a
 # planeswalker (a real one, Oracle id cc2b6e58-2d6f-495e-95f3-9496105c4cba). Each token starts at its own opponent (CR 508.4) and only p3's
 # has more than one defender to offer, so the one question is p3's (CR 508.7):
-# p1 picks the planeswalker (index 1 after p3 itself). The planeswalker loses
+# p1 picks the planeswalker of p3. The planeswalker loses
 # 1 loyalty, p3 loses nothing, p2 takes the creature's 4 and its token's 1, p4
 # its token's 1.
 scenario an-attacking-token-for-an-opponent-may-attack-their-planeswalker
@@ -45,7 +45,7 @@ p4 pass
 decision p1 choose
 
 [actions]
-p1 choose 1
+p1 choose @seer
 p1 pass-to p1 main2
 
 [expect]

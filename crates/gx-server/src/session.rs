@@ -22,9 +22,13 @@ use gx_state::rng::Xoshiro256;
 use gx_state::store::n4 as lay;
 use gx_view::ce::part::Program;
 
+mod attack;
 mod deferred;
 #[cfg(test)]
 mod deferred_tests;
+mod divide;
+mod full;
+mod held;
 mod lines;
 mod native;
 mod search;
@@ -33,13 +37,13 @@ mod watch;
 
 use snap::Snap;
 
-pub use search::SearchJob;
+pub use search::{Position, SearchJob};
 
 use crate::deal::{Deal, Dealt};
 use crate::json::Out;
 use crate::posed::{self, Posed};
 use crate::record::{self, Collect};
-use crate::view::{self, Defs, For};
+use crate::view::{self, Defs, For, Numbers};
 
 /// The session's store: the four-seat layout (13: four-seat pods).
 pub type St = lay::Store;
@@ -47,16 +51,20 @@ pub type St = lay::Store;
 pub type Dv = lay::Derived;
 /// Its `Scratch`.
 pub use gx_state::scratch::n4::Scratch;
+/// A store with its `derived`.
+type Buffers = (Box<St>, Box<Dv>);
 /// Seats of the layout.
 pub const N: usize = lay::N;
 
-/// Wire protocol version (17).
-pub const VERSION: i64 = 1;
+/// Wire protocol version (17). 2: a decision's `tag` counts the seat's own decisions, `over` has no
+/// count of all seats' decisions, and `seq` counts the messages to one recipient.
+pub const VERSION: i64 = 2;
 
 /// What a session is created from: the host's decks and table settings.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Setup {
-    /// One deck per seat, card ids of the program, top of library first.
+    /// One deck per seat, 2 to [`N`] seats, card ids of the program, top of
+    /// library first.
     pub decks: Vec<Vec<u16>>,
     /// Commanders per seat (CR 903.3); all empty for a game without them.
     pub commanders: Vec<Vec<u16>>,
@@ -67,6 +75,9 @@ pub struct Setup {
     pub format: u8,
     /// The store generator's seed.
     pub seed: u64,
+    /// What the numbers told for hidden objects ([`crate::view::Numbers`]) are drawn from beside the seed, which
+    /// shuffles and bots use too. A table that draws its seed draws this as well; 0 where the seed is named.
+    pub mask: u64,
     /// The automatic-payment game option (05).
     pub autopay: bool,
     /// The winner of the random result chooses the starting seat (CR
@@ -79,7 +90,7 @@ pub struct Setup {
 /// A seat's answer: one option id, or several for a declaration.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Answer {
-    /// The decision's tag, as sent.
+    /// The decision's tag, as sent: [`Session::tag`].
     pub tag: u32,
     /// Option ids; a declaration's are applied in option-list order.
     pub ids: Vec<u32>,
@@ -109,6 +120,9 @@ pub enum Refusal {
     },
     /// Several ids for a decision that is not a declaration.
     NotMulti,
+    /// What the choice does is more at once than the engine has room for: it is taken back, and the
+    /// question stands ([`full`]). It names the table that is full.
+    Full(String),
     /// The engine refused the transition (a bug, reported, state restored).
     Engine(String),
     /// The seat has left the game (a concession is made once).
@@ -131,6 +145,10 @@ impl Refusal {
             Refusal::Empty => "no option id".into(),
             Refusal::NotListed { id } => format!("option {id} is not listed"),
             Refusal::NotMulti => "several ids are allowed only for declarations".into(),
+            Refusal::Full(e) => format!(
+                "there is no room in the game for all that this choice does at once: choose something else, \
+                 or concede ({e})"
+            ),
             Refusal::Engine(e) => format!("engine: {e}"),
             Refusal::Left { seat } => format!("seat {seat} has left the game"),
             Refusal::Record(e) => format!("record: {e}"),
@@ -186,15 +204,31 @@ pub struct Session<P: Program> {
     log: Collect,
     chain: u64,
     defs: [Defs; N],
+    /// The number each recipient is told for each object.
+    nums: Numbers,
     out: [Vec<String>; N],
-    seq: u64,
+    /// How many messages each seat was written, and last the viewer that is no seat. One count for
+    /// all would tell a seat by its gaps that another one was asked something (CR 400.2, 103.6).
+    told: [u64; N + 1],
     decisions: u64,
+    /// How many decisions each seat was posed: the last is the `tag` its answer names. The engine's own
+    /// tag counts over all seats, so it would tell a seat that another one was asked something
+    /// (CR 400.2, 103.6).
+    asked: [u32; N],
+    /// The amounts given of the division a seat is being asked for, when the session asks for it itself
+    /// (`session::divide`).
+    shares: Vec<u32>,
+    /// The engine attack codes chosen so far in a buffered `DeclareAttackers` declaration
+    /// (`session::attack`).
+    attacks: Vec<u32>,
     /// Each seat's decisions answered (a native seat's `Ctx::ordinal`).
     ordinals: [u32; N],
     /// The decision answered just before the posed one, if any: what tells a
     /// declaration's first decision from a later one (a search seat reads it,
     /// `session::search`).
     prev: Option<Decision>,
+    /// How often a bot of this game chose what it had no room for (`session::full`).
+    bot_refusals: u32,
     /// The fixed deal's source, when the table has one (else the store's).
     dealt: Option<Dealt>,
     /// Seats whose concession waits for another seat's open cast or
@@ -213,6 +247,8 @@ pub struct Session<P: Program> {
     watch_defs: Defs,
     /// The lines waiting for the viewer.
     watch_out: Vec<String>,
+    /// How far each seat, and last the viewer, has been told of the game's events.
+    told_of: [held::Told; N + 1],
 }
 
 /// The wire name of a decision kind.
@@ -239,11 +275,17 @@ impl<P: Program> Session<P> {
     /// `names`, sent only with a card a seat may see) and steps it to its
     /// first decision.
     pub fn new(prog: P, names: Vec<String>, setup: Setup) -> Result<Self, String> {
-        if setup.decks.len() != N {
-            return Err(format!("{N} decks needed, {} given", setup.decks.len()));
+        // A game of fewer seats than the layout holds plays the same rules
+        // (13, D30): the seats above its decks are never dealt in.
+        if !(2..=N).contains(&setup.decks.len()) {
+            return Err(format!(
+                "2 to {N} decks needed, {} given",
+                setup.decks.len()
+            ));
         }
         let mut g = Box::new(St::EMPTY);
         g.set_rng(&Xoshiro256::from_seed(setup.seed));
+        let nums = Numbers::new(setup.seed, setup.mask);
         let dealt = match &setup.deal {
             Some(d) => Some(Dealt::new(d, &setup.decks, &names)?),
             None => None,
@@ -262,22 +304,28 @@ impl<P: Program> Session<P> {
             log: Collect::default(),
             chain: gx_log::log::SEED,
             defs: Default::default(),
+            nums,
             out: Default::default(),
-            seq: 0,
+            told: [0; N + 1],
             decisions: 0,
+            asked: [0; N],
+            shares: Vec::new(),
+            attacks: Vec::new(),
             ordinals: [0; N],
             prev: None,
+            bot_refusals: 0,
             dealt,
             deferred: 0,
             muted: 0,
             watch: 0,
             watch_defs: Defs::default(),
             watch_out: Vec::new(),
+            told_of: Default::default(),
         };
         s.start().map_err(|e| format!("start: {e:?}"))?;
         let o = s.engine(None).map_err(|e| format!("first step: {e:?}"))?;
         s.settle(o);
-        s.publish();
+        s.publish(None);
         Ok(s)
     }
 
@@ -349,6 +397,13 @@ impl<P: Program> Session<P> {
 
     /// Records outcome `o` as the session's state, listing a decision once.
     fn settle(&mut self, o: Outcome) {
+        self.shares.clear();
+        self.attacks.clear();
+        if let Outcome::Decision(d) = &o
+            && let Some(n) = self.asked.get_mut(usize::from(d.answerer))
+        {
+            *n += 1;
+        }
         self.state = match o {
             Outcome::Decision(d) => State::Posed(posed::pose(
                 &mut self.g,
@@ -368,6 +423,13 @@ impl<P: Program> Session<P> {
             State::Posed(p) => Some(p),
             _ => None,
         }
+    }
+
+    /// The tag of the posed decision, as its answerer is told it: the number of the decision among those
+    /// posed to that seat.
+    pub fn tag(&self) -> Option<u32> {
+        let seat = self.posed()?.decision.answerer;
+        self.asked.get(usize::from(seat)).copied()
     }
 
     /// Where the game is.
@@ -451,9 +513,24 @@ impl<P: Program> Session<P> {
     }
 
     /// Checks `a` from seat `seat` against the posed decision and applies
-    /// it; then writes every seat's messages. A refusal changes nothing.
+    /// it; then writes every seat's messages. A refusal changes nothing. Its ids are the option ids the
+    /// seat was sent; [`Self::answer_codes`] takes the engine's.
     pub fn answer(&mut self, seat: u8, a: &Answer) -> Result<(), Refusal> {
         self.answer_chain(seat, a.tag, core::slice::from_ref(&a.ids))
+            .map(|_| ())
+    }
+
+    /// [`Self::answer`] with the engine's action codes, as [`Posed`] lists them and a record keeps them: for what
+    /// reads no message (a native seat, a replay).
+    pub fn answer_codes(&mut self, seat: u8, a: &Answer) -> Result<(), Refusal> {
+        self.chain_of(seat, a.tag, core::slice::from_ref(&a.ids), false, false)
+            .map(|_| ())
+    }
+
+    /// Replays one already-engine-ordered recorded entry directly into `gx-core` without
+    /// session-level buffering (`record::replay`).
+    pub(crate) fn answer_recorded(&mut self, seat: u8, a: &Answer) -> Result<(), Refusal> {
+        self.chain_of(seat, a.tag, core::slice::from_ref(&a.ids), false, true)
             .map(|_| ())
     }
 
@@ -473,6 +550,72 @@ impl<P: Program> Session<P> {
         tag: u32,
         groups: &[Vec<u32>],
     ) -> Result<usize, Refusal> {
+        self.chain_of(seat, tag, groups, true, false)
+    }
+
+    /// The posed option the answer names as `id`, which is the seat's own name for it when `told`; an option it was
+    /// told under another id is not listed, so no guess tells it a slot.
+    fn code(&mut self, seat: u8, id: u32, told: bool) -> Option<u32> {
+        match &self.state {
+            State::Posed(p) if told => view::code_of(&mut self.g, &self.nums, seat, p, id),
+            State::Posed(p) => p.index_of(id).map(|_| id),
+            _ => None,
+        }
+    }
+
+    /// Resolves wire ids of a multi-step `TriggerOrder` chain against the initial posed decision
+    /// before popping rows renumbers the remaining told rows (`view::OrderRows`).
+    fn order_chain(&mut self, seat: u8, groups: &[Vec<u32>]) -> Vec<Option<u32>> {
+        let State::Posed(p) = &self.state else {
+            return vec![None; groups.len()];
+        };
+        let ids: Vec<Option<u32>> = groups.iter().map(|g| g.first().copied()).collect();
+        view::codes_of(&mut self.g, &self.nums, seat, p, &ids)
+    }
+
+    /// The engine action code for wire/engine `id` at group `k`, using `fixed` when pre-resolved.
+    fn group_code(
+        &mut self,
+        seat: u8,
+        fixed: Option<&[Option<u32>]>,
+        k: usize,
+        id: u32,
+        told: bool,
+    ) -> Option<u32> {
+        match fixed {
+            Some(m) => m.get(k).copied().flatten(),
+            None => self.code(seat, id, told),
+        }
+    }
+
+    /// Resolves every id in group `sent` (at index `k`) and orders a declaration's ids.
+    fn resolve_group(
+        &mut self,
+        seat: u8,
+        fixed: Option<&[Option<u32>]>,
+        k: usize,
+        sent: &[u32],
+        told: bool,
+    ) -> Result<Vec<u32>, u32> {
+        let mut ids = Vec::with_capacity(sent.len());
+        for &id in sent {
+            let code = self.group_code(seat, fixed, k, id, told).ok_or(id)?;
+            ids.push(code);
+        }
+        self.posed()
+            .map_or_else(|| Ok(ids.clone()), |p| p.declaration_order(seat, &ids))
+    }
+
+    /// [`Self::answer_chain`]; `told`: the ids are those the seat was sent, else the engine's codes;
+    /// `direct`: replay of an already-recorded engine answer (skips session-level buffering).
+    fn chain_of(
+        &mut self,
+        seat: u8,
+        tag: u32,
+        groups: &[Vec<u32>],
+        told: bool,
+        direct: bool,
+    ) -> Result<usize, Refusal> {
         if groups.is_empty() || groups.iter().any(Vec::is_empty) {
             return Err(Refusal::Empty);
         }
@@ -480,26 +623,35 @@ impl<P: Program> Session<P> {
         if groups.iter().any(|g| g.len() > 1) && !multi(first.kind) {
             return Err(Refusal::NotMulti);
         }
+        let own = |s: &mut Self| told.then(|| s.sharing()).flatten().filter(|x| x.own);
+        if let Some(s) = own(self) {
+            let id = groups.first().and_then(|g| g.first()).copied();
+            self.share(seat, s, id.ok_or(Refusal::Empty)?)?;
+            return Ok(1);
+        }
+        if !direct && self.attacking() {
+            return self.answer_attack_chain(seat, groups, told);
+        }
+        let fixed = (told && first.kind == DecisionKind::TriggerOrder && groups.len() > 1)
+            .then(|| self.order_chain(seat, groups));
         let snap = self.snap();
         let mut rows = Vec::with_capacity(groups.iter().map(Vec::len).sum());
         let mut applied = 0;
-        for (k, ids) in groups.iter().enumerate() {
-            let ids = self
-                .posed()
-                .map_or_else(|| Ok(ids.clone()), |p| p.declaration_order(seat, ids));
-            let ids = match ids {
+        for (k, sent) in groups.iter().enumerate() {
+            let head = sent
+                .first()
+                .and_then(|&id| self.group_code(seat, fixed.as_deref(), k, id, told));
+            let asks = head.is_some_and(|id| self.asks(seat, first.kind, id));
+            if k > 0 && (!asks || own(self).is_some()) {
+                break;
+            }
+            let ids = match self.resolve_group(seat, fixed.as_deref(), k, sent, told) {
                 Ok(v) => v,
                 Err(id) => {
                     self.restore(snap);
                     return Err(Refusal::NotListed { id });
                 }
             };
-            let asked = ids
-                .first()
-                .is_some_and(|&id| self.asks(seat, first.kind, id));
-            if k > 0 && !asked {
-                break;
-            }
             for &id in &ids {
                 if let Err(e) = self.apply_one(seat, first.kind, id) {
                     self.restore(snap);
@@ -509,12 +661,17 @@ impl<P: Program> Session<P> {
             }
             applied += 1;
         }
+        self.close(snap, rows)?;
+        Ok(applied)
+    }
+
+    /// Ends a transaction of the answers `rows`: the concessions that waited for it, the record, every seat's messages.
+    fn close(&mut self, snap: Snap, mut rows: Vec<record::Row>) -> Result<(), Refusal> {
         if let Err(e) = self.flush_deferred(&mut rows) {
             self.restore(snap);
             return Err(e);
         }
-        self.commit(snap, &rows)?;
-        Ok(applied)
+        self.commit(snap, &rows)
     }
 
     /// Whether the posed decision is seat `seat`'s, of kind `kind`, and
@@ -581,7 +738,7 @@ impl<P: Program> Session<P> {
             Ok(LeaveStep::Stepped(_)) => Err(Refusal::Engine(
                 "a decision is posed to a seat that has left".into(),
             )),
-            Err(e) => Err(Refusal::Engine(format!("{e:?}"))),
+            Err(e) => Err(full::refused(e)),
         }
     }
 
@@ -644,7 +801,7 @@ impl<P: Program> Session<P> {
             self.restore(snap);
             return Err(Refusal::Record(e));
         }
-        self.publish();
+        self.publish(Some(snap.g));
         Ok(())
     }
 
@@ -673,8 +830,9 @@ impl<P: Program> Session<P> {
         if d.answerer != seat {
             return Err(Refusal::NotYours { seat });
         }
-        if d.tag != tag {
-            return Err(Refusal::Stale { want: d.tag });
+        let want = self.tag().unwrap_or(0);
+        if tag != want {
+            return Err(Refusal::Stale { want });
         }
         Ok(d)
     }
@@ -691,9 +849,7 @@ impl<P: Program> Session<P> {
             State::Posed(_) => return Err(Refusal::NotYours { seat }),
             _ => return Err(Refusal::Over),
         };
-        let o = self
-            .engine(Some((tag, index)))
-            .map_err(|e| Refusal::Engine(format!("{e:?}")))?;
+        let o = self.engine(Some((tag, index))).map_err(full::refused)?;
         self.answers.push(id);
         self.decisions += 1;
         self.prev = Some(answered);

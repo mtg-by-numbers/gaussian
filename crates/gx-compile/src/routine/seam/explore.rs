@@ -3,7 +3,7 @@
 //!
 //! | IR | Ops | CR |
 //! |---|---|---|
-//! | `Effect::Explore(o)`, `o` the source or a target | `GET rW, o, #CONTROLLER`; `TAKE_TOP s0, rW, #1`; `FOR_EACH_IN rC, s0, #none`; `REVEAL rC, #ALL`; `TEST rY, #land, rC`; `JUMP_IF_NOT rY, #nonland`; `MOVE rC, #HAND, #0`; `JUMP #end`; nonland: `ADD_COUNTERS o, #PLUS_ONE, #1`; `CHOOSE_MAY rY, rW`; `JUMP_IF_NOT rY, #end`; `MOVE rC, #GRAVEYARD, #0`; `JUMP #end`; none: `ADD_COUNTERS o, #PLUS_ONE, #1`; end: `DESIGNATE o, #DESIGNATE_EXPLORED, rW` | 701.44a, 701.44b, 701.44c |
+//! | `Effect::Explore(o)`, `o` the source or a target | `GET rW, o, #CONTROLLER`; `TAKE_TOP s0, rW, #1`; `FOR_EACH_IN rC, s0, #none`; `REVEAL rC, #ALL`; `TEST rY, #land, rC`; `JUMP_IF_NOT rY, #nonland`; `MOVE rC, #HAND, #0`; `ADD rW, rW, #256`; `JUMP #end`; nonland: `ADD_COUNTERS o, #PLUS_ONE, #1`; `CHOOSE_MAY rY, rW`; `ADD rW, rW, #512`; `JUMP_IF_NOT rY, #end`; `MOVE rC, #GRAVEYARD, #0`; `JUMP #end`; none: `ADD_COUNTERS o, #PLUS_ONE, #1`; end: `DESIGNATE o, #DESIGNATE_EXPLORED, rW` | 701.44a, 701.44b, 701.44c |
 //! | `Effect::Explore(EventSubject)`, in a trigger body | the same, inside `routine::evmember`'s loop, the member as `o` | 603.2, 608.2h |
 //! | any other object | refused by [`super::super::guards::resolve_obj`]'s name | |
 //!
@@ -45,11 +45,34 @@ pub(in crate::routine) fn line(
     explore(&o, c, t)
 }
 
+/// The front end asks for the same numbers (`gx_ir::effect`).
+const _: () = {
+    use gx_ir::effect as acts;
+    use gx_prog::enter::{EXPLORED_LAND, EXPLORED_NONLAND};
+    assert!(acts::EXPLORED_LAND as u32 == EXPLORED_LAND);
+    assert!(acts::EXPLORED_NONLAND as u32 == EXPLORED_NONLAND);
+};
+
+/// The seat in `w` also says that a land card was revealed, or another card (CR 701.44a): what the explore's event
+/// tells its hearers (`gx_prog::enter::DESIGNATE_EXPLORED`).
+fn shown(w: u8, land: bool, t: &mut Text<'_>) {
+    use gx_prog::enter::{EXPLORED_LAND, EXPLORED_NONLAND};
+    // Scoped wrong compile (CR 701.44a): every card revealed is a land card.
+    let land = land || crate::toggle::on("explored-card-is-a-land");
+    let card = if land {
+        EXPLORED_LAND
+    } else {
+        EXPLORED_NONLAND
+    };
+    t.lines.push(format!("ADD r{w}, r{w}, #{}", card << 8));
+}
+
 /// The explore of the permanent the operand `o` names.
 fn explore(o: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let land = filter_ref(c, &Filter::Type(CardType::Land), t)?;
     c.library = true;
     let (w, card, yes) = (t.reg()?, t.reg()?, t.reg()?);
+    let gate = super::super::about_to(o, (gx_prog::repl::qual::EXPLORES, "#1"), yes, t);
     t.lines
         .push(format!("GET r{w}, {o}, #{}", prop::CONTROLLER));
     t.lines.push(format!("TAKE_TOP s0, r{w}, #1"));
@@ -64,12 +87,17 @@ fn explore(o: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     if crate::toggle::on("explore-land-gets-counter") {
         t.lines.push(format!("ADD_COUNTERS {o}, #{PLUS_ONE}, #1"));
     }
-    t.lines.push(format!("MOVE r{card}, #{HAND}, #0"));
+    t.lines.push(format!(
+        "MOVE r{card}, #{HAND}, #{}",
+        gx_prog::op::SHOWN_MOVE
+    ));
+    shown(w, true, t);
     let mut ends = vec![t.lines.len()];
     t.lines.push(String::new());
     let nonland = t.lines.len();
     t.lines.push(format!("ADD_COUNTERS {o}, #{PLUS_ONE}, #1"));
     t.lines.push(format!("CHOOSE_MAY r{yes}, r{w}"));
+    shown(w, false, t);
     ends.push(t.lines.len());
     t.lines.push(String::new());
     // Scoped wrong compile (CR 701.44a): the "yes" puts nothing anywhere.
@@ -87,6 +115,7 @@ fn explore(o: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         let id = gx_prog::enter::DESIGNATE_EXPLORED;
         t.lines.push(format!("DESIGNATE {o}, #{id}, r{w}"));
     }
+    super::super::land_gate(gate, t);
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_IN r{card}, s0, #{none}");
     }

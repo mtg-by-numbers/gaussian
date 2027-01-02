@@ -1,0 +1,49 @@
+# Oracle id 94917b80-ac32-45ab-b4ee-157ade024bcd: as it enters, any number of target Equipment of its controller's are attached to
+# target creature of theirs, and when one or more become attached that creature deals damage equal to its power to
+# up to one target creature (CR 601.2c, 603.12, 701.3b). One Equipment is there already and the other has gone to the next player: nothing becomes attached.
+scenario a-real-king-whose-equipment-is-already-there-or-gone-strikes-nobody
+cites 601.2c 603.3d
+source cr-rule 601.2c
+seats 4
+format commander
+tag trigger target attach oracle multiplayer
+def "Stand-in 94917b80" oracle 94917b80-ac32-45ab-b4ee-157ade024bcd
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Blade" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+
+[setup]
+card p1 hand "Stand-in 94917b80" as @king
+mana p1 {R}{R}{R}{R}
+card p1 battlefield "Stand-in Bear" as @t
+card p1 battlefield "Stand-in Blade" as @old attached @t
+card p1 battlefield "Stand-in Blade" as @q1
+card p2 battlefield "Stand-in Bear" as @v counter +1/+1 40
+card p3 battlefield "Stand-in Bear" as @x
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @king
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 choose target @t
+p1 choose target @old
+p1 choose target @q1
+p1 op EXCHANGE_CONTROL @q1 @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @old @t
+stack 0
+damage @v 0

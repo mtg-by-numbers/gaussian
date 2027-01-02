@@ -7,10 +7,10 @@
 //! and an end-step trigger with an intervening "if" on both conditions that
 //! removes a time counter (CR 603.4).
 
-use super::super::{Refusal, args, kind, null};
 use crate::json::Value;
-use crate::lower::counter::counter_id;
+use crate::lower::{Refusal, args, kind, mechanic_named, null};
 use gx_ir::ability::{Ability, Step, TriggerEvent};
+use gx_ir::casting::AltCost;
 use gx_ir::cda::{Cda, CdaChange};
 use gx_ir::change::Change;
 use gx_ir::effect::{Body, Counter, Effect};
@@ -28,14 +28,7 @@ pub const NAME: &str = "Impending";
 /// non-positive amount, or a non-null filter refuses `engine:mechanic Impending`
 /// or that family's name.
 pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
-    let x = args(a);
-    if kind(a) != Some("Mechanic") || x.get("mechanic").and_then(Value::str) != Some(NAME) {
-        return None;
-    }
+    let x = mechanic_named(a, NAME)?;
     let refused = || Some(Err(format!("engine:mechanic {NAME}")));
     if !null(x.get("filter")) {
         return refused();
@@ -55,7 +48,7 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     Some(crate::lower::casting::alternative(cost).map(|c| {
         let time = Counter::Time;
         let has_time = Filter::Counters {
-            kind: counter_id(time),
+            kind: time,
             cmp: Cmp::Ge,
             value: Num::Fixed(1),
         };
@@ -63,7 +56,7 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
             counters: vec![(
                 time,
                 Num::When(
-                    Box::new(Cond::AltCostPaid),
+                    Box::new(Cond::AltCostPaid(AltCost::Impending)),
                     Box::new(Num::Fixed(i32::from(n))),
                 ),
             )],
@@ -75,9 +68,10 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
                 change: CdaChange::RemoveTypes(vec![CardType::Creature]),
                 cda: false,
             }))],
-            cond: Some(StaticCond::AltCostPaid(Box::new(
-                StaticCond::SourceMatches(Box::new(has_time.clone())),
-            ))),
+            cond: Some(StaticCond::AltCostPaid(
+                AltCost::Impending,
+                Box::new(StaticCond::SourceMatches(Box::new(has_time.clone()))),
+            )),
         };
         let remove = Ability::Triggered {
             event: TriggerEvent::Step {
@@ -88,7 +82,7 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
                 targets: Vec::new(),
                 effects: vec![
                     Effect::Intervening(Cond::All(vec![
-                        Cond::AltCostPaid,
+                        Cond::AltCostPaid(AltCost::Impending),
                         Cond::Is(ObjRef::Source, has_time),
                     ])),
                     Effect::RemoveCounters(ObjSet::One(ObjRef::Source), time, Num::Fixed(1)),

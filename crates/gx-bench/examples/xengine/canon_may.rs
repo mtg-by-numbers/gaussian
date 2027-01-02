@@ -16,14 +16,14 @@
 //!   canonical decision. The adapter answers gaussian's kicker ask itself,
 //!   "yes" when the leader chose the kicked cast and "no" otherwise, and poses
 //!   nothing (CR 601.2b, 702.33a).
-//! * A required additional cost paid one way of two ("sacrifice a creature or
-//!   pay {3}{B}", CR 601.2b, 118.8) is no canonical decision in gorge: its
+//! * A required additional cost paid one way of several ("sacrifice a creature
+//!   or pay {3}{B}", CR 601.2b, 118.8) is no canonical decision in gorge: its
 //!   follower settles the way from the mana the cast's payment floated
 //!   (`altAddCost`, `canon_shape.go`), so the way is part of the payment, as a
 //!   hybrid pip's is (`canon_flex_announce.rs`). The adapter answers
-//!   gaussian's ask itself and poses nothing: a leader takes the sacrifice, the
-//!   first way listed; a follower takes the mana when the leader's locked cost
-//!   holds it.
+//!   gaussian's ask itself and poses nothing: a leader takes the first way
+//!   listed that is no mana; a follower takes the mana when the leader's locked
+//!   cost holds it.
 //! * A pick every candidate of which must be taken ("each player sacrifices
 //!   thirteen creatures" with two on the battlefield) has one outcome, so it is
 //!   elided like a one-option decision (grain rule 3): gorge asks nothing there.
@@ -45,11 +45,8 @@ use gx_view::ce::part::Program;
 use super::super::kick;
 use super::{Cand, CanonSession};
 
-/// The cast frame's cost-plan `addl` word (05-cost-plan.toml), and its bit
-/// for an answered cost choice (`gx-core`'s `cast::ADDL_AT` and
-/// `required_cost::ASKED`, both private to the engine).
+/// The cast frame's cost-plan `addl` word (05-cost-plan.toml, `gx-core`'s private `cast::ADDL_AT`).
 const ADDL_AT: usize = offset_of!(CastFrame, plan) + 18;
-const COST_CHOICE_ASKED: u16 = 1 << 14;
 
 impl<P: Program> CanonSession<'_, P> {
     /// Whether `d` is a resolving spell's two-way optional cost (`OneOf`: two
@@ -148,8 +145,8 @@ impl<P: Program> CanonSession<'_, P> {
     }
 
     /// The listing position of the answer to a required additional cost paid
-    /// one way of two (CR 601.2b, 118.8), which the adapter gives itself (see
-    /// the module comment): `CHOOSE 0` the sacrifice, `CHOOSE 1` the mana.
+    /// one way of several (CR 601.2b, 118.8), which the adapter gives itself (see
+    /// the module comment): `CHOOSE` the way's number, in printed order.
     /// `None` for any other decision.
     pub(super) fn cost_choice_answer(
         &mut self,
@@ -174,31 +171,41 @@ impl<P: Program> CanonSession<'_, P> {
                 u16::from_le_bytes([b[0], b[1]]),
             )
         };
-        if part != 0 || addl & COST_CHOICE_ASKED != 0 {
+        if part != 0 || cast::way_of(addl) != cast::UNSAID {
             return None;
         }
         let (card, face, cost) = self.cast_face(f)?;
         let rows = self.book.casting(card, face);
-        let choice = rows.iter().find(|c| c.choice())?;
+        let ways = || rows.iter().filter(|c| c.choice());
+        ways().next()?;
         // The alternative-cost question is asked first (CR 601.2b, 118.9).
         let alt_first = flags & (cast::flag::FREE | cast::flag::ALT_ASKED) == 0
             && rows.iter().any(|c| c.alternative());
         if alt_first
-            || !codes
-                .iter()
-                .all(|&c| matches!(decode(c), Action::Choose { n: 0 | 1 }))
+            || !codes.iter().all(
+                |&c| matches!(decode(c), Action::Choose { n } if (n as usize) < ways().count()),
+            )
         {
             return None;
         }
-        let mana = self.follow.on() && {
+        let sum = |p: &[u8; 8]| p.iter().map(|&v| u32::from(v)).sum::<u32>();
+        // What the leader paid beyond the cost: the way with the most mana it covers, and of
+        // those the first one offered.
+        let more = if self.follow.on() {
             let want = self.follow.cost_for(self.out.game_idx, d.seat, purpose)?;
-            let sum = |p: &[u8; 8]| p.iter().map(|&v| u32::from(v)).sum::<u32>();
-            sum(&want) >= sum(&cost) + sum(&choice.pips)
+            sum(&want).saturating_sub(sum(&cost))
+        } else {
+            0
         };
-        codes
-            .iter()
-            .position(|&c| matches!(decode(c), Action::Choose { n } if (n == 1) == mana))
-            .map(|i| i as u16)
+        let mana = |c: u32| match decode(c) {
+            Action::Choose { n } => ways().nth(n as usize).map(|w| sum(&w.pips)),
+            _ => None,
+        };
+        (0..codes.len())
+            .filter_map(|i| Some((i as u16, mana(codes[i])?)))
+            .filter(|&(_, m)| m <= more)
+            .min_by_key(|&(_, m)| core::cmp::Reverse(m))
+            .map(|(i, _)| i)
     }
 
     /// The listing position to answer, unposed, for an object pick whose

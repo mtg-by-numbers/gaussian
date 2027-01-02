@@ -1,0 +1,63 @@
+# Four seats. CR 709.5h, 603.3 (rulings 2024-09-20): a real Room enchantment
+# (Oracle id 927fa223-69a3-4563-80b1-b578f3d031f1) has a {3}{U} left door that
+# triggers when unlocked to search its controller's library for a Room card
+# that does not share a name with a Room they control, reveal it, put it into
+# hand, and shuffle. Casting the left half unlocks it and puts the search
+# trigger on the stack; in library, a different Room card is offered while
+# another copy of itself (sharing the unlocked door's name) and a non-Room
+# creature are not.
+scenario real-std-room-unlock-search-different-room-927fa223-a0
+cites 709.5h 603.3
+source cr-rule 709.5h
+seats 4
+format commander
+tag oracle standard multiplayer room unlock trigger search
+def "Stand-in Lift" oracle 927fa223-69a3-4563-80b1-b578f3d031f1
+def "Stand-in Pool" oracle 897eef47-3e99-4a5f-8a3e-ddb06bc95e9a
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7
+card p1 hand "Stand-in Lift" as @lift1
+card p1 library "Stand-in Lift" as @same_room
+card p1 library "Stand-in Pool" as @diff_room
+card p1 library "Stand-in Bear" as @crea
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @lift1 face 1 as half
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @lift1 battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @diff_room
+not-offered choose @same_room
+not-offered choose @crea
+offered choose done
+
+[actions]
+p1 choose @diff_room
+
+[expect]
+zone @diff_room hand
+zone @same_room library
+zone @crea library

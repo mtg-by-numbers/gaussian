@@ -1,0 +1,97 @@
+# CR 702.76a, 707.10: a spell cast for its Prowl cost applies taxes and reductions on top of that alternative
+# cost, is enabled by combat damage to any player (even when the spell targets a different player), remains
+# enabled after the creature dies (LKI), and a copy of a prowled spell on the stack copies the decision to
+# pay its prowl alternative cost (CR 707.10) and also draws a card.
+scenario a-real-prowl-sorcery-pays-tax-and-reduction-and-copy-copies-prowl
+cites 702.76a 707.10
+source cr-rule 702.76a
+seats 4
+format commander
+tag keyword cost alternative combat copy oracle multiplayer
+def "Card P2" oracle b58878ce-dd5a-4c43-882c-639de4f4a111
+def "Sneak Rogue" oracle 5a55641b-0818-4418-a2e5-44157056353c
+def "Tax Stone" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+def "Black Gem" oracle bccb06f1-8839-4104-9ffa-c79a817f8378
+def "Spell Copy" oracle 8f878efc-850f-43d2-a6fe-5ea8d1dd5afb
+def "Spark" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Dark Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Blue Cove" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+autopay
+card p1 hand "Card P2" as @p2
+card p1 hand "Spell Copy" as @copy
+card p1 hand "Spark" as @spark
+card p1 battlefield "Sneak Rogue" as @rogue
+card p1 battlefield "Tax Stone" as @tax
+card p1 battlefield "Black Gem" as @gem
+card p1 battlefield "Dark Bog" as @b1
+card p1 battlefield "Blue Cove" as @u1
+card p1 battlefield "Blue Cove" as @u2
+card p1 battlefield "Blue Cove" as @u3
+card p1 battlefield "Blue Cove" as @u4
+card p1 battlefield "Red Ridge" as @r1
+card p1 battlefield "Red Ridge" as @r2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+# Rogue deals combat damage to p3, then dies to Spark ({1}{R} with Tax Stone).
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @rogue p3
+p1 pass-to p1 main2
+p1 activate @r1
+p1 activate @r2
+p1 cast @spark target @rogue
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 39
+zone @rogue graveyard
+# Prowl {1}{B} + Tax {1} - Black Gem {1} = {1}{B}; only 1 Swamp so {2}{B}{B} is unpayable, only Prowl works!
+castable @p2
+
+[actions]
+# Cast @p2 for Prowl targeting p2 (only {1}{B} paid), copy with Spell Copy ({U}{U} + Tax {1} = {1}{U}{U}) -> p4.
+p1 cast @p2 target p2
+p1 cast @copy target @p2
+# Resolve Spell Copy -> choose new target p4 for the copy.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p4
+# Resolve the copy (CR 707.10: copy copies the decision to pay the alternative prowl cost -> p4 loses 3, p1 gains 3, draws 1!).
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p4 37
+life p1 43
+count p1 hand 1
+
+[actions]
+# Resolve the original @p2 (prowled -> p2 loses 3, p1 gains 3, draws 1 more).
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+life p1 46
+count p1 hand 2

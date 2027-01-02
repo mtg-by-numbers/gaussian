@@ -1,0 +1,99 @@
+# Four seats. CR 605.3b, 117.1d: a real {2}{G} 2/3 green druid creature
+# (Oracle id b6b77cb9-49a5-4d1a-ae2d-02ae176dc1fa) has a tap mana ability that
+# adds {G} without using the stack. On p2's turn while a spell is on the stack
+# it activates immediately (stack stays 1), on p1's main phase it adds {G} to
+# cast a green creature (triggering its own lifegain), while a newly cast copy
+# with summoning sickness cannot activate its tap ability.
+scenario real-std-druid-tap-green-mana-mid-stack-b6b77cb9-a1
+cites 605.3b 117.1d
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle standard multiplayer mana-ability green-mana mid-stack summoning-sickness
+def "Stand-in Druid" oracle b6b77cb9-49a5-4d1a-ae2d-02ae176dc1fa
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Druid" as @d1
+card p1 battlefield "Stand-in Grove" as @g1
+card p1 battlefield "Stand-in Grove" as @g2
+card p1 battlefield "Stand-in Grove" as @g3
+card p1 hand "Stand-in Druid" as @d2
+card p1 hand "Stand-in Elf" as @elf
+card p1 hand "Stand-in Bolt" as @p1_bolt
+card p2 battlefield "Stand-in Peak" as @p2_r
+card p2 hand "Stand-in Bolt" as @p2_bolt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 activate @p2_r
+p2 cast @p2_bolt target p3
+p2 pass
+p3 pass
+p4 pass
+p1 activate @d1
+
+[expect]
+tapped @d1
+stack 1
+pool p1 1
+not-castable @p1_bolt
+
+[actions]
+p1 pass-to p1 main1
+p1 activate @d1
+
+[expect]
+tapped @d1
+stack 0
+pool p1 1
+castable @elf
+not-castable @p1_bolt
+
+[actions]
+p1 cast @elf
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @elf battlefield
+life p1 41
+
+[actions]
+p1 activate @g1
+p1 activate @g2
+p1 activate @g3
+p1 cast @d2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @d2 battlefield
+not-offered activate @d2 0

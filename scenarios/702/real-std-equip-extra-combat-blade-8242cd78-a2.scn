@@ -1,0 +1,66 @@
+# Four seats. CR 702.6a, 602.2b: a real {5} Equipment (Oracle id
+# 8242cd78-6675-43b5-8924-0a88c3aa6f76) has equip {3} and grants double strike.
+# Equip is not offered during an opponent's main phase or while a spell is on
+# the stack; on p1's main phase with {3} available it targets only p1's
+# creature (not p2's), pays {3}, attaches to grant double strike, and is no
+# longer offered with {0} remaining.
+scenario real-std-equip-extra-combat-blade-8242cd78-a2
+cites 702.6a
+source cr-rule 702.6a
+seats 4
+format commander
+tag oracle standard multiplayer equip activated
+def "Stand-in Blade" oracle 8242cd78-6675-43b5-8924-0a88c3aa6f76
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Cantrip" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Stand-in Bell" oracle 236f318e-9bd1-4eb0-8b19-af015b3a74ea
+
+[setup]
+card p1 battlefield "Stand-in Blade" as @eq
+card p1 battlefield "Stand-in Bear" as @ally
+card p1 battlefield "Stand-in Bell" as @bell
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 hand "Stand-in Cantrip" as @cantrip
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cantrip
+
+[expect]
+not-offered activate @eq 0
+offered activate @bell 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @eq 0
+
+[actions]
+p1 activate @eq ability 0
+
+[expect]
+offered target @ally
+not-offered target @foe
+
+[actions]
+p1 choose target @ally
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @eq @ally
+has-keyword @ally double-strike
+pool p1 0
+not-offered activate @eq 0

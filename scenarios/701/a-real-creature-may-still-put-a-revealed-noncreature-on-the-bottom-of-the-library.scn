@@ -1,0 +1,39 @@
+# A real creature (18c58328) reveals a noncreature card at the beginning of
+# combat: other creatures stay unchanged, and its controller may still put the
+# revealed card on the bottom of the library (CR 707.2, 701.20a).
+scenario a-real-creature-may-still-put-a-revealed-noncreature-on-the-bottom-of-the-library
+cites 701.20b
+source cr-rule 701.20b
+seats 4
+format commander
+tag oracle copy reveal multiplayer
+def "Stand-in Form" oracle 18c58328-518f-4228-bb1b-2433f3fb21f2
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Elf" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p1 battlefield "Stand-in Form" as @form
+card p1 battlefield "Stand-in Elf" as @elf
+card p1 library "Stand-in Forest" as @top
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+power @elf 2
+toughness @elf 1
+zone @top library

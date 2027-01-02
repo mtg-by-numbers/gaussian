@@ -1,0 +1,105 @@
+# An enchantment (9aaf1149) that is destroyed takes the tokens created with it along (CR 607.2c). Destroyed with its ability of the
+# upkeep on the stack it makes no token (CR 603.4).
+scenario a-real-enchantment-that-leaves-destroys-its-tokens-and-its-waiting-ability-makes-none
+cites 607.2c
+source cr-rule 607.2c
+seats 4
+format commander
+tag oracle multiplayer
+engine-only "the enchantment leaves and enters by an op: a cast would add nothing to what its leaving does"
+def "Grave Steps" oracle 9aaf1149-eccb-434a-a1a7-14b93fa50141
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+card p4 battlefield "Grave Steps" as @s
+card p1 graveyard "Moss Bear"
+card p3 graveyard "Moss Bear" x 2
+card p4 hand "Grave Steps" as @n
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 untap
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+tokens p3 2 creature
+tokens p2 0
+
+[actions]
+p1 op DESTROY @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0
+tokens p3 0
+
+[actions]
+p4 op MOVE @n battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 priority upkeep
+stack 1
+
+[actions]
+p2 op DESTROY @n
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+tokens p1 0
+tokens p3 0

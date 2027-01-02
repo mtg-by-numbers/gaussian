@@ -1,0 +1,28 @@
+# The spell costs {6}{B}. Four cards in the graveyard, the land discarded for retrace and {B} leave one generic
+# mana unpaid (CR 601.2h).
+scenario a-real-land-discarded-for-retrace-is-one-card-too-few-for-delve
+cites 702.66a
+source cr-rule 702.66a
+seats 2
+format duel
+tag cast cost mana oracle
+def "Retracer" oracle dbcbdf37-c40f-4068-b4a7-a849cab1056c
+def "Delver" oracle 315772f2-abd2-4681-b8c8-1db4b0ccbbcd
+def "Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Retracer"
+card p1 graveyard "Delver" as @delver
+card p1 graveyard "Filler Card" as @g1
+card p1 graveyard "Filler Card" as @g2
+card p1 graveyard "Filler Card" as @g3
+card p1 graveyard "Filler Card" as @g4
+card p1 hand "Land" as @land
+mana p1 {B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @delver retrace

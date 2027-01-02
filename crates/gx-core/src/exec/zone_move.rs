@@ -5,7 +5,8 @@
 //! returns the object for the caller's follow-up (`moved`). Cost: one slot
 //! read and one event.
 
-use gx_prog::op::{Instr, Opcode};
+use gx_prog::op::{Arg, Instr, Opcode, SHOWN_MOVE};
+use gx_state::event::emit::seen;
 use gx_state::event::{EmitStore, Event};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
@@ -25,6 +26,17 @@ pub(super) fn stack_exit(s: &Slot, n: usize) -> Option<u8> {
     } else {
         None
     }
+}
+
+/// The `b` of a move to zone `to` with the cause operand `cause`: whether every player sees which card it is
+/// (`SHOWN_MOVE`), which only a library and a hand ask.
+pub(super) fn shown(cause: u16, to: u8, n: usize) -> u32 {
+    let hidden = matches!(
+        zone::kind(to, n),
+        zone::ZoneKind::Library | zone::ZoneKind::Hand
+    );
+    let asks = cause & SHOWN_MOVE != 0 && hidden;
+    u32::from(asks) * seen::SHOWN
 }
 
 /// Whether `EXILE` moves an object from zone `zn`: from any zone (CR 406.7,
@@ -102,7 +114,9 @@ impl Exec<'_> {
         };
         let zop = Self::imm(b);
         let cause = Cause::from_u8(Self::imm(c) as u8).ok_or(bad)?;
-        if matches!(cause, Cause::Create | Cause::Cease | Cause::Meld) || Self::imm(c) > 0xff {
+        if matches!(cause, Cause::Create | Cause::Cease | Cause::Meld)
+            || Self::imm(c) & !SHOWN_MOVE > 0xff
+        {
             return Err(bad);
         }
         let n = g.regions().n;
@@ -141,6 +155,14 @@ impl Exec<'_> {
             k if k > position::FROM_TOP && zop as u8 == zone_code::LIBRARY => {
                 Pos::FromTop(u16::from(k & !position::FROM_TOP))
             }
+            // CR 401.7, 608.2h: the same, with a number that was counted before.
+            k if k & !position::REGISTER == position::BENEATH
+                && zop as u8 == zone_code::LIBRARY =>
+            {
+                let r = Arg::Reg(k & position::REGISTER);
+                let above = self.val(routine, r, pc, op)?.unwrap_or(0);
+                Pos::FromTop(above.min(0xFFFE) as u16)
+            }
             _ => return Err(bad),
         };
         let (to, pos) = exit.map_or((to, pos), |z| (z, Pos::Top));
@@ -156,7 +178,11 @@ impl Exec<'_> {
             if drawn {
                 Event::draw(0, owner as u8, obj.to_u32())
             } else {
-                Event::zone_move(0, obj.to_u32(), pack_dest(to, pos), cause)
+                Event::zone_move(0, obj.to_u32(), pack_dest(to, pos), cause).with_b(shown(
+                    Self::imm(c),
+                    to,
+                    n,
+                ))
             },
             pc,
         )?;

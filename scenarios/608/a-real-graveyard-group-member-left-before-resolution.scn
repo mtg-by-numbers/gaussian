@@ -1,0 +1,61 @@
+# The Seer's trigger copies one of the creatures that entered together from a
+# graveyard. One of them is moved to the graveyard in response; the trigger
+# still offers it and the token is a copy from its last known information
+# (CR 608.2h, 707.2).
+scenario a-real-graveyard-group-member-left-before-resolution
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle trigger copy graveyard
+def "Stand-in Seer" oracle 05d7222b-cc08-4f1f-8e35-6058599572ba
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Ox" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Rise" oracle e5223a09-f732-4747-8914-e6546ab0ef4c
+
+[setup]
+card p1 battlefield "Stand-in Seer" as @seer
+card p1 graveyard "Stand-in Bear" as @bear
+card p1 graveyard "Stand-in Ox" as @ox
+card p1 hand "Stand-in Rise" as @rise
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {7}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rise
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+zone @ox battlefield
+stack 1
+
+[actions]
+p1 op MOVE @ox graveyard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ox graveyard
+decision p1 choose
+offered choose @bear
+offered choose @ox
+
+[actions]
+p1 choose @ox
+
+[expect]
+tokens p1 1 creature
+token @copy "3/3"
+power @copy 3
+toughness @copy 3

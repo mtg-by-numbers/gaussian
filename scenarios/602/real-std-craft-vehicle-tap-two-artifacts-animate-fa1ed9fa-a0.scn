@@ -1,0 +1,77 @@
+# Four seats. CR 602.1c, 602.2b, 702.167a (rulings 2023-11-10): a real white
+# transform artifact (Oracle id fa1ed9fa-5f77-4f7d-bab0-47c719cdc5bc) crafts
+# with an artifact card in p1's graveyard into a 5/5 back-face Vehicle whose
+# first ability taps two other untapped controlled artifacts to animate it
+# until end of turn. After untapping on p1's next turn, tapping two non-creature
+# Food artifacts animates it into a 5/5 creature that deals 5 combat damage to
+# p2, and with no other untapped artifacts left the ability is not offered.
+scenario real-std-craft-vehicle-tap-two-artifacts-animate-fa1ed9fa-a0
+cites 602.1c 602.2b
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle activated transform craft vehicle animate multiplayer
+def "Stand-in Artifact" oracle fa1ed9fa-5f77-4f7d-bab0-47c719cdc5bc
+def "Stand-in Food" oracle 1389c9fa-fec2-4212-a7aa-6dfb318dc202
+
+[setup]
+card p1 battlefield "Stand-in Artifact" as @art
+card p1 battlefield "Stand-in Food" as @f1
+card p1 battlefield "Stand-in Food" as @f2
+card p1 graveyard "Stand-in Food" as @mat
+mana p1 {3}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @art ability 0
+p1 choose @mat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mat exile
+zone @art battlefield
+not-type @art creature
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+offered activate @art 0
+
+[actions]
+p1 activate @art ability 0
+p1 choose @f1
+p1 choose @f2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @f1
+tapped @f2
+has-type @art creature
+power @art 5
+toughness @art 5
+not-offered activate @art 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @art p2
+p1 pass-to p1 main2
+
+[expect]
+life p2 35

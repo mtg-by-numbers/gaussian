@@ -1,4 +1,4 @@
-//! End-to-end execution of `Dest::BattlefieldTransformed` (CR 712.11a, 714.4,
+//! End-to-end execution of `Dest::BattlefieldTurned` (CR 712.11a, 714.4,
 //! 400.7, 110.2a): invented transforming Sagas returning under ability
 //! controller or card owner, and a non-DFC staying in exile under CR 712.11a.
 
@@ -59,14 +59,14 @@ fn compile_ch3(controller: PlayerRef) -> Compiled {
             Effect::Move(ObjSet::One(IrObjRef::Source), Destination::Exile),
             Effect::Library(Box::new(Library::Put {
                 from: Chosen::Set(in_exile),
-                to: Dest::BattlefieldTransformed,
+                to: Dest::BattlefieldTurned(gx_ir::library::Turned::Transformed),
                 tapped: false,
                 controller,
             })),
         ],
         ..Default::default()
     };
-    compile(&body, &Subtypes::default()).expect("exile + BattlefieldTransformed compiles")
+    compile(&body, &Subtypes::default()).expect("exile + BattlefieldTurned(Transformed) compiles")
 }
 
 struct Book {
@@ -144,9 +144,9 @@ impl Program for Book {
 
     fn subtypes(&self, card: u16, face: u8) -> gx_prog::filter::Subtypes {
         match (card, face) {
-            (c, 0) if is_saga(c) => [SAGA_SUBTYPE, 0, 0, 0],
-            (SAGA_YOU | SAGA_OWNER, 1) => [SPIRIT_SUBTYPE, 0, 0, 0],
-            _ => [0; 4],
+            (c, 0) if is_saga(c) => [SAGA_SUBTYPE, 0, 0, 0, 0, 0],
+            (SAGA_YOU | SAGA_OWNER, 1) => [SPIRIT_SUBTYPE, 0, 0, 0, 0, 0],
+            _ => [0; gx_prog::filter::SUBTYPE_CELLS],
         }
     }
 
@@ -399,7 +399,7 @@ fn transforming_saga_final_chapter_exiles_and_returns_transformed() {
 }
 
 /// CR 110.2a, 712.11a: when another player controls a transforming Saga,
-/// `Dest::BattlefieldTransformed` returns it under ability controller or owner.
+/// `Dest::BattlefieldTurned` returns it under ability controller or owner.
 #[test]
 fn transforming_return_respects_owner_vs_controller() {
     for (card, expect_owner) in [(SAGA_YOU, false), (SAGA_OWNER, true)] {

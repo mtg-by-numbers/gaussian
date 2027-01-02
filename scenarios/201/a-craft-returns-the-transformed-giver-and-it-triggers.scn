@@ -1,0 +1,102 @@
+# Four seats. The front face of oracle id 5a043512-fa56-4361-bb92-0a0f229f34d3
+# crafts with an artifact you control at sorcery speed, is exiled and returns
+# transformed (CR 702.167a, 702.167b, 712.11a). The back face equips a Bear and
+# gives it the attack trigger; the trigger names its giver (CR 201.5a) and its
+# reflexive trigger deals damage equal to the holder's power (CR 603.12).
+scenario a-craft-returns-the-transformed-giver-and-it-triggers
+cites 201.5a
+source cr-rule 702.167a
+seats 4
+format commander
+tag oracle equipment trigger reflexive sacrifice damage craft
+def "Stand-in 5a043512" oracle 5a043512-fa56-4361-bb92-0a0f229f34d3
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bauble" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+
+[setup]
+card p1 battlefield "Stand-in 5a043512" as @giver
+card p1 battlefield "Stand-in Bauble" as @mat
+card p1 battlefield "Stand-in Bauble" as @art
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{R}{R}
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @giver 1
+
+[actions]
+p1 activate @giver ability 1
+
+[expect]
+decision p1 choose
+offered choose @mat
+not-offered choose @bear
+not-offered choose @giver
+
+[actions]
+p1 choose @mat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mat exile
+back-face-up @giver
+
+[actions]
+p1 activate @giver target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @giver @bear
+power @bear 5
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @art
+not-offered choose @giver
+
+[actions]
+p1 choose @art
+
+[expect]
+zone @art graveyard
+count p1 stack 1
+
+[actions]
+p1 choose target @foe
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @foe graveyard
+count p1 stack 0

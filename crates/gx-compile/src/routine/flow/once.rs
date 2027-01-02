@@ -1,5 +1,5 @@
 //! `gx-compile::routine::flow::once`: `Effect::MayOnceEachTurn` (CR 603.2h,
-//! 608.2d, 400.7): "you may do it, but only once each turn" as the body of a
+//! 608.2d, 400.7): "you may do it, but only once each turn" as the end of the body of a
 //! triggered ability. The limit is on the action, not on the trigger.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md) "Routine compile".
@@ -26,6 +26,7 @@ use super::{fill, hole, may};
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text};
 use gx_ir::effect::Effect;
+use gx_ir::filter::PlayerRef;
 
 /// Compiles `MayOnceEachTurn(steps)` for the ability index the routine was
 /// compiled for (`Text::once`).
@@ -39,10 +40,17 @@ pub(super) fn line(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Resu
     let taken = hole(t);
     t.release(mark, c);
     match steps {
-        [looks @ .., Effect::May(cast)]
-            if matches!(&**cast, [Effect::PlayCards(_)]) && !looks.iter().any(casts) =>
-        {
-            self::cast(looks, cast, idx, c, t)?;
+        [Effect::May(cast)] if matches!(&**cast, [Effect::PlayCards(_)]) => {
+            self::cast(cast, idx, c, t)?;
+        }
+        // CR 608.2d: the pick list is the question, and one picked is the yes.
+        [Effect::ChoosePermanent(PlayerRef::You, set), rest @ ..] if !rest.is_empty() => {
+            // Two wrong compiles (scenario mutants, CR 603.2h): the mark is never written, or the offer writes it.
+            let mark = (!crate::toggle::on("chosen-copy-never-spends-the-turn")).then_some(idx);
+            if crate::toggle::on("chosen-copy-refused-spends-the-turn") {
+                t.lines.push(format!("ONCE_MARK #{idx}"));
+            }
+            super::may_choose_permanent(set, rest, mark, c, t)?;
         }
         _ if steps.iter().any(casts) => return Err("engine:once each turn of a cast".into()),
         _ => may::line_once(steps, Some(idx), None, c, t)?,
@@ -54,14 +62,7 @@ pub(super) fn line(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Resu
 
 /// "You may cast it", once each turn: the pick list of the cast is the question, and the mark is
 /// written only when something was cast, for only that is the action (CR 603.2h, 601.2i, 608.2d).
-fn cast(
-    looks: &[Effect],
-    cast: &[Effect],
-    idx: u8,
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
-    crate::routine::created::lines(looks, c, t)?;
+fn cast(cast: &[Effect], idx: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let mark = t.next;
     let done = may::signal::counted(c, t, |c, t| may::line(cast, c, t))?;
     let skip = hole(t);

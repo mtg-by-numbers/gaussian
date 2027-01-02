@@ -15,7 +15,8 @@
 //! with several changes (`shape:cost changes`). A single reduction counted by
 //! a battlefield set (`CountObjects`) of "your" spells scales by it
 //! ([`Scale::PerCounted`], CR 601.2f, 118.7a). Any other static, and any
-//! other player rule, returns `None`: today's path and today's refusal.
+//! other player rule, returns `None`: today's path and today's refusal. A change of what activated abilities cost
+//! is [`abilities`]'.
 //!
 //! Spells that target objects (CR 115.1, 601.2c, 601.2f): the spell filter the
 //! release spells `TargetsAny(Objects(set))` lowers to [`Filter::HasTargetMatching`]
@@ -27,47 +28,27 @@
 //! the spell (CR 601.2f). Spells that target this object are one effect of its own ability. Any
 //! other set (a player, a spell) keeps its refusal.
 //!
+//! "The next [spell] you cast this turn costs {N} less" ([`next_spell`], [`next_spell_x`]) is such a
+//! change given to a player until that spell is cast, its number found as the effect is made (CR 608.2h).
+//!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+mod abilities;
 
 use super::casting::amount::{less, mana_of};
 use super::filter::{colour, filter, player_set, set};
-use super::{Refusal, args, kind, shape};
+use super::{Refusal, args, kind, only, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::casting::Pips;
 use gx_ir::change::Change;
-use gx_ir::costred::{CostMod, Scale, Who};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::continuous::Duration;
+use gx_ir::costred::{CostMod, Priced, Scale, Who};
+use gx_ir::effect::{Effect, SeatAbility};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::statics::{Scope, StaticAbility};
 use gx_ir::value::Value as Num;
-
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "Change::PlayerRule",
-    "EffectSubjects::Players",
-    "PlayerRule::SpellCost",
-    "SpellCostModifier::Reduce",
-    "SpellCostModifier::Increase",
-    "CostPart::Mana",
-    "ManaSymbol::Generic",
-    "ManaSymbol::Color",
-    "Expr::CountCounters",
-    "Mechanic::Affinity",
-    "Mechanic::Convoke",
-    "Mechanic::Improvise",
-];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "costred/12";
-
-/// The key of a one-entry object, and its value.
-fn only(v: &Value) -> Option<(&str, &Value)> {
-    match v.obj()? {
-        [(k, x)] => Some((k.as_str(), x)),
-        _ => None,
-    }
-}
 
 /// The `SpellCost` rule of a change, when it has a modifier this family takes.
 fn spell_cost(c: &Value) -> Option<&Value> {
@@ -82,7 +63,10 @@ fn spell_cost(c: &Value) -> Option<&Value> {
 
 /// The reductions of a `Reduce`, each entry read by `casting::amount::less`:
 /// constants (generic or one colour), or a single entry a count scales.
-fn reductions(m: &Value) -> Result<(Pips, Scale, bool), Refusal> {
+fn reductions(
+    m: &Value,
+    scale: fn(Num) -> Result<Scale, Refusal>,
+) -> Result<(Pips, Scale, bool), Refusal> {
     let spill = m.get("spill_into_generic") == Some(&Value::Bool(true));
     let reds = m.get("reductions").and_then(Value::arr).unwrap_or(&[]);
     let reds = reds
@@ -108,7 +92,7 @@ fn reductions(m: &Value) -> Result<(Pips, Scale, bool), Refusal> {
 
 /// What scales a reduction counted by `n` (CR 601.2f, 118.7a): the counters of
 /// one kind on the source (CR 122.1), the controller's commander casts (CR
-/// 903.8) or the objects of a set.
+/// 903.8), the objects of a set, the power of the source, or a count of this turn.
 fn scale(n: Num) -> Result<Scale, Refusal> {
     match n {
         Num::Count(set) if matches!(*set, ObjSet::Zone { .. }) => Ok(Scale::PerCounted(set)),
@@ -118,6 +102,14 @@ fn scale(n: Num) -> Result<Scale, Refusal> {
                 Ok(Scale::PerPlayerCounter(k))
             }
             Expr::CommanderCasts(PlayerRef::You) => Ok(Scale::PerCommanderCast),
+            // CR 208.1, 500.4, 702.179f: the power of the source or its host, the seat's
+            // speed, or a count of this turn.
+            e @ (Expr::Of(Prop::Power, ObjRef::Source | ObjRef::AttachedToSource)
+            | Expr::Speed(PlayerRef::You)
+            | Expr::TurnHistory(..)
+            | Expr::Sub(..)) => Ok(Scale::Number(super::enter::sums::opponents(Num::Expr(
+                Box::new(e),
+            )))),
             _ => Err(shape("cost amount")),
         },
         _ => Err(shape("cost amount")),
@@ -181,6 +173,12 @@ fn lower(rule: &Value, affected: &Value) -> Result<Ability, Refusal> {
 }
 
 fn lower_with(rule: &Value, affected: &Value, granted: bool) -> Result<Ability, Refusal> {
+    if rule
+        .get("floor")
+        .is_some_and(|v| !super::statics::is_inert(v))
+    {
+        return Err(shape("cost floor"));
+    }
     let m = rule.get("modifier").unwrap_or(&Value::Null);
     let (mk, body) = only(m).ok_or_else(|| shape("cost modifier"))?;
     let increase = mk == "Increase";
@@ -188,12 +186,15 @@ fn lower_with(rule: &Value, affected: &Value, granted: bool) -> Result<Ability, 
     let (pips, scale, coloured_only) = if increase {
         (increases(body)?, Scale::Fixed, false)
     } else {
-        reductions(body)?
+        reductions(body, scale)?
     };
     // The count is the controller's: "you" is the one caster it reads.
     let yours = matches!(
         scale,
-        Scale::PerCommanderCast | Scale::PerCounted(_) | Scale::PerPlayerCounter(_)
+        Scale::PerCommanderCast
+            | Scale::PerCounted(_)
+            | Scale::PerPlayerCounter(_)
+            | Scale::Number(_)
     );
     if yours && who != Who::You {
         return Err(shape("cost players"));
@@ -202,13 +203,203 @@ fn lower_with(rule: &Value, affected: &Value, granted: bool) -> Result<Ability, 
         spells_of(rule.get("spells").unwrap_or(&Value::Null), granted)
     })?;
     Ok(Ability::CostMod(Box::new(CostMod {
+        of: Priced::Spells,
         who,
         spells,
         pips,
         increase,
         scale,
         coloured_only,
+        cond: None,
     })))
+}
+
+/// A change of the cost of the controller's next spell of a kind (CR 601.2f, 611.2a): `n` says whose, which
+/// and whether this turn, `less` what it takes off, a number that is found as the effect is made (CR 608.2h).
+fn next_less(
+    (player, spells, turn): (Option<&Value>, &Value, Option<&Value>),
+    (pips, scale, coloured_only): (Pips, Scale, bool),
+) -> Result<Effect, Refusal> {
+    if player.and_then(kind) != Some("AbilityController") {
+        return Err(shape("next spell of another player"));
+    }
+    // No card of the pool says it with no end to it.
+    if turn != Some(&Value::Bool(true)) {
+        return Err(shape("next spell of any turn"));
+    }
+    let spells = super::cast_filter::with_caster_is_you(true, || filter(spells))?;
+    let ability = Ability::CostMod(Box::new(CostMod {
+        of: Priced::Spells,
+        who: Who::You,
+        spells,
+        pips,
+        increase: false,
+        scale,
+        coloured_only,
+        cond: None,
+    }));
+    Ok(Effect::SeatAbility(Box::new(SeatAbility {
+        seat: PlayerRef::You,
+        ability,
+        until: Duration::EndOfTurn,
+        next_spell: true,
+    })))
+}
+
+/// The card type of a `GrantAbility(Mechanic(Affinity, CardType(t)))` change, or `None`.
+fn next_affinity(c: &Value) -> Option<Result<gx_ir::filter::CardType, Refusal>> {
+    if kind(c) != Some("GrantAbility") || kind(args(c)) != Some("Mechanic") {
+        return None;
+    }
+    let m = args(args(c));
+    if m.get("mechanic").and_then(Value::str) != Some("Affinity") {
+        return None;
+    }
+    if ["amount", "cost"]
+        .iter()
+        .any(|k| !matches!(m.get(k), None | Some(Value::Null)))
+    {
+        return Some(Err(shape("granted affinity args")));
+    }
+    let of = m.get("filter").unwrap_or(&Value::Null);
+    Some(match kind(of) {
+        Some("CardType") => match filter(of) {
+            Ok(Filter::Type(t)) => Ok(t),
+            Ok(_) => Err(shape("granted affinity for")),
+            Err(e) => Err(e),
+        },
+        _ => Err(shape("granted affinity for")),
+    })
+}
+
+/// `ChangeSpell` of the next spell a player casts, whose one change is a reduction of its cost
+/// or affinity for a card type ([`next_less`], CR 601.2f, 611.2a, 702.41a), or `None`.
+pub(super) fn next_spell(a: &Value) -> Option<Result<Effect, Refusal>> {
+    let n = a.get("subject")?.get("Next")?;
+    let [c] = a.get("changes")?.arr()? else {
+        return None;
+    };
+    let less = if let Some(m) = args(c)
+        .get("Reduce")
+        .filter(|_| kind(c) == Some("SpellCost"))
+    {
+        reductions(m, |n| Ok(Scale::Number(n)))
+    } else {
+        let t = next_affinity(c)?;
+        t.map(|t| (vec![(None, 1)], Scale::PerControlled(t), false))
+    };
+    if n.get("from_hand") != Some(&Value::Bool(false)) {
+        return Some(Err(shape("next spell from hand")));
+    }
+    let spells = n.get("spells").unwrap_or(&Value::Null);
+    let of = (n.get("player"), spells, n.get("this_turn"));
+    Some(less.and_then(|less| next_less(of, less)))
+}
+
+/// `EffectOn` of each spell the controller casts this turn, whose one effect takes `{N}` off its
+/// cost (CR 601.2f, 611.2a), or `None`.
+pub(super) fn each_spell_less(a: &Value) -> Option<Result<Effect, Refusal>> {
+    let each = a.get("subject")?.get("EachSpell")?;
+    let [term] = a.get("effects")?.arr()? else {
+        return None;
+    };
+    let t = args(term);
+    let said = |k: &str| t.get(k).and_then(Value::str);
+    if (said("family"), said("form")) != (Some("SpellEffect"), Some("DecreaseManaCost")) {
+        return None;
+    }
+    if a.get("until").and_then(Value::str) != Some("EndOfTurn") {
+        return Some(Err(shape("effect on an object duration")));
+    }
+    let [sym] = t.get("operands")?.arr()? else {
+        return Some(Err(shape("each spell cost")));
+    };
+    let s = args(sym);
+    let generic = kind(sym) == Some("Term")
+        && s.get("family").and_then(Value::str) == Some("CostReductionSymbol")
+        && s.get("form").and_then(Value::str) == Some("CostReduceGeneric");
+    let n = generic
+        .then(|| s.get("operands")?.arr())
+        .flatten()
+        .and_then(|xs| match xs {
+            [v] if kind(v) == Some("Integer") => args(v).int().and_then(|i| u8::try_from(i).ok()),
+            _ => None,
+        });
+    let Some(n) = n.filter(|&n| n > 0) else {
+        return Some(Err(shape("each spell cost")));
+    };
+    let spells = if is_cast_by_you(each) {
+        Ok(Filter::Any)
+    } else if kind(each) == Some("AllOf") {
+        let parts = args(each).arr().unwrap_or(&[]);
+        if parts.iter().filter(|p| is_cast_by_you(p)).count() != 1 {
+            return Some(Err(shape("each spell cost")));
+        }
+        parts
+            .iter()
+            .filter(|p| !is_cast_by_you(p))
+            .map(filter)
+            .collect::<Result<Vec<_>, _>>()
+            .map(|mut v| match v.len() {
+                1 => v.pop().unwrap_or(Filter::Any),
+                _ => Filter::AllOf(v),
+            })
+    } else {
+        return Some(Err(shape("each spell cost")));
+    };
+    Some(spells.map(|spells| {
+        Effect::SeatAbility(Box::new(SeatAbility {
+            seat: PlayerRef::You,
+            ability: Ability::CostMod(Box::new(CostMod {
+                of: Priced::Spells,
+                who: Who::You,
+                spells,
+                pips: vec![(None, n)],
+                increase: false,
+                scale: Scale::Fixed,
+                coloured_only: false,
+                cond: None,
+            })),
+            until: Duration::EndOfTurn,
+            next_spell: false,
+        }))
+    }))
+}
+
+/// `EffectOn` of the next spell a player casts, whose one effect takes {X} off its cost
+/// ([`next_less`]), or `None`.
+pub(super) fn next_spell_x(a: &Value) -> Option<Result<Effect, Refusal>> {
+    let n = a.get("subject")?.get("NextSpell")?;
+    let [term] = a.get("effects")?.arr()? else {
+        return None;
+    };
+    let t = args(term);
+    let said = |k: &str| t.get(k).and_then(Value::str);
+    if kind(term) != Some("Term")
+        || (said("family"), said("form")) != (Some("SpellEffect"), Some("DecreaseManaCostX"))
+    {
+        return None;
+    }
+    let [list, x] = t.get("operands")?.arr()? else {
+        return None;
+    };
+    let symbol = |s: &Value| {
+        let v = args(s);
+        kind(s) == Some("Vocabulary")
+            && v.get("family").and_then(Value::str) == Some("CostReductionSymbolX")
+            && v.get("form").and_then(Value::str) == Some("CostReduceX")
+    };
+    let one = kind(list) == Some("List") && matches!(args(list).arr(), Some([s]) if symbol(s));
+    let null = |k: &str, v: &Value| matches!(v.get(k), None | Some(Value::Null));
+    if !one || kind(x) != Some("Number") || !null("from", n) || !null("until", a) {
+        return Some(Err(shape("next spell cost")));
+    }
+    let spells = n.get("spells").unwrap_or(&Value::Null);
+    let of = (n.get("caster"), spells, n.get("this_turn"));
+    Some(
+        super::filter::number(args(x))
+            .and_then(|x| next_less(of, (vec![(None, 1)], Scale::Number(x), false))),
+    )
 }
 
 /// Whether `f` is the test "you cast it" with no zone (`Cast { by: you, from: null }`).
@@ -232,6 +423,9 @@ fn granted_affinity(x: &Value) -> Option<Result<Ability, Refusal>> {
     let m = args(c)
         .get("args")
         .filter(|_| kind(c) == Some("GrantAbility"))?;
+    if kind(args(c)) != Some("Mechanic") {
+        return None;
+    }
     match m.get("mechanic").and_then(Value::str)? {
         "Affinity" => Some(granted_affinity_of(x, objs, m)),
         "Convoke" => granted_tap_pay(x, objs, m, Scale::GrantConvoke),
@@ -283,12 +477,73 @@ fn granted_tap_pay(
             )
         };
         Ok(Ability::CostMod(Box::new(CostMod {
+            of: Priced::Spells,
             who: Who::You,
             spells,
             pips: Vec::new(),
             increase: false,
             scale,
             coloured_only: false,
+            cond: None,
+        })))
+    })())
+}
+
+/// `PlayerRule::SpellsHaveAbilities` granting convoke, improvise, or delve to
+/// matching spells (CR 702.51a, 702.66a, 702.126a): lowers to the same
+/// `CostMod` grant representation as `granted_tap_pay`.
+fn granted_spell_abilities(x: &Value) -> Option<Result<Ability, Refusal>> {
+    let affected = x.get("affected")?.get("Players")?;
+    let [c] = x.get("changes")?.arr()? else {
+        return None;
+    };
+    if kind(c) != Some("PlayerRule") {
+        return None;
+    }
+    let ("SpellsHaveAbilities", body) = only(args(c))? else {
+        return None;
+    };
+    let list = body.get("abilities")?;
+    let [term] = args(list).arr().filter(|_| kind(list) == Some("List"))? else {
+        return None;
+    };
+    let t = args(term);
+    if kind(term) != Some("Term")
+        || t.get("family").and_then(Value::str) != Some("SpellEffect")
+        || !t
+            .get("operands")
+            .and_then(Value::arr)
+            .is_some_and(|a| a.is_empty())
+    {
+        return None;
+    }
+    let scale = match t.get("form").and_then(Value::str)? {
+        "Convoke" => Scale::GrantConvoke,
+        "Improvise" => Scale::GrantImprovise,
+        "Delve" => Scale::GrantDelve,
+        _ => return None,
+    };
+    Some((|| {
+        super::statics::check_keys(x, &["kind", "affected", "changes"])?;
+        super::statics::check_keys(body, &["abilities", "from", "nth_each_turn", "spells"])?;
+        if !matches!(body.get("from"), None | Some(Value::Null))
+            || !matches!(body.get("nth_each_turn"), None | Some(Value::Null))
+        {
+            return Err(shape("granted spell abilities"));
+        }
+        let who = who(affected)?;
+        let spells = super::cast_filter::with_caster_is_you(who == Who::You, || {
+            filter(body.get("spells").unwrap_or(&Value::Null))
+        })?;
+        Ok(Ability::CostMod(Box::new(CostMod {
+            of: Priced::Spells,
+            who,
+            spells,
+            pips: Vec::new(),
+            increase: false,
+            scale,
+            coloured_only: false,
+            cond: None,
         })))
     })())
 }
@@ -332,12 +587,14 @@ fn granted_affinity_of(x: &Value, objs: &Value, m: &Value) -> Result<Ability, Re
         return Err(shape("granted affinity cast"));
     };
     Ok(Ability::CostMod(Box::new(CostMod {
+        of: Priced::Spells,
         who: Who::You,
         spells,
         pips: vec![(None, 1)],
         increase: false,
         scale: Scale::PerControlled(t),
         coloured_only: false,
+        cond: None,
     })))
 }
 
@@ -394,11 +651,16 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     if kind(x) != Some("Ordinary") {
         return None;
     }
-    if let Some(r) = granted_affinity(x).or_else(|| granted_targeting(x)) {
+    if let Some(r) = granted_affinity(x)
+        .or_else(|| granted_spell_abilities(x))
+        .or_else(|| granted_targeting(x))
+    {
         return Some(r);
     }
     let changes = x.get("changes").and_then(Value::arr)?;
-    let rules = changes.iter().map(spell_cost).collect::<Option<Vec<_>>>()?;
+    if !changes.iter().all(changes_a_cost) {
+        return None;
+    }
     let affected = x.get("affected").and_then(|a| a.get("Players"))?;
     // The static is this family's: a key it does not read refuses, never
     // drops (TC1-I363). Its own list, so a key `statics` learns to read
@@ -406,8 +668,17 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     if let Err(e) = super::statics::check_keys(x, &["kind", "affected", "changes"]) {
         return Some(Err(e));
     }
-    Some(match rules.as_slice() {
-        [rule] => lower(rule, affected),
+    Some(match changes {
+        [one] => match (spell_cost(one), abilities::rule(one)) {
+            (Some(rule), _) => lower(rule, affected),
+            (_, Some(rule)) => abilities::lower(rule, affected),
+            _ => Err(shape("cost changes")),
+        },
         _ => Err(shape("cost changes")),
     })
+}
+
+/// Whether the change `c` is one of what spells or abilities cost.
+pub(super) fn changes_a_cost(c: &Value) -> bool {
+    spell_cost(c).is_some() || abilities::rule(c).is_some()
 }

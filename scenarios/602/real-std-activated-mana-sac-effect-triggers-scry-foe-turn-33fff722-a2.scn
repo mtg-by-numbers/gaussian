@@ -1,0 +1,68 @@
+# CR 602.1c: a real {1}{W} enchantment (Oracle id
+# 33fff722-5cc5-4d0e-b788-166b3edb1223) has {2}{W}: Sacrifice this enchantment
+# (sacrifice is the effect, not a cost). Activating it on p2's turn leaves the
+# enchantment on the battlefield while the ability is on the stack; on
+# resolution it is sacrificed to the graveyard and triggers its scry 2 ability.
+# Four seats.
+scenario real-std-activated-mana-sac-effect-triggers-scry-foe-turn-33fff722-a2
+cites 602.1c
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle multiplayer activated sacrifice effect scry opponent-turn
+def "Stand-in Ench" oracle 33fff722-5cc5-4d0e-b788-166b3edb1223
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Ench" as @ench
+card p1 library "Stand-in Wood" as @top1
+card p1 library "Stand-in Plain" as @top2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{W}
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @ench 0
+
+[actions]
+p1 activate @ench ability 0
+
+[expect]
+zone @ench battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ench graveyard
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @top1
+p1 choose done
+
+[expect]
+library p1 @top2

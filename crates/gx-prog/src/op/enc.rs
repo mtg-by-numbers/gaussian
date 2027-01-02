@@ -20,6 +20,25 @@ pub const CTX_SLOTS: u16 = 8;
 /// far below it), and `FOLLOW` refuses any other operand.
 pub const FOLLOW_SUBJECT: Arg = Arg::Imm(0xFFFF);
 
+/// `FOLLOW`'s operand that names what the resolving ability's source became in
+/// a graveyard (CR 400.7, 400.7e, 713.8c).
+pub const FOLLOW_SOURCE_GRAVE: Arg = Arg::Imm(0xFFFE);
+
+/// `FOLLOW`'s operand that names what the resolving ability's source became in
+/// exile (CR 400.7, 400.7e, 713.8c).
+pub const FOLLOW_SOURCE_EXILE: Arg = Arg::Imm(0xFFFD);
+
+/// The third operand of `ENTER_ATTACKING`, and of `ENTER_BLOCKING` ([`next_attack::NEXT`] alone): the op
+/// speaks of what the ops after it put onto the battlefield (CR 508.4, 509.4), and its first operand is not read.
+pub mod next_attack {
+    /// They attack the target, or block the attacker, as they enter.
+    pub const NEXT: u16 = 1;
+    /// With no target to attack they attack the first opponent, until their controller chooses.
+    pub const ANY: u16 = 2;
+    /// Nothing more enters attacking.
+    pub const OFF: u16 = 4;
+}
+
 /// A context slot: a value a routine reads from its context, not its registers.
 #[repr(u8)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

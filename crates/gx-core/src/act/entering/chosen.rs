@@ -27,16 +27,18 @@ use gx_state::store::ObjRef;
 use gx_state::zone;
 
 use crate::chosen::{
-    AMPLIFY_LINK, COUNTER_CHOICE_LINK, DEVOUR_LINK, ENTER_PRICE_LINK, ENTERS_WHEN_LINK,
-    ENTRY_COPY_LINK, MARK_PENDING, REVEAL_LINK, RIOT_LINK, TRIBUTE_ASKING, TRIBUTE_LINK,
-    UNLEASH_LINK,
+    AMPLIFY_LINK, CHOSEN_NUMBER_LINK, CHOSEN_PLAYER_LINK, CHOSEN_TYPE_LINK, COUNTER_CHOICE_LINK,
+    DEVOUR_LINK, ENTER_PRICE_LINK, ENTERS_UNDER_LINK, ENTERS_WHEN_LINK, ENTRY_COPY_LINK,
+    MARK_PENDING, RIOT_LINK, TRIBUTE_ASKING, TRIBUTE_LINK, UNLEASH_LINK,
 };
 
 /// The link ids the entry `e` asks for, one row each, in the order they are
 /// asked (CR 614.1c, 614.12): its kinds of chosen value, and the size choice of
 /// CR 208.2b (614.12a) when the entry lists sizes.
 pub(crate) fn links(e: &Entry) -> impl Iterator<Item = u16> {
-    let size = e.chooses_size().then_some(kind::SIZE).into_iter();
+    let size = (e.chooses_size() || e.chooses_becomes())
+        .then_some(kind::SIZE)
+        .into_iter();
     (e.choose.into_iter().chain(size))
         .filter_map(table::row)
         .map(|r| r.link)
@@ -61,7 +63,6 @@ pub(crate) fn link_of(ev: &Event) -> Option<u16> {
         link,
         super::chapter::READ_AHEAD_LINK
             | RIOT_LINK
-            | REVEAL_LINK
             | ENTER_PRICE_LINK
             | UNLEASH_LINK
             | DEVOUR_LINK
@@ -70,28 +71,29 @@ pub(crate) fn link_of(ev: &Event) -> Option<u16> {
             | ENTRY_COPY_LINK
             | ENTERS_WHEN_LINK
             | COUNTER_CHOICE_LINK
+            | ENTERS_UNDER_LINK
             | crate::marks::link::ENTERED_KEYWORD
     ) || table::of_link(link).is_some())
     .then_some(link)
 }
 
-/// Whether `ev` is the open question of a land for a card to reveal (CR 614.1c, 701.20a).
-pub(crate) fn asks_reveal(ev: &Event) -> bool {
-    link_of(ev) == Some(REVEAL_LINK)
-}
-
 /// Whether `ev` is a mark row still waiting for its controller's answer, or
-/// an Aura's host row still waiting for its choice (CR 303.4f).
+/// an Aura's host row still waiting for its choice (CR 303.4f), what an entering creature attacks (508.4), or a card's
+/// place in a library (401.4).
 #[inline(always)]
 pub(crate) fn pending(ev: &Event) -> bool {
-    (ev.kind == K::LinkSet as u8 || ev.kind == K::Attach as u8) && waits(ev)
+    (ev.kind == K::LinkSet as u8
+        || ev.kind == K::Attach as u8
+        || ev.kind == K::DeclareAttacker as u8
+        || ev.kind == K::Shuffle as u8)
+        && waits(ev)
 }
 
 fn waits(ev: &Event) -> bool {
     let v = (ev.b >> 16) as u16;
     // CR 702.104a: tribute asks twice, the opponent to ask and then that opponent.
     let asking = link_of(ev) == Some(TRIBUTE_LINK) && v & 0xFF00 == TRIBUTE_ASKING;
-    (link_of(ev).is_some() && v == MARK_PENDING) || asking || super::aura::host_pending(ev)
+    (link_of(ev).is_some() && v == MARK_PENDING) || asking || super::aura::object_pending(ev)
 }
 
 /// Whether `ev` is a read-ahead or riot mark row still waiting for its
@@ -100,20 +102,38 @@ fn waits(ev: &Event) -> bool {
 /// life paid for it, which those of a loss of life do
 /// (CR 702.155b, 702.136a, 119.4, 614.12, 616.1).
 pub(crate) fn ahead_pending(ev: &Event) -> bool {
-    pending(ev) && link_of(ev).is_some_and(is_ahead)
+    pending(ev) && is_ahead(ev)
 }
 
-/// Whether mark `link` is asked before phase 1 runs (see [`ahead_pending`]).
-pub(crate) fn is_ahead(link: u16) -> bool {
-    link == super::chapter::READ_AHEAD_LINK
-        || link == ENTRY_COPY_LINK
-        || link == ENTER_PRICE_LINK
-        || link == COUNTER_CHOICE_LINK
-        || link == UNLEASH_LINK
-        || link == DEVOUR_LINK
-        || link == AMPLIFY_LINK
-        || link == TRIBUTE_LINK
-        || (link == RIOT_LINK && !gx_state::mutant::on("riot-asked-after-replacements"))
+/// Operand `c` of the mark of a creature type, a player or a number that is asked before phase 1 runs (`super::retype`).
+pub(super) const EARLY: u32 = 1;
+
+/// Whether mark `ev` is asked before phase 1 runs (see [`ahead_pending`]).
+pub(crate) fn is_ahead(ev: &Event) -> bool {
+    match link_of(ev) {
+        Some(RIOT_LINK) => !gx_state::mutant::on("riot-asked-after-replacements"),
+        Some(CHOSEN_TYPE_LINK | CHOSEN_PLAYER_LINK | CHOSEN_NUMBER_LINK) => ev.c() == EARLY,
+        Some(link) => {
+            is_first(link)
+                || matches!(
+                    link,
+                    super::chapter::READ_AHEAD_LINK
+                        | ENTER_PRICE_LINK
+                        | COUNTER_CHOICE_LINK
+                        | UNLEASH_LINK
+                        | DEVOUR_LINK
+                        | AMPLIFY_LINK
+                        | TRIBUTE_LINK
+                )
+        }
+        None => false,
+    }
+}
+
+/// Whether mark `link` is asked before the rest of the entry is even staged: under whose control it
+/// enters, then as a copy of what (CR 616.1b, 616.1c; [`super::copying::restage`]).
+pub(crate) fn is_first(link: u16) -> bool {
+    link == ENTRY_COPY_LINK || link == ENTERS_UNDER_LINK
 }
 
 /// Whether `ev` is the pending mark of a choice of the object the move `mv` makes that is part of
@@ -125,7 +145,7 @@ pub(crate) fn own_asked(mv: &Event, ev: &Event) -> bool {
         && link_of(ev).is_some_and(|l| {
             !matches!(
                 l,
-                DEVOUR_LINK | AMPLIFY_LINK | TRIBUTE_LINK | ENTRY_COPY_LINK
+                DEVOUR_LINK | AMPLIFY_LINK | TRIBUTE_LINK | ENTRY_COPY_LINK | ENTERS_UNDER_LINK
             )
         })
         && pending(ev)
@@ -189,7 +209,7 @@ pub(crate) fn chooser_in<G: EmitStore + ?Sized>(
         .find(|m| m.event_kind() == Some(K::ZoneMove) && ObjRef::from_u32(m.a).slot == slot)
     {
         if mv.cause == zone::Cause::Create as u8 {
-            let seat = super::create_owner(mv);
+            let seat = super::own::create_ctl(mv);
             return (usize::from(seat) < g.regions().n).then_some(seat);
         }
         if let Some(seat) = super::grant::named_seat(g.regions().n, mv) {
@@ -199,13 +219,22 @@ pub(crate) fn chooser_in<G: EmitStore + ?Sized>(
     chooser(g, me)
 }
 
-/// Phase 1 is over: the answered marks of a price paid to enter and of a choice of counters go
-/// (`control::replace::entry::price` and `counters` keep them while own effects wait for the order).
+/// Phase 1 is over: the answered marks of a price paid to enter, of a choice of counters, and of
+/// a copiable entry form go (`control::replace::entry::{price,counters,becomes}` keep them while
+/// own effects wait for the order).
 pub(crate) fn settled(rows: &mut crate::replace::Rows<'_>) {
     let mut i = 0;
     while let Some(ev) = rows.rows().get(i) {
-        let staged = [Some(ENTER_PRICE_LINK), Some(COUNTER_CHOICE_LINK)];
-        if staged.contains(&link_of(ev)) && !pending(ev) {
+        let drop = match link_of(ev) {
+            Some(ENTER_PRICE_LINK | COUNTER_CHOICE_LINK) => true,
+            // Engine point (CR 616.1e): wrong, leaves the answered form mark in the links pool.
+            Some(crate::chosen::CHOSEN_SIZE_LINK) => {
+                ev.flags() & gx_state::event::emit::CE_ADD_MADE != 0
+                    && !gx_state::mutant::on("chosen-size-mark-leaks")
+            }
+            _ => false,
+        };
+        if drop && !pending(ev) {
             rows.remove(i);
         } else {
             i += 1;

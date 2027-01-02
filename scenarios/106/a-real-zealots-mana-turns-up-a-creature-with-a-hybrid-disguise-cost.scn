@@ -1,0 +1,39 @@
+# Two mana of one color of 5146b291-1170-481f-a4b9-709dd5c4b09c are for turning permanents face up
+# alone, and pay the whole of a disguise cost of {R/W}{R/W} (CR 106.6, 107.4e, 116.2b).
+scenario a-real-zealots-mana-turns-up-a-creature-with-a-hybrid-disguise-cost
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana face-down oracle
+def "Stand-in Zealot" oracle 5146b291-1170-481f-a4b9-709dd5c4b09c
+def "Stand-in Walker" oracle 10d24900-cd40-4c98-bb1e-b9e66113f703
+
+[setup]
+card p1 battlefield "Stand-in Zealot" as @z
+card p1 battlefield "Stand-in Walker" as @down face-down
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+playable @down up
+
+[actions]
+p1 activate @z ability 5
+
+[expect]
+pool p1 2
+playable @down up
+
+[actions]
+p1 play @down up
+p1 choose 1
+p1 choose 1
+
+[expect]
+face-up @down
+pool p1 0

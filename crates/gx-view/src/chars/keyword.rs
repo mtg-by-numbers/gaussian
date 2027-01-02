@@ -79,6 +79,10 @@ pub fn granted_landwalk_byte(arg: u64) -> Option<u8> {
 /// [`PROTECTION_ARG`] (bits 48 to 55).
 pub const WARD_ARG: u32 = 56;
 
+/// The high half of that byte when the cost is life (CR 119.4), 1 to 15 in the low half: the bit that
+/// no compact mana cost sets.
+pub const WARD_LIFE: u8 = 0x80;
+
 /// Where an [`crate::ce::part::Op::AddKeywords`] part that grants toxic holds
 /// its value N (1 to 255): `arg` bits 56 to 63, the same byte as
 /// [`WARD_ARG`]; a part grants at most one valued keyword, so the two never
@@ -112,6 +116,25 @@ pub const PROTECTION_FILTERED: u8 = 1 << 6;
 /// the protected permanent's own choice before it tests (CR 607.2). Equal to
 /// `gx_compile::mech::PROTECTED_BY_CHOSEN`.
 pub const PROTECTION_CHOSEN: u8 = 1 << 7;
+
+/// Where an [`crate::ce::part::Op::AddKeywords`] part that grants "hexproof from [quality]" holds
+/// its colour byte, as `Program::hexproof_from` has it: `arg` bits 48 to 55 (CR 702.11d), the byte
+/// [`PROTECTION_ARG`] and [`LANDWALK_ARG`] share; a part grants one keyword with a quality.
+pub const HEXPROOF_ARG: u32 = 48;
+
+/// Where such a part holds the one card type it grants hexproof from, as its bit number plus one, 0
+/// for none: `arg` bits 56 to 63 (CR 702.11d), the byte [`PROTECTION_ID_ARG`] shares.
+pub const HEXPROOF_TYPE_ARG: u32 = 56;
+
+/// The colour byte and the card type (its bit number plus one, 0 for none) that a layer-6
+/// `AddKeywords` part with `arg` grants hexproof from, if it does (CR 702.11d, 613.1f).
+pub fn granted_hexproof(arg: u64) -> Option<(u8, u8)> {
+    let (byte, ty) = (
+        (arg >> HEXPROOF_ARG) as u8,
+        (arg >> HEXPROOF_TYPE_ARG) as u8,
+    );
+    (arg & kw::HEXPROOF_FROM != 0 && (byte, ty) != (0, 0)).then_some((byte, ty))
+}
 
 /// Bit 5 of `Program::hexproof_from`'s colour byte: hexproof from colourless
 /// (CR 702.11d, 105.2c). Equal to `gx_compile::mech::HEXPROOF_COLOURLESS`.

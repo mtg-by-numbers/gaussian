@@ -1,0 +1,61 @@
+# An ability is activated twice: this turn each creature its controller has enter enters with one more +1/+1 counter, for
+# each time. Nobody is asked for the order. A token has them too, a creature that is there already none, and in the next turn
+# no creature gets one
+# (CR 614.1c, 616.1).
+scenario creatures-enter-with-one-more-counter-for-each-time-an-effect-said-so-this-turn
+cites 614.1c
+source cr-rule 614.1c
+seats 2
+format duel
+tag replace entry counter oracle
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Mage" oracle 98250fad-7fd0-431e-a87e-551185d26ec1
+def "Pair" oracle 9cfe86ae-eebe-44aa-a956-4b3e9e621105
+
+[setup]
+card p1 battlefield "Wood" x 4
+autopay
+card p1 battlefield "Mage" as @mage
+card p1 hand "Bear" as @bear
+card p1 hand "Bear" as @later
+card p1 hand "Pair" as @pair
+mana p1 {W}{W}{G}{G}{G}{U}{U}{R}{6}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mage ability 0
+p1 pass
+p2 pass
+p1 activate @mage ability 0
+p1 pass
+p2 pass
+p1 cast @bear
+p1 pass
+p2 pass
+p1 cast @pair
+p1 pass
+p2 pass
+
+[expect]
+counter @bear +1/+1 2
+stats @bear 4 4
+tokens p1 2 creature
+counter @mage +1/+1 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 cast @later
+p1 pass
+p2 pass
+
+[expect]
+counter @later +1/+1 0

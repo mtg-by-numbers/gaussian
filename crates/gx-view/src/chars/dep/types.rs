@@ -29,7 +29,7 @@ type WideSubtypes = [u16; WIDE];
 const fn subtype_output_reads_types(op: Op) -> bool {
     matches!(
         op,
-        Op::AddSubtypes | Op::SetSubtypes | Op::SetCreatureSubtypes
+        Op::AddSubtypes | Op::SetSubtypes | Op::SetCreatureSubtypes | Op::ClearLandSubtypes
     )
 }
 
@@ -40,9 +40,11 @@ pub(crate) const fn writes(op: Op) -> FieldMask {
     match op {
         Op::AddTypes => cf::CHARS_TYPES,
         Op::SetTypes | Op::RemoveTypes => cf::CHARS_TYPES | cf::CHARS_SUBTYPES,
-        Op::AddSubtypes | Op::RemoveSubtypes | Op::SetSubtypes | Op::SetCreatureSubtypes => {
-            cf::CHARS_SUBTYPES
-        }
+        Op::AddSubtypes
+        | Op::RemoveSubtypes
+        | Op::SetSubtypes
+        | Op::SetCreatureSubtypes
+        | Op::ClearLandSubtypes => cf::CHARS_SUBTYPES,
         _ => 0,
     }
 }
@@ -67,6 +69,14 @@ pub(crate) fn reads(prog: &dyn Program, e: &CeEntry, p: &Part) -> FieldMask {
         }
     }
     mask
+}
+
+/// Whether the `CONTROLS_AT_LEAST` count of entry `e` can move in layer 4. One with a filter beside a
+/// part of this layer asks for names and controllers alone (`gx-compile::statics::gate`), which are
+/// final before it (CR 613.1), so no effect here changes whether `e` exists (CR 613.8a).
+fn counts_types(w: &Walk<'_, '_>, e: &CeEntry) -> bool {
+    let slot = w.f.slots.get(usize::from(e.src as u16));
+    slot.is_none_or(|s| ce::cond::entry_filter(w.f, w.prog, s, e).is_none())
 }
 
 /// Canonical sorted set of non-zero subtype ids present in `to` but not `from`.
@@ -119,27 +129,25 @@ fn clear_wide_for_set(
     }
 }
 
-/// Mirrors `subtype::apply` on a `WideSubtypes` buffer without overflowing the
-/// 4-cell inline limit during speculative dependency probing.
-fn apply_wide_subtype(
+/// Clears land subtypes from `cur` without disturbing other subtype kinds (CR 205.3i, 305.7).
+fn clear_wide_land(prog: &dyn Program, cur: &mut WideSubtypes) {
+    for id in cur.iter_mut() {
+        if *id != 0 && prog.subtype_types(*id) & ty::LAND != 0 {
+            *id = 0;
+        }
+    }
+}
+
+fn apply_wide_op(
     prog: &dyn Program,
     cur: &mut WideSubtypes,
     all_out: &mut bool,
     p: &Part,
+    ids: [u16; 4],
     t: u16,
 ) {
     let can_all = t & (ty::CREATURE | ty::KINDRED) != 0;
     let all = p.arg == ALL_CREATURE_TYPES;
-    let ids = if all {
-        [0; 4]
-    } else {
-        [
-            p.arg as u16,
-            (p.arg >> 16) as u16,
-            (p.arg >> 32) as u16,
-            (p.arg >> 48) as u16,
-        ]
-    };
     match p.op {
         Op::SetSubtypes => {
             clear_wide_for_set(prog, cur, all_out, ids, all, t);
@@ -156,10 +164,33 @@ fn apply_wide_subtype(
             }
             *all_out = all;
         }
+        Op::ClearLandSubtypes if t & ty::LAND != 0 => clear_wide_land(prog, cur),
         Op::AddSubtypes if all && can_all => *all_out = true,
         Op::RemoveSubtypes if all => *all_out = false,
         _ => {}
     }
+}
+
+/// Mirrors `subtype::apply` on a `WideSubtypes` buffer without overflowing the
+/// 4-cell inline limit during speculative dependency probing.
+fn apply_wide_subtype(
+    prog: &dyn Program,
+    cur: &mut WideSubtypes,
+    all_out: &mut bool,
+    p: &Part,
+    t: u16,
+) {
+    let ids = if p.arg == ALL_CREATURE_TYPES {
+        [0; 4]
+    } else {
+        [
+            p.arg as u16,
+            (p.arg >> 16) as u16,
+            (p.arg >> 32) as u16,
+            (p.arg >> 48) as u16,
+        ]
+    };
+    apply_wide_op(prog, cur, all_out, p, ids, t);
     if p.op == Op::RemoveSubtypes {
         for c in cur.iter_mut() {
             if *c != 0 && ids.contains(c) {
@@ -311,8 +342,43 @@ fn group_rw(
     (yw, xr, sub_out)
 }
 
-/// Whether effect group `x_mask` depends on a change to slot `si` from `before`
-/// to `after`, either by membership change or card-type-gated subtype output.
+/// Whether an effect of the layer-4 parts `parts` depends on a change of one object from `before` to
+/// `after` (CR 613.8a): what it applies to differs, unless that is `fixed` (CR 613.6), or what it does
+/// to the object. Each part comes with whether it applies to the object before and after.
+pub fn depends(
+    prog: &dyn Program,
+    (before, after): (&ChEntry, &ChEntry),
+    (fixed, output_check): (bool, bool),
+    parts: impl Iterator<Item = (Part, (bool, bool))>,
+) -> bool {
+    let mut t_before = types(before);
+    let mut t_after = types(after);
+    let mut sub_before = SubState::of(prog, before);
+    let mut sub_after = SubState::of(prog, after);
+    for (px, (was, now)) in parts {
+        if (!fixed && was != now)
+            || (output_check
+                && subtype_output_reads_types(px.op)
+                && was
+                && now
+                && output_differs(prog, &px, (&sub_before, t_before), (&sub_after, t_after)))
+        {
+            return true;
+        }
+        // CR 613.8a: only a side the part applies to is changed by it.
+        if was {
+            sub_before.step(prog, &px, t_before);
+            t_before = step_types(px.op, px.arg, t_before);
+        }
+        if now {
+            sub_after.step(prog, &px, t_after);
+            t_after = step_types(px.op, px.arg, t_after);
+        }
+    }
+    false
+}
+
+/// [`depends`] for effect group `x_mask` and a change to slot `si`, as the walk stands.
 fn slot_depends(
     w: &Walk<'_, '_>,
     buf: &[Entry],
@@ -321,59 +387,28 @@ fn slot_depends(
     pair: (&ChEntry, &ChEntry),
     si: usize,
 ) -> bool {
-    let (fixed, output_check) = flags;
-    let (before, after) = pair;
-    let mut t_before = types(before);
-    let mut t_after = types(after);
-    let mut sub_before = SubState::of(w.prog, before);
-    let mut sub_after = SubState::of(w.prog, after);
     let mut multi_mem: Option<(bool, bool)> = None;
     let mut xm = x_mask;
-    while xm != 0 {
+    let set_bits = core::iter::from_fn(|| {
         let xi = xm.trailing_zeros() as usize;
-        xm &= xm - 1;
-        let Some(ex) = buf.get(xi) else {
-            continue;
-        };
-        let Some(px) = ex.part else {
-            continue;
-        };
-        if !w.present(&ex.ce) {
-            continue;
+        xm &= xm.checked_sub(1)?;
+        Some(xi)
+    });
+    let parts = set_bits.filter_map(|xi| {
+        let ex = buf.get(xi)?;
+        let px = ex.part.filter(|_| w.present(&ex.ce))?;
+        let member = multi_mem.unwrap_or_else(|| {
+            (
+                trial::member_in(w, ex, pair.0, si),
+                trial::member_in(w, ex, pair.1, si),
+            )
+        });
+        if ex.ce.flags & ce::flag::MULTI != 0 {
+            multi_mem = Some(member);
         }
-        let (was, now) = match multi_mem {
-            Some(pair) => pair,
-            None => {
-                let pair = (
-                    trial::member_in(w, ex, before, si),
-                    trial::member_in(w, ex, after, si),
-                );
-                if ex.ce.flags & ce::flag::MULTI != 0 {
-                    multi_mem = Some(pair);
-                }
-                pair
-            }
-        };
-        if (!fixed && was != now)
-            || (output_check
-                && subtype_output_reads_types(px.op)
-                && was
-                && now
-                && output_differs(w.prog, &px, (&sub_before, t_before), (&sub_after, t_after)))
-        {
-            return true;
-        }
-        // CR 613.8a: only a side the part applies to is changed by it.
-        if was {
-            sub_before.step(w.prog, &px, t_before);
-            t_before = step_types(px.op, px.arg, t_before);
-        }
-        if now {
-            sub_after.step(w.prog, &px, t_after);
-            t_after = step_types(px.op, px.arg, t_after);
-        }
-    }
-    false
+        Some((px, member))
+    });
+    depends(w.prog, pair, flags, parts)
 }
 
 /// Whether layer-4 effect group `y_mask` removes the abilities of static `x0`'s
@@ -468,6 +503,7 @@ pub(super) fn provides(
             && w.present(&ex.ce)
             && !derive::has(w.started, ex.ce.effect as usize)
             && ex.ce.reserve as u8 == static_cond::CONTROLS_AT_LEAST
+            && counts_types(w, &ex.ce)
         {
             cond_x |= 1 << xi;
         }

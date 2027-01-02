@@ -18,7 +18,7 @@ use super::Word;
 use crate::dsl::{Cur, Def, Problem, err};
 use gx_state::event::EventKind;
 use gx_state::zone::ZoneClass;
-use gx_view::repl_index::{ReplDef, class, filter, flags, qual, routine};
+use gx_view::repl_index::{ReplDef, class, filter, flags, program, qual, routine};
 
 /// The replacement routines the general form names, by word.
 const ROUTINES: &[(&str, u8)] = &[
@@ -55,6 +55,7 @@ const FILTERS: &[(&str, u16)] = &[
     ("source", filter::SELF),
     ("controller", filter::YOU),
     ("opponent", filter::OPPONENT),
+    ("enchanted-player", program::PLAYER_ENCHANTED),
 ];
 
 /// One named definition: its word and the [`ReplDef`] it stands for.
@@ -408,7 +409,7 @@ fn general(c: &mut Cur<'_>, line: u32, first: &str) -> Result<ReplDef, Problem> 
         };
         n
     };
-    let affected = c.word("affected=source|controller|opponent|any")?;
+    let affected = c.word("affected=source|controller|opponent|any|enchanted-player")?;
     let Some(relation) = affected.strip_prefix("affected=") else {
         return err(line, format!("replacement relation {affected:?}"));
     };

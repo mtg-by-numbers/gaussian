@@ -35,10 +35,12 @@ use gx_view::ce::part::Program;
 
 use super::{Cand, CanonSession};
 
-/// The ordering bit of the scry state word the engine keeps in the `Resolve`
-/// frame's `aux` (`exec::library::scry::State`, bit 9): set once the first
-/// answer is in. Only a first ask is posed as an `ARRANGE`.
-const ORDERING: u32 = 1 << 9;
+/// Whether the first answer is in, by the scry state word the engine keeps in the `Resolve`
+/// frame's `aux` (`exec::library::scry::State`, its second byte is no number until then). Only a
+/// first ask is posed as an `ARRANGE`.
+const fn ordering(aux: u32) -> bool {
+    aux >> 8 & 0xff != 0xff
+}
 
 /// `SEARCH`'s look flag (`exec::library::SEARCH_LOOK`) and `MOVE_SET` zones (`m1p_look.rs`).
 const SEARCH_LOOK: u16 = 0x8000;
@@ -196,8 +198,8 @@ impl<P: Program> CanonSession<'_, P> {
         )?
         .ops;
         let (kind, ordering) = match op_at(ops, usize::from(pc)).map(|i| i.op) {
-            Some(Opcode::Surveil) => (ArrangeKind::Surveil, aux & ORDERING != 0),
-            Some(Opcode::Scry) => (ArrangeKind::Scry, aux & ORDERING != 0),
+            Some(Opcode::Surveil) => (ArrangeKind::Surveil, ordering(aux)),
+            Some(Opcode::Scry) => (ArrangeKind::Scry, ordering(aux)),
             _ => match look_ask(ops, usize::from(pc), min == 0 && max == 1)? {
                 LibAsk::LookKind(k) => (k, false),
                 LibAsk::SingleTopMay => return Some(LibAsk::SingleTopMay),

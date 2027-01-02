@@ -1,0 +1,33 @@
+# A creature may take the power of another Dinosaur that entered (Oracle id 2d785e3e-8e19-4eea-b09f-9a30c792dba1).
+# It is destroyed with that ability on the stack, so nothing is asked (CR 608.2d).
+scenario a-dinosaur-that-left-is-not-asked-to-take-a-power
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag oracle trigger multiplayer
+engine-only "ops bring about the state the trigger resolves in: that nothing is asked is the fact, and what destroys the source is not asked"
+def "Old Dinosaur" oracle 2d785e3e-8e19-4eea-b09f-9a30c792dba1
+
+[setup]
+card p1 battlefield "Old Dinosaur" as @s
+card p1 hand "Old Dinosaur" as @x
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @x battlefield
+p1 op DESTROY @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+stack 0
+zone @s graveyard

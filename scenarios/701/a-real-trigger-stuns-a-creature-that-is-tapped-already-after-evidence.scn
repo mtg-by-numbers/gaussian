@@ -1,0 +1,51 @@
+# A real creature (Oracle id 5e238e67-00f2-4656-bf69-0115e47321a5) enters and taps a creature;
+# since evidence 6 was collected, with one card of mana value 5 and one of 1, a stun counter is put
+# on it too, even on a creature that was tapped already (ruling 2024-02-02).
+scenario a-real-trigger-stuns-a-creature-that-is-tapped-already-after-evidence
+cites 701.59c 701.59a 122.1d
+source cr-rule 701.59c
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Evidence Stand-in" oracle 5e238e67-00f2-4656-bf69-0115e47321a5
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+
+[setup]
+card p1 hand "Evidence Stand-in" as @hero
+card p2 battlefield "Grey Howler" as @their tapped
+card p1 graveyard "Grey Howler" as @five
+card p1 graveyard "Small Elf" as @one
+mana p1 {U}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @hero
+
+[expect]
+decision p1 choose
+offered choose yes
+
+[actions]
+p1 choose yes
+p1 choose @one
+p1 choose @five
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @their
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @their
+counter @their stun 1
+has-keyword @hero flying

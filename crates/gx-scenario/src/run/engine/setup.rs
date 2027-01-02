@@ -2,6 +2,8 @@
 //! header and `[setup]` lines (docs/hld/16-scenarios.md, "Grammar"): the
 //! store, the seats, the cards and the turn.
 
+use gx_view::derive::Program;
+
 use super::*;
 
 impl<G: Layout> Game<G> {
@@ -17,16 +19,14 @@ impl<G: Layout> Game<G> {
         } else {
             obj::PLUS_ONE
         };
-        let finality = if mutation == Mutation::FinalityIgnored {
-            0x42
-        } else {
-            obj::FINALITY
-        };
+        let unread = mutation == Mutation::FinalityIgnored;
+        let finality = if unread { 0x42 } else { obj::FINALITY };
         let counters = [
             ("poison", counter::POISON),
             ("rad", counter::RAD),
             ("energy", counter::ENERGY),
             ("experience", counter::EXPERIENCE),
+            ("ticket", counter::TICKETS),
             ("+1/+1", plus),
             ("-1/-1", minus),
             ("loyalty", obj::LOYALTY),
@@ -69,6 +69,7 @@ impl<G: Layout> Game<G> {
                 .chain(obj::PT_COUNTERS.iter().map(|&(k, id, _, _)| (k.into(), id)))
                 .chain(program::keyword_counters(mutation))
                 .chain(plain_counters())
+                .chain(rare_counters(&prog))
                 .collect(),
             staged: vec![Event::ZERO; G::SLOTS / 2].into_boxed_slice(),
             payload: vec![0u16; 1024].into_boxed_slice(),
@@ -82,6 +83,7 @@ impl<G: Layout> Game<G> {
             copy: G::fresh(),
             whole: vec![0u8; G::BLOB_BYTES].into_boxed_slice(),
             redacted: vec![0u8; G::BLOB_BYTES].into_boxed_slice(),
+            room: Box::new(gx_blob::redact::Room::ZERO),
             viewed: vec![0u8; G::BLOB_BYTES].into_boxed_slice(),
             deferred: 0,
             pending_scry_bottom: None,
@@ -198,6 +200,9 @@ impl<G: Layout> Game<G> {
                 Setup::Energy(s, n) => self.seat_counters(*s, gx_state::event::counter::ENERGY, *n),
                 Setup::Experience(s, n) => {
                     self.seat_counters(*s, gx_state::event::counter::EXPERIENCE, *n)
+                }
+                Setup::Tickets(s, n) => {
+                    self.seat_counters(*s, gx_state::event::counter::TICKETS, *n)
                 }
                 Setup::SpellsCast(s, n) => {
                     let i = s.0 as usize;
@@ -521,6 +526,13 @@ impl<G: Layout> Game<G> {
         r.header.seat_fields[3] = seat;
         self.touched(None, None, facet::TURN | facet::CONTROL | facet::TURN_PLAN);
     }
+}
+
+/// The scenario names of the rare counter names the program's cards use (`Program::rare_counters`).
+fn rare_counters(prog: &Prog) -> impl Iterator<Item = (String, u8)> {
+    use gx_front::ir::effect::{RARE_COUNTERS, RARE_PLACES};
+    let names = prog.rare_counters().iter().zip(RARE_PLACES);
+    names.filter_map(|(&i, id)| Some((RARE_COUNTERS.get(usize::from(i))?.to_lowercase(), id)))
 }
 
 /// The scenario names of the counters with no rules meaning of their own

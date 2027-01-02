@@ -1,0 +1,50 @@
+# The second side of Oracle id b6811c31-fcd3-4d00-89d5-cf974575a87c deals 1 damage to a creature, which can't block this turn; a
+# creature it did not hurt can (CR 608.2h, 120.3).
+scenario a-real-night-side-stops-the-creature-it-hurt-from-blocking
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag damage combat day-night oracle multiplayer
+def "Moon Thrower" oracle b6811c31-fcd3-4d00-89d5-cf974575a87c
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+
+[setup]
+day-night night
+card p1 battlefield "Moon Thrower" as @thrower back-face
+card p2 battlefield "Grey Howler" as @hurt
+card p2 battlefield "Grey Howler" as @free
+mana p1 {2}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @thrower target @hurt
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @hurt 1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @thrower p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @hurt @thrower
+offered block @free @thrower

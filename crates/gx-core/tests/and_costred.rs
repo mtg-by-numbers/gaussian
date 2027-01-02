@@ -1,9 +1,8 @@
 //! Runtime execution of conjunctive conditional cost reductions
-//! (`Casting::If(Cond::All(..), ReduceSelf)` via `flag::AND_NEXT`, CR 601.2f, 118.7).
+//! (`Casting::If(Cond::All(..), ReduceSelf)`, CR 601.2f, 118.7).
 
 gx_alloc::install!();
 
-use gx_compile::casting::{self, Rows as CastRows};
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::types::{CREATURE, SORCERY};
 use gx_core::control::{Ctx, Env, Outcome, StoreRng, apply, cast, step, turn};
@@ -14,8 +13,8 @@ use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::casting::Casting;
 use gx_prog::filter::Subtypes as ProgSubtypes;
-use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Spell, Timing};
+use gx_prog::side::CastExtra;
+use gx_prog::spell::Spell;
 use gx_state::event::{Event, EventKind as K, mana};
 use gx_state::journal::Undo;
 use gx_state::rng::Xoshiro256;
@@ -24,16 +23,17 @@ use gx_state::store::n4::{Derived as Dv, Store as St};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Program};
 
+mod casting_support;
+use casting_support::{FLAGS, Priced};
+
 const STUB_HUMAN: u16 = 2;
 const STUB_BEAST: u16 = 3;
 const STUB_SYNTH: u16 = 4;
 
-struct Book([Op; 2], [Casting; 2], u16, u16);
+struct Book(Priced, u16, u16);
 
 impl Book {
     fn new() -> Self {
-        let mut ret = [Op::ZERO; 2];
-        gx_prog::op::assemble("RET", &mut ret).unwrap();
         let st = Subtypes::default();
         let bf = |sub| {
             let filter = F::AllOf(vec![
@@ -54,10 +54,8 @@ impl Book {
             Box::new(c),
             Box::new(IrCasting::ReduceSelf(vec![(None, 2)])),
         );
-        let mut rows = CastRows::default();
-        casting::row(&red, &st, &mut rows).unwrap();
         let (hid, bid) = (st.id("Human").unwrap(), st.id("Beast").unwrap());
-        Self(ret, [rows.records[0], rows.records[1]], hid, bid)
+        Self(Priced::new(red), hid, bid)
     }
 }
 
@@ -73,20 +71,13 @@ impl Program for Book {
     }
     fn subtypes(&self, c: u16, _: u8) -> ProgSubtypes {
         match c {
-            STUB_HUMAN => [self.2, 0, 0, 0],
-            STUB_BEAST => [self.3, 0, 0, 0],
-            _ => [0; 4],
+            STUB_HUMAN => [self.1, 0, 0, 0, 0, 0],
+            STUB_BEAST => [self.2, 0, 0, 0, 0, 0],
+            _ => [0; gx_prog::filter::SUBTYPE_CELLS],
         }
     }
     fn spell(&self, c: u16, _: u8) -> Option<Spell<'_>> {
-        (c == STUB_SYNTH).then_some(Spell {
-            cost: [0, 1, 0, 0, 0, 0, 0, 2],
-            timing: Timing::Sorcery,
-            ops: &self.0,
-            regs: 1,
-            routine: 104,
-            ..Spell::EMPTY
-        })
+        (c == STUB_SYNTH).then(|| self.0.spell([0, 1, 0, 0, 0, 0, 0, 2], 104))
     }
     fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
         (r == 104).then(|| self.spell(STUB_SYNTH, 0).unwrap())
@@ -95,7 +86,17 @@ impl Program for Book {
         true
     }
     fn casting(&self, c: u16, _: u8) -> &[Casting] {
-        if c == STUB_SYNTH { &self.1 } else { &[] }
+        if c == STUB_SYNTH {
+            self.0.records()
+        } else {
+            &[]
+        }
+    }
+    fn side_flags(&self) -> u32 {
+        FLAGS
+    }
+    fn cast_extra(&self, c: u16, _: u8, record: u8) -> Option<&CastExtra> {
+        (c == STUB_SYNTH).then(|| self.0.extra(record)).flatten()
     }
 }
 

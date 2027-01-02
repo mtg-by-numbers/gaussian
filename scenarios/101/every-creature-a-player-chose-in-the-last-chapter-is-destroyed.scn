@@ -1,0 +1,59 @@
+# Four seats. The last chapter of a real Saga (Oracle id fc315174-d063-41dd-9379-11d95c5fd4ed): starting
+# with its controller, each player chooses any creature. Its controller chooses a creature of the
+# second seat, that seat one of the first, the third the same one, the fourth its own: the three that
+# were chosen are destroyed after the last choice, and the one nobody chose stays.
+scenario every-creature-a-player-chose-in-the-last-chapter-is-destroyed
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag oracle choice multiplayer saga destroy
+def "Tragic Verses" oracle fc315174-d063-41dd-9379-11d95c5fd4ed
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Tragic Verses" as @t counter lore 2
+card p1 battlefield "Moss Bear" as @a
+card p2 battlefield "Moss Bear" as @b
+card p3 battlefield "Moss Bear" as @c
+card p4 battlefield "Moss Bear" as @d tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 main1
+priority p4
+
+[actions]
+p4 pass-to p1 draw
+p1 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @c
+not-offered choose done
+
+[actions]
+p1 choose @b
+
+[expect]
+decision p2 choose
+zone @b battlefield
+offered choose @b
+
+[actions]
+p2 choose @a
+p3 choose @a
+p4 choose @d
+
+[expect]
+zone @a graveyard
+zone @b graveyard
+zone @c battlefield
+zone @d graveyard
+zone @t graveyard

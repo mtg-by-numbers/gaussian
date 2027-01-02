@@ -1,0 +1,26 @@
+# A spell for one Phyrexian symbol, cast from the graveyard for 1 life more: 3 life pays both, 2 does not.
+scenario a-real-chest-takes-one-life-beside-the-two-for-a-symbol
+cites 118.3 107.4f
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle
+engine-only "the op takes a life away between two listings: what is offered is what is asked, and the same casts are played in the boards beside this one"
+def "Stand-in Chest" oracle 2de138b0-3159-4a0c-a474-a4e5600b2e51
+def "Stand-in Shot" oracle 9afb3b6e-4909-4efa-aa79-81c0229411c9
+
+[setup]
+card p1 battlefield "Stand-in Chest"
+card p1 graveyard "Stand-in Shot" as @a
+life p1 3
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @a grave-limited
+
+[actions]
+p1 op LOSE_LIFE p1 1
+
+[expect]
+not-castable-as @a grave-limited

@@ -1,0 +1,68 @@
+# CR 702.29e, 603.3: a real {5}{G}{G} 5/5 creature with subtype landcycling {2}
+# (Oracle id d33509d6-9d0c-4248-bb6d-0a9b7712f3a0) creates a 3/3 green Dinosaur
+# token on entry. Typecycling copy 1 discards it to search for a green basic
+# land (red basic land and creature are not offered) and shuffles; casting copy
+# 2 creates one 3/3 green Dinosaur token.
+scenario real-forestcycling-and-etb-dino-token-d33509d6
+cites 702.29e 603.3
+source cr-rule 702.29e
+seats 2
+format duel
+tag oracle cycling search trigger token
+def "Stand-in Dino" oracle d33509d6-9d0c-4248-bb6d-0a9b7712f3a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7 8
+card p1 hand "Stand-in Dino" as @d1
+card p1 hand "Stand-in Dino" as @d2
+card p1 library "Stand-in Wood" as @wood
+card p1 library "Stand-in Peak" as @peak
+card p1 library "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+mana p1 {2}{5}{G}{G}
+turn p1 main1
+priority p1
+
+[actions]
+# 1. Subtype landcycling {2}: discards @d1, offers @wood only (not @peak or @bear).
+p1 activate @d1 discard @d1
+p1 pass
+p2 pass
+
+[expect]
+zone @d1 graveyard
+decision p1 choose
+offered choose @wood
+not-offered choose @peak
+not-offered choose @bear
+
+[actions]
+p1 choose @wood
+
+[expect]
+zone @wood hand
+zone @peak library
+zone @bear library
+events Shuffle 1
+
+[actions]
+# 2. Cast @d2 for {5}{G}{G}: enters 5/5 and creates a 3/3 green Dinosaur token.
+p1 cast @d2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @d2 battlefield
+power @d2 5
+toughness @d2 5
+tokens p1 1
+token @tok "3/3 Dinosaur"
+colour @tok G
+power @tok 3
+toughness @tok 3

@@ -34,14 +34,15 @@ use std::sync::OnceLock;
 use gx_front::lower::index::Index;
 use gx_front::{lower, ogram};
 use gx_prog::card::{CardId, DeckFacts, Identity};
+use gx_prog::format::deck;
 use gx_prog::format::{Deck, DeckError, Entry, FORMATS, Format, FormatId, Legality};
 
-use crate::real::{Missing, RealBook, compile_lowered, deck_facts, legality_of};
+use crate::real::{Missing, RealBook, compile_lowered, deck_facts, faces, legality_of};
 
 /// The most distinct cards one program holds (its routine id space).
 pub const ID_SPACE: usize = 1_023;
 
-/// The most cards one list holds, commanders included: the Commander row's
+/// The most cards one list holds, commanders included and Attractions not (`deck::count`): the Commander row's
 /// `deck_max` in the format table (CR 903.5a). A list past it is refused
 /// before any deck is built ([`OVERSIZE`]).
 pub const MAX_DECK: u32 = match FORMATS[FormatId::Commander as usize].deck_max {
@@ -59,8 +60,6 @@ pub const ABSENT: &str = "pool:absent";
 pub const OVERSIZE: &str = "link:deck size";
 /// The reason for lists naming more than [`ID_SPACE`] distinct cards.
 pub const PAST_ID_SPACE: &str = "link:id space";
-/// The parser kind of a card name in a filter (`gx_front::lower::kinds`, CR 201.2).
-const NAMED: &str = "ObjectFilter::Name";
 /// The reason when the chosen cards compile one by one but not as one
 /// program (the program's own error follows in [`Refused::cards`]).
 pub const PROGRAM: &str = "link:program";
@@ -167,6 +166,25 @@ impl Pool {
             .collect()
     }
 
+    /// The cards the tokens of `cards` are (CR 111.11), and theirs in turn,
+    /// once each. One the front end or the compiler refuses is left out, and its
+    /// maker then refuses with the program.
+    fn named_tokens<'a>(&'a self, cards: &[&'a lower::Lowered]) -> Vec<&'a lower::Lowered> {
+        let mut all = cards.to_vec();
+        loop {
+            let more: Vec<&lower::Lowered> = faces::named_elsewhere(&all)
+                .into_iter()
+                .filter_map(|n| self.position(self.index.id_by_name(n)?))
+                .filter_map(|i| self.lowered(i))
+                .filter(|l| self.census_refusal(l).is_none())
+                .collect();
+            if more.is_empty() {
+                return all.split_off(cards.len());
+            }
+            all.extend(more);
+        }
+    }
+
     /// Every lowered card, in Oracle-id order (lowers them all: for the
     /// stand-in stock only).
     pub fn all(&self) -> impl Iterator<Item = &lower::Lowered> {
@@ -195,22 +213,16 @@ impl Pool {
 
     /// The census's refusal of a lowered card, `None` when it compiles: every
     /// face with its Class level bars or Case marks ([`compile_lowered`]), and
-    /// a name it reads found among the pool's names (CR 201.4), as the census
-    /// gives every card's. The names are given only to a refused card that reads a
-    /// name, so other cards never build the table.
+    /// a name it reads or sets found among the pool's names (CR 201.4), as the
+    /// census gives every card's. The names are given to any refused card, so
+    /// only a refused card builds the table.
     fn census_refusal(&self, l: &lower::Lowered) -> Option<String> {
         let st = gx_compile::filter::Subtypes::default();
-        match compile_lowered(l, &st) {
-            Err(_) if l.kinds.contains(NAMED) => {
-                let st = gx_compile::filter::Subtypes::default();
-                st.set_card_names(
-                    (0..self.index.len())
-                        .filter_map(|i| Some((self.index.name_at(i)?, i as u16 + 1))),
-                );
-                compile_lowered(l, &st).err()
-            }
-            r => r.err(),
-        }
+        compile_lowered(l, &st).err()?;
+        let st = gx_compile::filter::Subtypes::default();
+        let names = 0..self.index.len();
+        st.set_card_names(names.filter_map(|i| Some((self.index.name_at(i)?, i as u16 + 1))));
+        compile_lowered(l, &st).err()
     }
 
     /// Why the card `oracle_id` cannot be linked, empty when it can: the
@@ -380,9 +392,6 @@ fn assemble(
     chosen: &[usize],
     lists: &[List],
 ) -> Result<Linked, Refused> {
-    if let Some(n) = lists.iter().map(List::size).find(|&n| n > MAX_DECK) {
-        return Err(Refused::one(OVERSIZE, n as usize, Vec::new()));
-    }
     pool.fill(chosen.iter().copied());
     let mut cards: Vec<&lower::Lowered> = chosen.iter().filter_map(|&i| pool.lowered(i)).collect();
     let broken = |e: String| Refused::one(PROGRAM, 1, vec![(PROGRAM.to_owned(), vec![e])]);
@@ -395,6 +404,13 @@ fn assemble(
         return Err(Refused::one(PAST_ID_SPACE, n, Vec::new()));
     }
     cards.extend(melded);
+    // The cards tokens are made of by name, last too.
+    let named = pool.named_tokens(&cards);
+    if !named.is_empty() && cards.len() + named.len() > ID_SPACE {
+        let n = cards.len() + named.len();
+        return Err(Refused::one(PAST_ID_SPACE, n, Vec::new()));
+    }
+    cards.extend(named);
     let book = RealBook::of(&cards).map_err(broken)?;
     let facts = deck_facts(&cards, &book.rows, &pool.legal);
     // A line's card id: its lowered index's place in `chosen`, plus one.
@@ -406,6 +422,15 @@ fn assemble(
             .and_then(|i| chosen.binary_search(&i).ok())
             .map_or(0, |k| (k + 1) as u16)
     };
+    // Counted before a deck is built, so that no count of a list is trusted.
+    for l in lists {
+        let lines = l.main.iter().map(|(c, n)| (CardId(id(c)), *n));
+        let n =
+            deck::count(&facts, l.commanders.len(), lines).map_err(|e| broken(format!("{e:?}")))?;
+        if !n.fits(MAX_DECK) {
+            return Err(Refused::one(OVERSIZE, l.size() as usize, Vec::new()));
+        }
+    }
     let decks = lists
         .iter()
         .map(|l| {

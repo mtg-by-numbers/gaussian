@@ -41,9 +41,13 @@ fn property(p: u16) -> bool {
     let (id, arg) = (p as u8, p >> 8);
     match id {
         prop::PIPS => true,
-        prop::PARTY | prop::CONTROLLER | prop::POWER | prop::TOUGHNESS | prop::MANA_VALUE => {
-            arg == 0
-        }
+        prop::PARTY
+        | prop::RING_BEARER
+        | prop::CONTROLLER
+        | prop::OWNER
+        | prop::POWER
+        | prop::TOUGHNESS
+        | prop::MANA_VALUE => arg == 0,
         _ => arg == 0 && prop::SEAT_PROPS.contains(&id),
     }
 }
@@ -62,8 +66,15 @@ pub fn runs(i: &Instr) -> bool {
         | Opcode::Ne
         | Opcode::Lt
         | Opcode::Le => value(b) && value(c),
+        // CR 603.4: what the ability's own source is now.
+        Opcode::Test => matches!(c, Arg::Ctx(Ctx::Source)),
         Opcode::JumpIf | Opcode::JumpIfNot => value(a),
-        Opcode::Get => value(b) && matches!(c, Arg::Imm(p) if property(p)),
+        // CR 508.5: beside what `property` says, the defending player of the ability's own source.
+        Opcode::Get => match (b, c) {
+            (Arg::Ctx(Ctx::Source), Arg::Imm(p)) => p == u16::from(prop::DEFENDING),
+            (_, Arg::Imm(p)) => value(b) && property(p),
+            _ => false,
+        },
         Opcode::GetTally => value(b),
         Opcode::Jump
         | Opcode::Ret

@@ -22,15 +22,20 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         Cond::Not(x) | Cond::OnEvent(x) => cond_mentions_kick(x),
         Cond::All(v) | Cond::Any(v) => v.iter().any(cond_mentions_kick),
         Cond::SomePlayer(x) => cond_mentions_kick(&x.cond),
-        Cond::Compare(_, _, _) | Cond::Is(_, _) | Cond::Paid(_) | Cond::GiftPromised => false,
+        Cond::Compare(..) | Cond::Is(..) | Cond::Paid(_) | Cond::GiftPromised => false,
         // CR 601.2a, 603.2: the zone the event's spell was cast from.
-        Cond::SpellCastFrom(_) | Cond::SpellCastFromCaster(_) => false,
+        Cond::SpellCastFrom(_)
+        | Cond::SpellCastFromCaster(_)
+        | Cond::Caused(..)
+        | Cond::FirstStepDraw
+        | Cond::Crafting
+        | Cond::PlayerAttackedYou { .. } => false,
         // Seam M1-IR2 (M1L-17, M1L-22): none reads a kick.
         Cond::OpponentHasMore(_)
-        | Cond::Monarch(_)
-        | Cond::CitysBlessing(_)
-        | Cond::EnduringStory(_)
+        | Cond::Leads(..)
+        | Cond::Holds(..)
         | Cond::LibrarySearched
+        | Cond::Can(_)
         | Cond::Kept(_)
         | Cond::MaxSpeed(_)
         | Cond::AttacksEnchanted(_)
@@ -44,17 +49,23 @@ fn cond_mentions_kick(c: &gx_ir::flow::Cond) -> bool {
         // Seam M1-combat (M1Z-8), M1P-0b: the turn's step and its active player.
         Cond::DuringStep(_)
         | Cond::DuringCombat
+        | Cond::FirstTurns(_)
         | Cond::During(..)
         | Cond::ActivePlayerIs(_)
+        | Cond::SamePlayer(..)
+        | Cond::SorceryTime(_)
         | Cond::OpponentHistory(..)
         | Cond::OpponentCounters(..)
-        | Cond::OpponentCount(..) => false,
+        | Cond::OpponentCount(..)
+        | Cond::Prime(_) => false,
         // CR 702.30a, 702.74a: the echo-due mark and the alternative cost read no kick.
         Cond::EchoDue
-        | Cond::AltCostPaid
+        | Cond::AltCostPaid(_)
         | Cond::SourceCast(_)
+        | Cond::SourceCastByYou(_)
         | Cond::Renowned
         | Cond::TributeNotPaid
+        | Cond::DeclaredAttacker
         | Cond::DefenderHasMostLife
         | Cond::DefenderCount(..) => false,
     }
@@ -277,7 +288,9 @@ fn walk_only(list: &[Effect], ctx: Ctx, seen: &mut Seen) {
             } => {
                 put(ctx, seen, routine::targets::cond_mask(cond));
                 let (t_ctx, e_ctx) = match (cond, ctx) {
-                    (Cond::Kicked, Ctx::Outside) => (Ctx::Kicked, Ctx::Unkicked),
+                    (Cond::Kicked | Cond::GiftPromised, Ctx::Outside) => {
+                        (Ctx::Kicked, Ctx::Unkicked)
+                    }
                     (Cond::KickedWith(_), Ctx::Outside) => (Ctx::With, Ctx::Outside),
                     _ => (ctx, ctx),
                 };
@@ -360,7 +373,25 @@ pub(crate) fn has_modes(list: &[Effect]) -> bool {
 
 /// The kicked-target checks of a spell body: the plain-target refusal, then
 /// the placement of every `KickedOnly` and `UnkickedOnly` slot (CR 702.33d, 702.33g).
-pub(super) fn check(b: &Body, targets: &[Target]) -> Result<(), Refusal> {
+pub(super) fn check(row: &super::Row, b: &Body, targets: &[Target]) -> Result<(), Refusal> {
+    // The engine reads one optional extra (`cast::announce::extra`), and no X beside a gift's.
+    let gift = |t: &Target| matches!(t.kind, TargetKind::GiftOnly(_));
+    let own = |t: &Target| matches!(t.kind, TargetKind::UnkickedOnly(_));
+    let kick = row
+        .casting
+        .records
+        .iter()
+        .any(gx_prog::casting::Casting::is_kick);
+    if row.gift
+        && (kick && targets.iter().any(|t| gift(t) || own(t))
+            || row.x != 0 && targets.iter().any(own))
+    {
+        return Err("engine:gift targets with a kicker or {X}".into());
+    }
+    // The two kinds together are a gift's alone (CR 702.174m), never a kicker's.
+    if !row.gift && targets.iter().any(gift) && targets.iter().any(own) {
+        return Err("compile:kicked target with gift".into());
+    }
     let (mut only, mut unkicked) = (0u8, 0u8);
     for (i, t) in targets.iter().enumerate().take(8) {
         match t.kind {
@@ -376,7 +407,9 @@ pub(super) fn check(b: &Body, targets: &[Target]) -> Result<(), Refusal> {
     if has_modes(&b.effects) {
         return Err("compile:kicked target in modes".into());
     }
-    if b.divided.is_some() || routine::targets::share_mask(&b.effects) != 0 {
+    if (b.divided.is_some() || routine::targets::share_mask(&b.effects) != 0)
+        && routine::run_index(b) == 0
+    {
         return Err("compile:kicked target divided".into());
     }
     let mut seen = Seen::default();

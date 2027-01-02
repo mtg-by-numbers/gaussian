@@ -6,12 +6,13 @@
 //! recording the true high watermark in [`Compiled::regs`].
 
 use gx_ir::effect::Effect;
-use gx_ir::library::Library;
 use gx_prog::filter::prop;
-use gx_prog::op::REGS;
 
 use super::{Compiled, NO_COPY, Text, value};
 use crate::filter::Refusal;
+
+/// Refusal of a body that needs more registers at once than the engine has.
+pub(super) const FULL: &str = "compile:registers";
 
 impl Text<'_> {
     /// Whether an earlier instruction of this body left a move in a set
@@ -32,6 +33,29 @@ impl Text<'_> {
             .get(usize::from(k))
             .map(|r| format!("r{r}"))
             .ok_or_else(|| "compile:manifested object before its manifest".into())
+    }
+
+    /// Takes the registers of the objects made, picked, exiled and returned so far: a mode names its
+    /// own, counted from its first (CR 608.2c, 700.2). [`Text::made_objects`] puts them back.
+    pub(super) fn own_objects(&mut self) -> [Vec<u8>; 4] {
+        // Wrong compile (CR 608.2c): a mode names those of the modes before it.
+        if crate::toggle::on("mode-names-the-objects-of-the-one-before") {
+            return Default::default();
+        }
+        [
+            &mut self.made,
+            &mut self.picked,
+            &mut self.exiled,
+            &mut self.returned,
+        ]
+        .map(core::mem::take)
+    }
+
+    /// Puts back what [`Text::own_objects`] took.
+    pub(super) fn made_objects(&mut self, objects: [Vec<u8>; 4]) {
+        if !crate::toggle::on("mode-names-the-objects-of-the-one-before") {
+            [self.made, self.picked, self.exiled, self.returned] = objects;
+        }
     }
 
     /// Whether operand `o` is a register that stays 0 when there was nothing to pick, to exile or
@@ -58,10 +82,35 @@ impl Text<'_> {
             .ok_or_else(|| "compile:exiled object before its exile".into())
     }
 
+    /// The operand holding the one object effect `k` moved (`ObjRef::Moved`, CR 400.7j, 608.2c), 0 when it
+    /// moved nothing: the card its register names, or the member of its set.
+    pub(crate) fn moved_operand(&mut self, k: u8) -> Result<String, Refusal> {
+        let all = gx_ir::filter::ObjSet::Moved(k);
+        let read = super::results::plain(&all).ok_or("compile:moved object")?;
+        if let Some(r) = read.card(self) {
+            return Ok(format!("r{r}"));
+        }
+        let (s, one, of) = (read.set(self)?, self.reg()?, self.reg()?);
+        self.lines.push(format!("LOAD r{one}, #0"));
+        let head = super::flow::hole(self);
+        self.lines.push(format!("LOAD r{one}, r{of}"));
+        self.lines.push(format!("NEXT #{head}"));
+        let end = self.pc();
+        super::flow::fill(self, head, format!("FOR_EACH_IN r{of}, s{s}, #{end}"));
+        self.this_way.one.push(one);
+        Ok(format!("r{one}"))
+    }
+
     /// The operand holding the object the body's `k`th return of one object
     /// to the battlefield made (`ObjRef::Returned`, CR 400.7, 608.2c); a read
     /// before that return compiled has no register and refuses.
     pub(crate) fn returned_operand(&self, k: u8) -> Result<String, Refusal> {
+        // CR 713.8c: in the `both` copy, a return collected both cards into a set and never wrote
+        // the single-object register; refuse here so `for_both` leaves the copy out instead of
+        // silently dropping an instruction that reads a dead register.
+        if self.returned_set(k).is_some() {
+            return Err("compile:returned set as one object".into());
+        }
         // Wrong compile (CR 400.7, 608.2c): "it" is the object that left.
         if crate::toggle::on("returned-object-is-the-old-one") {
             return Ok("ctx.self".into());
@@ -88,7 +137,7 @@ impl Text<'_> {
         let revealed = |k: u8| {
             matches!(
                 self.effects.get(usize::from(k)),
-                Some(Effect::Library(l)) if matches!(**l, Library::RevealTop { n: 1, .. })
+                Some(Effect::Library(l)) if super::reveal_set::is_top_card(l)
             )
         };
         let one = matches!(
@@ -110,6 +159,25 @@ impl Text<'_> {
         let line = format!("GET r{r}, ctx.controller, #{attached}");
         self.lines.push(line);
         Ok(Some(r))
+    }
+
+    /// Associates the most recently pinned [`Self::returned`] entry with set register `set`
+    /// (used in the `both` copy when a melded permanent returns two cards, CR 713.8c).
+    pub(crate) fn note_returned_set(&mut self, set: u8) {
+        if let Some(k) = self.returned.len().checked_sub(1) {
+            self.returned_sets.push((k, set));
+        }
+    }
+
+    /// The set register holding the cards returned by the `k`th return, when the `both` copy
+    /// collected both cards of a melded permanent into a set (CR 713.8c).
+    pub(crate) fn returned_set(&self, k: u8) -> Option<u8> {
+        let k = usize::from(k);
+        self.returned_sets
+            .iter()
+            .rev()
+            .find(|&&(idx, _)| idx == k)
+            .map(|&(_, s)| s)
     }
 
     /// The operand holding the permanent the body's `k`th pick chose
@@ -134,8 +202,8 @@ impl Text<'_> {
     /// Allocates the next free scalar register, updating the peak count.
     pub(crate) fn reg(&mut self) -> Result<u8, Refusal> {
         let r = self.next;
-        if u16::from(r) >= REGS {
-            return Err("compile:registers".into());
+        if r >= self.limit {
+            return Err(FULL.into());
         }
         self.next += 1;
         self.peak = self.peak.max(self.next);
@@ -192,7 +260,8 @@ impl Text<'_> {
     /// and the controller of each target read as the body began ("that opponent",
     /// CR 608.2c), as the body's as-of plan names them (`asof::Plan::before`,
     /// `start`): both are read once, at the start of resolution, into
-    /// [`Text::copies`] (`i` and `8 + i`).
+    /// [`Text::copies`] (`i` and `8 + i`). So is the source of each target that is an ability
+    /// (`asof::Plan::sources`, CR 113.7a; `16 + i`).
     pub(super) fn snapshot_targets(&mut self) -> Result<(), Refusal> {
         let info = self.asof.before();
         if info & self.asof.after_return() != 0 {
@@ -217,6 +286,13 @@ impl Text<'_> {
             self.lines
                 .push(format!("GET r{k}, r{}, #{p}", self.copy(i)));
             self.copies[usize::from(i) + 8] = k;
+        }
+        let of = self.asof.sources();
+        for i in (0..8u8).filter(|i| of & (1 << i) != 0) {
+            let k = self.reg()?;
+            let p = prop::SOURCE_OF;
+            self.lines.push(format!("GET r{k}, r{i}, #{p}"));
+            self.copies[usize::from(i) + 16] = k;
         }
         Ok(())
     }
@@ -248,6 +324,7 @@ impl Text<'_> {
             }
         }
         floor = self.kept_players.map_or(floor, |r| floor.max(r + 1));
+        floor = self.was_there.map_or(floor, |r| floor.max(r + 1));
         floor = floor.max(self.this_way.live_floor());
         floor = floor.max(self.performed.live_floor());
         floor = self.excess.held.iter().fold(floor, |f, h| f.max(h.1 + 1));
@@ -273,6 +350,13 @@ impl Text<'_> {
             floor = floor.max(r + 1);
         }
         floor
+    }
+
+    /// Ends a top-level instruction that the effects `later` follow: what only it read is given up, and the
+    /// scratch registers from `mark` on are released ([`Text::release`]).
+    pub(super) fn step_done(&mut self, later: Option<&[Effect]>, mark: u8, c: &mut Compiled) {
+        self.this_way.forget(later.unwrap_or(&[]));
+        self.release(mark, c);
     }
 
     /// Releases scratch registers at or above `mark` that no later instruction

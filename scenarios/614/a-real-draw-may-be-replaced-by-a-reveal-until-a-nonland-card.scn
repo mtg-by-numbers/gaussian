@@ -1,0 +1,56 @@
+# Four seats. A real creature (Oracle id 473aba5a-5c87-4294-a556-f8aca0e5fe39) lets its controller choose land or
+# nonland in place of a draw and reveal cards until one of that kind is there. In the draw step p1 does so and
+# chooses nonland: the third card goes to their hand and the two real lands before it
+# (5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d) to the bottom of their library in a random order (CR 614.11). No card is drawn.
+scenario a-real-draw-may-be-replaced-by-a-reveal-until-a-nonland-card
+cites 614.11
+source cr-rule 614.11
+seats 4
+format commander
+tag replace draw decision oracle multiplayer
+def "Card A" oracle 473aba5a-5c87-4294-a556-f8aca0e5fe39
+def "Card C" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 library "Card C" as @l1
+card p1 library "Card C" as @l2
+card p1 library "Filler Card" as @l3
+card p1 library "Filler Card" as @l4
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 upkeep
+tape pick 2 0
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @a
+
+[expect]
+decision p1 choose
+events Reveal 0
+
+[actions]
+# The first choice is land, the second nonland.
+p1 choose 1
+
+[expect]
+zone @l3 hand
+count p1 hand 1
+library p1 @l4 @l2 @l1
+not-known @l1 p1
+not-known @l2 p2
+events Reveal 3
+events Draw 0
+tape-empty
+decision p1 priority draw

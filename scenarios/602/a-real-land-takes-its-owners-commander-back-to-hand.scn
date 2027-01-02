@@ -1,0 +1,60 @@
+# A real land (Oracle id c7d9ff27) gives {C}, and for {2} returns a commander its controller owns from the
+# battlefield to their hand, only in their own turn: another creature and another player's commander cannot be
+# named.
+scenario a-real-land-takes-its-owners-commander-back-to-hand
+cites 602.5c
+source cr-rule 602.5c
+seats 4
+format commander
+tag activate commander target land mana zone-change oracle
+def "Stand-in Hound" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Stand-in Sanctum" oracle c7d9ff27-f1fc-42e4-a47b-d2e6d68e4035
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+commander p1 "Stand-in Hound" battlefield as @cmd
+commander p2 "Stand-in Hound" battlefield as @other
+card p1 battlefield "Stand-in Sanctum" as @a
+card p1 battlefield "Stand-in Sanctum" as @b
+card p1 battlefield "Stand-in Bear" as @x
+mana p1 {C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @a 0
+
+[actions]
+p1 activate @a ability 0
+
+[expect]
+pool p1 2
+offered activate @b 1
+
+[actions]
+p1 activate @b ability 1
+
+[expect]
+offered target @cmd
+not-offered target @other
+not-offered target @x
+
+[actions]
+p1 choose target @cmd
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 32768
+
+[expect]
+zone @cmd hand

@@ -1,0 +1,80 @@
+# p1 copies (Oracle id a1f55890) a sorcery that deals 4 damage to each of three targets (Oracle id 0ba1837b): p2 and two creatures.
+# For the copy p2 becomes p3, one creature is kept and the other becomes p4 (CR 707.10c, 115.4).
+scenario a-real-copy-of-a-word-of-any-targets-changes-a-player-to-another
+cites 707.10c
+source cr-rule 707.10c
+seats 4
+format commander
+tag oracle target multiplayer damage copy
+def "Stand-in Volley" oracle 0ba1837b-67a1-40d1-b617-8c94834d02ba
+def "Echo Charm" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+def "Big Wurm" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p1 hand "Stand-in Volley" as @volley
+card p1 hand "Echo Charm" as @echo
+mana p1 {3}{R}{R}{R}{R}{R}
+card p2 battlefield "Big Wurm" as @v
+card p2 battlefield "Big Wurm" as @w
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @volley x 3
+p1 choose target p2
+p1 choose target @v
+p1 choose target @w
+p1 cast @echo target @volley
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose p2
+offered choose p3
+offered target @v
+
+[actions]
+p1 choose target p3
+p1 choose target @v
+
+[expect]
+decision p1 choose
+not-offered choose p3
+offered choose p4
+offered target @w
+
+[actions]
+p1 choose target p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+life p2 40
+life p3 36
+life p4 36
+damage @v 4
+damage @w 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+life p2 36
+life p3 36
+life p4 36
+zone @v graveyard
+damage @w 4

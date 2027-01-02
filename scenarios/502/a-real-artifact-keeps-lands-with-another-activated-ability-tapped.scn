@@ -1,0 +1,35 @@
+# With a real artifact (Oracle id 96a4e515) in play a land with an activated ability that is no mana ability does not
+# untap in its controller's untap step (CR 502.3, 605.1a), whoever controls it. A land with only mana abilities untaps.
+scenario a-real-artifact-keeps-lands-with-another-activated-ability-tapped
+cites 502.3
+source cr-rule 502.3
+seats 4
+format commander
+tag untap mana oracle multiplayer
+def "Stand-in Web" oracle 96a4e515-2b4e-4c2d-aa1a-963597484723
+def "Stand-in Tunnel" oracle 0056fc91-4398-471c-b561-7ff99750ac8a
+def "Stand-in Druid" oracle 069f6530-e65c-4d52-85f3-e0a2acd148c5
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Well" oracle 03fe19bb-8e22-4030-8299-2ddd2d5a7eb2
+
+[setup]
+card p1 battlefield "Stand-in Web"
+card p2 battlefield "Stand-in Well" as @w tapped
+card p2 battlefield "Stand-in Tunnel" as @t tapped
+card p2 battlefield "Stand-in Forest" as @f tapped
+card p2 battlefield "Stand-in Druid" as @d tapped
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+tapped @w
+tapped @t
+untapped @f
+untapped @d

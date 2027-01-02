@@ -1,0 +1,80 @@
+# Four seats. CR 709.5h, 603.3, 122.1d (rulings 2024-09-20): a real Room
+# enchantment (Oracle id 897eef47-3e99-4a5f-8a3e-ddb06bc95e9a) has a {2}{U}
+# left door that triggers when unlocked to tap up to one target creature and
+# put two stun counters on it. Casting the left half unlocks it as it enters
+# and triggers onto the stack, tapping p2's creature with two stun counters so
+# on p2's untap step it stays tapped with one stun counter removed. Casting a
+# second copy's left half with zero targets resolves without tapping anything.
+scenario real-std-room-unlock-tap-two-stun-897eef47-a0
+cites 709.5h 603.3 122.1d
+source cr-rule 709.5h
+seats 4
+format commander
+tag oracle standard multiplayer room unlock trigger stun
+def "Stand-in Room" oracle 897eef47-3e99-4a5f-8a3e-ddb06bc95e9a
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Room" as @room1
+card p1 hand "Stand-in Room" as @room2
+card p2 battlefield "Stand-in Bear" as @foe1
+card p3 battlefield "Stand-in Bear" as @foe2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @room1 face 1 as half
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @room1 battlefield
+offered target @foe1
+offered target @foe2
+
+[actions]
+p1 choose target @foe1
+
+[expect]
+stack 1
+untapped @foe1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @foe1
+counter @foe1 stun 2
+
+[actions]
+p1 cast @room2 face 1 as half
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+untapped @foe2
+counter @foe2 stun 0
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+tapped @foe1
+counter @foe1 stun 1

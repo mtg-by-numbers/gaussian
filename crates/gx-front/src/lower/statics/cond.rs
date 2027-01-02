@@ -8,10 +8,12 @@
 use super::{cond_keys, gate, keys_are, negate, object, tree};
 use crate::fields::{self, attempt};
 use crate::json::Value;
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::players::who::measure_of;
+use crate::lower::{Refusal, any_node, args, kind, replace_nodes, shape};
+use gx_ir::arith::Expr;
 use gx_ir::change::Change;
-use gx_ir::filter::{Filter, ObjRef, PlayerRef};
-use gx_ir::flow::Cond;
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, SeatDesignation};
+use gx_ir::flow::{Cond, Measure};
 use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 use gx_ir::value::{Cmp, Value as Num};
@@ -31,6 +33,8 @@ pub(super) fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> 
         Some("PlayerIsActive") if kind(a) == Some("AbilityController") => {
             Ok(StaticCond::DuringYourTurn)
         }
+        // CR 500.1, 500.7, 506.1, 506.8: combat or another named turn window.
+        Some("Window") => window(c, a).ok_or_else(refuse),
         // CR 726, 303.4: the controller of the source's host is the monarch.
         Some("PlayerState") if host_monarch(a) => Ok(StaticCond::HostControllerIsMonarch),
         Some("ExistsPlayer") => {
@@ -52,10 +56,14 @@ pub(super) fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> 
             }
             attempt(|| negation(a, s)).ok_or_else(refuse)
         }
-        // CR 611.3a, 608.2c: more than one condition.
-        Some("AllOf" | "AnyOf") => tree::list(c, s),
+        // CR 611.3a, 608.2c: more than one condition (or a window with whose turn it is).
+        Some("AllOf") => all_of(c, s),
+        Some("AnyOf") => tree::list(c, s),
         Some("Compare") => {
             cond_keys(a, &["left", "test"])?;
+            if let Some(doors) = gate::doors(c) {
+                return doors;
+            }
             if let Some(k) = over_start(c) {
                 return Ok(StaticCond::LifeOverStart(k));
             }
@@ -68,12 +76,33 @@ pub(super) fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> 
     }
 }
 
+/// A `Window` static condition: combat (CR 506.1) or another named turn window (CR 500.1, 500.7).
+fn window(c: &Value, a: &Value) -> Option<StaticCond> {
+    if a.str() == Some("Combat") {
+        return Some(StaticCond::DuringCombat);
+    }
+    crate::lower::period::static_window(c).map(|(p, t)| StaticCond::DuringWindow(p, t))
+}
+
+/// An `AllOf` static condition: a turn window with whose turn it is, or a compound gate.
+fn all_of(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> {
+    if let Some((p, t)) = crate::lower::period::static_window(c) {
+        return Ok(StaticCond::DuringWindow(p, t));
+    }
+    tree::list(c, s)
+}
+
 /// [`read`] of `c`, or of what `c` asks of the defending player of the ability's source.
 fn defender_or_read(c: &Value) -> Result<StaticCond, Refusal> {
     let Some(asked) = defender_as_you(c) else {
-        return read(c);
+        // CR 105.1, 105.2: a colour that is the most common, or that all have.
+        return crate::lower::shares::colours(c)?.map_or_else(|| read(c), Ok);
     };
     let since = fields::mark();
+    if let Some(of) = of_defender(&crate::lower::flow::condition(&asked)?) {
+        fields::read_rewritten(since, c, &asked);
+        return Ok(of);
+    }
     let (filter, n) = match read(&asked)? {
         StaticCond::ControlsWhere { filter, n } => (gate::unowned(&filter), n),
         StaticCond::ControlsAtLeast(t, n) => {
@@ -88,26 +117,48 @@ fn defender_or_read(c: &Value) -> Result<StaticCond, Refusal> {
     })
 }
 
+/// A condition on what a player has beside permanents of a kind, `asked` of the defending player:
+/// so many counters (CR 122.1), or as many permanents as any player (CR 506.2).
+fn of_defender(asked: &Cond) -> Option<StaticCond> {
+    let Cond::Compare(left, cmp, right) = asked else {
+        return None;
+    };
+    match (left, cmp, right) {
+        (Num::Expr(e), Cmp::Ge, Num::Fixed(n @ 1..=255)) => match &**e {
+            Expr::PlayerCounters(k, PlayerSet::One(PlayerRef::You)) => {
+                Some(StaticCond::DefenderCounters(*k, u8::try_from(*n).ok()?))
+            }
+            _ => None,
+        },
+        (Num::Count(_), Cmp::Ge | Cmp::Eq, Num::Expr(e)) => {
+            match (&**e, measure_of(left.clone())) {
+                (Expr::AmongPlayers(true, most, PlayerSet::All), Ok(own)) if *most == own => {
+                    let Measure::Count(f) = own else {
+                        return None;
+                    };
+                    Some(StaticCond::DefenderControlsMost(Box::new(f)))
+                }
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
 /// `v` with the defending player of the ability's source (CR 506.2) standing as the ability's
 /// controller; `None` when it names no such player, or the controller beside them.
 fn defender_as_you(v: &Value) -> Option<Value> {
     fn holds(v: &Value, k: &str) -> bool {
-        match v {
-            Value::Obj(m) => kind(v) == Some(k) || m.iter().any(|(_, x)| holds(x, k)),
-            Value::Arr(xs) => xs.iter().any(|x| holds(x, k)),
-            _ => false,
-        }
+        any_node(v, &|v| kind(v) == Some(k))
     }
     fn swap(v: &Value) -> Value {
-        if kind(v) == Some("DefendingPlayerOf") && kind(args(v)) == Some("Source") {
-            let you = Value::Str("AbilityController".into());
-            return Value::Obj(vec![("kind".into(), you)]);
-        }
-        match v {
-            Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), swap(x))).collect()),
-            Value::Arr(xs) => Value::Arr(xs.iter().map(swap).collect()),
-            x => x.clone(),
-        }
+        replace_nodes(v, &mut |v| {
+            if kind(v) == Some("DefendingPlayerOf") && kind(args(v)) == Some("Source") {
+                let you = Value::Str("AbilityController".into());
+                return Some(Value::Obj(vec![("kind".into(), you)]));
+            }
+            None
+        })
     }
     (holds(v, "DefendingPlayerOf") && !holds(v, "AbilityController")).then(|| swap(v))
 }
@@ -127,22 +178,27 @@ fn read(c: &Value) -> Result<StaticCond, Refusal> {
     let refuse = || format!("Condition::{}", kind(c).unwrap_or("?"));
     Ok(match crate::lower::flow::condition(c)? {
         Cond::Compare(left, cmp, Num::Fixed(v)) => gate::number(&left, cmp, v)?,
+        Cond::Compare(left, Cmp::Gt, Num::Expr(most)) => {
+            gate::most_in_hand(&left, &most).ok_or_else(refuse)?
+        }
         // CR 122.6: what was done to the source this turn.
         Cond::Is(ObjRef::Source, f @ Filter::CountersPut { .. }) => {
             StaticCond::SourceMatches(Box::new(f))
         }
         // CR 726.2: "as long as you're the monarch".
-        Cond::Monarch(PlayerRef::You) => StaticCond::YouAreMonarch,
+        Cond::Holds(SeatDesignation::Monarch, PlayerRef::You) => StaticCond::YouAreMonarch,
         // CR 702.178a, 702.179e: "Max speed" on a static ability.
         Cond::MaxSpeed(PlayerRef::You) => StaticCond::MaxSpeed,
         // CR 702.131d: "as long as you have the city's blessing".
-        Cond::CitysBlessing(PlayerRef::You) => StaticCond::CitysBlessing,
+        Cond::Holds(SeatDesignation::CitysBlessing, PlayerRef::You) => StaticCond::CitysBlessing,
         // CR 702.195b: "as long as you have an enduring story".
-        Cond::EnduringStory(PlayerRef::You) => StaticCond::EnduringStory,
+        Cond::Holds(SeatDesignation::EnduringStory, PlayerRef::You) => StaticCond::EnduringStory,
         // CR 122.1f: an opponent has N or more poison counters (corrupted).
         Cond::OpponentCounters(k, Cmp::Ge, Num::Fixed(n @ 1..=255)) => {
             StaticCond::OpponentCountersAtLeast(k, u8::try_from(n).map_err(|_| refuse())?)
         }
+        // CR 102.2, 109.4, 611.3a: while some opponent has more of what is counted.
+        Cond::OpponentHasMore(m) => StaticCond::OpponentHasMore(m),
         _ => return Err(refuse()),
     })
 }
@@ -200,7 +256,8 @@ fn at_most_half_start(a: &Value) -> bool {
     use gx_ir::arith::{Expr, Round};
     let test = a.get("test").map(args).unwrap_or(&Value::Null);
     let half = test.get("value").and_then(crate::lower::arith::number);
-    a.get("left").is_some_and(|l| controller_life(args(l)))
+    a.get("left")
+        .is_some_and(|l| kind(l) == Some("PlayerNumber") && controller_life(args(l)))
         && kind(a.get("test").unwrap_or(&Value::Null)) == Some("Compare")
         && test.get("comparison").and_then(Value::str) == Some("LessOrEqual")
         && keys_are(test, &["comparison", "value"])
@@ -273,6 +330,9 @@ fn other_power(c: &Value) -> Option<u8> {
     let mut creature = false;
     let mut other = false;
     let mut n = None;
+    if kind(v.filter) != Some("AllOf") {
+        return None;
+    }
     for x in args(v.filter).arr()? {
         match kind(x) {
             Some("CardType") if !creature => creature = args(x).str()? == "Creature",

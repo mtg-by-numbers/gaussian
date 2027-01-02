@@ -1,0 +1,57 @@
+# Card A (Oracle id 01546b7d) of p1 doubles the counters an effect puts on a permanent of p1 (CR 614.16).
+# The planeswalker of Oracle id 298a7e1a enters with six loyalty counters, not three: a replacement effect
+# puts them. The cost of its first ability puts one, since a cost is no effect (CR 118.3). The token that
+# ability makes is two. A counter an instant puts on p1's creature is two, and on p2's one.
+scenario a-real-enchantment-doubles-the-counters-an-effect-puts-and-not-those-of-a-cost
+cites 614.1a 122.6
+source cr-rule 614.1a
+seats 2
+format duel
+tag replace tokens counters loyalty oracle
+def "Stand-in Season" oracle 01546b7d-a233-4176-8843-d732074dc5b6
+def "Stand-in Walker" oracle 298a7e1a-b254-442e-bc1d-2a3e5296d849
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Growth" oracle 650bf82e-7f83-470c-bf4a-34281bfe9341
+
+[setup]
+card p1 battlefield "Stand-in Season"
+card p1 battlefield "Stand-in Bear" as @own
+card p2 battlefield "Stand-in Bear" as @other
+card p1 hand "Stand-in Walker" as @walker
+card p1 hand "Stand-in Growth" as @one
+card p1 hand "Stand-in Growth" as @two
+mana p1 {4}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @walker
+p1 pass
+p2 pass
+
+[expect]
+counter @walker loyalty 6
+
+[actions]
+p1 activate @walker ability 0
+
+[expect]
+counter @walker loyalty 7
+
+[actions]
+p1 pass
+p2 pass
+p1 cast @one target @own
+p1 pass
+p2 pass
+p1 cast @two target @other
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 2 creature
+counter @walker loyalty 7
+counter @own +1/+1 2
+counter @other +1/+1 1

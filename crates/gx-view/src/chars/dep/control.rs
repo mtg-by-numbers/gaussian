@@ -153,13 +153,14 @@ pub(super) fn provides(w: &Walk<'_, '_>, y: &Entry, x: &Entry) -> Result<bool, D
     {
         return Ok(false);
     }
-    let seat = match (py.arg, py.from_regs) {
-        (_, true) => match w.f.ce.get(y.ce.record as usize) {
-            Some(r) if y.ce.record != NO_RECORD => r.regs.first().map_or(0, |&v| v as u8),
-            _ => return Ok(false),
-        },
-        (Part::EFFECT_CONTROLLER, _) => effect_controller(w.f, w.walk, &y.ce),
-        (a, _) => a as u8,
+    let regs = (w.f.ce.get(y.ce.record as usize))
+        .filter(|_| y.ce.record != NO_RECORD)
+        .map(|r| r.regs);
+    if py.from_regs && regs.is_none() {
+        return Ok(false);
+    }
+    let Some(seat) = py.control_seat(effect_controller(w.f, w.walk, &y.ce), regs) else {
+        return Ok(false);
     };
     // CR 800.4a: a control effect for a departed seat changes nothing.
     if w.f.left & seat_bit(usize::from(seat)) != 0 {

@@ -1,0 +1,48 @@
+# Haunt (CR 702.55c, 113.8): p1 owns a haunt creature (a731f5bc) that p2 controls when it dies.
+# p2 controls the haunt trigger and targets @bear; when @bear dies, the exiled card has no controller,
+# so its owner (p1) controls the haunted-dies trigger, chooses target p3, and gains 2 life.
+scenario a-real-stolen-haunt-creature-owner-controls-exile-trigger
+cites 702.55c
+source cr-rule 702.55c
+seats 4
+format commander
+tag keyword exile trigger oracle multiplayer
+def "Card A" oracle a731f5bc-892c-4857-9590-4fa31c1caf00
+def "SmallBear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Plain Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Card A" as @h controller p2
+card p3 battlefield "SmallBear" as @bear
+card p1 library "Plain Field" x 12
+card p2 library "Plain Field" x 12
+card p3 library "Plain Field" x 12
+card p4 library "Plain Field" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @h
+# p2 controlled @h when it died -> p2 controls the haunt trigger and targets @bear.
+p2 choose @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h exile
+
+[actions]
+p1 op DESTROY @bear
+# @h is in exile owned by p1 -> p1 controls the haunted-dies trigger and chooses target p3.
+p1 choose p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42
+life p2 40
+life p3 38

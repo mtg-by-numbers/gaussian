@@ -11,21 +11,20 @@
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
 
 use gx_prog::filter::Filter;
-use gx_prog::op::spec::chars_field as cf;
+use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Ctx as Slot, Instr, Opcode};
-use gx_prog::spell::{Ability, this};
+use gx_prog::spell::{Ability, Spell, this};
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::mutant::trial::{self, Forgets};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
-use gx_view::derive::Program;
+use gx_view::derive::{Buffer, Program};
 
-use super::super::super::question::steady::{by, of_filter};
 use super::super::costs::removes_self;
 use super::super::mana_trigger::{MAX_FOR_MANA, hears};
+use super::super::potential::each;
 use super::super::potential::manatrig::{ForMana, in_play_rows, unit_word};
-use super::super::potential::{each, yield_of};
 use super::super::{Ctx, GameStore, SLOT_WORDS, StepError};
 use super::closed::Can;
 use super::one_type;
@@ -51,14 +50,9 @@ impl Triggers {
     ) -> Result<Self, StepError> {
         let (rows, n) = in_play_rows(cx)?;
         let prog = cx.env.derive.prog;
-        let reads = |f: &Filter| {
-            !f.is_any()
-                && (f.chars_reads & cf::CHARS_PT != 0
-                    || of_filter(f) & !by::MOVE & (can.does | by::OTHER) != 0)
-        };
         let loose = |r: &ForMana| {
             prog.trigger_by_routine(r.entry.ability)
-                .is_none_or(|t| reads(&t.filter))
+                .is_none_or(|t| t.filter.moved_by(can.does) || counts(t.effect, can))
         };
         let there = rows.get(..n).unwrap_or(&[]);
         Ok(Self {
@@ -67,6 +61,11 @@ impl Triggers {
             rows,
             n,
         })
+    }
+
+    /// Whether there is none.
+    pub(super) const fn none(&self) -> bool {
+        self.n == 0
     }
 
     /// Whether the object in `slot` has one of them.
@@ -146,7 +145,7 @@ impl Triggers {
             if !any && fixed & of == 0 {
                 return None;
             }
-            sum = more(prog, r, sum)?;
+            sum = more((prog, d), r, (sum, (fixed, chosen)))?;
         }
         Some(sum)
     }
@@ -169,27 +168,83 @@ fn made(y: &Yield) -> (u8, u8) {
     }
 }
 
-/// `y` and what the routine of `r` adds (CR 605.4a); `None` where that is not told or finds no room.
-fn more(prog: &dyn Program, r: &ForMana, y: Yield) -> Option<Yield> {
+/// `y` and one unit of `key` of a type that the tap made: any of `fixed`, or the one of `chosen` that was picked
+/// (CR 106.12a); `None` where that is not told.
+fn of_tap(y: Yield, key: u16, (fixed, chosen): (u8, u8)) -> Option<Yield> {
+    if chosen == 0 {
+        return join(y, (key, fixed, 1));
+    }
+    let one = y.n == 1 && y.mask & how::BITS == how::EACH || y.mask & how::BITS == how::SAME;
+    let alike = one && fixed == 0 && y.key == key && y.types() == chosen;
+    let n = y.n.checked_add(1).filter(|_| alike)?;
+    Some(Yield {
+        mask: chosen | how::SAME,
+        n,
+        ..y
+    })
+}
+
+/// `y` and what the routine of `r` adds to a tap that made the types `made` ([`made`]; CR 605.4a); `None` where that
+/// is not told or finds no room.
+fn more<D: Buffer + ?Sized>(
+    (prog, d): (&dyn Program, &D),
+    r: &ForMana,
+    (y, made): (Yield, (u8, u8)),
+) -> Option<Yield> {
+    // CR 106.3: the mana of a triggered ability comes from that ability's source.
+    let from = mana::spent::answers_of(prog, d, ObjRef::from_u32(r.entry.source).slot);
+    let own = |y, (key, mask, n): (u16, u8, u8)| {
+        let w = mana::spent::of_source(prog, key.into(), from)?;
+        join(y, (unit::key_of(w), mask, n))
+    };
     // One that hears a type adds a unit of it: no other routine is compiled for it.
     if r.ty != this::MANA_ANY {
-        return join(y, units(mana::with_snow(unit_word(r.ty), r.snow)));
+        return own(y, units(mana::with_snow(unit_word(r.ty), r.snow)));
     }
     let t = prog.trigger_by_routine(r.entry.ability)?;
     let (ops, consts) = (t.effect.ops, t.effect.consts);
+    if gx_prog::op::adds_of_tap(ops) {
+        let w = mana::spent::of_source(prog, mana::with_snow(unit_word(0), r.snow), from)?;
+        return of_tap(y, units(w).0, made);
+    }
     if ops.iter().any(|o| o.is(Opcode::ChooseValue)) {
         let e = each::shape_of(ops, consts, r.snow)?;
-        return join(y, (e.key, e.mask, e.n));
+        return own(y, (e.key, e.mask, e.n));
     }
-    ops.iter().try_fold(y, |y, &op| {
-        let ins = Instr::decode(op).ok()?;
-        match (ins.op, ins.args) {
-            (Opcode::Load | Opcode::Ret, _) => Some(y),
-            (Opcode::AddMana, [Arg::Ctx(Slot::Controller), ..]) => {
-                join(y, units(mana::with_snow(yield_of(op, consts)?, r.snow)))
-            }
-            _ => None,
+    let told = |o: &Op| {
+        let count = [
+            Opcode::Count,
+            Opcode::Mul,
+            Opcode::Max,
+            Opcode::Min,
+            Opcode::Add,
+        ];
+        match Instr::decode(*o).map(|i| (i.op, i.args)) {
+            Ok((Opcode::Load | Opcode::Ret, _)) => true,
+            Ok((Opcode::AddMana, [Arg::Ctx(Slot::Controller), ..])) => true,
+            Ok((op, _)) => count.contains(&op),
+            Err(_) => false,
         }
+    };
+    if !ops.iter().all(told) {
+        return None;
+    }
+    r.counted?;
+    let mut sum = Some(y);
+    r.words(prog, |w| sum = sum.and_then(|y| own(y, units(w))));
+    sum
+}
+
+/// Whether a step could change an amount that the routine `s` counts: where a cost can make something leave, or
+/// could change what is counted (CR 605.4a, 608.2h).
+fn counts(s: Spell<'_>, can: &Can) -> bool {
+    s.ops.iter().filter(|o| o.is(Opcode::Count)).any(|&o| {
+        let at = Instr::decode(o).ok().and_then(|i| match i.args {
+            [_, Arg::Imm(k), _] => s.consts.get(usize::from(k)..),
+            _ => None,
+        });
+        let f = at.and_then(Filter::decode);
+        can.gone.iter().any(|&w| w != 0) || f.is_none_or(|f| f.moved_by(can.does))
     })
 }
 

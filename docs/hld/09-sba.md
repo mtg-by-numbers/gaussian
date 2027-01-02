@@ -208,6 +208,7 @@ propose: batch = Undesignate(owner, CMDR_RETURN) per seat with a decided command
          act(batch)                                 # the four phases of 03; may suspend in phase 1
 leave:   left = losers whose left flag is set in the store                    # never the staged list
          act(800.4a tail of left, or GameOver alone when one seat remains)    # a second batch (#468)
+followed: a text was followed in place of an action of the batch: the pass performed something; goes on as leave
 done:    loop to gather while the pass performed anything (the first two rows are no action)
 ```
 

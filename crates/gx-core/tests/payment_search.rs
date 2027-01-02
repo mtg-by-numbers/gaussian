@@ -11,6 +11,7 @@
 gx_alloc::install!();
 
 use gx_core::payment::search::{Answer, Plan, Why, search};
+use gx_core::payment::table::{Feeds, Set};
 
 #[path = "payment_search/deal.rs"]
 mod deal;
@@ -60,17 +61,23 @@ fn wrong(t: &Table, truth: Option<Slow>) -> Option<String> {
         (Some(Slow::Not), Answer::No) | (Some(Slow::Open), Answer::Limit(Why::Open)) => None,
         // Mana that an open step costs may have no room in the pool: the search does not say so.
         (_, Answer::Limit(Why::Open)) if t.crowded() || vague(t) => None,
+        (_, Answer::Limit(Why::Size | Why::Open)) if more(t) => None,
         // Not known is never wrong; the test counts how often it is said.
         (None, _) | (_, Answer::Limit(Why::Positions | Why::Steps | Why::Uses | Why::Pool)) => None,
         (truth, told) => Some(format!("slow {truth:?}, fast {told:?}")),
     }
 }
 
+/// Whether one part of the play's own cost feeds more of the rest than the search holds.
+fn more(t: &Table) -> bool {
+    t.play().feeds(&t.seat) == Feeds::More
+}
+
 /// Whether the records of `t` may leave open if two abilities can be begun before their sources leave,
-/// one inside the other.
+/// one inside the other; or, for a part that asks for a group, what goes with the rest of it.
 fn vague(t: &Table) -> bool {
     let rows = t.seat.rows().iter().filter(|r| slow::alone(&t.seat, r));
-    rows.count() > 1
+    rows.count() > 1 || t.sum.as_ref().is_some_and(|p| !p.spares() && p.with.iter().any(|w| *w != Set::MAX))
 }
 
 /// Whether the plan for `t` has a step that it can do without, paid as it is.
@@ -123,6 +130,7 @@ fn says(deal: impl Fn(u64, u8) -> Table) {
         unsure += u32::from(open && matches!(said, Some(Slow::Paid | Slow::Not)));
         let stopped =
             matches!(told.answer, Answer::Limit(w) if !matches!(w, Why::Open | Why::Pool));
+        let stopped = stopped && !more(&t);
         seen[4] += u32::from(stopped);
         seen[5] += u32::from(stopped && said.is_some());
         searched += u32::from(told.positions != 0);
@@ -139,6 +147,38 @@ fn says(deal: impl Fn(u64, u8) -> Table) {
     assert!(full.iter().sum::<u32>() <= n / 50 && unsure <= n / 100);
     assert!(yes > n / 5 && no > n / 5 && searched > n / 5 && lost < n / 10 && settled <= n / 1_000);
     assert!(idles <= n / 1_000);
+}
+
+/// The tables have what it takes to find an engine that counts the counters of a cost once, before the mana is made
+/// (CR 118.3, 601.2h), or forgets that part of the cost: both say yes where nothing pays.
+#[test]
+fn counters_that_the_mana_takes_are_not_there_for_the_cost() {
+    let (first, n) = (number("GX_PAY_SEED", 0), number("GX_PAY_TABLES", 4_000));
+    // Those with such a part, of any kind or from one object too; those each wrong engine is caught on.
+    let (mut dealt, mut any, mut one) = (0u32, 0u32, 0u32);
+    let (mut once, mut unasked) = (0u32, 0u32);
+    for t in (first..first + n).map(|seed| Table::deal(seed, 6)) {
+        let Some(read) = t.read_once() else { continue };
+        let p = t.sum.expect("the part");
+        dealt += 1;
+        any += u32::from(p.of.iter().zip(&p.cell).any(|(&n, &c)| n != 0 && c != 0));
+        one += u32::from(p.with[0] == 1);
+        let truth = truth(&t);
+        let wrongs = |t: &Table| {
+            let yes = search(&t.ask(&t.play()), None).answer == Answer::Yes;
+            u32::from(yes && truth == Some(Slow::Not))
+        };
+        once += wrongs(&read);
+        let mut forgets = t.clone();
+        forgets.sum = None;
+        unasked += wrongs(&forgets);
+    }
+    println!(
+        "{dealt} tables with counters that the cost and the mana take, {any} of any kind, {one} from one object; \
+         read once wrong on {once}, not asked wrong on {unasked}"
+    );
+    let n = n as u32;
+    assert!(dealt > n / 20 && any > n / 100 && one > n / 50 && once >= n / 400 && unasked >= n / 100);
 }
 
 /// What was played can be paid: on tables too large to try everything, some steps are taken at will
@@ -211,7 +251,8 @@ fn it_goes_on_after_steps_that_the_records_do_not_hold() {
             Answer::No => 1,
             Answer::Limit(_) => 2,
         };
-        seen[place] += 1;
+        // Those limits are counted by themselves.
+        seen[place] += u32::from(place != 2 || !more(&t));
         seen[3] += u32::from(said.made != 0);
         seen[4] += u32::from(said.stands != 0);
     }
@@ -221,5 +262,6 @@ fn it_goes_on_after_steps_that_the_records_do_not_hold() {
          after one"
     );
     let n = n as u32;
-    assert!(yes > n / 5 && no > n / 5 && limit < n / 20 && made > n / 5 && after > n / 50);
+    // A part that asks for a group is more often left open: a step nobody told of may bring what goes with the rest.
+    assert!(yes > n / 5 && no > n / 5 && limit < n / 16 && made > n / 5 && after > n / 50);
 }

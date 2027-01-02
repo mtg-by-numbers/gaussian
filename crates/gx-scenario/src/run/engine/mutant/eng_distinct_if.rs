@@ -17,6 +17,12 @@ group! {
     RemovedCountersAreTheAsked,
     /// Counters two sources take off at once trigger "one or more" twice (wrong, CR 603.2c).
     RemovalsAtOnceTriggerEach,
+    /// The toughness damage is compared with is read once the damage has done what it does (wrong, CR 120.4b).
+    DamagedToughnessReadAfter,
+    /// Any damage is as much as the toughness (wrong, CR 603.2).
+    DamageAgainstToughnessUnread,
+    /// What an effect keeps to add to damage is not read (wrong, CR 614.1a).
+    KeptDamageBonusUnread,
 }
 
 /// Engine point names.
@@ -27,6 +33,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::RemovedCountersAreTheDamage, "removed-counters-are-the-damage"),
     (M::RemovedCountersAreTheAsked, "removed-counters-are-the-asked"),
     (M::RemovalsAtOnceTriggerEach, "removals-at-once-trigger-each"),
+    (M::DamagedToughnessReadAfter, "damaged-toughness-read-after"),
+    (M::DamageAgainstToughnessUnread, "damage-against-toughness-unread"),
+    (M::KeptDamageBonusUnread, "kept-damage-bonus-unread"),
 ];
 
 /// No rule-wide mutants.
@@ -49,6 +58,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-enters-ability-asks-for-an-opponent-with-three-poison-counters",
             "a-real-enters-ability-does-not-read-its-controllers-own-poison",
         ],
+    ),
+    (
+        M::DamagedToughnessReadAfter,
+        &["120.4b"],
+        &["damage-as-great-as-a-creatures-toughness-draws-a-card"],
+    ),
+    (
+        M::DamageAgainstToughnessUnread,
+        &["120.4b"],
+        &["damage-less-than-a-creatures-toughness-draws-no-card"],
+    ),
+    (
+        M::KeptDamageBonusUnread,
+        &["614.1a"],
+        &["a-creature-adds-x-to-the-damage-of-its-controllers-sources"],
     ),
     (
         M::EventDamageReadsOneSource,
@@ -82,6 +106,9 @@ pub const HOMES: &[(M, &str)] = &[
         M::OpponentPoisonIfReadsYou,
         "gx-core::trigger::cond::some_player",
     ),
+    (M::DamagedToughnessReadAfter, "gx-core::trigger::dmgtrig"),
+    (M::DamageAgainstToughnessUnread, "gx-core::trigger::dmgtrig"),
+    (M::KeptDamageBonusUnread, "gx-core::replace::body"),
     (
         M::EventDamageReadsOneSource,
         "gx-core::trigger::cond::damage",

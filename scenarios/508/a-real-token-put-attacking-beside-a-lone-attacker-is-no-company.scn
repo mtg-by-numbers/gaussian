@@ -1,0 +1,72 @@
+# Four seats. A creature that attacks a player alone gains double strike until end of turn (Oracle id
+# f89b0143-4b19-4ab1-a96b-356b21e435ef). A real 1/2 (Oracle id 9180f77f-c288-4a24-a35d-a16270b3d737) attacks p2
+# with nothing else, and its own trigger puts a 1/1 token attacking first. The token was never declared as an
+# attacker (CR 508.4), so the 1/2 still attacked alone as the other trigger resolves, and the token has no attack of its
+# own to trigger: p2 loses 1 three times.
+scenario a-real-token-put-attacking-beside-a-lone-attacker-is-no-company
+cites 508.4 508.1b
+source cr-rule 508.4
+seats 4
+format commander
+tag combat attack trigger oracle multiplayer
+def "Stand-in Duelist" oracle f89b0143-4b19-4ab1-a96b-356b21e435ef
+def "Stand-in Knight" oracle 9180f77f-c288-4a24-a35d-a16270b3d737
+
+[setup]
+card p1 battlefield "Stand-in Duelist" as @duelist
+card p1 battlefield "Stand-in Knight" as @knight
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @knight p2
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p2
+
+[expect]
+count p1 battlefield 3
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+has-keyword @knight double-strike
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+life p3 40

@@ -1,0 +1,70 @@
+# As it enters, its controller may sacrifice any number of creatures with base power or base toughness 1 or less
+# (Oracle id 60d0c941, CR 208.4b), and makes a 4/4 for each. A 1/1 with a counter, a 0/4 and a 2/1 qualify; a 2/2 and
+# a 1/1 a spell made 4/4 do not.
+scenario a-real-creature-lets-its-controller-sacrifice-those-of-a-small-base-size
+cites 208.1
+source cr-rule 208.1
+seats 4
+format commander
+tag creature sacrifice token oracle multiplayer
+def "Stand-in Seraph" oracle 60d0c941-39f6-4144-abef-02b0a84d602e
+def "Stand-in Growth" oracle 013a465b-7034-45fe-bf62-c3d273131ec5
+def "Two Drop" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "One Drop" oracle 1bbddbd2-9c85-4a1d-87aa-0c2eb2e0fb73
+def "Thin Bear" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "Low Wall" oracle 08e6c786-d553-4c23-9137-cfad84146739
+
+[setup]
+card p1 hand "Stand-in Seraph" as @s
+card p2 hand "Stand-in Growth" as @g
+mana p2 {G}{G}
+card p1 battlefield "One Drop" as @a counter +1/+1 1
+card p1 battlefield "Low Wall" as @b
+card p1 battlefield "Thin Bear" as @c
+card p1 battlefield "Two Drop" as @d
+card p1 battlefield "One Drop" as @e
+mana p1 {5}{W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @g
+p2 choose 0
+p2 choose target @e
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @a
+offered choose @b
+offered choose @c
+not-offered choose @d
+not-offered choose @e
+offered choose done
+
+[actions]
+p1 choose @a
+p1 choose @c
+p1 choose done
+
+[expect]
+zone @a graveyard
+zone @c graveyard
+zone @b battlefield
+count p1 battlefield 6

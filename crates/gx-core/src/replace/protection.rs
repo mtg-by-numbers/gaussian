@@ -21,14 +21,16 @@
 //! source is read only when that byte is set. A game with no
 //! protection reads one zero byte per damage row.
 
+use crate::control::player_rules;
 use gx_prog::filter::FilterCx;
 use gx_state::event::emit::shield_flag;
 use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::store::d06_layers::ChEntry;
 use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::store::{self, ObjRef};
 use gx_view::ce::part::Program;
 use gx_view::chars;
-use gx_view::derive::View;
+use gx_view::derive::{Source, View};
 use gx_view::repl_index::{self, Bits, ReplIndex};
 
 /// Whether protection prevents all of `ev` (CR 702.16e): a `DamageDealt`
@@ -36,26 +38,24 @@ use gx_view::repl_index::{self, Bits, ReplIndex};
 /// printed filter names, or everything: CR 702.16a, 702.16j), reading last
 /// known information held by the resolving stack ability when the source has
 /// left its zone (CR 113.7a, 608.2h).
-pub(super) fn prevents<G: EmitStore + ?Sized>(
+pub(super) fn prevents<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     ch: &View<'_>,
     ev: &Event,
 ) -> bool {
-    if ev.event_kind() != Some(K::DamageDealt) || ev.b < crate::exec::SEAT_LIMIT {
+    if ev.event_kind() != Some(K::DamageDealt) {
         return false;
+    }
+    if ev.b < crate::exec::SEAT_LIMIT {
+        return player_rules::ban_now(prog, g, ch) && prevents_to_seat(g, prog, ch, ev);
     }
     // CR 615.12: damage that can't be prevented is not prevented by protection.
     if super::shield::unpreventable(Some(ev)) {
         return false;
     }
-    let (to, src_slot) = {
-        let slots = g.regions().slots;
-        (
-            store::resolve(slots, ObjRef::from_u32(ev.b)),
-            store::resolve(slots, ObjRef::from_u32(ev.a)),
-        )
-    };
+    let to = store::resolve(g.regions().slots, ObjRef::from_u32(ev.b));
+    let src_slot = crate::act::lki::here(g, None, ev.a);
     let Some(to) = to else {
         return false;
     };
@@ -63,7 +63,7 @@ pub(super) fn prevents<G: EmitStore + ?Sized>(
     // deals is prevented too.
     if gx_state::mutant::on("protection-prevents-its-own-damage")
         && src_slot
-            .and_then(|s| chars::get(ch, usize::from(s)))
+            .and_then(|s| chars::get(ch, s))
             .is_some_and(|e| chars::protection(&e) != 0)
     {
         return true;
@@ -71,15 +71,7 @@ pub(super) fn prevents<G: EmitStore + ?Sized>(
     let Some(prot) = chars::get(ch, usize::from(to)).filter(|e| chars::protection(e) != 0) else {
         return false;
     };
-    let source = src_slot
-        .and_then(|s| chars::get(ch, usize::from(s)))
-        .or_else(|| {
-            // CR 608.2h, 702.16e: a source that has left reads its last known
-            // information, a departed target's row included (400.7).
-            (ev.a != 0)
-                .then(|| crate::act::held_lki(g, None, ev.a))
-                .flatten()
-        });
+    let source = source_of(g, ch, ev.a);
     let mut cx = FilterCx {
         controller: prot.controller(),
         source: ev.b,
@@ -91,10 +83,46 @@ pub(super) fn prevents<G: EmitStore + ?Sized>(
         crate::chosen::fill_cx(g, &mut cx);
     }
     match source {
-        Some(s) => chars::protected_from(prog, ch.chars_spill, &prot, &s, ev.a, &cx),
+        Some(s) => chars::protected_from(
+            prog,
+            (ch.chars_spill, g.regions().patches),
+            &prot,
+            &s,
+            ev.a,
+            &cx,
+        ),
         // No source image: only protection from everything (CR 702.16j) holds.
         None => chars::protection(&prot) & chars::PROTECTION_EVERYTHING != 0,
     }
+}
+
+/// [`prevents`] for damage to a player (CR 702.16e).
+#[cold]
+#[inline(never)]
+fn prevents_to_seat<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ch: &View<'_>,
+    ev: &Event,
+) -> bool {
+    // CR 615.12: damage that can't be prevented is not prevented by protection.
+    if super::shield::unpreventable(Some(ev)) {
+        return false;
+    }
+    let source = source_of(g, ch, ev.a).map(|e| (e, ev.a));
+    player_rules::protects(prog, g, ch, ev.b as u8, source.as_ref())
+}
+
+/// The entry of the damage source `src`: its own, or its last known information (CR 113.7a, 608.2h).
+fn source_of<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, src: u32) -> Option<ChEntry> {
+    crate::act::lki::here(g, None, src)
+        .and_then(|s| chars::get(ch, s))
+        .or_else(|| {
+            // A departed target's row is included (CR 400.7).
+            (src != 0)
+                .then(|| crate::act::held_lki(g, None, src))
+                .flatten()
+        })
 }
 
 /// Whether applying entry `e` to damage that protection prevents anyway still
@@ -257,7 +285,7 @@ pub(super) fn rivals<G: EmitStore + ?Sized>(g: &mut G, idx: &ReplIndex<'_>, cand
 /// Whether protection prevents row `at` of `rows`, so a candidate of it that
 /// [`matters`] is a choice (apply it, or decline it for protection first;
 /// CR 616.1).
-pub(crate) fn contests<G: EmitStore + ?Sized>(
+pub(crate) fn contests<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     ch: &View<'_>,

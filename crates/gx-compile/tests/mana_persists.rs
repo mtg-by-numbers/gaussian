@@ -11,9 +11,10 @@ use gx_ir::card::Card;
 use gx_ir::continuous::Duration;
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::{Body, Effect, Mana};
-use gx_ir::filter::CardType;
-use gx_ir::mana::{ManaRider, RiderUntil, Use};
-use gx_ir::keyword::Keyword;
+use gx_ir::filter::{CardType, Filter, PlayerRef};
+use gx_ir::mana::{Gives, Mark, RiderUntil, SpentOn};
+use gx_ir::players::{ForEach, Seats};
+use gx_prog::op::Opcode;
 
 /// An artifact whose tap ability adds `e`.
 fn rock(e: Effect) -> Card {
@@ -37,14 +38,12 @@ fn rock(e: Effect) -> Card {
 fn a_restriction_inside_another_duration_and_a_mana_ability_refuse_by_name() {
     let st = Subtypes::default();
     let persists = |e, d| Effect::AddManaPersists(Box::new(e), d);
-    let more = Effect::AddManaRider(Box::new(ManaRider {
-        mana: vec![(Mana::R, 1)],
-        keyword: Keyword::Haste,
-        spell: Use::Creature,
-        spell_subtype: None,
-        until: RiderUntil::EndOfTurn,
-    }));
     let fixed = || Effect::AddMana(vec![(Mana::R, 1)]);
+    let mark = Mark {
+        spells: SpentOn::Passes(Filter::Type(CardType::Creature)),
+        gives: Gives::Haste(RiderUntil::EndOfTurn),
+    };
+    let more = Effect::AddManaMarked(Box::new(fixed()), Box::new(mark));
     assert_eq!(
         compile(&rock(persists(more, Duration::EndOfTurn)), &st).err(),
         Some("compile:mana persists restriction".to_owned())
@@ -56,5 +55,32 @@ fn a_restriction_inside_another_duration_and_a_mana_ability_refuse_by_name() {
     assert_eq!(
         compile(&rock(persists(fixed(), Duration::EndOfTurn)), &st).err(),
         Some("compile:mana persists in a mana ability".to_owned())
+    );
+}
+
+/// CR 106.4, 605.3b: "each player adds" is a mana ability, whose controller's own mana stands before the loop over the
+/// others. Mana for the opponents alone is refused by name: no payment reads that ability.
+#[test]
+fn each_player_adds_is_your_own_mana_and_a_loop_over_the_others() {
+    let st = Subtypes::default();
+    let each = |seats| {
+        rock(Effect::ForEachPlayer(Box::new(ForEach {
+            binding: 255,
+            seats,
+            body: vec![Effect::AddManaFor(
+                PlayerRef::Bound(255),
+                Box::new(Effect::AddMana(vec![(Mana::R, 1)])),
+            )],
+        })))
+    };
+    let row = compile(&each(Seats::All), &st).expect("compiles");
+    let ab = &row.abilities[0];
+    assert!(ab.mana);
+    let at = |o: Opcode| ab.ops.iter().position(|l| l.is(o));
+    assert_eq!(at(Opcode::AddMana), Some(0), "{:?}", ab.ops);
+    assert_eq!(at(Opcode::ForEachSeat), Some(1), "{:?}", ab.ops);
+    assert_eq!(
+        compile(&each(Seats::Opponents), &st).err(),
+        Some("compile:mana for another player in a mana ability".to_owned())
     );
 }

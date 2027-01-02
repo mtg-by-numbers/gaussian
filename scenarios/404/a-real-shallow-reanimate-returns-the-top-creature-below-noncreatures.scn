@@ -1,0 +1,53 @@
+# 9843d8a6 (CR 404.2): return the top creature card of your graveyard to the
+# battlefield with haste, exile at next end step. Skips noncreature cards lying
+# above the creature card; does nothing when no creature card is in graveyard.
+scenario a-real-shallow-reanimate-returns-the-top-creature-below-noncreatures
+cites 404.2
+source cr-rule 404.2
+seats 4
+format commander
+tag oracle graveyard order multiplayer
+def "Stand-in Grave" oracle 9843d8a6-bcbf-40c2-8c41-316e97db9c62
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Shock" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 hand "Stand-in Grave" as @g1
+card p1 hand "Stand-in Grave" as @g2
+card p1 graveyard "Stand-in Shock" as @noncr
+card p1 graveyard "Stand-in Bear" as @cr1
+card p1 graveyard "Stand-in Bear" as @cr2
+mana p1 {2}{B}{B}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+# @noncr lies on top; @cr1 is the top CREATURE card and returns.
+p1 cast @g1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+known-to @noncr p2
+zone @noncr graveyard
+zone @cr1 battlefield
+zone @cr2 graveyard
+decision p1 priority
+
+[actions]
+# Second cast returns @cr2 (the next creature card below @g1 and @noncr).
+p1 cast @g2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cr2 battlefield
+decision p1 priority

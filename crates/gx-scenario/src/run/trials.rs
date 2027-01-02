@@ -138,8 +138,9 @@ pub fn asked<R>(f: impl FnOnce() -> R) -> (R, Vec<Question>) {
 }
 
 /// Runs `f`, and at each question lets each player leave, on copies of the game (CR 104.3a,
-/// 800.4a). How many times one left, and what was wrong: a question with no answer, or an answer
-/// that the game lists and does not take. A debug build only.
+/// 800.4a); with priority, takes each special action offered, on copies too. How many times either was
+/// done, and what was wrong: a question with no answer, an answer that the game lists and does not
+/// take, or a special action that leaves the game as it was. A debug build only.
 pub fn leaves<R>(f: impl FnOnce() -> R) -> (R, u64, Vec<String>) {
     #[cfg(debug_assertions)]
     {

@@ -4,8 +4,8 @@
 //! card returns under its owner's control. A keyword with no kind, or with a
 //! cost or number it does not print, refuses `engine:mechanic Champion`.
 
-use super::super::{Refusal, args, kind, null};
 use crate::json::Value;
+use crate::lower::{Refusal, mechanic_named, null};
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::{Body, Destination, Effect};
@@ -17,14 +17,7 @@ use gx_ir::pay::Pay;
 /// The two abilities a printed champion ability `a` lowers to, or `None` when
 /// `a` is not one.
 pub(super) fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
-    let x = args(a);
-    if kind(a) != Some("Mechanic") || x.get("mechanic").and_then(Value::str) != Some("Champion") {
-        return None;
-    }
+    let x = mechanic_named(a, "Champion")?;
     let of = x.get("filter").filter(|f| !f.is_null());
     Some(match of {
         Some(f) if null(x.get("cost")) && null(x.get("amount")) => {

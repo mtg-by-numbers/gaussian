@@ -42,12 +42,48 @@ group! {
     BatchWatchCountsEachObject,
     /// "Put into exile from your graveyard" hears a card from any zone (CR 603.6c broken).
     ExileHeardFromAnyZone,
+    /// A graveyard-to-hand trigger does not look back in time (CR 603.10a broken).
+    ToHandNoLookBack,
+    /// A to-hand trigger hears only leaves-the-battlefield moves, not moves from a graveyard (CR 603.6 broken).
+    ToHandHearsLeaveOnly,
+    /// A battlefield-to-command-zone trigger does not look back in time (CR 603.10a broken).
+    LeaveToCommandNoLookBack,
+    /// A battlefield-to-command-zone trigger hears `ToCommand` instead of `LeaveOther` (CR 903.9b broken).
+    LeaveToCommandHearsToCommandOnly,
+    /// A battlefield-to-command-zone trigger hears any `LeaveOther` move, not only to the command zone (CR 603.6c broken).
+    LeaveToCommandHearsAnyLeaveOther,
+    /// A to-library trigger hears only leaves-the-battlefield moves, not moves from a graveyard (CR 603.6c broken).
+    ToLibraryHearsLeaveOnly,
+    /// A to-library trigger hears cards reordered within a library (CR 400.1 broken).
+    ToLibraryHearsSameZone,
+    /// A token counts as a card in the signature status bits (CR 108.2b, 111.6 broken).
+    TokenCountsAsCard,
+    /// A copy of a spell or card counts as a card in the signature status bits (CR 108.2b, 707.10a broken).
+    CopyCountsAsCard,
     /// No card hears itself become plotted (CR 702.170a broken).
     PlottedNotHeard,
     /// "Enters attacking" hears no creature put into the attack (CR 508.4 broken).
     EnteredAttackerUnheard,
     /// "Enters attacking" hears a declared attacker too (CR 508.3a broken).
     DeclaredAttackerEnters,
+    /// "Mills a card" hears any card put into a graveyard (CR 701.17a broken).
+    MillHearsAnyCause,
+    /// "Mills a card" does not hear a card a replacement sends elsewhere (CR 701.17c broken).
+    MillReplacedNotHeard,
+    /// Leaving merged/melded permanent observes only its top component for card triggers (CR 731.3, 713.8).
+    MergedCardReadsTopOnly,
+    /// Leaving merged/melded permanent repeats its top component instead of observing each component (CR 731.3, 713.8).
+    MergedCardMultipliesTop,
+    /// Card-destination look-back triggers drop LOOK_BACK, missing departures alongside the watcher (CR 603.10a).
+    CardDestDropsLookBack,
+    /// A spell whose additional cost sacrifices a permanent does not record the paid object (CR 400.7j, 608.2h broken).
+    SpellPaidObjectUnrecorded,
+    /// `CAST` drops `ANY_TYPE` so mana of any type cannot be spent to cast the spell (CR 609.4b broken).
+    CastAnyTypeDropped,
+    /// A graveyard-only blitz/warp permission casts for the printed mana cost instead (CR 702.152a, 702.185a broken).
+    YardAltCastsPrinted,
+    /// A standing exile permission drops its finality counter rider on entry (CR 122.1h, 614.1c broken).
+    ExileRuleFinalityDropped,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -81,9 +117,33 @@ pub const POINTS: &[(M, &str)] = &[
         "batch-watch-counts-each-object",
     ),
     (M::ExileHeardFromAnyZone, "exile-trigger-from-any-zone"),
+    (M::ToHandNoLookBack, "to-hand-no-look-back"),
+    (M::ToHandHearsLeaveOnly, "to-hand-hears-leave-only"),
+    (M::LeaveToCommandNoLookBack, "leave-to-command-no-look-back"),
+    (
+        M::LeaveToCommandHearsToCommandOnly,
+        "leave-to-command-hears-to-command-only",
+    ),
+    (
+        M::LeaveToCommandHearsAnyLeaveOther,
+        "leave-to-command-hears-any-leave-other",
+    ),
+    (M::ToLibraryHearsLeaveOnly, "to-library-hears-leave-only"),
+    (M::ToLibraryHearsSameZone, "to-library-hears-same-zone"),
+    (M::TokenCountsAsCard, "token-counts-as-card"),
+    (M::CopyCountsAsCard, "copy-counts-as-card"),
     (M::PlottedNotHeard, "plotted-not-heard"),
     (M::EnteredAttackerUnheard, "entered-attacker-unheard"),
     (M::DeclaredAttackerEnters, "declared-attacker-enters"),
+    (M::MillHearsAnyCause, "mill-hears-any-cause"),
+    (M::MillReplacedNotHeard, "mill-replaced-not-heard"),
+    (M::MergedCardReadsTopOnly, "merged-card-reads-top-only"),
+    (M::MergedCardMultipliesTop, "merged-card-multiplies-top"),
+    (M::CardDestDropsLookBack, "card-dest-drops-look-back"),
+    (M::SpellPaidObjectUnrecorded, "spell-paid-object-unrecorded"),
+    (M::CastAnyTypeDropped, "cast-any-type-dropped"),
+    (M::YardAltCastsPrinted, "yard-alt-casts-printed"),
+    (M::ExileRuleFinalityDropped, "exile-rule-finality-dropped"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -96,6 +156,65 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ExileHeardFromAnyZone,
         &["603.1"],
         &["a-real-creature-grows-by-the-number-of-cards-exiled-from-your-graveyard"],
+    ),
+    (
+        M::ToHandNoLookBack,
+        &["603.1"],
+        &[
+            "a-real-card-gains-life-when-returned-to-hand-from-a-graveyard",
+            "two-copies-returned-from-a-graveyard-at-once-each-hear-only-themselves",
+        ],
+    ),
+    (
+        M::ToHandHearsLeaveOnly,
+        &["603.1"],
+        &[
+            "a-real-card-gains-life-when-returned-to-hand-from-a-graveyard",
+            "two-copies-returned-from-a-graveyard-at-once-each-hear-only-themselves",
+        ],
+    ),
+    (
+        M::LeaveToCommandNoLookBack,
+        &["603.1"],
+        &["a-real-commander-moves-counters-on-death-or-command-zone-return"],
+    ),
+    (
+        M::LeaveToCommandHearsToCommandOnly,
+        &["603.1"],
+        &["a-real-commander-moves-counters-on-death-or-command-zone-return"],
+    ),
+    (
+        M::LeaveToCommandHearsAnyLeaveOther,
+        &["603.1"],
+        &["a-real-commander-moves-counters-on-death-or-command-zone-return"],
+    ),
+    (
+        M::ToLibraryHearsLeaveOnly,
+        &["603.1"],
+        &["a-real-spirit-grows-when-cards-are-put-into-a-library"],
+    ),
+    (
+        M::ToLibraryHearsSameZone,
+        &["603.1"],
+        &["a-real-spirit-grows-when-cards-are-put-into-a-library"],
+    ),
+    (
+        M::TokenCountsAsCard,
+        &["603.1"],
+        &[
+            "a-real-bird-spirit-makes-tokens-when-cards-are-put-into-a-library",
+            "a-real-spirit-grows-when-cards-are-put-into-a-library",
+            "a-real-card-exile-trigger-ignores-tokens-and-spell-copies",
+        ],
+    ),
+    (
+        M::CopyCountsAsCard,
+        &["603.1"],
+        &[
+            "a-real-bird-spirit-makes-tokens-when-cards-are-put-into-a-library",
+            "a-real-spirit-grows-when-cards-are-put-into-a-library",
+            "a-real-card-exile-trigger-ignores-tokens-and-spell-copies",
+        ],
     ),
     (
         M::PlottedNotHeard,
@@ -114,6 +233,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::DeclaredAttackerEnters,
         &["508.3a"],
         &["a-real-commander-that-hears-attacks-and-entries-hears-a-declared-attacker-once"],
+    ),
+    (
+        M::MillHearsAnyCause,
+        &["701.17a"],
+        &["a-real-card-put-into-a-graveyard-while-surveilling-is-not-milled"],
+    ),
+    (
+        M::MillReplacedNotHeard,
+        &["701.17c"],
+        &["a-real-card-that-is-exiled-instead-is-milled-all-the-same"],
     ),
     (
         M::PlottedNotHeard,
@@ -187,13 +316,89 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-trigger-hears-the-first-land-cards-put-into-your-graveyard-in-a-turn",
         ],
     ),
+    (
+        M::MergedCardReadsTopOnly,
+        &["603.1"],
+        &[
+            "a-real-merged-or-melded-permanent-counts-each-card-to-graveyard",
+            "a-real-merged-permanent-hand-and-commander-components",
+            "a-real-merged-permanent-triggers-card-exile-and-library-abilities",
+            "a-real-merged-or-melded-permanent-hears-each-component-card",
+            "a-real-face-down-merged-permanent-hears-each-card-and-commander",
+        ],
+    ),
+    (
+        M::MergedCardMultipliesTop,
+        &["603.1"],
+        &[
+            "a-real-merged-or-melded-permanent-counts-each-card-to-graveyard",
+            "a-real-merged-permanent-triggers-card-exile-and-library-abilities",
+            "a-real-merged-or-melded-permanent-hears-each-component-card",
+        ],
+    ),
+    (
+        M::CardDestDropsLookBack,
+        &["603.1"],
+        &[
+            "a-real-card-exile-watcher-looks-back-when-exiled-with-a-merged-permanent",
+            "a-real-library-watcher-looks-back-for-public-moves-but-not-hidden-zones",
+        ],
+    ),
+    (
+        M::SpellPaidObjectUnrecorded,
+        &["608.2h"],
+        &[
+            "a-real-spell-sacrifices-creature-and-target-discards-sharing-color",
+            "a-real-spell-sacrifices-creature-and-destroys-sharing-creature-type",
+        ],
+    ),
+    (
+        M::CastAnyTypeDropped,
+        &["609.4b"],
+        &[
+            "a-real-combat-trigger-casts-from-defenders-graveyard-with-any-mana",
+            "a-real-saga-exiles-spells-and-casts-one-with-any-mana",
+        ],
+    ),
+    (
+        M::YardAltCastsPrinted,
+        &["702.185a"],
+        &["a-real-creature-casts-from-graveyard-using-warp-and-returns-from-exile"],
+    ),
+    (
+        M::YardAltCastsPrinted,
+        &["702.152a"],
+        &["a-real-creature-casts-from-graveyard-using-blitz-and-draws-at-end-step"],
+    ),
+    (
+        M::ExileRuleFinalityDropped,
+        &["607.2a"],
+        &["a-real-druid-exiles-and-casts-own-dinosaur-with-finality-counter"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::ExileHeardFromAnyZone, "gx-core::trigger::program"),
+    (M::ToHandNoLookBack, "gx-view::trig_index::rebuild"),
+    (M::ToHandHearsLeaveOnly, "gx-view::trig_index::classes"),
+    (M::LeaveToCommandNoLookBack, "gx-view::trig_index::rebuild"),
+    (
+        M::LeaveToCommandHearsToCommandOnly,
+        "gx-view::trig_index::classes",
+    ),
+    (
+        M::LeaveToCommandHearsAnyLeaveOther,
+        "gx-core::trigger::program",
+    ),
+    (M::ToLibraryHearsLeaveOnly, "gx-view::trig_index::classes"),
+    (M::ToLibraryHearsSameZone, "gx-core::trigger::program"),
+    (M::TokenCountsAsCard, "gx-view::emblem"),
+    (M::CopyCountsAsCard, "gx-view::emblem"),
     (M::PlottedNotHeard, "gx-core::trigger::subject"),
     (M::EnteredAttackerUnheard, "gx-core::trigger::program"),
+    (M::MillHearsAnyCause, "gx-core::trigger::program"),
+    (M::MillReplacedNotHeard, "gx-view::trig_index::classes"),
     (M::DeclaredAttackerEnters, "gx-core::trigger::program"),
     (M::CastSubjectReadsSource, "gx-core::trigger::observe"),
     (M::SecondPlacementDropped, "gx-core::exec::seat_ops"),
@@ -208,4 +413,20 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TappedByItsController, "gx-core::trigger::program"),
     (M::AnotherPlayersTapIsYours, "gx-core::exec::obj_ops"),
     (M::BatchWatchCountsEachObject, "gx-core::act::tally"),
+    (M::MergedCardReadsTopOnly, "gx-core::trigger::observe"),
+    (M::MergedCardMultipliesTop, "gx-core::trigger::observe"),
+    (M::CardDestDropsLookBack, "gx-view::trig_index"),
+    (
+        M::SpellPaidObjectUnrecorded,
+        "gx-core::control::cast::paid_cost",
+    ),
+    (M::CastAnyTypeDropped, "gx-core::control::cast::resolving"),
+    (
+        M::YardAltCastsPrinted,
+        "gx-core::control::cast::origin::alt_cast",
+    ),
+    (
+        M::ExileRuleFinalityDropped,
+        "gx-core::control::cast::origin::exile_rule",
+    ),
 ];

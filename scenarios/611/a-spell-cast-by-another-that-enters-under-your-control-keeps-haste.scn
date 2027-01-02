@@ -1,0 +1,42 @@
+# Four seats. A creature spell cast by another player is made to enter under p1's control. It was
+# cast, so its "as long as it was cast" static still gives it haste and ward.
+scenario a-spell-cast-by-another-that-enters-under-your-control-keeps-haste
+source cr-rule 601.2a
+cites 611.3a 601.2a
+seats 4
+format commander
+def "Stand-in Beast" oracle bfd66214-e576-4a7e-8559-4e4e51d56b98
+def "Stand-in Gift" oracle e3b8d70b-17aa-4a31-a4f9-319907d088c2
+
+[setup]
+card p2 hand "Stand-in Beast" as @t
+mana p2 {G}{G}{G}{G}{G}{G}{G}{G}{G}{6}
+card p1 hand "Stand-in Gift" as @g
+mana p1 {U}{U}{U}{3}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @t
+p2 pass
+p3 pass
+p4 pass
+p1 cast @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @t battlefield
+controller @t p1
+has-keyword @t haste
+has-keyword @t ward

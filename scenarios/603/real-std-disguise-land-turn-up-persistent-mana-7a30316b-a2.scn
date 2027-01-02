@@ -1,0 +1,76 @@
+# Four seats. CR 603.3, 708.11: a real land with disguise {3} (Oracle id
+# 7a30316b-dcd5-4a4b-b959-eecde7ca92e7) triggers when turned face up to add two
+# mana of any one colour that is not lost as steps and phases end until end of
+# turn (ruling 2024-02-02). Casting it face down, turning it face up in main1
+# for {G}{G}, and passing through combat to main2 preserves both green mana to
+# cast a {1}{G} creature.
+scenario real-std-disguise-land-turn-up-persistent-mana-7a30316b-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger disguise face-up persistent-mana multiplayer
+def "Stand-in Land" oracle 7a30316b-dcd5-4a4b-b959-eecde7ca92e7
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Land" as @d1
+card p1 hand "Stand-in Bear" as @bear
+mana p1 {6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @d1 as face-down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-down @d1
+stats @d1 2 2
+
+[actions]
+p1 play @d1 up
+
+[expect]
+face-up @d1
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 4
+
+[expect]
+pool p1 2
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+pool p1 2
+castable @bear
+
+[actions]
+p1 cast @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+pool p1 0

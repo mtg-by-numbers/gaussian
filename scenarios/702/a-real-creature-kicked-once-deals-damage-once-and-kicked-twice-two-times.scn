@@ -1,0 +1,73 @@
+# 022e97af has two kicker costs. Kicked with one of them only its first ability triggers, kicked with both also the
+# second.
+scenario a-real-creature-kicked-once-deals-damage-once-and-kicked-twice-two-times
+cites 702.33d
+source cr-rule 702.33d
+seats 4
+format commander
+tag keyword kicker trigger oracle multiplayer
+def "Card A" oracle 022e97af-2a3a-4e13-9b6b-d34fcc8cf168
+
+[setup]
+card p1 hand "Card A" as @one
+card p1 hand "Card A" as @two
+mana p1 {W}{W}{W}{W}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one kick 1
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+stack 0
+
+[actions]
+# Four white mana, one black and one red.
+p1 op ADD_MANA p1 270336
+p1 op ADD_MANA p1 74240
+p1 op ADD_MANA p1 74496
+p1 cast @two kick 1 kick 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 1
+p1 choose target p2
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36
+life p3 38
+stack 0

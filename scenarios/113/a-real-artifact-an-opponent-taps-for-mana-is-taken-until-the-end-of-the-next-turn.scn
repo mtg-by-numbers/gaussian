@@ -1,0 +1,73 @@
+# An opponent's artifact tapped for mana is taken, still tapped, until the end of its new controller's next turn; their own is not heard.
+scenario a-real-artifact-an-opponent-taps-for-mana-is-taken-until-the-end-of-the-next-turn
+cites 113.3c
+source cr-rule 113.3c
+seats 4
+format commander
+tag trigger mana oracle
+def "Artifact Taker" oracle 20a6d576-a5b2-43b4-8be9-75be001e567d
+def "Grey Stone" oracle c97361b5-af16-4a7b-af85-a429dbaf4ad2
+
+[setup]
+card p1 battlefield "Artifact Taker"
+card p1 battlefield "Grey Stone" as @o
+card p2 battlefield "Grey Stone" as @r
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @o ability 0
+
+[expect]
+stack 0
+
+[actions]
+p1 pass
+p2 activate @r ability 0
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @r p1
+tapped @r
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+controller @r p1
+
+[actions]
+p2 pass-to p1 main1
+
+[expect]
+controller @r p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+controller @r p2

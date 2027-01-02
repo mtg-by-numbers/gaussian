@@ -1,0 +1,68 @@
+# CR 603.3: a real {U} Flash artifact (Oracle id
+# 25c83d45-581f-48ba-b6bb-feb66e8a65c7) triggers when it enters or leaves the
+# battlefield to optionally tap or untap target creature. Flashed in on p2's
+# begin-combat to tap p2's attacker, then sacrificed via its own draw ability
+# to trigger on leaving and untap p1's tapped blocker so it can block p2's
+# second attacker. Four seats.
+scenario real-std-etb-tap-attacker-and-ltb-untap-blocker-25c83d45-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger enters ltb tap untap
+def "Stand-in Relic" oracle 25c83d45-581f-48ba-b6bb-feb66e8a65c7
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Relic" as @rel
+card p1 battlefield "Stand-in Bear" as @blk tapped
+card p2 battlefield "Stand-in Bear" as @atk1
+card p2 battlefield "Stand-in Bear" as @atk2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}{U}{U}
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @rel
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @atk1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+tapped @atk1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @rel ability 0
+p1 choose @blk
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+zone @rel graveyard
+untapped @blk
+tapped @atk1

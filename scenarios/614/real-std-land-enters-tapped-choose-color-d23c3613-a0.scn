@@ -1,0 +1,55 @@
+# Four seats. CR 614.1c (ruling 2024-07-26): a real land (Oracle id
+# d23c3613-bc5e-4fc5-939c-62a090c53a79) enters tapped and chooses a color as it
+# enters without using the stack, then taps for one mana of that color. Played
+# from hand choosing red, it enters tapped with red chosen, untaps next turn,
+# and taps for red so a red instant is castable while a blue instant is not.
+scenario real-std-land-enters-tapped-choose-color-d23c3613-a0
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag oracle replacement enters-tapped choose-color land multiplayer
+def "Stand-in Haven" oracle d23c3613-bc5e-4fc5-939c-62a090c53a79
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Spark" oracle 4262a726-d1da-4bdc-ab14-73212aa83f9c
+
+[setup]
+card p1 hand "Stand-in Haven" as @land
+card p1 hand "Stand-in Bolt" as @bolt
+card p1 hand "Stand-in Spark" as @spark
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @land
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose R
+
+[expect]
+zone @land battlefield
+tapped @land
+chosen-colour @land R
+count p1 stack 0
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+untapped @land
+
+[actions]
+p1 activate @land ability 0
+
+[expect]
+pool p1 1
+castable @bolt
+not-castable @spark

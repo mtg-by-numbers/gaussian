@@ -12,12 +12,12 @@ life::Life + SCOPED
 moves::Moves + HOMES
 start::Start
 cast::Cast + SCOPED
-rules::Rules + HOMES + SCOPED
+rules::Rules + HOMES + SCOPED + POINTS
 replace::Replace + SCOPED + POINTS
 leave::Leave + SCOPED
 combat::Combat
 keyword::Keyword
-copies::Copies
+copies::Copies + POINTS
 trig_faces::TrigFaces
 commander::Commander
 attach::Attach + HOMES + SCOPED
@@ -38,7 +38,7 @@ cr_61::Cr61
 cr_613::Cr613
 cr_701::Cr701 + SCOPED
 cr_702a::Cr702a + SCOPED
-cr_702b::Cr702b + HOMES + SCOPED
+cr_702b::Cr702b + HOMES + SCOPED + POINTS
 cr_703_7::Cr7037
 cr_8_903::Cr8903 + SCOPED
 cr_608_copy_token::Cr608CopyToken + SCOPED
@@ -57,12 +57,12 @@ cr2_turns::Cr2Turns + SCOPED
 cr2_combat::Cr2Combat + HOMES + SCOPED + POINTS
 cr2_pwbattle::Cr2Pwbattle + SCOPED
 cr2_status::Cr2Status + SCOPED
-cr2_choose::Cr2Choose
+cr2_choose::Cr2Choose + SCOPED
 cr2_objects::Cr2Objects + HOMES + SCOPED
 cr2_delayed::Cr2Delayed + SCOPED
 cr2_layers::Cr2Layers + SCOPED
 cr2_costs::Cr2Costs + HOMES + SCOPED + POINTS
-cr2_queries::Cr2Queries
+cr2_queries::Cr2Queries + SCOPED + POINTS
 cr2_tokens::Cr2Tokens + HOMES + SCOPED
 cr2_keywords::Cr2Keywords + SCOPED
 cr2_layouts::Cr2Layouts + SCOPED + POINTS
@@ -80,8 +80,8 @@ m1_s5::M1S5 + HOMES + SCOPED + PLAN
 m1_s7::M1S7 + HOMES + SCOPED + PLAN
 m1_s10::M1S10 + HOMES + SCOPED + PLAN + POINTS
 m1_s11::M1S11 + HOMES + SCOPED + PLAN
-m1_t2::M1T2 + HOMES + SCOPED + PLAN
-m1_t3::M1T3 + HOMES + SCOPED + PLAN + POINTS
+m1_t2::M1T2 + HOMES + SCOPED + PLAN + POINTS
+m1_t3::M1T3 + HOMES + SCOPED + PLAN
 m1_t4::M1T4 + HOMES + SCOPED + PLAN + POINTS
 m1_t5::M1T5 + HOMES + SCOPED + PLAN + POINTS
 m1_t7::M1T7 + HOMES + SCOPED + PLAN
@@ -105,7 +105,7 @@ m1_z10::M1Z10 + HOMES + SCOPED + PLAN
 m1_z11::M1Z11 + HOMES + SCOPED + PLAN
 m1_z13::M1Z13 + HOMES + SCOPED + PLAN
 core_link::CoreLink + HOMES + SCOPED + PLAN
-core_word::CoreWord + HOMES + SCOPED + PLAN
+core_word::CoreWord + HOMES + SCOPED + PLAN + POINTS
 core_copy::CoreCopy + HOMES + SCOPED + PLAN
 core_trig::CoreTrig + HOMES + SCOPED + PLAN + POINTS
 core_value::CoreValue + HOMES + SCOPED + PLAN

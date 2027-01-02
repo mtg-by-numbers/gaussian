@@ -5,16 +5,12 @@
 
 use super::Hooks;
 use crate::json::Value;
-use crate::lower::{Refusal, ability, args, filter, kind, shape, statics};
+use crate::lower::{Refusal, ability, args, filter, kind, presented, shape, statics};
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::change::Change;
 use gx_ir::effect::Body;
 use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope, StaticAbility};
-
-/// `PlayerEvent::Exerts`; `RuleChange::MayExert` and `Operand::Ability` are in
-/// `lower::kinds::LOWERED`.
-pub const KINDS: &[&str] = &["PlayerEvent::Exerts"];
 
 /// Hooks for `PlayerEvent::Exerts` and the exert static.
 pub const HOOKS: Hooks = Hooks {
@@ -42,8 +38,26 @@ fn linked_body(payload: &Value) -> Result<Option<Body>, Refusal> {
             if p.obj().unwrap_or(&[]).iter().any(|(k, v)| k != "instructions" && !statics::is_inert(v)) {
                 return Err(shape("may exert program key"));
             }
-            let ins = p.get("instructions").and_then(Value::arr).ok_or_else(|| shape("may exert program"))?;
-            Ok(Some(Body { targets: Vec::new(), effects: ability::instructions(ins)?, ..Body::default() }))
+            let ins_val = p.get("instructions").filter(|v| v.arr().is_some()).ok_or_else(|| shape("may exert program"))?;
+            let effects = if let Some(copy) = crate::lower::player_rule::named::branch(ins_val) {
+                let since = crate::fields::mark();
+                let res = ability::instructions(copy.arr().unwrap_or(&[]));
+                if res.is_ok() {
+                    crate::lower::player_rule::named::credited(since, ins_val, &copy);
+                }
+                res?
+            } else if let Some(copy) = crate::lower::player_rule::top::rewrite_branch(p)? {
+                let since = crate::fields::mark();
+                let rewritten = copy.get("instructions").and_then(Value::arr).unwrap_or(&[]);
+                let res = ability::instructions(rewritten);
+                if res.is_ok() {
+                    crate::fields::read_rewritten(since, p, &copy);
+                }
+                res?
+            } else {
+                ability::instructions(ins_val.arr().unwrap_or(&[]))?
+            };
+            Ok(Some(Body { targets: Vec::new(), effects, ..Body::default() }))
         }
         Some("Ability") => match args(payload) {
             inner if kind(inner) == Some("Spell") => match ability::ability(inner)? {
@@ -58,10 +72,8 @@ fn linked_body(payload: &Value) -> Result<Option<Body>, Refusal> {
 
 /// Lowers `Static(Ordinary, Source, [Rule(MayExert(..))])` to `Rule::MayExert`
 /// plus, when present, a linked `TriggerEvent::ExertedAsAttacks` trigger.
-pub(crate) fn split(mut a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
+pub(crate) fn split(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
+    let a = presented(a);
     if kind(a) != Some("Static") {
         return None;
     }

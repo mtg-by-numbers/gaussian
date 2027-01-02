@@ -1,0 +1,109 @@
+# CR 120.4, 614.9, 608.2h: the target was dealt 1 by p2, so the first ability deals 1, the second 2 and the third 4.
+# Another creature's damage was dealt to p3 in its place: it was dealt none, and the fourth ability deals it none.
+scenario a-real-ability-deals-as-much-damage-as-its-target-was-dealt-this-turn
+cites 120.4 608.2h
+source cr-rule 120.4
+seats 4
+format commander
+tag damage this-turn activate oracle multiplayer
+def "Whip Dwarf" oracle 8c5a6c0e-53a3-4fc4-bb6e-c52f4d0e9490
+def "Pinger" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "White Land" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Shield Oath" oracle e02164ba-34f8-4a5f-a05b-dd3ef3f8ceae
+def "Giant" oracle e80772e2-8623-4094-81a2-70828b2b151c
+
+[setup]
+autopay
+card p1 battlefield "Whip Dwarf" as @whip1
+card p1 battlefield "Whip Dwarf" as @whip2
+card p1 battlefield "Whip Dwarf" as @whip3
+card p1 battlefield "Whip Dwarf" as @whip4
+card p2 battlefield "Pinger" as @ping2
+card p4 battlefield "Pinger" as @ping4
+card p2 battlefield "Giant" as @big
+card p3 battlefield "Giant" as @safe
+card p3 battlefield "White Land" x 3
+card p3 hand "Shield Oath" as @oath
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass
+p2 activate @ping2
+p2 choose target @big
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 activate @whip1
+p1 choose target @big
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @big 2
+
+[actions]
+p1 activate @whip2
+p1 choose target @big
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @big 4
+
+[actions]
+p1 activate @whip4
+p1 choose target @big
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @big 8
+
+[actions]
+p1 pass
+p2 pass
+p3 cast @oath
+p3 choose no
+p3 choose target @safe
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p3 pass
+p4 activate @ping4
+p4 choose target @safe
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+life p3 39
+damage @safe 0
+
+[actions]
+p1 activate @whip3
+p1 choose target @safe
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 39
+damage @safe 0
+damage @big 8

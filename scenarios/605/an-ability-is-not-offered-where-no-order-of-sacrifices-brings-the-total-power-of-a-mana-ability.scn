@@ -1,0 +1,27 @@
+scenario an-ability-is-not-offered-where-no-order-of-sacrifices-brings-the-total-power-of-a-mana-ability
+cites 605.3b
+source cr-rule 605.3b
+seats 2
+format duel
+def "Card A" oracle 87e65e36-9483-49fe-b644-2caca092107f
+def "Card B" oracle 0fe16212-66c3-4e45-a641-7391e9b2e304
+def "Card C" oracle 420290d9-7bb9-4e5a-82ec-c777152ccc72
+def "Card D" oracle 68e1f7e0-a9b3-437f-8086-0c0cb85f2880
+def "Card E" oracle f720f80a-74bc-4681-ad4f-d33152ff988b
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p1 battlefield "Card B"
+card p1 battlefield "Card C"
+card p1 battlefield "Card D"
+card p1 battlefield "Card E"
+life p1 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# The power of Card A counts the creature cards in the graveyard, and only artifacts can be given up for mana: total
+# power stays 4, and the ability that asks for 8 is never there. The rest makes too little.
+[expect]
+not-offered activate @s 0

@@ -1,0 +1,45 @@
+# A real creature (Oracle id 7baaf462) adds {B}{R}{G} for each player outside a payment too. Whoever loses that mana unspent
+# as the phase ends loses that much life (CR 106.4, 500.5).
+scenario unspent-mana-that-a-real-creature-adds-for-each-player-costs-them-life
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag mana oracle
+def "Stand-in Shaman" oracle 7baaf462-b0e6-4e21-86a7-73a883c4c9f7
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+life p1 20
+life p2 20
+life p3 20
+life p4 20
+card p1 battlefield "Stand-in Shaman" as @y
+card p1 battlefield "Stand-in Wood" as @f0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @f0 ability 0
+p1 activate @y ability 0
+
+[expect]
+pool p1 3
+pool p2 3
+stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 17
+life p2 17
+life p3 17
+life p4 17

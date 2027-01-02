@@ -72,6 +72,26 @@ pub(super) fn ascending(set: [u32; SLOT_WORDS]) -> impl Iterator<Item = u16> {
     })
 }
 
+/// The object whose qualities a target's keywords ask for: the ability in stack slot `me`, or `source`
+/// ([`resolve_source_pulled`]'s `q`).
+fn ability_or<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    me: u16,
+    source: u32,
+) -> u32 {
+    let r = cx.g.regions();
+    r.slots
+        .get(usize::from(me))
+        .filter(|s| me != u16::MAX && s.stack_source != 0)
+        .map_or(source, |s| {
+            ObjRef {
+                slot: me,
+                incarnation: s.incarnation,
+            }
+            .to_u32()
+        })
+}
+
 /// Resolves `(source, colours, q)` once for target legality checks after
 /// `ViewId::Chars` has been pulled: `source` is the spell's or ability's
 /// source ObjRef (fed to `FilterCx.source` for "another" and attachment
@@ -192,7 +212,7 @@ pub(crate) fn candidates_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             // CR 702.11c: an opponent's spell or ability can't target a seat
             // with hexproof.
             if live & (1 << s) == 0
-                || player_rules::hexproof(cx, s as u8, by)?
+                || player_rules::warded(cx, s as u8, by, |cx| ability_or(cx, me, source))?
                 || !seat_has(cx, spec, me, (by, source), chosen, s as u8)?
             {
                 continue;
@@ -242,7 +262,7 @@ pub(crate) fn candidates_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                 cx.pull(ViewId::Chars)?;
                 let proposed = proposed_spell(cx, me, source);
                 let (src, colours, q) = resolve_source_pulled(cx, me, source);
-                let mut fx = crate::filter_cx::prepare(cx, &spec.filter, by, src, q)?;
+                let mut fx = crate::filter_cx::prepare_target(cx, spec, by, src, q)?;
                 fx.proposed_spell = proposed;
                 if let Some(t) = chosen {
                     crate::filter_cx::targets::set_targets(cx.g, &*cx.d, &spec.filter, &mut fx, t);
@@ -310,7 +330,7 @@ fn seat_has<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     cx.pull(ViewId::Chars)?;
     let (source, _, q) = resolve_source_pulled(cx, me, source);
-    target::quality::holds(cx, &spec.filter, seat, (by, source, q), chosen)
+    target::quality::holds(cx, &spec.filter, seat, (by, source, q), chosen, false)
 }
 
 /// First legal target candidate code for `spec`, or `None` when no legal
@@ -329,7 +349,7 @@ pub fn first_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
             let s = live.trailing_zeros();
             // CR 702.11c: an opponent's spell or ability can't target a seat
             // with hexproof.
-            if !player_rules::hexproof(cx, s as u8, by)?
+            if !player_rules::warded(cx, s as u8, by, |cx| ability_or(cx, me, source))?
                 && seat_has(cx, spec, me, (by, source), None, s as u8)?
             {
                 return Ok(Some(s));
@@ -354,7 +374,7 @@ pub fn first_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         cx.pull(ViewId::Chars)?;
         let proposed = proposed_spell(cx, me, source);
         let (source, colours, q) = resolve_source_pulled(cx, me, source);
-        let mut fx = crate::filter_cx::prepare(cx, &spec.filter, by, source, q)?;
+        let mut fx = crate::filter_cx::prepare_target(cx, spec, by, source, q)?;
         fx.proposed_spell = proposed;
         let quick = target::Quick::new(spec, by, &fx);
         for k in 0..len {
@@ -426,6 +446,38 @@ pub(crate) fn targets_skip<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     feasible_loop::<_, _, _, _, true, false>(cx, spell, slot, seat, skip)
 }
 
+/// [`targets_feasible`] for the spell with its gift promised, where that changes its targets (CR
+/// 702.174a, 702.174m): a gift costs nothing, so the promise is tried when the targets of the spell
+/// without it cannot be chosen (CR 601.2b, 601.2c).
+#[inline]
+fn targets_promised<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &gx_prog::spell::Spell<'_>,
+    slot: u16,
+    seat: u8,
+    skip: u8,
+) -> Result<bool, StepError> {
+    if !spell.gift
+        || !spell.targets.iter().any(|t| t.unkicked_only)
+        || gx_state::mutant::on("gift-listed-as-declined")
+    {
+        return Ok(false);
+    }
+    promised_loop(cx, spell, slot, seat, skip)
+}
+
+#[cold]
+#[inline(never)]
+fn promised_loop<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &gx_prog::spell::Spell<'_>,
+    slot: u16,
+    seat: u8,
+    skip: u8,
+) -> Result<bool, StepError> {
+    feasible_loop::<_, _, _, _, true, true>(cx, spell, slot, seat, skip)
+}
+
 #[inline(always)]
 fn feasible_loop<
     J: Journal,
@@ -444,16 +496,13 @@ fn feasible_loop<
     // One test for the rare shapes (a divided or a modal spell, CR 601.2d,
     // 700.2a): the common spell runs the plain loop below.
     if spell.divide | u16::from(spell.modes) != 0 {
-        return super::modes::feasible(cx, spell, slot, seat);
+        return super::modes::feasible(cx, spell, slot, seat, (K, if S { skip } else { 0 }));
     }
     for (i, t) in spell.targets.iter().enumerate() {
-        // 702.174m: a gift-only target is only chosen after a promise;
-        // 702.33g: a kicked-only one only when kicked (not yet announced);
+        // 702.174m, 702.33g: a target of a promised gift or of a kick only after it (not yet
+        // announced), one of a spell without them only without;
         // 702.96a, 702.148a: an alt-branch target skipped for the other branch.
-        if t.gift_only
-            || if K { t.unkicked_only } else { t.kicked_only }
-            || (S && i < 8 && (skip >> i) & 1 != 0)
-        {
+        if feasible::joint::not_with(t, K) || (S && i < 8 && (skip >> i) & 1 != 0) {
             continue;
         }
         // A spec whose filter reads X or earlier targets is judged by the
@@ -465,26 +514,28 @@ fn feasible_loop<
         };
         // CR 601.2c, 115.6: an "up to" target may be left unchosen.
         if !found
-            && (!upto::optional(cx.env.derive.prog.up_to_targets(spell.routine), i)
+            && (!upto::optional(upto::mask(cx, (spell.targets, spell.routine), seat), i)
                 || gx_state::mutant::on("zero-targets-not-allowed"))
         {
-            return Ok(false);
+            return Ok(!K && targets_promised(cx, spell, slot, seat, skip)?);
         }
     }
     if spell.targets.len() > 1 {
         let up_to = cx.env.derive.prog.up_to_targets(spell.routine);
         if upto::has_required_distinct(up_to) {
             let skip_mask =
-                feasible::joint::inactive_mask(spell.targets, true, K, if S { skip } else { 0 });
-            return feasible::joint::distinct_words(
+                feasible::joint::inactive_mask(spell.targets, K, if S { skip } else { 0 });
+            let rg = 0..spell.targets.len().min(8);
+            let at = (seat, 0);
+            return Ok(feasible::joint::distinct_words(
                 cx,
                 spell.targets,
-                0..spell.targets.len().min(8),
+                rg,
                 up_to,
                 skip_mask,
                 slot,
-                (seat, 0),
-            );
+                at,
+            )? || !K && targets_promised(cx, spell, slot, seat, skip)?);
         }
     }
     Ok(true)
@@ -554,9 +605,25 @@ pub(crate) fn feasible_priced<
     )
 }
 
-/// [`feasible_priced`] for branch `mode`: `0` printed, `1` alt, `2` kicked.
+/// [`feasible_priced`] for branch `mode`: `0` printed, `1` alt, `2` kicked, with the card on the stack where that
+/// can change the targets (CR 601.2a, 601.2c).
 #[inline]
 pub(crate) fn feasible_branch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &mut gx_prog::spell::Spell<'_>,
+    (slot, seat): (u16, u8),
+    (card, face): (u16, u8),
+    mode: u8,
+) -> Result<bool, StepError> {
+    let there = super::on_stack::moves_targets(cx, spell, (slot, seat))?;
+    super::on_stack::judged(cx, there, (slot, seat, face), |cx| {
+        branch_now(cx, spell, (slot, seat), (card, face), mode)
+    })
+}
+
+/// [`feasible_branch`] with the card where it is.
+#[inline]
+fn branch_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &mut gx_prog::spell::Spell<'_>,
     (slot, seat): (u16, u8),
@@ -586,7 +653,9 @@ pub(crate) fn feasible_branch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     }
     // CR 107.3b, 118.9: at any other alternative cost X is 0, so no higher X finds a target.
     if mode == 1 && spell.x != 0 && feasible::x::moves(cx, spell, slot)? {
-        return targets_skip(cx, spell, slot, seat, skip);
+        return Ok(targets_skip(cx, spell, slot, seat, skip)?
+            && (!feasible::x::of_modes(spell)
+                || feasible::x::completable(cx, spell, (slot, seat, 0), (true, true))?));
     }
     feasible_priced::<_, _, _, _, true>(cx, spell, slot, seat, skip)
 }

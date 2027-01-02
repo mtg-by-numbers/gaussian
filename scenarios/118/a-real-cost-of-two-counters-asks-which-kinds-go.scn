@@ -1,0 +1,52 @@
+# 631eb3e9 has counters of three kinds and an ability that costs two. Its player says which go, one kind and then
+# another, and a kind with no counter left is not named again (CR 601.2h, 602.2b); the third kind stays.
+scenario a-real-cost-of-two-counters-asks-which-kinds-go
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost counters oracle multiplayer
+def "Card A" oracle 631eb3e9-a3e0-4341-ad2d-e79142ce537d
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @a counter +1/+1 2 counter lifelink 1 counter shield 1
+card p2 battlefield "Card B" as @v
+mana p1 {U}{U}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 1 target @v
+[expect]
+decision p1 choose
+offered choose +1/+1
+offered choose lifelink
+offered choose shield
+not-offered choose done
+not-offered choose stun
+[actions]
+p1 choose lifelink
+[expect]
+decision p1 choose
+offered choose +1/+1
+offered choose shield
+not-offered choose lifelink
+[actions]
+p1 choose shield
+[expect]
+counter @a +1/+1 2
+counter @a lifelink 0
+counter @a shield 0
+decision p1 priority
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+counter @v stun 1

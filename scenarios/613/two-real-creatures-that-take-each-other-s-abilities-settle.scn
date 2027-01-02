@@ -1,0 +1,40 @@
+# p1's creatures (Oracle ids 22f0dbbb and 93cfa771) take each other's activated abilities, both with a +1/+1
+# counter, and a third creature's (Oracle id 29b3cb3e). Each has that creature's ability and the second its own.
+scenario two-real-creatures-that-take-each-other-s-abilities-settle
+cites 613.8b
+source cr-rule 613.8b
+seats 4
+format commander
+tag oracle layers multiplayer
+def "Toy Mimic" oracle 22f0dbbb-9d8d-42bc-8903-fc0b65e00952
+def "Study Ooze" oracle 93cfa771-067f-44ed-9e29-6caf698ee9aa
+def "Spark Adept" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+
+[setup]
+card p1 battlefield "Toy Mimic" as @v counter +1/+1 1
+card p1 battlefield "Study Ooze" as @k counter +1/+1 1
+card p1 battlefield "Spark Adept" as @q counter +1/+1 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @v 0
+offered activate @v 1
+offered activate @k 0
+offered activate @k 1
+
+[actions]
+p1 activate @v ability 1 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+tapped @v
+untapped @k

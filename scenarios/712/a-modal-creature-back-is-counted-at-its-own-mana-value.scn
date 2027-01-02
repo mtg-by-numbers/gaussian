@@ -1,0 +1,60 @@
+# Four seats. A modal double-faced card cast as its back face is evaluated by
+# that face alone (CR 712.8b, 712.8c): the three-cost creature back of a
+# two-cost creature drains three life, while the front-face cast control
+# drains two.
+scenario a-modal-creature-back-is-counted-at-its-own-mana-value
+cites 712.3
+source cr-rule 712.3
+seats 4
+format commander
+tag faces cast oracle mana value
+def "Stand-in Drain" oracle f6cf359a-91cb-4b3c-8837-be53e4ed9c93
+def "Stand-in Dean" oracle a0e85762-e433-4a23-bbee-69daeebb5898
+
+[setup]
+card p1 battlefield "Stand-in Drain" as @drain
+card p1 hand "Stand-in Dean" as @back
+card p1 hand "Stand-in Dean" as @front
+mana p1 {3}{R}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority main1
+castable-face @back 1
+castable-face @front 0
+
+[actions]
+p1 cast @back face 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @back battlefield
+life p1 37
+decision p1 priority main1
+
+[actions]
+p1 cast @front face 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @front battlefield
+life p1 35

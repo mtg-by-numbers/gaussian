@@ -1,0 +1,109 @@
+# Four seats. CR 603.3, 603.5: a real {2}{W/B}{W/B} 3/3 legendary Bear Spirit
+# (Oracle id 8f709660-bb26-409f-9650-e5228ac8db7e) triggers whenever it enters
+# or attacks to let its controller optionally sacrifice another creature or
+# artifact and put two +1/+1 counters on it. On entering, it offers another
+# creature and an artifact (not itself); declining leaves it 3/3 with zero
+# counters. On attacking next turn, it triggers again; sacrificing the artifact
+# puts two +1/+1 counters on it so it deals 5 combat damage to p2.
+scenario real-std-etb-attack-may-sac-two-counters-8f709660-a0
+cites 603.3 603.5
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger etb attack optional sacrifice counters
+def "Stand-in Spirit" oracle 8f709660-bb26-409f-9650-e5228ac8db7e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bauble" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+
+[setup]
+card p1 hand "Stand-in Spirit" as @spirit
+card p1 battlefield "Stand-in Bear" as @ally
+card p1 battlefield "Stand-in Bauble" as @art
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {W}{W}{W}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spirit
+p1 choose 0
+p1 choose 0
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spirit battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @ally
+offered choose @art
+not-offered choose @spirit
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+counter @spirit +1/+1 0
+zone @art battlefield
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @spirit p2
+p1 attack done
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @art
+
+[expect]
+zone @art graveyard
+counter @spirit +1/+1 2
+power @spirit 5
+toughness @spirit 5
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 35

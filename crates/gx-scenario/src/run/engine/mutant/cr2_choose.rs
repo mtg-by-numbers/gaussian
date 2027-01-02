@@ -40,6 +40,9 @@ group! {
     /// off the stack goes back on it (CR 734.1: an illegal action is reversed
     /// entirely; 734.2: the proposing seat keeps priority).
     IllegalActionKeepsCard,
+    /// A cast that is taken back leaves a permanent given up for its mana in the graveyard (CR 734.1: the
+    /// mana abilities activated for it are reversed too).
+    TakenBackKeepsGivenUp,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -53,6 +56,13 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::CopyLosesModes, &["700.2g"]),
     (M::IllegalActionKeepsCard, &["734.1", "734.2"]),
 ];
+
+/// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::TakenBackKeepsGivenUp,
+    &["601.6"],
+    &["a-cast-taken-back-after-a-sacrifice-mana-trigger-undoes-both-mana"],
+)];
 
 impl super::hooks::Hooks for M {
     /// [`M::OptionalForced`]: `op DRAW ... may` draws without asking its
@@ -81,10 +91,10 @@ impl super::hooks::Hooks for M {
             let r = g.g.regions();
             let stack =
                 gx_state::zone::header_of(r.index, z).map_or(0, |h| r.zones[h].len as usize);
-            // `IllegalActionKeepsCard` needs every slot's zone: the rollback
-            // moves the card back to its owner's hand, and this group's hook
-            // plan takes no zone snapshot of its own.
-            let zones = (self == M::IllegalActionKeepsCard)
+            // The two wrong reversals need every slot's zone: the rollback
+            // moves the cards back, and this group's hook plan takes no zone
+            // snapshot of its own.
+            let zones = matches!(self, M::IllegalActionKeepsCard | M::TakenBackKeepsGivenUp)
                 .then(|| r.slots.iter().map(|s| s.zone).collect::<Vec<u8>>());
             (stack, zones)
         };
@@ -109,6 +119,11 @@ impl super::hooks::Hooks for M {
         {
             keep_rolled_back_card(g, s)?;
         }
+        if self == M::TakenBackKeepsGivenUp
+            && let Some(s) = saved
+        {
+            keep_given_up(g, s)?;
+        }
         let was = saved.map(|s| s.stack);
         let seats = g.n().max(1) as u8;
         // Once, in the action that puts the first object on the stack.
@@ -131,7 +146,7 @@ impl super::hooks::Hooks for M {
 struct Saved {
     /// Stack objects before the action.
     stack: usize,
-    /// Every slot's zone before the action (`IllegalActionKeepsCard` only).
+    /// Every slot's zone before the action (the two wrong reversals only).
     zones: Option<Vec<u8>>,
 }
 
@@ -151,6 +166,27 @@ fn keep_rolled_back_card<G: Layout>(g: &mut Game<G>, s: &Saved) -> Result<(), Re
         let to_hand = (0..g.n().max(1)).any(|seat| now == zone::hand(seat));
         if old == stack && to_hand {
             g.move_slot_dirty(si, now, stack, gx_state::zone::Pos::Top)?;
+        }
+    }
+    Ok(())
+}
+
+/// [`M::TakenBackKeepsGivenUp`]: where an action took a card from the stack back to a hand, each permanent it
+/// brought back from a graveyard goes there again (CR 734.1 broken).
+fn keep_given_up<G: Layout>(g: &mut Game<G>, s: &Saved) -> Result<(), Refusal> {
+    let Some(zones) = &s.zones else {
+        return Ok(());
+    };
+    let seats = g.n().max(1);
+    let stack = zone::stack(g.n());
+    let now: Vec<u8> = g.g.regions().slots.iter().map(|x| x.zone).collect();
+    let moved = || zones.iter().copied().zip(now.iter().copied());
+    if !moved().any(|(old, new)| old == stack && (0..seats).any(|p| new == zone::hand(p))) {
+        return Ok(());
+    }
+    for (si, (old, new)) in moved().enumerate() {
+        if new == zone::battlefield(seats) && (0..seats).any(|p| old == zone::graveyard(p)) {
+            g.move_slot_dirty(si, new, old, zone::Pos::Top)?;
         }
     }
     Ok(())
@@ -241,11 +277,12 @@ mod tests {
     /// CR 734.1: an illegal cast is reversed entirely, the card back in hand.
     #[test]
     fn an_illegal_cast_is_reversed() {
-        let (msg, line) = killed(
-            "IllegalActionKeepsCard",
-            "734/an-illegal-cast-is-reversed-and-its-payments-undone.scn",
-        );
-        assert_eq!(line, 34, "{msg}");
+        let file = "734/an-illegal-cast-is-reversed-and-its-payments-undone.scn";
+        let (msg, line) = killed("IllegalActionKeepsCard", file);
+        let board = ledger::root().expect("repo root").join("scenarios").join(file);
+        let text = std::fs::read_to_string(board).expect("the board");
+        let told = text.lines().nth(line as usize - 1);
+        assert_eq!(told, Some("zone @jab hand"), "{msg}");
         assert_eq!(msg, "expected Zone(\"jab\", Hand), engine has zone Some(Stack)");
     }
 

@@ -1,0 +1,46 @@
+# A card is merged over 10821e37-8a83-4d8e-a12f-249a10933a22, which has exalted. The permanent attacks alone and gets +1/+1 until end of
+# turn (CR 702.140e, 702.83b).
+scenario a-real-exalted-of-a-card-under-a-merged-card-makes-it-larger
+cites 702.140e 702.83b
+source cr-rule 702.140e
+seats 4
+format commander
+tag faces oracle
+def "Lone Cat" oracle 10821e37-8a83-4d8e-a12f-249a10933a22
+def "Gust Bird" oracle 1cadb1e1-19b6-4ce5-8eb5-7851cec7dfa3
+
+[setup]
+card p1 battlefield "Lone Cat" as @b
+card p1 hand "Gust Bird" as @a
+mana p1 {W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{G}{G}{G}{G}{20}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a face 1 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @b 4 5

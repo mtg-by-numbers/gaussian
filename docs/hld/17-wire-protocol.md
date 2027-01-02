@@ -96,8 +96,8 @@ checked deck; then the game starts ([18](18-production-service.md), phase 1).
 
 | `t` | Members | Server's answer |
 |---|---|---|
-| `create` | `v` 1, `format` (a `gx_prog::format` row), `seats` (four of `human`, `fixed`, `random`), `autopay`, `start_choice` (default true), `deal` (optional, see "Fixed deal") | `created`, then the connection closes; or `refused` ("server full: games", a bad format or seat kind) |
-| `hello` | `v` 1, `game`, `seat`, `token` | `welcome`, then `table` while the table waits for decks, else `view` and the `decision` if it is this seat's; or `refused` and the connection closes. A game the server does not hold but has recorded is resumed by replay first |
+| `create` | `v` 2, `format` (a `gx_prog::format` row), `seats` (four of `human`, `fixed`, `random`), `autopay`, `start_choice` (default true), `deal` (optional, see "Fixed deal") | `created`, then the connection closes; or `refused` ("server full: games", a bad format or seat kind) |
+| `hello` | `v` 2, `game`, `seat`, `token` | `welcome`, then `table` while the table waits for decks, else `view` and the `decision` if it is this seat's; or `refused` and the connection closes. A game the server does not hold but has recorded is resumed by replay first |
 | `deck` | `v`, `main` (names, or `[name, count]` pairs), `commanders` (names) | `table` to every person seated; or `refused` naming the first failure: an unknown card, over 100 cards, or the deck check's error (`Size`, `Copies`, `CommanderCount`, ...) |
 | `answer` | `v`, `tag`, `ids` (one id, or several for a declaration) | the next `update`s and `decision`, or `refused` |
 | `concede` | `v` | the seat leaves the game (CR 104.3a, 800.4a): every seat's `update`s and the next `decision`; or `refused` (the game is over, the seat already left) |
@@ -120,12 +120,12 @@ next `decision`; `over` ends the game and `replay` answers `export`.
 | `t` | Members | When |
 |---|---|---|
 | `welcome` | `v`, `game`, `seat`, `seats` | after a good `hello` |
-| `update` | `v`, `seq`, `events`, `defs`, `rollback` when a rollback undid events already sent (CR 734) | after a transition, to each seat that may see at least one of its events |
-| `decision` | `v`, `seq`, `tag`, `seat`, `answerer`, `kind`, `multi`, `stack`, `topic`, `picked` when the decision is an open APNAP round over objects (CR 101.4b: the earlier seats' picks as this seat sees them, a pick it may not know without its `card`, CR 101.4a), `min` and `max` when the decision is a `Choose` pick list over objects (CR 609.3 remaining bounds clamped to open candidates), `ask` or `pay` when a cast frame asks, `options`, `view`, `defs` | to the answering seat of the posed decision |
-| `view` | `v`, `seq`, `view`, `defs` | the answer to `resync` and to `hello` |
-| `over` | `v`, `seq`, `winners` (seat mask), `life`, `turns`, `decisions`, `halt` when the engine stopped | to every seat when the game ends |
+| `update` | `v`, `seq`, `events`, `defs`, `rollback` when a rollback undid events already sent (CR 734) | after a transition, to each seat that may see at least one of its events; here and below `seq` counts the messages written to this recipient, without a gap, so it tells nothing of what others were asked. While another seat is asked something in the middle of a cast, an activation, a resolution or a check (kind `choose` or `trigger_order`), the events wait and come with the answer: that seat may be asked only because of a hidden card, and in a game in which it isn't asked nothing stops there. So a client shows another seat's cast, with its targets and costs, or what a spell does, at once when it is done and not step by step; of a choice that players make one after the other a seat is told the earlier ones before its own `decision` (CR 101.4). No seat is told whose answer the game waits for, for any kind of question (`session/held.rs`; CR 400.2, 402.3) |
+| `decision` | `v`, `seq`, `tag` (the number of this decision among those posed to this seat), `seat`, `answerer`, `kind`, `multi`, `stack`, `topic`, `picked` when the decision is an open APNAP round over objects (CR 101.4b: the earlier seats' picks as this seat sees them, a pick it may not know without its `card`, CR 101.4a) or a pick or vote for an object that the players make one after the other; `votes` on each of `picked` that has some, its votes so far, when the picks are votes (CR 701.38a; additive); `votes` on the decision when it is a vote for a word: an array, how many votes the option of each `n` has so far (CR 701.38b, 101.4b; additive), `min` and `max` when the decision is a `Choose` pick list over objects (CR 609.3 remaining bounds clamped to open candidates), `ask` or `pay` when a cast frame asks, `options`, `view`, `defs` | to the answering seat of the posed decision |
+| `view` | `v`, `seq`, `view`, `defs` | the answer to `resync` and to `hello`; while events wait for the recipient, the game as it was before them |
+| `over` | `v`, `seq`, `winners` (seat mask), `life`, `turns`, `halt` when the engine stopped | to every seat when the game ends |
 | `refused` | `v`, `tag` when it was an answer, `reason` | after an answer or request the server did not take |
-| `replay` | `v` 2, `setup` (`seed`, `life`, `format`, `autopay`, `decks`, `commanders`), `answers`: option ids, and `{"leave":seat}` at a concession's place | the answer to `export` |
+| `replay` | `v` 2, `setup` (`seed`, `mask` when not 0, `life`, `format`, `autopay`, `decks`, `commanders`), `answers`: option ids, and `{"leave":seat}` at a concession's place | the answer to `export` |
 | `created` | `v`, `game` (the server's id), `tokens` (one per seat, empty for a bot seat) | to the creating connection only |
 | `table` | `v`, `game`, `format`, `seats` (`kind`, `deck`: whether a checked deck is in) | after `hello` and each taken `deck`, to the table's seated people |
 
@@ -150,20 +150,23 @@ An option is its stable `id` plus a structured description: what it does
 (`act`), its source object, and a cost, target or operand where it has one.
 
 <details>
-<summary>Full numbers: every option member, 9 rows</summary>
+<summary>Full numbers: every option member, 13 rows</summary>
 
 | Member | Holds |
 |---|---|
 | `id` | the stable option id: the engine's action code |
-| `act` | `pass`, `keep`, `mulligan`, `play_land`, `turn_face_up`, `suspend` (CR 116.2f), `foretell` (CR 116.2h), `plot` (CR 116.2k), `mana`, `cast`, `activate`, `choose`, `order`, `attack`, `block`, `done` or `abandon` (a mana window that can never pay gives up the cast, CR 601.2h, 734.1) |
-| `src` | the source object: `o` (slot), `card` when visible, `own`, `ctl`, `st`, `dmg` |
+| `act` | `pass`, `keep`, `mulligan`, `play_land`, `turn_face_up`, `suspend` (CR 116.2f), `foretell` (CR 116.2h), `plot` (CR 116.2k), `end_effect` (CR 116.2c), `mana`, `cast`, `activate`, `choose`, `order`, `attack`, `block`, `done` or `abandon` (a mana window that can never pay gives up the cast, CR 601.2h, 734.1) |
+| `src` | the source object: `o` (its number, [Object numbers](#object-numbers)), `card` when visible, `own`, `ctl`, `st`, `dmg` |
 | `cost` | a spell's mana cost in pip-vector order (W, U, B, R, G, C, snow, generic); from the command zone, the commander tax is in the generic part |
 | `from`, `tax` | on a cast from the command zone: `command`, and the commander tax (CR 903.8) |
 | `target` | `{"seat":s}` or an object, for an attack and for a target of a spell or ability being cast or activated (115.1) |
-| `ability`, `attacker_row` | an activation's ability index; a block's attacker row |
-| `n`, `own` | a `choose` option's operand, and the owner of slot `n - 16` when `n` is at least 16 (targets, hand, permanent and legend choices; `operand::OBJECT_BASE`) |
-| `src` on `choose` | the object a hand, permanent, legend or library choice picks (additive, #2424): `o`, `card` only where the seat may know it (CR 101.4a, 400.2), `own`, `ctl`; a client shows the card, never `n`. With `gone` 1 (additive, #7116) it is a source of damage that has ceased to exist (CR 609.7a): `card`, `own` and `ctl` are its last known information, and `o` is the slot of the ability on the stack that refers to it |
-| `operand` on a `choose` decision | what a non-object option's `n` means (additive, #2437): `colour` (0 to 4, W U B R G), `player` (a seat), `damage` (an amount), `as-unblocked` (1: the attacker assigns its combat damage as though it weren't blocked, 0: not; CR 609.4), `type` (a subtype id), `name` (a name index), `word` (a word index); a client labels each option by it. A decision in an APNAP round over objects also lists `picked` (CR 101.4b), which the client shows |
+| `ability` | an activation's ability index |
+| `permit` | on a `play_land`, only when not 0: the same land played with another of the permissions that cover it and differ, in the order of their permanents (CR 601.3); the first has no `permit` |
+| `attacker`, `attacker_row` | the attacker a block names, an object; its place among the attackers ([Object numbers](#object-numbers)) |
+| `n`, `own` | a `choose` option's operand, and the owner of the object numbered `n - 16` when `n` is at least 16 (targets, hand, permanent and legend choices; `operand::OBJECT_BASE`) |
+| `src` on `choose` | the object a hand, permanent, legend or library choice picks (additive, #2424): `o`, `card` only where the seat may know it (CR 101.4a, 400.2), `own`, `ctl`; a client shows the card, never `n`. With `gone` 1 (additive, #7116) it is a source of damage that has ceased to exist (CR 609.7a): `card`, `own` and `ctl` are its last known information, and `o` is the number of the ability on the stack that refers to it |
+| `operand` on a `choose` decision | what a non-object option's `n` means (additive, #2437): `colour` (0 to 4, W U B R G), `player` (a seat), `damage` (an amount), `as-unblocked` (1: the attacker assigns its combat damage as though it weren't blocked, 0: not; CR 609.4), `type` (a subtype id), `target` (a player or permanent that what enters attacks or enchants, CR 508.4, 303.4f; the option has `target`, as one of a target has), `library` (the card that goes next to one end of its owner's library, among those that go there at one time, CR 401.4: of cards put on top the last one ends on top; the option has `card`, which its owner always knows), `name` (a name index), `word` (a word index); a client labels each option by it. A decision in an APNAP round over objects also lists `picked` (CR 101.4b), which the client shows |
+| `about`, `later` on a `choose` decision | where a number is chosen for each of several objects (CR 608.2d), the object this question is about, and how many are asked about after it; of a total shared out, the largest `n` offered leaves one for each of those. For an amount of combat damage (`operand` `damage`, CR 510.1c, 510.1d) `about` is the creature or planeswalker that takes it, `later` how many come after it in the division, and `given` lists who has how much of it so far, each `{"obj":object,"n":amount}`. Where the question is what an entering object attacks or enchants (CR 508.4, 303.4f), `about` is that object; a token isn't there yet, so its `about` has `card` alone |
 | `src` on `order` | the pending trigger's source object (CR 603.3b) |
 
 </details>
@@ -187,12 +190,12 @@ none (`Session::watch`).
 
 After those members a listed object carries its board facts, each only when
 present: `ctr` (counter kind and count pairs, CR 122; public), `att` (the
-slot it is attached to, CR 701.3; public), `tg` (a stack object's targets,
+number of what it is attached to, CR 701.3; public), `tg` (a stack object's targets,
 seats or objects, CR 601.2c), `trig` and `src` (an ability on the stack: `trig` is 1 for a
-triggered ability, CR 603.3, absent for an activated one, CR 602.2; `src` is the slot of its source
+triggered ability, CR 603.3, absent for an activated one, CR 602.2; `src` is the number of its source
 while that is in a zone, CR 113.7, and absent for an inherent trigger or a source that left), `atk` (the
 seat an attacker attacks, or that defends the planeswalker or battle it attacks, CR 508.1b, 310.9), `blk`
-(an attacker's live blockers' slots in pair order, CR 509.1) and `blkd` (1 while the attacker is
+(an attacker's live blockers' numbers in pair order, CR 509.1) and `blkd` (1 while the attacker is
 blocked, CR 509.1h; it stays set after the blockers leave), and, only for a battlefield object the seat
 knows or one that is face down (its face-down characteristics are public,
 CR 708.2; `seat_view::public_chars`), `pt` (power and toughness after layer
@@ -219,30 +222,89 @@ frame (`commander::open_return`) or the replacement index entry
 (`repl_index::commander::owner_decides`); no engine code was added.
 
 Every object reference is written with `o` first and `card` right after it,
-and `card` only when visible: a hidden slot can never appear as
-`"o":<slot>,"card"`, which is what the hidden-card test searches the bytes for.
+and `card` only when visible: a hidden object can never appear as
+`"o":<number>,"card"`, which is what the hidden-card test searches the bytes for.
+
+### Object numbers
+
+A slot keeps its card for the whole game, and slots are given in deck order, so a slot would tell a seat that was
+shown a card once which card lies face down later (CR 400.2, 402.3, 406.3, 708.5). So every recipient (each seat, and
+the public spectator) is told its own number for an object (`view::Numbers`):
+
+- An object it knows when the object is first there (CR 400.7) is numbered by its slot, until a card of that player
+  that it knew is hidden from it. Each card of that player that it sees from then on gets a drawn number, or its slot
+  would tell whether that card or an equal one is seen again. What it knew all along, as a commander that never left the
+  public zones, keeps its number, and a token gets its slot. One it does not know gets a number
+  past every slot and below 4,080, drawn from the game's seed and `mask`, the recipient, the slot, the
+  incarnation and a count. Once that object is gone the number is free, and another object often gets it: the same
+  number later says nothing about the two being one card.
+- The number stays while it is that object: a permanent turned face down where all saw it is still that permanent. A
+  card hidden again in a library, and a hidden card of a library that is shuffled, gets another. So do all hidden
+  cards of a hand after an event names one there, and when one that was known there is hidden again.
+- A `move` whose object had another number in a public zone carries it as `was`. It is absent for what came from a hand
+  or a library, and where several objects arrived face down at once.
+- The engine works on several objects in slot order, which would tell their slots apart. So hidden objects of a view are
+  listed by number among their places, and so are events in a row on hidden objects of one owner. Attacks and blocks
+  declared together, and permanents tapped, damaged, taken over or the like at once, come by number when one of them is
+  hidden or has a drawn number (own cards included), as do the options on objects (including `trigger_order` options and
+  their `n` row numbers on the wire; native bots receive engine action codes in the same `told_order`, while a search
+  seat's searched decisions still see the engine's order), what was picked and the blockers of an attacker.
+  For `declare_attackers`, when at least two attackers are offered and any of them is hidden or has a drawn number (own
+  or stolen), the session offers options in told order, buffers single-step picks, and applies the complete set to
+  `gx-core` in engine slot order (`session::attack`), so the attack cursor is not touched; while picks are buffered, the
+  `decision` carries `"given":[{"src":<obj>,"target":<seat|obj>},...]` in told numbers so a reconnecting or second
+  client sees what has already been declared, and like `session::divide`, a game resumed from a record mid-declaration
+  restarts that declaration from its start.
+  A `trigger_order` option's `src` and a `PushAbility` event's `with` follow the object's incarnation (`resolve`), or
+  LKI with the departed object's told number when the source has left its zone, never reading an unrelated occupant of
+  the slot. A freed slot reused after a seat leaves (or after holding a drawn object) gets a fresh drawn number.
+  `view::told_as` says it of each kind. So do objects that came to a zone at once, in the events and in the view's list.
+  A graveyard keeps its order across separate events (CR 404.2), while cards put into a graveyard at once in one batch
+  come in told-number order when any of them is hidden or has a drawn number.
+- `attacker_row` is such a place too: the rows of the attackers are dealt out by their numbers. A client finds the
+  attacker by the option's `attacker`, not by counting `attack` events.
+- An option's `id` and `n` hold the number in the slot's place. The session finds the posed option with that id for that
+  seat; the engine's own code is refused as not listed, or a guess would tell a slot. A record and a native seat use the
+  engine's codes (`Session::answer_codes`).
+
+A recipient's numbers go on with what it is told: event by event as its `update` is written, each event with the
+numbers of that moment, then up to the game as it stands. So while events wait for it ([Events sent](#events-sent)) its
+numbers wait with them. Who is written nothing is counted as told, so a replayed or resumed game gives the same ones.
+The all-seeing viewer is told slots. Cost: one slot read per slot and recipient, per engine step.
+
+`mask` in the setup is a second draw from the system's random source. Shuffles and bots use the seed; were the numbers
+drawn from it alone, they would be one more way to look for it. It is written in the record, so a replay gives the same
+numbers. It is 0, and not written, where the seed is named (`--seed`) and in older records.
 
 ### Events sent
 
 ![Events sent](img/17-events-sent.svg)
 
 <details>
-<summary>Full numbers: every event kind sent and its operands, 7 rows</summary>
+<summary>Full numbers: every event kind sent and its operands, 8 rows</summary>
 
 | Event kinds | Sent as | Operands sent |
 |---|---|---|
-| `ZoneMove` | `move` | `obj`, `to` (zone and its seat), `cause` |
+| `ZoneMove` | `move` | `obj`, `was` (its number before, when that was another), `to` (zone and its seat), `cause` |
 | `Draw`, `Tap`, `Untap`, `PhaseOut`, `PhaseIn`, `TurnFaceUp`, `TurnFaceDown`, `Unattach`, `RemoveFromCombat`, `ControlChange`, `CastCommitted`, `PushSpell`, `Reveal`, `LookAt` | their names in snake case (`cast` for `PushSpell`) | `obj` (and `seat` where the row has one) |
 | `Attach`, `DeclareAttacker`, `DeclareBlocker`, `MarkDamage`, `DamageDealt`, `PushAbility` | `attach`, `attack`, `block`, `mark_damage`, `damage`, `ability` | `obj`, `with`, and `n` and `combat` for damage |
 | `GainLife`, `LoseLife`, `AddMana`, `SpendMana`, `AddCounters`, `RemoveCounters`, `StepBegin` | their names | `seat` or `obj`, `n` |
 | `Shuffle`, `EmptyPool`, `TurnBegin`, `PriorityTo` | their names | `seat` only: a shuffle's new order stays home |
-| `PopStack`, `SetFace`, `Chance`, `SeatLeaves`, `GameOver` | `resolve`, `set_face`, `chance`, `seat_leaves`, `game_over` | `obj` and `cause`; a chance's `bound`, `value` and purpose; a seat mask |
+| `PopStack`, `SetFace`, `Chance`, `SeatLeaves`, `GameOver` | `resolve`, `set_face`, `chance`, `seat_leaves`, `game_over` | `obj` and `cause`; a chance's `bound`, purpose and, but for a draw that orders hidden cards (purpose 6, it would tell their order), `value`; a seat mask |
+| `LinkSet` of a secret choice, as it is revealed (CR 101.4) | `chose`, one for each answer | `seat`, `obj` (what asked), `n` (a number; a word by its place from 1; a player by the bit of the seat); before the reveal nothing is sent |
 | every other kind | not sent | none |
 
 </details>
 
 An object in an event is written as in the view, with `card` only when the
-slot is visible to the receiving seat after the transition.
+object was visible to the receiving seat as the event, with all that happened
+at the same time, left it (CR 400.2, 701.20a): the collector keeps the object
+with the event. A card that is revealed and then put into a library is named
+in its `reveal` and not in its `move`. What lies face down
+as its owner leaves is revealed (CR 708.9), as is a foretold card (CR 702.143f):
+its `move` carries `o` and `card` although it is in no zone; a token or a copy has
+no card to name. `game_over` lists the face-down permanents and spells and the
+foretold cards as `shown`, absent when there are none.
 
 ### Visibility
 
@@ -314,8 +376,8 @@ the module docs and below; none is on an armed thread.
 
 | Path | Runs | Cost | When no session runs |
 |---|---|---|---|
-| collector `append` | per event, under `Full` | one 16-byte push | nothing: the engine is generic over the journal; other callers keep `NoJournal` and its empty log |
-| event filter | per event, per seat | one table lookup by kind, plus one `known` read per object operand | not reached |
+| collector `append` | per event, under `Full` | one push, with a copy of the slots of the one or two objects it names | nothing: the engine is generic over the journal; other callers keep `NoJournal` and its empty log |
+| event filter | per event, per seat | one table lookup by kind, plus one `known` read per object operand of the kept copy | not reached |
 | option listing | per decision | one `legal::enumerate`, as the bench driver | not reached |
 | option description | per option | one slot read; a cast also reads the program's spell row | not reached |
 | seat view | per decision, for the answering seat only | O(slots in the listed zones) | not reached |
@@ -324,12 +386,13 @@ the module docs and below; none is on an armed thread.
 </details>
 
 <details>
-<summary>Full numbers: each allocation site, 7 rows</summary>
+<summary>Full numbers: each allocation site, 8 rows</summary>
 
 | Allocation | Where | How often |
 |---|---|---|
 | the store, `derived` and `Scratch` boxes | `Session::new` | once per game |
-| the event rows of one transition | the collector | per transition, reused only by length |
+| the event rows not yet told to every seat | the collector | per transition, reused only by length |
+| the game before the events that wait for a seat | `session::held` | per question that holds them back |
 | the legal list | `posed::pose` | per decision |
 | a snapshot's two boxes | `Session::answer` | per answer |
 | every message string, and definitions sent | `session`, `view`, `json` | per message |
@@ -343,7 +406,7 @@ the module docs and below; none is on an armed thread.
 ![Failure modes](img/17-failure-modes.svg)
 
 <details>
-<summary>Full numbers: every failure and its handling, 18 rows</summary>
+<summary>Full numbers: every failure and its handling, 19 rows</summary>
 
 | Case | Handling |
 |---|---|
@@ -352,6 +415,7 @@ the module docs and below; none is on an armed thread.
 | answer from a seat no decision waits on, stale tag, unlisted id, no id, several ids for a non-declaration | `refused` with the reason; state, answers and event hash unchanged (tested) |
 | one bad id in a declaration's list, or in any later group of one seat's chained answers (`Session::answer_chain`: a declaration then its `done`, a trigger order's rows) | the whole chain is refused; one snapshot restores the store and `derived`, the legal list's tag is cleared (04 "Flow"); the record is appended once, after the chain's last id |
 | the engine refuses a transition | `refused` with the engine's error, state restored |
+| an answer makes more happen at once than the engine has room for (`CapacityExceeded`) | `refused` with a reason that says so, state restored: the question stands, and the seat gives another option or concedes. A bot is given the next option instead; when it has none left, or a game's bots were refused 64 times, `over` with `halt` (`session::full`) |
 | the engine halts at a frame with no handler | `over` with `halt` |
 | a rollback reaches events already sent (CR 734) | the next `update` carries `rollback`; the client asks for `resync` |
 | a line longer than 16 KiB | before `hello`: `refused`, connection closed; after: connection closed (`net::Limits::line`) |
@@ -383,7 +447,7 @@ From this protocol they need:
    store; `defs` for names, types, power and toughness, and costs.
 4. For the adapter: a seat-view message keyed by its own object ids. Slots
    are reused after an object ceases to exist, so the adapter keeps its own
-   map from (slot, the `move` event that put it there) to its ids.
+   map from (number, the `move` event that put it there) to its ids.
 
 ## The web server is outside this repository
 
@@ -472,7 +536,7 @@ its work changes engine state (sites above under "Read-sets, costs and allocatio
 <!-- /gen:answer_chart -->
 
 <!-- gen:answer -->
-An estimate from two measured rows: `real_game` (11,586 instructions per posed decision of a real game, the policy reading the legal list included) and `fork` (50,869 per copy of the store and `derived`, which the per-answer snapshot is), both Callgrind at four seats on the release profile (fat link-time optimisation, 1 codegen unit), measured at `3dbe90d5e2` ([results](../bench/methods.md#bench-results)). Callgrind counts every copied word, so the copy is overstated against wall time; JSON writing is not measured. Even so, the all-or-none copy costs more than the decision it protects; an undo mark is the engine's own way to take back an attempt (`search_mark`: 15,723 per action tried, apply included) and is the obvious replacement.
+An estimate from two measured rows: `real_game` (13,230 instructions per posed decision of a real game, the policy reading the legal list included) and `fork` (50,973 per copy of the store and `derived`, which the per-answer snapshot is), both Callgrind at four seats on the measured profile (thin link-time optimisation, 16 codegen units), measured at `3dbe90d5e2` ([results](../bench/methods.md#bench-results)). Callgrind counts every copied word, so the copy is overstated against wall time; JSON writing is not measured. Even so, the all-or-none copy costs more than the decision it protects; an undo mark is the engine's own way to take back an attempt (`search_mark`: 17,593 per action tried, apply included) and is the obvious replacement.
 <!-- /gen:answer -->
 
 **Limits of the reference.** Four seats only (`Session` is typed to `store::n4`; `n8` exists in
@@ -499,10 +563,11 @@ The host protocols have not been compared.
 
 | Test | Proves |
 |---|---|
-| four bot clients over TCP play the bench's real-card game to the end | the same winners, life, decisions and turns as the in-process driver |
+| four bot clients over TCP play the bench's real-card game to the end | the same winners, life and turns as the in-process driver |
 | invalid answers | each is refused; nothing changes |
 | several ids for a declaration, one of them bad | all or none (D16) |
 | a whole game, every line to every seat | no hidden card is sent (CR 400.2) |
+| two games that differ only in a question to one seat: an opening hand, a drawn card, cards looked at | every line to the other seats is the same to the byte, `over` included (CR 400.2, 103.6) |
 | export and replay, a whole fixed game and a cut-short random one | the same event hash, answers and result |
 | a whole game rendered by the terminal client | every line fits 100 columns |
 | a declaration's attack and its `done` chained, a bad id after the `done` | all or none across the chain; one record append for the whole chain |
@@ -521,5 +586,5 @@ The host protocols have not been compared.
 
 ---
 
-*Provenance.* Measured at `3dbe90d5e2` on 2026-12-24 08:18 UTC, release profile (fat link-time optimisation, 1 codegen unit), binary SHA-256 `9bac1b8cc932c13b`. Counters and tools: Callgrind from valgrind-3.26.0; the hardware counter from perf version 7.0.14; rustc 1.98.0 (88d9e12ae 2026-08-18); C library glibc 2.43; hardware-counter host x86_64 cpu family 26, model 68, stepping 0, kernel 7.0.0-44-generic, 1-minute load 18.9 to 18.2 on 32 cores. Reference engines: gorge and dirac at gorge `28d54c578e`; their numbers are not reproducible from this repository unless a row says so. Every number on this page with its source file, row and counter: [`bench-manifest.json`](spec/bench-manifest.json). Re-make it: `python3 tools/bench/article_charts.py`.
+*Provenance.* Measured at `3dbe90d5e2` on 2027-01-02 03:15 UTC, measured profile (thin link-time optimisation, 16 codegen units), binary SHA-256 `9dd6dbe70b2010c6`. Counters and tools: Callgrind from valgrind-3.26.0; the hardware counter from perf version 7.0.14; rustc 1.98.0 (88d9e12ae 2026-08-18); C library glibc 2.43; hardware-counter host x86_64 cpu family 26, model 68, stepping 0, kernel 7.0.0-44-generic, 1-minute load 18.9 to 18.2 on 32 cores. Reference engines: gorge and dirac at gorge `28d54c578e`; their numbers are not reproducible from this repository unless a row says so. Every number on this page with its source file, row and counter: [`bench-manifest.json`](spec/bench-manifest.json). Re-make it: `python3 tools/bench/article_charts.py`.
 <!-- /gen:provenance -->

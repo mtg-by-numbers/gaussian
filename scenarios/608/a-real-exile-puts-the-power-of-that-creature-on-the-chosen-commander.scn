@@ -1,0 +1,48 @@
+# An instant (Oracle id 0236ad13-d8e4-49b4-b397-fe2f6136665d) exiles a pumped creature. Its controller picks
+# one of their two commander creatures, not another player's, and it gets as many counters as the creature had
+# power when it was last on the battlefield (CR 608.2h).
+scenario a-real-exile-puts-the-power-of-that-creature-on-the-chosen-commander
+cites 608.2h
+source cr-rule 608.2h
+seats 3
+format commander
+tag exile counters commander power oracle multiplayer
+def "Card A" oracle 0236ad13-d8e4-49b4-b397-fe2f6136665d
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Elder Bear" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+
+[setup]
+card p1 battlefield "Bear" commander as @c
+card p1 battlefield "Elder Bear" commander as @d
+card p1 battlefield "Bear" as @plain
+card p2 battlefield "Bear" commander as @e
+card p2 battlefield "Elder Bear" as @x counter +1/+1 2
+card p1 hand "Card A" as @s
+mana p1 {B}{C}{C}{C}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @x
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @x exile
+offered choose @c
+offered choose @d
+not-offered choose @plain
+not-offered choose @e
+
+[actions]
+p1 choose @d
+
+[expect]
+counter @d +1/+1 5
+counter @c +1/+1 0
+counter @e +1/+1 0
+stack 0

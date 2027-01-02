@@ -35,7 +35,7 @@ p1 pass
 p2 pass
 p3 pass
 p4 pass
-p1 choose 1
+p1 choose p3
 p1 op DESTROY @atk
 p1 pass
 p2 pass

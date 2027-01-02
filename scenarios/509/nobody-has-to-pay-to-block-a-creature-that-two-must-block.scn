@@ -1,0 +1,62 @@
+# Four seats. The same creature attacks beside one that makes each block cost {1} while it attacks (Oracle id
+# ff5caed4-0276-476d-8fae-edae2536df7f). The defending player has the mana for two blocks and has to pay for none
+# (CR 509.1c), so they may block nothing. They may pay for one block, and a second is not asked of them then.
+scenario nobody-has-to-pay-to-block-a-creature-that-two-must-block
+cites 509.1a
+source cr-rule 509.1a
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Stand-in Giant" oracle a7195e9f-53fa-4fb5-b1f1-099c0a772090
+def "Stand-in Tither" oracle ff5caed4-0276-476d-8fae-edae2536df7f
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Giant" as @a
+card p1 battlefield "Stand-in Tither" as @t
+card p2 battlefield "Moss Bear" as @g1
+card p2 battlefield "Moss Bear" as @g2
+card p2 battlefield "Stand-in Wood" as @w1
+card p2 battlefield "Stand-in Wood" as @w2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @t p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+done-offered
+offered block @g1 @a
+
+[actions]
+p2 block @g1 @a
+
+[expect]
+blocking @g1
+done-offered
+offered block @g2 @a
+
+[actions]
+p2 choose done
+p2 activate @w1
+p2 choose done
+
+[expect]
+tapped @w1
+blocked @a
+decision p1 priority

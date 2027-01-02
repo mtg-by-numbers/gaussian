@@ -152,9 +152,15 @@ impl<'a> Lister<'a> {
     }
 
     /// Notes ability `bit` of `slot`, `ab`, which could be activated now; whether the bar keeps it.
-    fn kept(&mut self, bit: u64, slot: u16, ab: &gx_prog::spell::Ability<'_>) -> bool {
+    fn kept<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        bit: u64,
+        slot: u16,
+        ab: &gx_prog::spell::Ability<'_>,
+    ) -> bool {
         self.seen |= bit;
-        self.bar.bars(slot, ab)
+        self.bar.bars(cx, slot, ab)
     }
 
     /// The mana abilities of the permanent in `slot` the window lists, as a
@@ -193,7 +199,7 @@ impl<'a> Lister<'a> {
             // `{T}`, `bars` is `bars_plain`, and it has no leg.
             // Only a printed one is memoised (a granted one, CR 605.1a, is not).
             if self.memo.get(key).is_none() {
-                let Some((ab, own)) = plain::ability_in(&*cx.d, prog, at, slot, i) else {
+                let Some((ab, own)) = plain::ability_in(cx, at, slot, i) else {
                     break;
                 };
                 if !(own && plain::is_plain(prog, &ab)) {
@@ -203,7 +209,7 @@ impl<'a> Lister<'a> {
                         || (self.short && room::withholds(&ab))
                         || !try_ready_in(cx, seat, slot, &ab, true, &mut self.af, 0)?
                         || !super::costs::outer::spares_outer(cx, (seat, slot), &ab, self.bar)
-                        || self.kept(bit, slot, &ab)
+                        || self.kept(cx, bit, slot, &ab)
                         || room::drops(cx, &ab)
                     {
                         continue;
@@ -301,12 +307,11 @@ impl<'a> Lister<'a> {
         shared: u64,
         sacs: u64,
     ) -> Result<u64, StepError> {
-        let prog = cx.env.derive.prog;
         let (mut keep, mut left) = (0u64, shared);
         while left != 0 {
             let i = left.trailing_zeros() as u8;
             left &= left - 1;
-            let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, slot, i) else {
+            let Some((ab, _)) = plain::ability_in(cx, at, slot, i) else {
                 break;
             };
             if self.keeps(cx, seat, slot, (i, &ab))? {
@@ -387,7 +392,7 @@ impl<'a> Lister<'a> {
         (i, ab): (u8, &gx_prog::spell::Ability<'_>),
     ) -> Result<bool, StepError> {
         let ok = (self.cache).keeps_payable(cx, seat, slot, self.bar, ab, self.total)?;
-        if !ok && (self.cache.met.alts().is_some() || self.left(cx, seat, ab)?) {
+        if !ok && (self.cache.met.alts().is_some() || self.left(cx, (seat, slot), ab)?) {
             self.retry |= 1u64 << i;
         }
         Ok(ok)
@@ -397,10 +402,10 @@ impl<'a> Lister<'a> {
     fn left<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
-        seat: u8,
+        (seat, slot): (u8, u16),
         ab: &gx_prog::spell::Ability<'_>,
     ) -> Result<bool, StepError> {
-        if super::costs::removes_self(ab) {
+        if super::question::after::uses_up(cx, slot, ab) {
             return Ok(false);
         }
         match self.taken {
@@ -532,7 +537,7 @@ pub(crate) fn try_lists<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         && ability_of(cx.g, &*cx.d, prog, slot, i).is_some_and(|ab| {
             !super::costs::sacrifices_self(&ab)
                 && !another::taps_another(&ab)
-                && !bar.bars(slot, &ab)
+                && !bar.bars(cx, slot, &ab)
                 && super::costs::outer::spares_outer(cx, (seat, slot), &ab, &bar)
         })
     {

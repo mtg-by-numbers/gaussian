@@ -15,7 +15,7 @@ use gx_front::ir::enter::Grant;
 use gx_front::ir::filter::{CardType, Filter, ObjSet, Relation, Zone};
 use gx_front::ir::value::Value as Num;
 use gx_front::json::{self, Value};
-use gx_front::lower::{self, ability, enter};
+use gx_front::lower::{self, ability};
 use gx_front::ogram::FaceRec;
 
 /// Minimal schema matching `schema-239.json` for `Replacement` abilities and
@@ -370,5 +370,4 @@ fn other_battlefield_replacements_keep_refusals() {
         "shape:entry grant"
     );
 
-    assert!(!enter::KINDS.contains(&"ReplacementActive::Battlefield"));
 }

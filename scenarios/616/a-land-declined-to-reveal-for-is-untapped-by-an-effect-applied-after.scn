@@ -26,12 +26,13 @@ priority p1
 p1 play @land
 [expect]
 decision p1 choose
+not-offered choose @shore
 [actions]
 p1 choose @land
 [expect]
 decision p1 choose
 [actions]
-p1 choose 1
+p1 choose done
 [expect]
 zone @land battlefield
 untapped @land

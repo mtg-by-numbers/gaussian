@@ -1,0 +1,64 @@
+# Four seats. A real enchantment (Oracle id 7de8ffa5-f6e5-4987-b3f8-6d6fc83f8fa8) hears an artifact creature of
+# its controller die. Each opponent sacrifices an artifact or a creature: one of two creatures of their choice,
+# the only artifact, or nothing when they have only a land (CR 205.2a).
+scenario a-real-trigger-has-each-opponent-sacrifice-a-permanent-that-shares-a-card-type
+cites 205.2a
+source cr-rule 205.2a
+seats 4
+format commander
+tag oracle multiplayer trigger sacrifice card-type
+def "Stand-in Pact" oracle 7de8ffa5-f6e5-4987-b3f8-6d6fc83f8fa8
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Golem" oracle 24e48968-bfeb-4965-9e06-8b04397fcb53
+def "Stand-in Ward" oracle 4692740f-be90-459f-8d90-c4ae71771595
+def "Stand-in Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 battlefield "Stand-in Pact" as @e
+card p1 battlefield "Stand-in Golem" as @x
+card p1 battlefield "Stand-in Bear" as @own
+card p2 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Ward" as @ward
+card p3 battlefield "Stand-in Grove" as @land
+card p4 battlefield "Stand-in Ring" as @ring
+card p4 battlefield "Stand-in Grove" as @land4
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+[actions]
+p1 op DESTROY @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @a
+offered choose @b
+not-offered choose @ward
+
+[actions]
+p2 choose @b
+
+[expect]
+decision p4 choose
+
+[actions]
+p4 choose @ring
+
+[expect]
+zone @a battlefield
+zone @b graveyard
+zone @ward battlefield
+zone @land battlefield
+zone @ring graveyard
+zone @land4 battlefield
+zone @own battlefield
+zone @e battlefield
+stack 0

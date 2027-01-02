@@ -107,6 +107,9 @@ group! {
     /// object reads, so a spell that no payment pays for is offered (wrong, CR 122.1, 601.2h, 611.3a;
     /// #7049).
     JudgeCounterFeltElsewhere,
+    /// An effect of a permanent on that permanent alone could change another one as it leaves, so a creature
+    /// is offered for a cost though the payment is lost with it (wrong, CR 601.2g, 611.3b; #7780).
+    JudgeOwnEffectFeltByOthers,
     /// A counter that a cost removes from one object could change the count of those on another (wrong,
     /// CR 122.1, 601.2h; #7049).
     JudgeCountFeelsAnyCounter,
@@ -116,6 +119,22 @@ group! {
     /// What a cost gives up could end the condition of an object that stays and reads itself alone
     /// (wrong, CR 601.2h, 611.3a; #7049).
     JudgeWhatLeavesFeltElsewhere,
+    /// A source that is sacrificed as its own mana ability resolves is counted for that mana and nothing is said of it,
+    /// so another part of the cost takes it once more (wrong, CR 601.2h, 605.3b).
+    SourceGoneWithItsManaUnsaid,
+    /// A source with counters to spare is taken to be sacrificed as its mana ability resolves, as one without is
+    /// (wrong, CR 601.2h, 605.3b).
+    CountersToSpareEndTheSource,
+    /// Of what a mana ability sacrifices only its cost is read, not its source that goes with the last counter: it is
+    /// sacrificed for mana once more, and is no card to come into the graveyard (wrong, CR 605.3b, 701.21a).
+    SourceThatEndsIsKept,
+    /// The life that the one who pays loses could be any player's, so a condition on the life of an opponent is in
+    /// doubt (wrong, CR 119.4, 611.3a).
+    JudgeAnyLifeInDoubt,
+    /// What a creature of another player gives itself could matter to any payment (wrong, CR 118.3, 611.3a).
+    JudgeOthersOwnSizeInDoubt,
+    /// The life that mana gives other players or takes from them changes no condition (wrong, CR 601.2g, 611.3a).
+    JudgeLifeOfOthersUnfelt,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -152,9 +171,16 @@ pub const POINTS: &[(M, &str)] = &[
     (M::JudgeMostOfACountIsNow, "judge-most-of-a-count-is-now"),
     (M::JudgeCounterHidesTheMana, "judge-counter-hides-the-mana"),
     (M::JudgeCounterFeltElsewhere, "judge-counter-felt-elsewhere"),
+    (M::JudgeOwnEffectFeltByOthers, "judge-own-effect-felt-by-others"),
     (M::JudgeCountFeelsAnyCounter, "judge-count-feels-any-counter"),
     (M::JudgeLandsFeelEverything, "judge-lands-feel-everything"),
     (M::JudgeWhatLeavesFeltElsewhere, "judge-what-leaves-felt-elsewhere"),
+    (M::SourceGoneWithItsManaUnsaid, "source-gone-with-its-mana-unsaid"),
+    (M::CountersToSpareEndTheSource, "counters-to-spare-end-the-source"),
+    (M::SourceThatEndsIsKept, "source-that-ends-is-kept"),
+    (M::JudgeAnyLifeInDoubt, "judge-any-life-in-doubt"),
+    (M::JudgeOthersOwnSizeInDoubt, "judge-others-own-size-in-doubt"),
+    (M::JudgeLifeOfOthersUnfelt, "judge-life-of-others-unfelt"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -282,7 +308,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::JudgeDiscardFirstCard,
         &["601.2g"],
-        &["a-card-discarded-for-mana-is-counted-though-another-one-has-an-effect-from-the-graveyard"],
+        &["a-card-discarded-for-mana-is-counted-though-the-first-in-the-hand-counts-for-one-source-less"],
     ),
     (
         M::JudgeDiscardUncounted,
@@ -377,6 +403,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-spell-is-not-castable-when-a-counter-moves-on-a-source-that-no-condition-reads"],
     ),
     (
+        M::JudgeOwnEffectFeltByOthers,
+        &["601.2g"],
+        &["a-real-creature-is-not-given-up-beside-one-whose-effect-is-about-itself-alone"],
+    ),
+    (
         M::JudgeCountFeelsAnyCounter,
         &["601.2f"],
         &["a-real-spell-is-not-castable-when-a-counter-is-counted-beside-a-source-that-has-none-to-remove"],
@@ -390,6 +421,36 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::JudgeWhatLeavesFeltElsewhere,
         &["601.2f"],
         &["a-real-spell-is-not-castable-when-what-is-given-up-is-not-what-a-condition-reads"],
+    ),
+    (
+        M::SourceGoneWithItsManaUnsaid,
+        &["605.3b"],
+        &["a-real-land-at-its-last-counter-is-a-card-for-an-ability-to-exile"],
+    ),
+    (
+        M::CountersToSpareEndTheSource,
+        &["605.3b"],
+        &["a-real-land-with-a-counter-to-spare-pays-and-is-the-sacrifice-too", "a-real-land-with-a-counter-to-spare-is-sacrificed-for-more-mana"],
+    ),
+    (
+        M::SourceThatEndsIsKept,
+        &["605.3b"],
+        &["a-real-land-at-its-last-counter-is-not-sacrificed-for-more-mana", "a-real-land-at-its-last-counter-is-a-card-to-escape-with", "a-real-land-at-its-last-counter-is-a-card-for-an-ability-to-exile", "a-real-land-at-its-last-counter-is-its-own-mana-or-an-altars", "a-real-land-that-gives-its-last-counter-for-mana-is-no-land-to-sacrifice", "five-real-lands-at-their-last-counter-are-no-mana-and-a-sacrifice-besides", "a-real-land-at-its-last-counter-is-gone-wherever-it-goes"],
+    ),
+    (
+        M::JudgeAnyLifeInDoubt,
+        &["118.3"],
+        &["a-real-spell-in-life-is-not-offered-for-less-than-the-sum-where-its-player-has-a-creature-that-looks-at-the-life-of-opponents"],
+    ),
+    (
+        M::JudgeOthersOwnSizeInDoubt,
+        &["118.3"],
+        &["a-real-spell-in-life-is-not-offered-for-less-than-the-sum-where-an-opponent-has-a-creature-that-looks-at-the-payers-life"],
+    ),
+    (
+        M::JudgeLifeOfOthersUnfelt,
+        &["601.2h"],
+        &["a-real-cost-of-a-large-creature-is-not-paid-where-each-of-three-lands-for-its-mana-gives-an-opponent-the-life-that-ends-its-size", "a-real-cost-of-a-large-creature-is-not-paid-where-two-lands-together-give-an-opponent-the-life-that-ends-its-size"],
     ),
 ];
 
@@ -427,7 +488,14 @@ pub const HOMES: &[(M, &str)] = &[
     (M::JudgeMostOfACountIsNow, "gx-core::control::activate::question::fall"),
     (M::JudgeCounterHidesTheMana, "gx-core::control::activate::question::after"),
     (M::JudgeCounterFeltElsewhere, "gx-core::control::question::steady::apart"),
+    (M::JudgeOwnEffectFeltByOthers, "gx-core::control::question"),
     (M::JudgeCountFeelsAnyCounter, "gx-core::control::activate::question::counted"),
     (M::JudgeLandsFeelEverything, "gx-core::control::question::steady::apart"),
     (M::JudgeWhatLeavesFeltElsewhere, "gx-core::control::question::steady::apart"),
+    (M::SourceGoneWithItsManaUnsaid, "gx-core::control::activate::potential::slot::scan"),
+    (M::CountersToSpareEndTheSource, "gx-core::control::activate::question::after"),
+    (M::SourceThatEndsIsKept, "gx-core::control::activate::question::after"),
+    (M::JudgeAnyLifeInDoubt, "gx-core::control::question::steady"),
+    (M::JudgeOthersOwnSizeInDoubt, "gx-core::control::question::steady"),
+    (M::JudgeLifeOfOthersUnfelt, "gx-core::control::activate::rows"),
 ];

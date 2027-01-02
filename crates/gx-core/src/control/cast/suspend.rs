@@ -14,12 +14,12 @@
 //!   a resolution (CR 608.2g: no timing test) and without paying its mana cost,
 //!   an alternative cost (CR 118.9, 702.62d). The stack object's cast-as mode
 //!   is [`SUSPEND`], which `control::resolve` reads as a creature spell enters
-//!   to give it haste ([`haste_row`]).
+//!   to give it haste ([`entering`]).
 //!
 //! Cost: cold; reached only by a program with a suspend card.
 
 use gx_prog::spell::{Pips, Timing};
-use gx_state::event::{Event, EventKind as K};
+use gx_state::event::emit::dur;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -74,7 +74,7 @@ pub(in crate::control) fn could_begin<
         return Ok(None);
     }
     // CR 601.3: a player who can't cast the card can't begin to.
-    if !super::ban::could_begin(cx, seat, card)? {
+    if !super::ban::could_begin(cx, seat, (slot, card))? {
         return Ok(None);
     }
     let sorcery = spell.timing == Timing::Sorcery
@@ -86,7 +86,7 @@ pub(in crate::control) fn could_begin<
             core::mem::offset_of!(gx_state::store::d13_multiplayer::SeatHeader, active),
         );
         let open = active == seat && stack_empty(cx.g) && main_phase(cx.g);
-        if !open && !super::flash::ok(cx, seat, (card, 0))? {
+        if !open && !super::flash::ok(cx, seat, (slot, card, 0))? {
             return Ok(None);
         }
     }
@@ -114,61 +114,41 @@ pub fn begin_resolving<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     begin::open(cx, r)
 }
 
-/// The suspend mark's `LinkSet` for the permanent spell in slot `si`, object
-/// `o`, entering `dest` (the battlefield) as it resolves: a creature spell its suspend
-/// trigger cast gains haste (CR 702.62a). The row names the object the move
-/// makes (CR 400.7) and rides in the move's batch; `None` for any other spell.
-pub(crate) fn haste_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// A creature spell its suspend trigger cast, in slot `si` as object `o`, gained haste "until you lose control
+/// of the spell or the permanent it becomes" (CR 702.62a): the effect on the permanent as it enters `dest`,
+/// with the time the spell was cast (CR 613.7b), which is the time the spell came to the stack (CR 613.7d).
+/// Whether the spell was cast so.
+///
+/// An effect like any other, so what takes all abilities takes the haste only when it is later (CR 613.7). It
+/// goes on while the permanent is phased out, which is no loss of control (CR 702.26d;
+/// `control::step::outlasts_phasing`), and once it has ended it doesn't come back with the permanent.
+pub(crate) fn entering<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (si, o): (Option<usize>, ObjRef),
     dest: u8,
-) -> Option<Event> {
+) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
     let r = cx.g.regions();
-    let s = r.slots.get(si?).copied()?;
-    let creature = prog.face(s.card, s.face).types & crate::control::combat::ty::CREATURE != 0;
-    if dest != zone::battlefield(r.n)
-        || s.cast_as != SUSPEND
-        || !creature
-        || s.status & (status::TOKEN | status::COPY) != 0
-    {
-        return None;
-    }
-    let me = ObjRef {
-        slot: o.slot,
-        incarnation: zone::next_incarnation(o.incarnation),
+    let Some(s) = si.and_then(|i| r.slots.get(i)).copied() else {
+        return Ok(false);
     };
-    let link = u32::from(crate::marks::link::SUSPEND_HASTE);
-    Some(
-        Event::new(K::LinkSet, 0)
-            .with_a(me.to_u32())
-            .with_b(link | 1 << 16),
-    )
-}
-
-/// The row that ends suspend's haste on permanent `obj` as a `ControlChange`
-/// in batch `batch` moves it (CR 702.62a: "until you lose control of ... the
-/// permanent it becomes"): its suspend mark set to 0. `None` when `obj` has
-/// no live suspend mark with haste; one flag test for a program with no
-/// suspend card.
-pub(crate) fn haste_lost<G: gx_state::event::EmitStore + ?Sized>(
-    g: &mut G,
-    prog: &dyn gx_view::derive::Program,
-    (obj, batch): (u32, u16),
-) -> Option<Event> {
-    if !prog.has_suspend() || gx_state::mutant::on("suspend-haste-kept") {
-        return None;
+    if s.cast_as != SUSPEND
+        || dest != zone::battlefield(r.n)
+        || prog.face(s.card, s.face).types & crate::control::combat::ty::CREATURE == 0
+        || s.status & (status::TOKEN | status::COPY) != 0
+        // Engine point (CR 702.62a): wrong, it gains no haste.
+        || gx_state::mutant::on("suspend-haste-ignored")
+    {
+        return Ok(false);
     }
-    let link = crate::marks::link::SUSPEND_HASTE;
-    let r = g.regions();
-    let live = crate::marks::used_rows(r.links_free, r.links.len()).any(|i| {
-        r.links
-            .get(i)
-            .is_some_and(|rec| rec.owner == obj && rec.link == link && rec.value == 1)
-    });
-    live.then(|| {
-        Event::new(K::LinkSet, batch)
-            .with_a(obj)
-            .with_b(u32::from(link))
-    })
+    // Engine point (CR 702.62a): wrong, the haste goes on under another player's control.
+    let lasts = if gx_state::mutant::on("suspend-haste-kept") {
+        dur::WHILE_ON_BATTLEFIELD
+    } else {
+        dur::WHILE_CONTROLLED
+    };
+    // Engine point (CR 613.7b): wrong, the haste is as new as the permanent.
+    let cast = (!gx_state::mutant::on("suspend-haste-stamped-late")).then_some(s.timestamp);
+    crate::mana::rider::haste_for(cx, o, s.controller(), (lasts, cast))?;
+    Ok(true)
 }

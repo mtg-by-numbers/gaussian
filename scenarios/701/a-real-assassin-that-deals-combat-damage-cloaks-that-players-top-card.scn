@@ -1,0 +1,67 @@
+# CR 701.58a: combat damage by an Assassin to p3 cloaks the top card of p3's library, not another player's:
+# it enters under p1's control, face down, a 2/2 with ward. CR 701.58b: p1 may turn the creature card face up
+# with the granted ability.
+scenario a-real-assassin-that-deals-combat-damage-cloaks-that-players-top-card
+cites 701.58a
+source cr-rule 701.58a
+seats 4
+format commander
+tag oracle faces multiplayer
+def "Stand-in 87957d09" oracle 87957d09-7e22-40fe-8770-ff66d1934a38
+def "Stand-in Bruin" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+autopay
+card p1 battlefield "Stand-in 87957d09" as @source
+card p3 library "Stand-in Bruin" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+card p1 battlefield "Stand-in Island" x 2
+card p1 battlefield "Stand-in Swamp" x 2
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @source p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 39
+zone @theirs battlefield
+controller @theirs p1
+face-down @theirs
+stats @theirs 2 2
+has-keyword @theirs ward
+count p2 library 5
+count p3 library 5
+
+[actions]
+p1 activate @theirs ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-up @theirs
+controller @theirs p1

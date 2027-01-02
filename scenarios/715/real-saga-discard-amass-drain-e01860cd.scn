@@ -1,0 +1,97 @@
+# CR 715.2b, 715.4, 701.47a: a real {2}{B} Saga (Oracle id
+# e01860cd-0aa1-435a-9ef9-ee412bc458cd) plays all four chapters in turn order.
+# Chapter I forces target opponent to discard a chosen nonland card (land in
+# hand is not offered beside the nonland card). Chapter II amasses Goblins 1,
+# creating a 0/0 Army token with one +1/+1 counter. Chapters III and IV each
+# drain 1 life, and the Saga is sacrificed after chapter IV leaves the stack.
+scenario real-saga-discard-amass-drain-e01860cd
+cites 715.2b 715.4
+source cr-rule 715.2b
+seats 2
+format duel
+tag oracle saga amass discard drain
+def "Stand-in Saga" oracle e01860cd-0aa1-435a-9ef9-ee412bc458cd
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Saga" as @saga
+card p2 hand "Stand-in Bear" as @nonland
+card p2 hand "Stand-in Wood" as @land
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+mana p1 {2}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @saga
+p1 pass
+p2 pass
+p1 choose target p2
+p1 pass
+p2 pass
+
+[expect]
+zone @saga battlefield
+counter @saga lore 1
+decision p1 choose
+offered choose @nonland
+not-offered choose @land
+
+[actions]
+p1 choose @nonland
+
+[expect]
+zone @nonland graveyard
+zone @land hand
+
+[actions]
+# Turn 2: chapter II amasses Goblins 1 (token is summoning sick on turn 2).
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 pass
+p2 pass
+
+[expect]
+counter @saga lore 2
+tokens p1 1
+token @army "1/1 Goblin"
+counter @army +1/+1 1
+subtype @army Goblin
+subtype @army Army
+
+[actions]
+# Turn 3: chapter III targets p2 and drains 1 life.
+p1 pass-to p2 main1
+p2 pass-to p1 draw
+p1 pass
+p2 pass
+p1 choose target p2
+p1 pass
+p2 pass
+
+[expect]
+counter @saga lore 3
+zone @saga battlefield
+life p2 19
+life p1 21
+
+[actions]
+# Turn 4: chapter IV targets p2, drains 1 life again, and Saga is sacrificed via SBA.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p1 draw
+p1 pass
+p2 pass
+p1 choose target p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 18
+life p1 22
+zone @saga graveyard

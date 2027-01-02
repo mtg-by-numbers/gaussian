@@ -17,6 +17,7 @@ use gx_state::event::emit::{combat_at, combat_blocked_by, combat_role};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d10_combat::{BlockPair, Combatant};
+use gx_state::store::d15_everything_in::Sticker;
 use gx_state::zone::status;
 
 /// Combatant targets below this are seats; above it, an object ref
@@ -62,13 +63,23 @@ impl Facts<'_> {
     }
 }
 
-/// The combat of a store (10), and the declaration it is paying for (04).
+impl<'a> Facts<'a> {
+    /// The stickers on objects and the free mask of their rows, set = free (15, CR 123.3).
+    #[inline]
+    pub fn stickers(&self) -> (&'a [Sticker], &'a [u32]) {
+        self.fight.stickers()
+    }
+}
+
+/// The combat of a store (10), the declaration it is paying for (04), and its stickers (15): what few refreshes read.
 pub trait Fight {
     /// The combat header, whose row count bounds the combatants; the combatant rows (CR 508.1b);
     /// and the block pairs (CR 509.1h).
     fn rows(&self) -> (&[u8], &[Combatant], &[BlockPair]);
     /// The status bits that do not count yet, and the seat whose creatures they do not count for.
     fn unpaid(&self) -> Option<unpaid::Unpaid>;
+    /// The sticker rows and their free mask (CR 123.3).
+    fn stickers(&self) -> (&[Sticker], &[u32]);
 }
 
 #[inline(never)]
@@ -107,7 +118,15 @@ fn pair_with_source(f: &Facts<'_>, fl: &Filter, si: usize, src: u32) -> u8 {
             // CR 509.1g: not while the block is still being paid for.
             && in_combat(f, usize::from(ObjRef::from_u32(blk).slot), status::BLOCKING)
     };
-    let hit = (fl.holds(atom::BLOCKED_BY_SOURCE) && blocks(obj, src))
+    // CR 508.1b, 607.2d: "you" of the code is the player the source chose.
+    let chosen = || {
+        // Engine point: wrong, whichever player it attacks.
+        let any = || gx_state::mutant::on("attacked-chosen-player-is-any");
+        let c = super::chosen::seat_of(f, src).map(|s| code(f, si, s));
+        c.is_some_and(|c| c == defender::YOU || c != defender::NONE && any())
+    };
+    let hit = (fl.holds(atom::ATTACKING_CHOSEN_PLAYER) && chosen())
+        || (fl.holds(atom::BLOCKED_BY_SOURCE) && blocks(obj, src))
         || (fl.holds(atom::BLOCKING_SOURCE)
             && blocks(src, obj)
             // Engine point (CR 509.1g, 611.3a): a static ability does not see the blockers.

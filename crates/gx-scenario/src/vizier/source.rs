@@ -106,6 +106,7 @@ impl Driver<'_> {
             by: b,
             source,
             ability,
+            granted,
             producing,
             ..
         }) = begun
@@ -116,7 +117,8 @@ impl Driver<'_> {
             return Ok(None);
         }
         // A special action has a cost and no ability of that number (CR 116.2).
-        let Ok(index) = self.printed(source, *ability, producing.as_deref()) else {
+        let Ok(index) = self.printed((source, granted.as_deref()), *ability, producing.as_deref())
+        else {
             return Ok(None);
         };
         let Arg::Handle(h) = self.handle(source)? else {

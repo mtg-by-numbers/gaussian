@@ -9,9 +9,10 @@ gx_alloc::install!();
 use gx_front::json::{Value, parse};
 use gx_front::lower::{ability, costred, statics};
 use gx_ir::ability::Ability;
+use gx_ir::continuous::Duration;
 use gx_ir::costred::{CostMod, Scale, Who};
-use gx_ir::effect::{Counter, Mana};
-use gx_ir::filter::{CardType, Filter};
+use gx_ir::effect::{Counter, Effect, Mana};
+use gx_ir::filter::{CardType, Filter, PlayerRef};
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -51,20 +52,6 @@ fn lowered(x: &str) -> CostMod {
     }
 }
 
-#[test]
-fn costred_registers_its_kinds() {
-    for k in [
-        "Change::PlayerRule",
-        "EffectSubjects::Players",
-        "PlayerRule::SpellCost",
-        "SpellCostModifier::Reduce",
-        "SpellCostModifier::Increase",
-        "Expr::CountCounters",
-    ] {
-        assert!(costred::KINDS.contains(&k), "{k}");
-    }
-}
-
 /// "Creature spells you cast cost {1} less" (CR 601.2f, 118.7).
 #[test]
 fn a_generic_reduction_for_you_lowers() {
@@ -72,12 +59,14 @@ fn a_generic_reduction_for_you_lowers() {
     assert_eq!(
         lowered(&x),
         CostMod {
+            of: gx_ir::costred::Priced::Spells,
             who: Who::You,
             spells: Filter::Type(CardType::Creature),
             pips: vec![(None, 1)],
             increase: false,
             scale: Scale::Fixed,
             coloured_only: false,
+            cond: None,
         }
     );
 }
@@ -157,6 +146,7 @@ fn a_reduction_per_plus_one_counter_on_source_lowers() {
     assert_eq!(
         lowered(&x),
         CostMod {
+            of: gx_ir::costred::Priced::Spells,
             who: Who::You,
             spells: Filter::AnyOf(vec![
                 Filter::Subtype("Angel".to_owned()),
@@ -166,6 +156,7 @@ fn a_reduction_per_plus_one_counter_on_source_lowers() {
             increase: false,
             scale: Scale::PerSourceCounter(Counter::PlusOne),
             coloured_only: false,
+            cond: None,
         }
     );
     // Named object counters (e.g. oil counters) also lower to `PerSourceCounter`.
@@ -201,9 +192,10 @@ fn other_players_and_two_changes_refuse() {
 /// family's: `None`, so today's path and refusal stand.
 #[test]
 fn everything_else_keeps_the_static_path() {
+    // A cost in place of the mana cost is a player's rule (CR 118.9), which `lower::player_rule` reads.
     let alt = r#"{"Alternate":{"cost":"Free","limit":null}}"#;
+    assert!(costred::ability(&json(&cost(YOU, alt, ANY))).is_none());
     for x in [
-        cost(YOU, alt, ANY),
         r#"{"changes":[]}"#.to_owned(),
         r#"{"affected":{"Objects":{"args":{"kind":"Source"},"kind":"One"}},"changes":[{"args":{"Prohibit":{}},"kind":"PlayerRule"}],"kind":"Ordinary"}"#.to_owned(),
     ] {
@@ -224,6 +216,22 @@ fn the_static_site_lowers_a_cost_modifier() {
     let a = json(&format!(r#"{{"kind":"Static","args":{x}}}"#));
     assert!(matches!(ability::ability(&a), Ok(Ability::CostMod(_))));
 }
+
+/// The kinds a cost modifier's static is made of.
+const READ: [&str; 12] = [
+    "Change::PlayerRule",
+    "EffectSubjects::Players",
+    "PlayerRule::SpellCost",
+    "SpellCostModifier::Reduce",
+    "SpellCostModifier::Increase",
+    "CostPart::Mana",
+    "ManaSymbol::Generic",
+    "ManaSymbol::Color",
+    "Expr::CountCounters",
+    "Mechanic::Affinity",
+    "Mechanic::Convoke",
+    "Mechanic::Improvise",
+];
 
 /// Every static ability of every face that lowers today and uses none of this
 /// family's kinds goes through `costred::ability` untouched (`None`), so the hook,
@@ -253,7 +261,7 @@ fn costred_takes_nothing_that_lowers_today() {
         for a in f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]) {
             let mut kinds = BTreeSet::new();
             schema.ability(a, &mut kinds);
-            if kinds.iter().any(|k| costred::KINDS.contains(&k.as_str())) {
+            if kinds.iter().any(|k| READ.contains(&k.as_str())) {
                 continue;
             }
             let mut x = a;
@@ -328,4 +336,72 @@ fn a_reduction_counted_by_permanents_scales_by_the_set() {
     // The count reads the controller's own battlefield: another player's spells refuse.
     let x = cost(OPPONENTS, &reduce(set, "null", true), ANY);
     assert_eq!(refusal(costred::ability(&json(&x)).unwrap()), "shape:cost players");
+}
+
+/// The next spell of `subject` made cheaper by `change`, under the key the release says it with.
+fn next_spell(this_turn: bool, spells: &str, change: &str) -> Result<Effect, String> {
+    let you = r#"{"kind":"AbilityController"}"#;
+    let next = format!(
+        r#"{{"Next":{{"from_hand":false,"player":{you},"spells":{spells},"this_turn":{this_turn}}}}}"#
+    );
+    let x = format!(
+        r#"{{"args":{{"changes":[{{"args":{change},"kind":"SpellCost"}}],"subject":{next}}},"kind":"ChangeSpell"}}"#
+    );
+    gx_front::lower::ability::effect(&json(&x)).map_err(|e| format!("{e:?}"))
+}
+
+/// "The next spell you cast this turn costs {1} less" is given to its player until that cast (CR 601.2f,
+/// 611.2a); with no end named it is refused by name.
+#[test]
+fn a_reduction_of_the_next_spell_is_given_to_the_player_until_that_cast() {
+    let less = reduce(&constant(1), "null", true);
+    let Ok(Effect::SeatAbility(x)) = next_spell(true, CREATURE, &less) else {
+        panic!("not given to a player");
+    };
+    assert!(x.next_spell && x.until == Duration::EndOfTurn && x.seat == PlayerRef::You);
+    let Ability::CostMod(m) = &x.ability else {
+        panic!("not a cost modifier");
+    };
+    assert_eq!(m.spells, Filter::Type(CardType::Creature));
+    assert_eq!((&m.pips[..], &m.scale), (&[(None, 1)][..], &Scale::Fixed));
+    assert!(next_spell(false, CREATURE, &less).is_err());
+}
+
+/// A static whose one change is a rule on what abilities cost.
+fn activation(abilities: &str, change: &str, floor: &str) -> String {
+    format!(
+        r#"{{"affected":{YOU},"changes":[{{"args":{{"ActivationCost":{{"abilities":{abilities},"change":{change},"floor":{floor}}}}},"kind":"PlayerRule"}}],"kind":"Ordinary"}}"#
+    )
+}
+
+/// What activated abilities cost is a cost modifier too (CR 602.2b, 118.7): its sort, whether a mana ability is among
+/// them, and the source or the target that a filter reads. A floor lowers to a floored scale; a source beside a
+/// target is refused.
+#[test]
+fn a_change_of_what_abilities_cost_lowers_to_a_cost_modifier() {
+    use gx_ir::ability::AbilitySort;
+    use gx_ir::costred::Priced;
+    let less = r#"{"Reduce":{"args":[{"args":{"family":"CostReductionSymbol","form":"CostReduceGeneric","operands":[{"args":2,"kind":"Integer"}]},"kind":"Term"}],"kind":"List"}}"#;
+    let equip = r#"{"args":{"Keyword":"Equip"},"kind":"OnStack"}"#;
+    let creature = r#"{"args":{"args":"Creature","kind":"CardType"},"kind":"AbilityOf"}"#;
+    let source = r#"{"args":{"args":{"args":{"kind":"Source"},"kind":"One"},"kind":"Objects"},"kind":"TargetsAny"}"#;
+    let no_mana = r#"{"args":{"args":"Mana","kind":"OnStack"},"kind":"Not"}"#;
+    let all = |xs: &[&str]| format!(r#"{{"args":[{}],"kind":"AllOf"}}"#, xs.join(","));
+    let of = |sort, mana| Priced::Abilities { sort, mana };
+
+    let m = lowered(&activation(equip, less, "null"));
+    assert_eq!((m.of, m.who), (of(Some(AbilitySort::Equip), false), Who::You));
+    assert_eq!((m.pips, m.increase, m.spells), (vec![(None, 2)], false, Filter::Any));
+    let m = lowered(&activation(creature, less, "null"));
+    assert_eq!((m.of, m.spells), (of(None, true), Filter::Type(CardType::Creature)));
+    let m = lowered(&activation(&all(&[creature, no_mana]), less, "null"));
+    assert_eq!(m.of, of(None, false));
+    let m = lowered(&activation(&all(&[equip, source]), less, "null"));
+    assert!(matches!(m.spells, Filter::HasTargetMatching(_)));
+
+    let m = lowered(&activation(equip, less, "1"));
+    assert_eq!(m.scale, Scale::Floored(Box::new(Scale::Fixed), 1));
+    let refused = |x: &str| refusal(costred::ability(&json(x)).unwrap());
+    let both = all(&[creature, source]);
+    assert_eq!(refused(&activation(&both, less, "null")), "shape:ability cost source and target");
 }

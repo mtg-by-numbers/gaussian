@@ -33,6 +33,8 @@ fn creature(extra: Option<Filter>) -> Target {
 
 fn sorcery(targets: Vec<Target>) -> Card {
     Card {
+        lights: 0,
+        stickers: None,
         types: vec![CardType::Sorcery],
         supertypes: Vec::new(),
         subtypes: Vec::new(),

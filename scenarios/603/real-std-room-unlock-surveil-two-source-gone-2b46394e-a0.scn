@@ -1,0 +1,71 @@
+# CR 603.3, 709.5d, 113.7a (ruling 2024-09-20): a real Room enchantment (Oracle
+# id 2b46394e-d337-4b1a-88e6-7fdac2ee4ac4) triggers when its {U} left door is
+# unlocked to surveil 2. Casting the left door unlocks it on entry; even when
+# p2 destroys the Room in response to the unlock trigger, surveil 2 still
+# resolves, binning the top card and keeping the second card on top. Four seats.
+scenario real-std-room-unlock-surveil-two-source-gone-2b46394e-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger room surveil
+def "Stand-in Room" oracle 2b46394e-d337-4b1a-88e6-7fdac2ee4ac4
+def "Stand-in Shatter" oracle a7e97fa9-4b72-4548-b854-5be5f18a6f1a
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Stand-in Room" as @room
+card p1 library "Stand-in Bear" as @top1
+card p1 library "Stand-in Bolt" as @top2
+card p1 library "Filler Card" x 8
+card p2 hand "Stand-in Shatter" as @dis
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {U}
+mana p2 {1}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @room face 1 as half
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @room battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 cast @dis target @room
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @room graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @top1
+offered choose @top2
+
+[actions]
+p1 choose @top1
+p1 choose done
+
+[expect]
+zone @top1 graveyard
+library p1 @top2

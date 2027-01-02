@@ -1,0 +1,58 @@
+# A card with a 3/3 sticker is melded: the melded permanent has the sticker, and its size.
+scenario a-real-melded-permanent-has-the-stickers-of-its-cards
+cites 123.5a
+source cr-rule 123.5a
+seats 4
+format commander
+tag sticker oracle multiplayer
+def "Stand-in Sheet" oracle 786bdf20-b1f1-40f7-acd0-8dcb46da2bb0
+def "Stand-in Wall" oracle 41b05346-8531-4086-96a5-e973aff150cb
+def "Stand-in Land" oracle 0e735ba6-7fd1-4d12-b20c-21525dc1e2b5
+def "Stand-in Partner" oracle 7cb29569-48e1-4782-9906-fad155ebfafe
+def "Whole Beast" oracle f4905c40-003e-4992-b8d7-3f07ba09c686
+def "Stand-in Kill" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 command "Stand-in Sheet" as @s
+card p1 battlefield "Stand-in Wall" as @w
+card p1 battlefield "Stand-in Wall" as @w2
+card p1 battlefield "Stand-in Land" as @land
+card p1 battlefield "Stand-in Partner" as @part
+await @whole "Whole Beast"
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}{G}{9}{9}
+tickets p1 5
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 activate @w ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @part
+p1 choose 8
+p1 activate @w2 ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @part
+p1 choose 3
+p1 activate @land ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @part
+
+[expect]
+zone @whole battlefield
+stickers @whole 2
+stats @whole 3 3

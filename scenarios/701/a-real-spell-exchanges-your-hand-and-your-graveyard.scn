@@ -1,0 +1,48 @@
+# efd31076: the card of p1's hand is in the graveyard and was not discarded, so 64ad5657 deals no damage;
+# the two of the graveyard are in the hand. The spell is exiled. p2's hand and graveyard stay.
+scenario a-real-spell-exchanges-your-hand-and-your-graveyard
+cites 701.12d
+source cr-rule 701.12d
+seats 4
+format commander
+tag zone exchange oracle multiplayer
+def "Card A" oracle 64ad5657-78e9-4f34-8877-18c4f51fff9a
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+def "Card D" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Card E" oracle efd31076-2bbe-4c65-9166-19ec0e832b57
+
+[setup]
+card p1 battlefield "Card A" as @m
+card p1 hand "Card B" as @h
+card p1 graveyard "Card C" as @a
+card p1 graveyard "Card D" as @b
+card p2 hand "Card B" as @c
+card p2 graveyard "Card B" as @d
+card p1 hand "Card E" as @s
+mana p1 {1}{B}{B}{B}{G}{G}{G}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h graveyard
+zone @a hand
+zone @b hand
+zone @s exile
+count p1 hand 2
+count p1 graveyard 1
+count p1 stack 0
+life p2 40
+zone @c hand
+zone @d graveyard

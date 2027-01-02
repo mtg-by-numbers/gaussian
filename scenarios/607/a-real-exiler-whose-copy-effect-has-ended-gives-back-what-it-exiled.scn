@@ -1,0 +1,65 @@
+# Four seats. A real creature exiles another player's creature as it enters (Oracle id
+# 0c31edd0-a471-4994-8209-b0a7370fc27b) and becomes a copy of another creature while that ability waits on the
+# stack: the ability is still its own (CR 113.7a). On the next turn it is no copy any more, and as it dies it
+# gives back the card it exiled (CR 607.2a).
+scenario a-real-exiler-whose-copy-effect-has-ended-gives-back-what-it-exiled
+cites 607.2a
+source cr-rule 607.2a
+seats 4
+format commander
+tag multiplayer oracle
+def "Pit Face" oracle 0c31edd0-a471-4994-8209-b0a7370fc27b
+def "Wit Taker" oracle 51b55057-8b14-4277-894b-4813b4f7eb39
+def "Same Crowd" oracle 026b7221-0caf-4c8b-8c1b-e7de836797b7
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Pit Face" as @f
+card p1 hand "Same Crowd" as @c
+card p1 hand "Stand-in Bolt" as @bolt
+card p2 battlefield "Moss Bear" as @a
+card p2 battlefield "Wit Taker" as @w
+mana p1 {B}{B}{B}{U}{U}{U}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @a
+p1 cast @c
+p1 choose 1
+p1 choose 1
+p1 choose target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+
+[actions]
+p1 pass-to p2 main1
+p2 op DESTROY @f
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @f graveyard
+zone @a battlefield
+stack 0

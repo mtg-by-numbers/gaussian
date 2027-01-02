@@ -33,8 +33,12 @@ use gx_state::zone::{self, status};
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program, ViewId};
 
+use super::super::costmods::by_x::XTop;
 use super::super::costmods::taxed::Set;
-use super::super::{CURSOR, SEAT, SLOT_BASE, Way, convoke, obj, on_stack, reserve, stage, total};
+use super::super::{
+    CURSOR, SEAT, SLOT_BASE, Way, convoke, obj, on_stack, price, reserve, stage, total,
+};
+use super::given::costed::How;
 use super::{FLASHBACK, Listing, printed_testable};
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, pay as window, real};
 use crate::legal::{Sink, arg_of, class, class_of, code};
@@ -63,6 +67,21 @@ pub(in crate::control::cast) fn cast_with<
     let o = obj(cx, f);
     let s = cx.g.regions().slots.get(usize::from(o.slot)).copied();
     s.is_some_and(|s| s.cast_as == FLASHBACK && record(cx.env.derive.prog, (s.card, s.face)))
+        || price::how(cx, f.at.into()) == Some(How::Harmonize)
+}
+
+/// Whether the spell or the graveyard card in `slot` is cast, or asked about, with a harmonize it was given.
+pub(super) fn given<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> bool {
+    if !crate::control::player_rules::can_give(cx.env.derive.prog) {
+        return false;
+    }
+    let r = cx.g.regions();
+    let zone = r.slots.get(usize::from(slot)).map(|s| (s.zone, s.owner()));
+    zone.is_some_and(|(z, seat)| z == zone::graveyard(usize::from(seat)))
+        || price::how_in(cx.g, slot) == Some(How::Harmonize)
 }
 
 /// The object now in `slot`.
@@ -173,7 +192,7 @@ fn tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     slot: u16,
 ) -> Result<(), StepError> {
     let c = at(cx.g, slot).ok_or(StepError::OutOfRange)?.to_u32();
-    crate::control::step::act_cost(cx, Event::tap(0, c))
+    crate::control::step::act_cost(cx, Event::tap(0, c), None)
         .map(|_| ())
         .map_err(|e| crate::control::errmap::act_error(e, StepError::OutOfRange))
 }
@@ -220,7 +239,7 @@ fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(t) = total::locked(cx, f, o, &spell, &[0; 8])? else {
             return Ok(false);
         };
-        cx.write_plan(f.at as usize, t)?;
+        total::lock(cx, f, o, t)?;
         cx.set_pc(f.at, stage::MANA)?;
         pay(cx, f)?;
         let f = cx.frame(f.at).ok_or(StepError::OutOfRange)?;
@@ -271,6 +290,61 @@ pub(in crate::control::cast) fn refused<
     }
     let all = !done && out == bare && ask(cx, false)?.is_none();
     Ok((out != NONE && !all).then_some(out))
+}
+
+/// `bare`, each X the caster of frame `f` can pay for with no creature tapped, and each that `ask` says it
+/// can pay for with one tapped for the spell: X is announced first, and the creature's power comes off
+/// its mana too (CR 107.3a, 601.2b, 601.2f, 702.180a).
+pub(in crate::control::cast) fn x_top<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    bare: XTop,
+    ask: impl Fn(&mut Ctx<'_, '_, J, L, G, C>) -> Result<XTop, StepError>,
+) -> Result<XTop, StepError> {
+    // Engine point (CR 702.180a, wrong): no creature is counted as X is announced.
+    if gx_state::mutant::on("harmonize-x-ignores-tap") {
+        return Ok(bare);
+    }
+    with_each(cx, f, bare, ask, XTop::or)
+}
+
+/// `bare` joined by `or` with what `ask` says once each creature that could be is tapped for the spell of
+/// frame `f`, one at a time; `bare` alone where the spell is not cast with harmonize. What is announced before
+/// the creature is named, X, kicker and the symbols of the cost, asks this: the creature's power comes off the
+/// whole total (CR 118.8, 601.2b, 601.2f, 702.180a).
+pub(in crate::control::cast) fn with_each<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    T,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    bare: T,
+    ask: impl Fn(&mut Ctx<'_, '_, J, L, G, C>) -> Result<T, StepError>,
+    or: impl Fn(T, T) -> T,
+) -> Result<T, StepError> {
+    if !cx.env.has_casting || !cast_with(cx, f) {
+        return Ok(bare);
+    }
+    let (seat, o) = (cx.read(f.at as usize + SEAT, 1) as u8, obj(cx, f));
+    let (mut top, mut from) = (bare, 0);
+    while let Some(s) = next(cx, seat, from)? {
+        from = s + 1;
+        let with = real::within(cx, |cx| {
+            choose(cx, o, s)?;
+            tap(cx, s)?;
+            ask(cx)
+        })?;
+        top = or(top, with);
+    }
+    Ok(top)
 }
 
 /// Whether the caster of frame `f`, at stage `TOTAL`, is still to say which
@@ -385,15 +459,16 @@ pub(super) fn castable<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (slot, card): (u16, u16),
+    (slot, card, face): (u16, u16, u8),
     spell: &Spell<'_>,
+    ((nibble, mode), printed): ((u8, u8), bool),
 ) -> Result<bool, StepError> {
     let o = at(cx.g, slot).ok_or(StepError::OutOfRange)?;
     let mut from = 0;
     while let Some(s) = next(cx, seat, from)? {
         from = s + 1;
         // CR 601.2a, 601.2f: the power it has with the card on the stack.
-        let up = on_stack::with(cx, (slot, seat, 0), |cx| {
+        let up = on_stack::with(cx, (slot, seat, face), |cx| {
             cx.pull(ViewId::Chars)?;
             Ok::<_, StepError>(chars::power(&cx.d.view(), usize::from(s)).unwrap_or(0))
         })?;
@@ -415,7 +490,7 @@ pub(super) fn castable<
                 *g = u8::try_from(n.max(0)).unwrap_or(u8::MAX);
             }
             let mut memo = Listing::<MODS, FLEX>::new();
-            memo.way = Some(Way::Yard(0, FLASHBACK));
+            memo.way = Some(Way::Yard(nibble, mode));
             // CR 601.2g, 601.2h: no mana ability gives the creature up, as none does in the window.
             let mut kept = [0u32; crate::control::activate::SLOT_WORDS];
             if let Some(w) = kept.get_mut(usize::from(s) / 32) {
@@ -425,7 +500,7 @@ pub(super) fn castable<
             if !gx_state::mutant::on("harmonize-tap-makes-mana") {
                 memo.reserve(slot, kept, 1);
             }
-            printed_testable(cx, seat, (slot, card), &spell, &mut memo, false, 0)
+            printed_testable(cx, seat, (slot, card), &spell, &mut memo, printed, face)
         })?;
         if ok {
             return Ok(true);

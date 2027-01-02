@@ -1,0 +1,77 @@
+# Four seats. Oracle id 71ac4d8c-5b58-4ea8-996b-f0289717c4bb: an Angel given up as a 5/5 (a +1/+1 counter) makes
+# five tokens, a creature that is no Angel makes one (CR 400.7j, 608.2h): a test and a number of one object. Six of
+# them bring both back as Vampires.
+scenario a-real-demon-makes-as-many-tokens-as-the-sacrificed-angel-had-toughness
+cites 400.7j
+source cr-rule 400.7j
+seats 4
+format commander
+tag cost sacrifice token oracle multiplayer
+def "Blood Regent" oracle 71ac4d8c-5b58-4ea8-996b-f0289717c4bb
+def "Bright Wing" oracle 4b7ac066-e5c7-43e6-9e7e-2739b24a905d
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+autopay
+card p1 battlefield "Blood Regent" as @lord
+card p1 battlefield "Bright Wing" as @angel counter +1/+1 1
+card p1 battlefield "Hill Brute" as @brute
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+await @c1 "Blood"
+await @c2 "Blood"
+await @c3 "Blood"
+await @c4 "Blood"
+await @c5 "Blood"
+await @c6 "Blood"
+turn p1 main1
+mana p1 {B}{B}{B}
+priority p1
+
+[actions]
+p1 activate @lord ability 0 sacrifice @brute
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 artifact
+
+[actions]
+p1 activate @lord ability 0 sacrifice @angel
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 6 artifact
+
+[actions]
+p1 activate @lord ability 1
+p1 choose yes
+p1 choose yes
+p1 choose yes
+p1 choose @c1
+p1 choose @c2
+p1 choose @c3
+p1 choose @c4
+p1 choose @c5
+p1 choose @c6
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0 artifact
+zone @angel battlefield
+zone @brute battlefield
+subtype @angel Vampire
+subtype @angel Angel
+subtype @brute Vampire
+counter @angel finality 1
+counter @brute finality 1

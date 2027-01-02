@@ -1,0 +1,156 @@
+# Plot (CR 702.170): each card is plotted from the hand; that turn it can not be cast, and on its
+# owner's next turn it is cast from exile with no mana.
+scenario a-real-plot-cards-are-cast-free-on-a-later-turn-5
+cites 702.170d
+source cr-rule 702.170d
+seats 2
+format duel
+tag keyword oracle
+def "Plot Card 1" oracle 5cc6ca73-c38f-4ef8-a2c9-4f0342eebb73
+def "Plot Card 2" oracle 74c7a029-59aa-4511-8e4c-f8f167cda4e2
+def "Plot Card 3" oracle 91e49e8e-575f-43c8-9263-a8568697e7f4
+def "Plot Card 4" oracle 99da512c-e222-4e5c-aa64-a276ed9ebe87
+def "Plot Card 5" oracle b653db44-ddae-44e8-8fa6-6af3232cd586
+def "Plot Card 6" oracle ec16008f-18d6-4461-b99c-0a504f211618
+
+[setup]
+card p1 hand "Plot Card 1" as @s1
+card p1 hand "Plot Card 2" as @s2
+card p1 hand "Plot Card 3" as @s3
+card p1 hand "Plot Card 4" as @s4
+card p1 hand "Plot Card 5" as @s5
+card p1 hand "Plot Card 6" as @s6
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}{G}{G}{G}{C}{C}{C}{C}{C}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+playable @s1 plot
+playable @s2 plot
+playable @s3 plot
+playable @s4 plot
+playable @s5 plot
+playable @s6 plot
+
+[actions]
+p1 play @s1 plot
+p1 play @s2 plot
+p1 play @s3 plot
+p1 play @s4 plot
+p1 play @s5 plot
+p1 play @s6 plot
+
+[expect]
+zone @s1 exile
+not-castable-as @s1 plotted
+zone @s2 exile
+not-castable-as @s2 plotted
+zone @s3 exile
+not-castable-as @s3 plotted
+zone @s4 exile
+not-castable-as @s4 plotted
+zone @s5 exile
+not-castable-as @s5 plotted
+zone @s6 exile
+not-castable-as @s6 plotted
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+decision p1 priority main1
+pool p1 0
+castable-as @s1 plotted
+castable-as @s2 plotted
+castable-as @s3 plotted
+castable-as @s4 plotted
+castable-as @s5 plotted
+castable-as @s6 plotted
+
+[actions]
+p1 cast @s1 face 2 as impulse
+
+[expect]
+zone @s1 stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @s1 battlefield
+
+[actions]
+p1 cast @s2 face 2 as impulse
+
+[expect]
+zone @s2 stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @s2 battlefield
+
+[actions]
+p1 cast @s3 face 2 as impulse
+
+[expect]
+zone @s3 stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @s3 battlefield
+
+[actions]
+p1 cast @s4 face 2 as impulse
+
+[expect]
+zone @s4 stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @s4 battlefield
+
+[actions]
+p1 cast @s5 face 2 as impulse
+
+[expect]
+zone @s5 stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @s5 battlefield
+
+[actions]
+p1 cast @s6 face 2 as impulse
+
+[expect]
+zone @s6 stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @s6 battlefield
+

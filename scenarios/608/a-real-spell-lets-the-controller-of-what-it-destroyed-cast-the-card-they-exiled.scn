@@ -1,0 +1,66 @@
+# A real spell (Oracle id 9fb7e7ca) destroys a creature of p2 that p3 controls: p3 exiles cards from the top of their own
+# library until a nonland one, may cast that one for nothing and does, and controls what it becomes (CR 608.2g).
+# Neither p2, who owned the creature, nor p1 is asked, and the land stays in exile.
+scenario a-real-spell-lets-the-controller-of-what-it-destroyed-cast-the-card-they-exiled
+cites 608.2g
+source cr-rule 608.2g
+seats 4
+format commander
+tag cast resolution exile oracle multiplayer
+def "Card Under Test" oracle 9fb7e7ca-ad2f-4677-859c-7a9adf8fb5fd
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Card Under Test" as @s
+card p2 battlefield "Field Hound" as @b controller p3
+card p3 library "Red Land" as @land
+card p3 library "Small Elf" as @c
+card p3 library "Filler Card" x 3
+mana p1 {R}{2}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b graveyard
+zone @land exile
+zone @c exile
+decision p3 choose
+
+[actions]
+p3 choose @c
+
+[expect]
+zone @c stack
+zone @land exile
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c battlefield
+controller @c p3
+count p3 library 3
+stack 0

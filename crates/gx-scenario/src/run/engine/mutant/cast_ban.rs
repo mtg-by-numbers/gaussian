@@ -26,6 +26,21 @@ group! {
     CastBanReadsXAsZero,
     /// A face-down cast is judged by the printed card (wrong, CR 708.4).
     CastBanReadsPrinted,
+    /// A ban on the chosen name or colour does not read what was chosen for its permanent
+    /// (wrong, CR 607.2d).
+    CastBanReadsNoChoice,
+    /// A ban on spells with {X} finds none (wrong, CR 107.3).
+    CastBanReadsNoXSymbol,
+    /// Who may cast spells only when they could cast a sorcery casts them at any time (wrong, CR 307.5).
+    SorceryTimeBanUnread,
+    /// The same player casts them in the whole of their own turn (wrong, CR 307.5).
+    SorceryTimeIsTheWholeTurn,
+    /// A ban on the name of the exiled card reads one name of a split card (wrong, CR 709.4a).
+    CastBanReadsOneName,
+    /// A ban on the name of the exiled card reads every card in exile (wrong, CR 607.2a).
+    CastBanNamesAllExile,
+    /// A ban on opponents who attacked you or your planeswalkers bans any attacker (wrong, CR 508.1).
+    AttackedDefendersBansAnyAttacker,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -43,6 +58,13 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CastBanBindsEveryone, "cast-ban-binds-everyone"),
     (M::CastBanReadsXAsZero, "cast-ban-reads-x-as-zero"),
     (M::CastBanReadsPrinted, "cast-ban-reads-printed"),
+    (M::CastBanReadsNoChoice, "cast-ban-reads-no-choice"),
+    (M::CastBanReadsNoXSymbol, "cast-ban-reads-no-x-symbol"),
+    (M::SorceryTimeBanUnread, "sorcery-time-ban-unread"),
+    (M::SorceryTimeIsTheWholeTurn, "sorcery-time-is-the-whole-turn"),
+    (M::CastBanReadsOneName, "cast-ban-reads-one-name"),
+    (M::CastBanNamesAllExile, "cast-ban-names-all-exile"),
+    (M::AttackedDefendersBansAnyAttacker, "attacked-defenders-bans-any-attacker"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -60,6 +82,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-ban-covers-casts-from-the-graveyard-and-the-command-zone",
             "a-real-ban-covers-the-top-card-another-permanent-lets-be-cast",
             "a-real-ban-on-cheap-spells-covers-a-commander-whatever-its-tax",
+            "a-real-ban-on-the-exiled-cards-name-binds-the-opponents-and-spares-its-adventure",
+            "a-real-ban-on-the-exiled-cards-name-ends-as-the-card-leaves-exile",
+            "a-real-ban-on-even-mana-values-leaves-odd-ones-and-the-x-that-makes-one",
         ],
     ),
     (
@@ -81,6 +106,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-ban-on-cheap-spells-lets-an-x-spell-escape-it-by-its-x",
             "a-real-ban-on-cheap-spells-refuses-an-x-spell-without-enough-targets",
+            "a-real-ban-on-even-mana-values-leaves-odd-ones-and-the-x-that-makes-one",
         ],
     ),
     (
@@ -91,7 +117,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::EscapePricedAsPlainCast,
         &["601.3a"],
-        &["a-real-ban-on-cheap-spells-prices-x-with-the-mana-of-the-permission"],
+        &["a-real-ban-on-cheap-spells-reads-the-x-of-an-alternative-cost"],
     ),
     (
         M::AlternativeCostXBannedAsZero,
@@ -101,12 +127,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CastBanBindsEveryone,
         &["601.3"],
-        &["a-real-ban-on-cheap-spells-binds-the-opponents-only"],
+        &[
+            "a-real-ban-on-cheap-spells-binds-the-opponents-only",
+            "a-real-ban-on-the-exiled-cards-name-binds-the-opponents-and-spares-its-adventure",
+            "a-real-ban-on-even-mana-values-leaves-odd-ones-and-the-x-that-makes-one",
+        ],
     ),
     (
         M::CastBanReadsXAsZero,
         &["601.3a"],
-        &["a-real-ban-on-cheap-spells-lets-an-x-spell-escape-it-by-its-x"],
+        &[
+            "a-real-ban-on-cheap-spells-lets-an-x-spell-escape-it-by-its-x",
+            "a-real-ban-on-even-mana-values-leaves-odd-ones-and-the-x-that-makes-one",
+        ],
     ),
     (
         M::CastBanReadsPrinted,
@@ -114,7 +147,51 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-ban-on-cheap-spells-covers-a-dear-card-cast-face-down",
             "a-real-ban-on-blue-creature-spells-does-not-cover-a-face-down-cast",
+            "a-real-ban-on-a-chosen-name-leaves-a-face-down-cast",
         ],
+    ),
+    (
+        M::CastBanReadsOneName,
+        &["601.3"],
+        &["a-real-ban-on-an-exiled-split-spell-covers-both-names-until-the-card-is-back"],
+    ),
+    (
+        M::CastBanNamesAllExile,
+        &["607.2a"],
+        &["a-real-ban-on-the-exiled-cards-name-finds-none-when-a-token-was-exiled"],
+    ),
+    (
+        M::CastBanReadsNoChoice,
+        &["601.3", "607.2"],
+        &[
+            "a-real-ban-on-a-chosen-name-binds-every-player",
+            "two-real-bans-on-chosen-names-each-read-their-own",
+            "a-real-ban-on-one-half-of-a-split-card-leaves-the-other-half",
+            "a-real-ban-on-a-chosen-colour-binds-the-opponents",
+        ],
+    ),
+    (
+        M::CastBanReadsNoXSymbol,
+        &["601.3"],
+        &["a-real-ban-on-spells-with-x-holds-whatever-x-is"],
+    ),
+    (
+        M::SorceryTimeBanUnread,
+        &["307.5", "601.3"],
+        &[
+            "a-real-creature-keeps-opponents-to-the-time-of-a-sorcery",
+            "a-real-ban-on-casting-out-of-time-stops-the-spell-of-a-cascade",
+        ],
+    ),
+    (
+        M::SorceryTimeIsTheWholeTurn,
+        &["307.5"],
+        &["a-real-creature-keeps-opponents-to-the-time-of-a-sorcery"],
+    ),
+    (
+        M::AttackedDefendersBansAnyAttacker,
+        &["508.1"],
+        &["a-real-glyph-bars-casting-after-attacking-you-or-your-planeswalker"],
     ),
 ];
 
@@ -130,4 +207,11 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CastBanBindsEveryone, "gx-core::control::cast"),
     (M::CastBanReadsXAsZero, "gx-core::control::cast"),
     (M::CastBanReadsPrinted, "gx-core::control::cast"),
+    (M::CastBanReadsNoChoice, "gx-core::control::cast"),
+    (M::CastBanReadsNoXSymbol, "gx-core::control::cast"),
+    (M::SorceryTimeBanUnread, "gx-core::control::cast"),
+    (M::SorceryTimeIsTheWholeTurn, "gx-core::control::cast"),
+    (M::CastBanReadsOneName, "gx-core::control::cast"),
+    (M::CastBanNamesAllExile, "gx-core::control::cast"),
+    (M::AttackedDefendersBansAnyAttacker, "gx-core::trigger::cond::some_player"),
 ];

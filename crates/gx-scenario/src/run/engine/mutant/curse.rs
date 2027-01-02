@@ -1,6 +1,6 @@
 // group: Curse + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::curse`: wrong engines of an Aura that
-//! enchants a player (CR 303.4, 702.5d, 704.5m, 800.4a): five engine points,
+//! enchants a player (CR 303.4, 702.5d, 704.5m, 800.4a): engine points,
 //! in `gx-core::trigger`, `gx-core::exec` and `gx-view::sba_cand::attach`.
 
 group! {
@@ -25,6 +25,8 @@ group! {
     /// A trigger's filter reads no player host: "a land enchanted player
     /// controls" never matches (wrong, CR 303.4, 603.2).
     TriggerHostUnread,
+    /// An Aura token made attached to a player is on the one who makes it (wrong, CR 303.4f).
+    TokenOnItsMaker,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -36,6 +38,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EnchantedReadIsController, "enchanted-read-is-controller"),
     (M::StaticHostUnread, "curse-static-host-unread"),
     (M::TriggerHostUnread, "curse-trigger-host-unread"),
+    (M::TokenOnItsMaker, "player-token-host-is-its-maker"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -47,8 +50,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::EnchantedPlayerIsController,
         &["702.5d"],
         &[
+            "a-curse-doubles-the-life-only-the-player-it-is-attached-to-loses",
             "a-curse-cast-on-an-opponent-acts-only-in-that-players-upkeep",
             "a-curse-reacts-only-to-the-enchanted-player-drawing",
+            "a-real-curse-counts-the-spells-of-the-player-it-enchants-and-pays-as-that-player-loses",
+            "a-real-curse-grows-only-the-creature-that-damages-the-player-it-enchants",
         ],
     ),
     (
@@ -86,8 +92,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::TriggerHostUnread,
         &["702.5d"],
-        &["a-curse-answers-only-a-land-the-enchanted-player-plays"],
+        &[
+            "a-curse-answers-only-a-land-the-enchanted-player-plays",
+            "a-real-curse-counts-the-spells-of-the-player-it-enchants-and-pays-as-that-player-loses",
+        ],
     ),
+    (M::TokenOnItsMaker, &["303.4f"], &["a-real-curse-token-made-by-a-death-doubles-the-life-the-target-opponent-loses"]),
 ];
 
 /// The module each mutation breaks.
@@ -99,4 +109,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EnchantedReadIsController, "gx-core::exec"),
     (M::StaticHostUnread, "gx-view::chars"),
     (M::TriggerHostUnread, "gx-core::trigger"),
+    (M::TokenOnItsMaker, "gx-core::exec::attach"),
+    // It names the host of the created token in place of the text (the rule row's home, CR 303.4f).
+    (M::TokenOnItsMaker, "gx-core::control::choose"),
 ];

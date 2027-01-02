@@ -231,9 +231,11 @@ fn conditions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let field = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
     field.iter().any(|&slot| {
         let at = usize::from(slot);
-        let face = r.slots.get(at);
-        let face = face.and_then(|s| chars::ability_face(prog, copies, s, v.chars, at));
-        face.is_some_and(|(card, face)| {
+        let faces = r.slots.get(at);
+        let mut faces = faces
+            .into_iter()
+            .flat_map(|s| chars::ability_faces(prog, (copies, r.patches), s, v.chars, at));
+        faces.any(|(card, face)| {
             let mut statics = 0..prog.statics(card, face).len() as u8;
             let mut defs = prog.repl_defs(card, face).iter();
             statics.any(|i| {
@@ -432,26 +434,36 @@ mod table_tests {
                 (false, 0, 0, 0)
             }
             cond::SOURCE_UNTAPPED => (true, 1, 1, 1),
-            cond::CONTROLS_AT_LEAST | cond::HOST_MATCHES => (true, 0, 0, 2),
-            cond::UNLESS_OTHER_POWER | cond::DURING_YOUR_TURN => (false, 0, 0, 0),
+            cond::CONTROLS_AT_LEAST | cond::COUNTER_KINDS_AMONG | cond::HOST_MATCHES => {
+                (true, 0, 0, 2)
+            }
+            cond::UNLESS_OTHER_POWER | cond::DURING_YOUR_TURN | cond::DURING_STEP => {
+                (false, 0, 0, 0)
+            }
             cond::SOURCE_MATCHES => (true, 0, 0, 1),
             cond::CONTROLS_COMMANDER
             | cond::LIFE_AT_LEAST
             | cond::HAS_DESIGNATION
+            | cond::DUNGEONS_DONE
             | cond::LIFE_OVER_START
             | cond::SOURCE_ATTACKING
             | cond::HOST_CONTROLLER_MONARCH
             | cond::HOST_CONTROLLER_NOT_MONARCH
             | cond::YARD_AT_LEAST
             | cond::LINKED_CREATURE_CARD
+            | cond::CHOSEN_WORD
             | cond::TURN_HISTORY
             | cond::MAX_SPEED
             | cond::START_YOUR_ENGINES
             | cond::OPPONENT_SEAT_COUNTERS
             | cond::YARD_TYPES_AT_LEAST
             | cond::HAND_AT_LEAST
+            | cond::EXILE_AT_LEAST
+            | cond::LIBRARY_AT_LEAST
+            | cond::UNSPENT_AT_LEAST
             | cond::YARD_SUBTYPE_AT_LEAST
-            | cond::DEVOTION_AT_LEAST => (true, 0, 0, 0),
+            | cond::DEVOTION_AT_LEAST
+            | cond::COLOURS_AMONG => (true, 0, 0, 0),
             _ => (true, 4, 4, 4),
         }
     }

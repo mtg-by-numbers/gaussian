@@ -36,6 +36,7 @@ pub(super) fn tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
 ) -> Result<(), StepError> {
+    super::history::attacked(cx)?;
     // One pull for the whole batch: nothing is emitted until `propose` (F39).
     super::pull(cx)?;
     match stage_attackers(cx, 0, Part::All) {
@@ -84,6 +85,7 @@ fn stage_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             || prog.tally_reads() & (1 << gx_prog::spell::tally::OPPONENTS_ATTACKED) != 0);
     let changing = part != Part::Taps
         && (prog.history_watches().iter()).any(gx_prog::spell::tally::changing_attack);
+    let players = keeps_players(part, prog);
     let mut seen = 0u8;
     let mut spared = false;
     for i in from..n {
@@ -94,7 +96,7 @@ fn stage_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         if !declared || !super::is(cx.g, &c, combat_role::ATTACKER) {
             continue;
         }
-        let rows = 2 + usize::from(memory);
+        let rows = 2 + usize::from(memory) + usize::from(players);
         if part == Part::Book && k + rows > cx.env.staged.len() {
             return Ok((k, i));
         }
@@ -122,13 +124,40 @@ fn stage_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         }
         // CR 603.2, 508.1: per-object this-turn count of declared attacks.
         k = super::attack_count::stage_count(cx, k, c.obj, changing)?;
-        // CR 508.1, 508.6: the seat it attacks, for a "been attacked this
-        // step" cast restriction; only a program with such a restriction asks.
-        if memory {
-            k = stage_memory(cx, k, (c.obj, c.declared_target), &mut seen)?;
+        // CR 508.1, 508.6: whom it attacks, kept for the turn in a program that asks.
+        if memory || players {
+            let kept = (memory.then_some(&mut seen), players);
+            k = stage_kept(cx, k, (c.obj, c.declared_target), kept)?;
         }
     }
     Ok((k, n))
+}
+
+/// Whether the program asks whom a creature attacked this turn (CR 508.6): "a player it has already attacked".
+fn keeps_players(part: Part, prog: &dyn gx_view::derive::Program) -> bool {
+    part != Part::Taps
+        && prog.side_flags() & gx_prog::side::flag(gx_prog::side::ATTACKED_PLAYERS) != 0
+}
+
+/// Stages what the declaration of attacker `obj` against `target` leaves behind for the turn: the seat it attacks,
+/// for a "been attacked this step" cast restriction (`seen`, [`stage_memory`]), and with `players` whom the creature
+/// itself attacked ([`super::declared::remembered`]).
+#[cold]
+#[inline(never)]
+fn stage_kept<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    mut k: usize,
+    (obj, target): (u32, u32),
+    (seen, players): (Option<&mut u8>, bool),
+) -> Result<usize, StepError> {
+    if let Some(seen) = seen {
+        k = stage_memory(cx, k, (obj, target), seen)?;
+    }
+    if players && let Some(ev) = super::declared::remembered(cx.g, obj, target) {
+        stage(cx, k, ev)?;
+        k += 1;
+    }
+    Ok(k)
 }
 
 /// Stages the declaration's memory row of attacker `obj` at slot `k`

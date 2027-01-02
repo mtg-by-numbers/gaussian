@@ -8,7 +8,7 @@ gx_alloc::install!();
 use gx_front::ir::change::Change;
 use gx_front::ir::rule::Rule;
 use gx_front::json;
-use gx_front::lower::{families, rule};
+use gx_front::lower::{rule};
 
 fn change(text: &str) -> Option<Result<Change, String>> {
     let v = json::parse(text.as_bytes()).expect("valid json");
@@ -59,15 +59,6 @@ fn other_untap_step_shapes_keep_their_refusals() {
         ),
     ] {
         assert_eq!(refused(args), why, "{args}");
-    }
-}
-
-/// The family registers the two new kinds at `rule/6`.
-#[test]
-fn the_family_registers_the_untap_step_kinds() {
-    for k in ["RuleChange::UntapStep", "UntapBehavior::Skip"] {
-        assert!(rule::KINDS.contains(&k), "{k}");
-        assert!(families::lowered(k), "{k}");
     }
 }
 
@@ -180,11 +171,18 @@ fn permanents_during_one_players_next_untap_step_lower_live() {
             "{got:?}"
         );
     }
+    let snap = make(Some(you), you, you, "Snapshot").expect("snapshot lowers");
+    assert!(
+        matches!(
+            &snap[..],
+            [Effect::SkipSeatsNextUntapSnapshot(PlayerRef::You, _)]
+        ),
+        "{snap:?}"
+    );
     for refused in [
         make(None, target, theirs, live),
         make(Some(you), target, theirs, live),
         make(Some(you), you, target, live),
-        make(Some(you), you, you, "Snapshot"),
     ] {
         let why = refused.expect_err("refused");
         assert!(why.starts_with("shape:untap "), "{why}");

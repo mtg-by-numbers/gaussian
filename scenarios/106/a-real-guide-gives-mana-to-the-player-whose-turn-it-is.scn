@@ -1,0 +1,45 @@
+# The mana is the active player's, for its controller too, and is gone when the phase ends.
+scenario a-real-guide-gives-mana-to-the-player-whose-turn-it-is
+cites 106.4
+source cr-rule 106.4
+seats 4
+format commander
+tag trigger mana oracle
+def "Shared Guide" oracle e6788809-6b34-4701-89af-b422ba35efb2
+
+[setup]
+card p1 battlefield "Shared Guide"
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p4 main2
+priority p4
+
+[actions]
+p4 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 2
+pool p4 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+pool p2 2
+pool p1 0

@@ -23,8 +23,9 @@
 //! A choice of a counter kind ([`KIND_FLAG`]) lists `CHOOSE | id` for each kind there and
 //! delivers the id ([`super::counter_kind`]).
 //!
-//! A seat that left before answering delivers nothing and the register stays 0
-//! (CR 800.4a).
+//! A seat that left before answering delivers nothing and the register stays 0 (CR 800.4a);
+//! that is the answer only of a payment, since any other choice passes to another player
+//! (CR 800.4g, [`super::player`]).
 //!
 //! Cost: cold; runs only when a routine poses an option choice.
 
@@ -177,7 +178,7 @@ pub(crate) fn set_count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 pub(crate) fn bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
-    barred: u8,
+    barred: u32,
 ) -> Result<(), StepError> {
     cx.set(usize::from(at) + SET, 4, u64::from(barred))
 }
@@ -271,12 +272,12 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return Ok(());
     }
     if !multi(cx, at) {
-        let open = open(cx, at)?;
-        if open == u32::MAX {
+        let left_out = left_out(cx, at)?;
+        if left_out == 0 {
             sink.push_range(code(class::CHOOSE, 0), n);
             return Ok(());
         }
-        for i in (0..n.min(32)).filter(|i| open >> i & 1 != 0) {
+        for i in (0..n).filter(|&i| !is_out(left_out, i)) {
             sink.push(code(class::CHOOSE, i));
         }
         return Ok(());
@@ -293,13 +294,19 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     Ok(())
 }
 
-/// The options the unanswered single-pick `OPTION` frame at `at` lists, a bit each.
-fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Whether [`left_out`] names option `i`. Only the first 32 can be left out: any after them is
+/// listed and may be picked (CR 107.1, 107.14).
+fn is_out(left_out: u32, i: u32) -> bool {
+    left_out.checked_shr(i).unwrap_or(0) & 1 != 0
+}
+
+/// The options the unanswered single-pick `OPTION` frame at `at` does not list, a bit each.
+fn left_out<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: usize,
 ) -> Result<u32, StepError> {
     let barred = cx.read(at + SET, 4) as u32;
-    Ok(paying(cx, at)?.unwrap_or(u32::MAX) & !barred)
+    Ok(paying(cx, at)?.map_or(0, |open| !open) | barred)
 }
 
 /// The options a mana ability's question lists while a cost is being paid, when not all
@@ -345,10 +352,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if !multi(cx, at) {
         let i = arg_of(action);
         // An answer the question does not list is refused.
-        if class_of(action) != class::CHOOSE
-            || i >= n
-            || open(cx, at)?.checked_shr(i).unwrap_or(0) & 1 == 0
-        {
+        if class_of(action) != class::CHOOSE || i >= n || is_out(left_out(cx, at)?, i) {
             return Err(StepError::OutOfRange);
         }
         cx.set(at + SET, 4, u64::from(arg_of(action)))?;
@@ -382,7 +386,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 
 /// Delivers the chosen index (single-pick) or bitmask (multi-pick) into
 /// register `reg` of the destination `Resolve` frame, or into the mana
-/// ability's `Activate` frame; any other destination is `Unbuilt`. A seat that
+/// ability's `Activate` frame, the `Cast` frame whose cost takes counters, or a `Step` frame that ends; any other destination is `Unbuilt`. A seat that
 /// left before answering delivers nothing (CR 800.4a).
 pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -393,15 +397,48 @@ pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let seat = byte(cx.g, at + SEAT);
     let reg = byte(cx.g, at + REG);
     let kind = cx.frame(dest).ok_or(StepError::BadFrame(dest))?.kind;
-    if !matches!(kind, FrameKind::Resolve | FrameKind::Activate) {
+    if !matches!(
+        kind,
+        FrameKind::Resolve | FrameKind::Activate | FrameKind::Step
+    ) && !(kind == FrameKind::Cast && kinds_in(cx, at).is_some())
+    {
         return Err(StepError::Unbuilt(kind));
     }
     if !has(cx.live_mask(), seat) || byte(cx.g, at + PICKED) == 0 {
         return Ok(());
     }
-    let val = cx.read(at + SET, 4) as u32;
-    if kind == FrameKind::Activate {
-        return crate::control::activate::answered(cx, dest, val);
+    let mut val = cx.read(at + SET, 4) as u32;
+    if kind == FrameKind::Step {
+        // CR 616.1: the type that unspent mana becomes as the step ends.
+        return crate::control::step::pool::answered(cx, dest, val);
     }
+    if matches!(kind, FrameKind::Activate | FrameKind::Cast) {
+        // CR 601.2h, 602.2b: a cost asks which kind of counter goes, for a spell nothing else is asked so.
+        return if kinds_in(cx, at).is_some() {
+            crate::control::activate::counter_kinds::answered(cx, dest, val)
+        } else {
+            crate::control::activate::answered(cx, dest, val)
+        };
+    }
+    val = known_to(cx, f.at, val, seat);
     crate::control::resolve::put_reg(cx, dest, reg, val)
+}
+
+/// The answer `val` of `seat` to the question at `at`, with who gave it when it is a secret one and a player has
+/// left: who answers may not be who was asked (CR 101.4, 800.4g).
+pub(super) fn known_to<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    val: u32,
+    seat: u8,
+) -> u32 {
+    if (cx.live_mask().count_ones() as usize) >= cx.seats() {
+        return val;
+    }
+    let (prog, r) = (cx.env.derive.prog, cx.g.regions());
+    if super::role::is_secret(prog, r.frames, r.control.used, r.slots, at) {
+        crate::exec::chosen_by(val, seat)
+    } else {
+        val
+    }
 }

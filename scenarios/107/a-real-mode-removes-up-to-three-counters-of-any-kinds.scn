@@ -1,0 +1,72 @@
+# Oracle id 3641d572-8335-4804-88ad-edf4dc67a8e4: of three kinds of counters on a creature one of each is removed: each kind is asked for
+# with what is left of the three (CR 122.1, 107.1). The other mode destroys a creature with no counters.
+scenario a-real-mode-removes-up-to-three-counters-of-any-kinds
+cites 107.1 700.2
+source cr-rule 107.1
+seats 4
+format commander
+tag oracle counter target multiplayer
+def "Card A" oracle 3641d572-8335-4804-88ad-edf4dc67a8e4
+def "Card O" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+
+[setup]
+card p1 hand "Card A" as @s
+card p1 hand "Card A" as @s2
+card p2 battlefield "Card O" as @x counter +1/+1 2 counter charge 4 counter stun 1
+card p2 battlefield "Card O" as @y
+mana p1 {2}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s mode 1 target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered mode 0
+not-offered mode 4
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+offered mode 0
+not-offered mode 3
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+not-offered mode 2
+
+[actions]
+p1 choose 1
+
+[expect]
+stack 0
+counter @x +1/+1 1
+counter @x charge 3
+counter @x stun 0
+
+[actions]
+p1 cast @s2 mode 0 target @y
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @y graveyard
+stack 0

@@ -1,0 +1,62 @@
+# The ability that an Equipment (Oracle id ccc2eb6d-21cf-45cf-b4e4-4b2a2517136a) gives costs {3}, {T} and the sacrifice
+# of that very Equipment (CR 201.5a, 602.2b). An artifact (Oracle id 68e1f7e0-a9b3-437f-8086-0c0cb85f2880) makes two mana
+# for the sacrifice of any artifact. While the ability is paid for it lists itself and not the Equipment, which could
+# then not be sacrificed for the ability any more (CR 118.3). With the mana of a creature (Oracle id
+# 68954295-54e3-4303-a6bc-fc4547a4e3a3) the cost is paid, and the target is destroyed. Four seats.
+scenario a-real-equipment-its-cost-sacrifices-is-not-given-up-for-the-mana
+cites 118.3 201.5a 602.2b
+source cr-rule 118.3
+seats 4
+format commander
+tag grant activate cost mana oracle multiplayer
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Mallet" oracle ccc2eb6d-21cf-45cf-b4e4-4b2a2517136a
+def "Stand-in Druid" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Stand-in Works" oracle 68e1f7e0-a9b3-437f-8086-0c0cb85f2880
+def "Stand-in Petal" oracle 32e5339e-9e4f-46f8-b305-f9d6d3ba8bb5
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Mallet" as @mallet attached @bear
+card p1 battlefield "Stand-in Druid" as @druid
+card p1 battlefield "Stand-in Works" as @works
+card p2 battlefield "Stand-in Petal" as @petal
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @bear 0
+
+[actions]
+p1 activate @bear ability 0 target @petal
+p1 activate @works
+
+[expect]
+decision p1 choose
+offered choose @works
+not-offered choose @mallet
+
+[actions]
+p1 choose @works
+p1 activate @druid
+p1 choose @mallet
+
+[expect]
+zone @works graveyard
+zone @mallet graveyard
+tapped @bear
+tapped @druid
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @petal graveyard

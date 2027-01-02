@@ -34,6 +34,7 @@ use gx_view::derive::{Buffer, Source};
 
 pub(crate) mod arith;
 mod attach;
+pub(crate) mod attraction;
 pub(crate) mod choice;
 mod codes;
 pub(crate) mod copy_order;
@@ -50,9 +51,12 @@ mod error;
 pub(crate) mod faces;
 mod follow;
 mod library;
+mod sticker;
 pub(crate) use library::ScryState;
+pub use library::aura_stays_unattached;
 pub(crate) use library::put_flag;
 pub(crate) use library::zones_head;
+pub(crate) use library::{Onto, entering_barred};
 mod mana;
 mod mid_sba;
 mod obj_ops;
@@ -60,16 +64,21 @@ pub(crate) mod party_size;
 pub(crate) mod pay;
 mod rand;
 mod route;
-pub(crate) use route::entered_attacker;
 pub(crate) use route::prepare::copy_rows as prepared_copy_rows;
 pub(crate) use route::prepare::remake as remake_prepared_copy;
+pub(crate) use route::{
+    asked_before, chosen_by, crown_can_be_barred, entered_attacker, entered_blocker,
+};
+pub(crate) use route::{exiled_by, is_over, origin, origin_is_over, origin_mark};
 mod seat_ops;
 mod sets;
 mod shield;
 pub(crate) mod tally;
 mod types;
+mod votes;
 mod zone_move;
 mod zone_ops;
+pub(crate) use choice::counter_kind::open as open_kinds;
 use codes::zone_of;
 pub use codes::{position, zone_code};
 use counters::counters_on;
@@ -131,6 +140,8 @@ pub struct Exec<'w> {
     /// 205.4g, 113.7a), so `ADD_MANA` neither re-pulls `chars` after `{T}`
     /// nor loses the supertype after a self-sacrifice cost.
     pub(crate) source_snow: Option<bool>,
+    /// What the source of a mana ability answered as its costs were paid (`mana::spent::answers`, CR 113.7a).
+    pub(crate) source_from: Option<u8>,
     work: Work<'w>,
     staged: usize,
     payload: usize,
@@ -145,8 +156,18 @@ pub struct Exec<'w> {
     /// Copies left without the objects paid for the original, the links pool full
     /// (`copy_to`); the caller adds them to `env.stalls`.
     pub(crate) unlinked: u32,
+    /// The player a `CAST` with `cast_flag::BY` names, while it runs or stands stopped (CR 608.2g).
+    pub(crate) caster: Option<u8>,
     /// The next flushed batch's entering objects lose all abilities as they enter (CR 614.12).
     arrival_no_abilities: bool,
+    /// The batch the next flushed rows are more of (`move_rest`), `None` for a batch of their own.
+    goes_on: Option<u16>,
+    /// The staged rows hold a removal of counters that goes only with another event ([`counters::TIED`]).
+    tied: bool,
+    /// What the objects the next batches bring onto the battlefield attack as they enter (CR 508.4): a
+    /// marker of `act::joins`, `Event::ZERO` for none. A run that waits for a choice drops it: the plain
+    /// `ENTER_ATTACKING` that follows puts them onto the attack.
+    arriving: Event,
 }
 
 /// An operand value: present, or read from a dead register (the op skips).
@@ -182,6 +203,7 @@ impl<'w> Exec<'w> {
             stack_obj: 0,
             explicit_routine: None,
             source_snow: None,
+            source_from: None,
             work,
             staged: 0,
             payload: 0,
@@ -191,8 +213,12 @@ impl<'w> Exec<'w> {
             batches: 0,
             drawn: None,
             unlinked: 0,
+            caster: None,
             result: 0,
             arrival_no_abilities: false,
+            goes_on: None,
+            tied: false,
+            arriving: Event::ZERO,
         }
     }
 
@@ -239,11 +265,8 @@ impl<'w> Exec<'w> {
             let r = if self.iter == 0 || route::resumes_itself(ins.op) {
                 self.step::<J, L, G, C>(g, d, log, chance, routine, &ins, pc)
             } else if ins.op == Opcode::MoveSet {
-                // The suspended batch is done; its collect ends (02).
-                let zop = Self::imm(ins.args[1]);
-                let cause = Cause::from_u8(Self::imm(ins.args[2]) as u8)
-                    .ok_or(ExecError::Operand { pc, op: ins.op })?;
-                self.end_collect::<J, L, G>(g, d, log, zop, cause, pc)
+                // The suspended batch is done; what is left of its event moves and its collect ends (02).
+                self.move_rest::<J, L, G, C>(g, d, log, chance, &ins, pc)
                     .map(|()| None)
             } else {
                 self.restart(g, chance, routine, &ins, pc)
@@ -414,15 +437,32 @@ impl<'w> Exec<'w> {
                     return Err(ExecError::BatchNotOpen(pc));
                 }
                 self.open = false;
-                self.unmade_watch(g);
-                self.arrival_no_abilities = self.arrival_removes_abilities(g, routine);
-                self.flush_via::<J, L, G, C>(g, d, log, chance, pc)?;
-                self.unmade_settle(g);
+                if self.aux & !0xFFFF == arith::CHANCE_BATCH_TAG {
+                    let mut obs =
+                        arith::ChanceBatchObs::new(routine.consts, (self.aux & 0xFFFF) as usize);
+                    let via = crate::act::shuffle::Via::new(chance);
+                    self.flush_by::<J, L, G>(g, d, log, pc, Some(&via), &mut obs)?;
+                    self.aux = 0;
+                    obs.write_regs(&mut self.regs);
+                } else {
+                    self.unmade_watch(g);
+                    self.arrival_no_abilities = self.arrival_removes_abilities(g, routine);
+                    self.flush_via::<J, L, G, C>(g, d, log, chance, pc)?;
+                    self.unmade_settle(g);
+                }
             }
             // ---------------- register and amount arithmetic (CR 107.1)
             Opcode::Load => match v(b)? {
                 Some(x) => self.set(a, x),
-                None => self.kill(a),
+                None => {
+                    if let (Arg::Reg(dst), Arg::Reg(src)) = (a, b)
+                        && let Some(&raw) = self.regs.r.get(usize::from(src))
+                        && let Some(slot) = self.regs.r.get_mut(usize::from(dst))
+                    {
+                        *slot = raw;
+                    }
+                    self.kill(a);
+                }
             },
             Opcode::Add
             | Opcode::Sub
@@ -467,12 +507,10 @@ impl<'w> Exec<'w> {
                     return Ok(None);
                 };
                 let n = g.regions().n;
-                let (inc, zn, owner) = {
-                    let Some(s) = g.regions().slots.get(si) else {
-                        return Ok(None);
-                    };
-                    (s.incarnation, s.zone, s.owner() as usize)
+                let Some(&s) = g.regions().slots.get(si) else {
+                    return Ok(None);
                 };
+                let (inc, zn, owner) = (s.incarnation, s.zone, usize::from(s.owner()));
                 // CR 701.21a: the sacrificing seat must control the permanent,
                 // by layer 2 (`chars`, D12).
                 let ctl = if op == Opcode::Sacrifice {
@@ -501,7 +539,7 @@ impl<'w> Exec<'w> {
                     ),
                     // CR 701.9a: a discarded card leaves its owner's hand.
                     Opcode::Discard => (
-                        zn == zone::hand(owner),
+                        zn == zone::hand(owner) && !zone::no_card(&s, n),
                         zone::graveyard(owner),
                         Cause::Discard,
                     ),
@@ -542,7 +580,7 @@ impl<'w> Exec<'w> {
                 }
             }
             Opcode::Drawn => self.drawn_op(ins),
-            Opcode::Shuffle => self.shuffle_op(g, chance, routine, ins, pc)?,
+            Opcode::Shuffle => self.shuffle_op(g, d, chance, routine, ins, pc)?,
             // ---------------- mana (CR 106.4)
             Opcode::AddMana => self.add_mana(g, d, routine, ins, pc)?,
             // ---------------- status (CR 701.26)
@@ -579,6 +617,10 @@ impl<'w> Exec<'w> {
             }
             Opcode::ExchangeLife => {
                 // CR 701.12a with 119.5, 119.7, 119.8 (`exec/game_end.rs`).
+                if c != Arg::None {
+                    self.exchange_life_for(g, d, routine, ins, pc)?;
+                    return Ok(None);
+                }
                 let (x, y) = (
                     Self::seat(g, get!(a), pc, op)?,
                     Self::seat(g, get!(b), pc, op)?,
@@ -605,6 +647,10 @@ impl<'w> Exec<'w> {
                 if let Some((h, head)) = Self::each_head(routine, ins) {
                     self.next_each(g, d, routine, &h, head, pc)?
                 }
+            }
+            // CR 701.24a: a member of a shuffled pile, drawn (`sets::random`).
+            Opcode::ForEachIn if Self::imm(ins.args[1]) & gx_prog::op::RANDOM_ORDER != 0 => {
+                self.take_at_random::<J, L, G, C>(g, d, log, chance, ins, pc)?
             }
             Opcode::ForEachIn
             | Opcode::Next
@@ -678,6 +724,11 @@ impl<'w> Exec<'w> {
         if id > 0xff {
             return Err(ExecError::Operand { pc, op });
         }
+        // CR 122.1: a kind a register names; with none there, there are none of it.
+        let Some(id) = self.counter_named(routine, id, (pc, op))? else {
+            self.set(a, 0);
+            return Ok(());
+        };
         let n = if o < SEAT_LIMIT {
             let s = Self::seat(g, o, pc, op)? as usize;
             counters::seat_counter(g, s, id as u8)
@@ -685,7 +736,7 @@ impl<'w> Exec<'w> {
             // CR 107.2: an object that no longer exists has no counters;
             // CR 608.2h: its ability reads the count it last had, from
             // the last-known row it holds (zero when it holds none).
-            match live(g, o) {
+            match self.here(g, o) {
                 Some(si) if gx_state::mutant::on("mana-amount-counters-fixed-at-one") => {
                     counters_on(g, si, id as u8).min(1)
                 }
@@ -715,7 +766,14 @@ impl<'w> Exec<'w> {
             self.kill(a);
             return Ok(());
         };
-        let s = Self::seat(g, raw, pc, op)? as usize;
+        // A sum of damage is the permanent's, every other tally a player's.
+        let sum = raw >= SEAT_LIMIT
+            && gx_prog::spell::tally::sum_of(self.work.derive.prog.history_watches(), Self::imm(c))
+                .is_some();
+        let s = match sum {
+            true => raw as usize,
+            false => Self::seat(g, raw, pc, op)? as usize,
+        };
         gx_prog::spell::tally::assert_read(self.work.derive.prog.tally_reads(), Self::imm(c));
         let source = self.ctx_of(gx_prog::op::Ctx::Source);
         let n = tally::read_for(g, self.work.derive.prog, (s, Self::imm(c)), source)
@@ -748,7 +806,7 @@ pub const fn damage_unpreventable(src: u32, to: u32, n: u32) -> Event {
 
 /// An amount operand (damage, life, a count): read as i32, and a negative
 /// amount is 0 (CR 107.1b).
-fn amount(x: u32) -> u32 {
+pub(crate) fn amount(x: u32) -> u32 {
     (x as i32).max(0) as u32
 }
 

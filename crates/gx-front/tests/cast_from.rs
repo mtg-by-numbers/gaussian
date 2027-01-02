@@ -48,15 +48,15 @@ fn players(who: &str, zone: &str) -> String {
 
 #[test]
 fn a_cast_test_of_the_source_lowers_to_source_cast() {
-    assert!(flow::KINDS.contains(&"ObjectFilter::Cast"));
     fn lower(by: &str, from: &str) -> Result<Cond, String> {
         flow::condition(&test("Source", &cast(by, from)))
     }
-    assert_eq!(lower(YOU, "null"), Ok(Cond::SourceCast(None)));
+    // CR 601.2a, 112.2: "you cast it" is false of a spell that another player cast.
+    assert_eq!(lower(YOU, "null"), Ok(Cond::SourceCastByYou(None)));
     assert_eq!(lower("null", "null"), Ok(Cond::SourceCast(None)));
     assert_eq!(
         lower(YOU, &players(YOU, "Hand")),
-        Ok(Cond::SourceCast(Some(Zone::Hand)))
+        Ok(Cond::SourceCastByYou(Some(Zone::Hand)))
     );
     assert_eq!(
         lower("null", &players(r#"{"kind":"All"}"#, "Graveyard")),
@@ -166,7 +166,7 @@ fn real_cast_from_faces_lower() {
     };
     let trig = |want| {
         move |a: &Ability| matches!(a, Ability::Triggered { body, .. }
-            if matches!(body.effects.first(), Some(Effect::Intervening(Cond::SourceCast(z))) if *z == want))
+            if matches!(body.effects.first(), Some(Effect::Intervening(Cond::SourceCastByYou(z))) if *z == want))
     };
     let spell = |want| {
         move |a: &Ability| matches!(a, Ability::Spell(b)
@@ -176,8 +176,9 @@ fn real_cast_from_faces_lower() {
     has(CAST_AT_ALL, &trig(None));
     has(FROM_GRAVEYARD, &spell(Some(Zone::Graveyard)));
     has(FROM_EXILE, &spell(Some(Zone::Exile)));
-    // The test of the event's creature is not the source's: it keeps refusing.
-    assert!(lowered(&ix, OTHER_OBJECT).is_none());
+    // CR 603.4: whether the event's creature was cast is asked of that creature, never of the source.
+    let other = lowered(&ix, OTHER_OBJECT).expect("lowers");
+    assert!(!format!("{other:?}").contains("SourceCast"), "{other:?}");
 }
 
 /// Real creature: "Spells you cast from your graveyard cost {1} less to cast."
@@ -299,7 +300,7 @@ fn a_static_granting_improvise_lowers() {
 /// CR 601.2a, 707.10: `CasterOf(Candidate)` on a source cast condition lowers
 /// to `SourceCast(Some(Hand))` when positive and requires `SourceCast(None)`
 /// beside `Not(SourceCast(Some(Hand)))` when negated (so an uncast copy is false),
-/// while an explicit `AbilityController` negation stays bare `Not(SourceCast)`.
+/// while an explicit `AbilityController` negation stays bare `Not(SourceCastByYou)`.
 #[test]
 fn source_cast_caster_of_handles_positive_and_negated_copy_edge() {
     let caster = r#"{"kind":"One","args":{"kind":"CasterOf","args":{"kind":"Candidate"}}}"#;
@@ -319,7 +320,7 @@ fn source_cast_caster_of_handles_positive_and_negated_copy_edge() {
     let not_you = format!(r#"{{"kind":"Not","args":{}}}"#, cast(YOU, &players(YOU, "Hand")));
     assert_eq!(
         flow::condition(&test("Source", &not_you)),
-        Ok(Cond::Not(Box::new(Cond::SourceCast(Some(Zone::Hand)))))
+        Ok(Cond::Not(Box::new(Cond::SourceCastByYou(Some(Zone::Hand)))))
     );
 }
 
@@ -358,7 +359,6 @@ fn real_caster_of_cost_and_source_faces_lower() {
 /// player's spells is not the hand of the one who asks, and is refused.
 #[test]
 fn a_count_of_the_spells_cast_may_ask_for_the_casters_hand() {
-    use gx_front::lower::cast_filter::exempt;
     use gx_front::lower::filter::number;
     use gx_ir::arith::{Expr, WatchEdge};
     use gx_ir::filter::{Filter, PlayerSet, Relation};
@@ -371,12 +371,6 @@ fn a_count_of_the_spells_cast_may_ask_for_the_casters_hand() {
         );
         parse(s.as_bytes()).expect("sample JSON parses")
     };
-    for k in ["PlayerRef::CasterOf", "ObjectRef::Candidate"] {
-        assert!(exempt(&history(YOU, "Cast", &of), k));
-        let not = format!(r#"{{"kind":"Not","args":{of}}}"#);
-        assert!(exempt(&history(YOU, "Cast", &not), k));
-        assert!(exempt(&history(ALL, "Cast", &of), k));
-    }
     let hand = Filter::AllOf(vec![
         Filter::CastFrom(Zone::Hand),
         Filter::Owner(Relation::You),

@@ -1,0 +1,43 @@
+# An attack and block ban that some opponent's graveyard of eight cards lifts (CR
+# 611.3a, 508.1c): a real creature (Oracle id 14d9bb24-df7b-4f41-aeca-aad639b280db) stays home
+# with eight cards in its controller's own graveyard and seven in an opponent's, and attacks
+# once that opponent has eight.
+scenario an-attack-ban-unless-some-opponents-graveyard-is-full-lifts-at-eight
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format duel
+tag static combat oracle
+def "Sunken Idol" oracle 14d9bb24-df7b-4f41-aeca-aad639b280db
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Sunken Idol" as @idol
+card p1 battlefield "Plain Bear" as @bear
+card p1 graveyard "Plain Bear" x 8
+card p2 graveyard "Plain Bear" x 7
+card p2 hand "Plain Bear" as @eighth
+card p1 library "Plain Bear" x 8
+card p2 library "Plain Bear" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+offered attack @bear p2
+not-offered attack @idol p2
+
+[actions]
+p1 attack done
+p1 pass-to p2 main1
+p2 op MOVE @eighth graveyard
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+
+[expect]
+offered attack @idol p2
+decision p1 attackers attackers

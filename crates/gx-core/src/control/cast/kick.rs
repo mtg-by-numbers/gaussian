@@ -5,8 +5,8 @@
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
 use gx_prog::casting::{self, Casting};
-use gx_prog::spell::{Pips, Spell};
-use gx_state::event::EmitStore;
+use gx_prog::spell::{Leg, Pips, Spell};
+use gx_state::event::{EmitStore, Event, EventKind, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -16,10 +16,10 @@ use gx_view::derive::Program;
 use super::super::activate::{Met, pays_again, try_potential_met};
 use super::super::question::ask::Announced;
 use super::super::question::packed::{Of, Price};
-use super::super::{Ctx, Flow, FrameRef, GameStore, StepError, question};
+use super::super::{Ctx, Flow, FrameRef, GameStore, StepError, question, real};
 use super::{
-    ADDL_AT, CURSOR, FLAGS, MODES, PART, announce, ask, costmods, flag, kick_cost, modes, origin,
-    total,
+    ADDL_AT, CURSOR, FLAGS, MODES, PART, announce, ask, costmods, flag, flex, modes, origin,
+    required_cost, total,
 };
 use crate::legal::{Sink, class, code};
 use crate::{cost, mana};
@@ -34,6 +34,26 @@ pub(super) enum Answer {
     Paid(u16),
     /// The caster paid an entwine cost (CR 702.42a); write all-modes word via `StackWord`.
     Entwined(u32),
+}
+
+/// What the word of the spell in `slot` says of its optional costs (CR 601.2b).
+pub(super) fn said<G: EmitStore>(g: &mut G, slot: u16) -> u16 {
+    let s = g.regions().slots.get(usize::from(slot));
+    s.map_or(0, |s| s.cast_flags)
+}
+
+/// Writes that the optional costs `bits` of the spell `o` are announced, as an optional cost by itself is.
+pub(super) fn say<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    bits: u16,
+) -> Result<(), StepError> {
+    let b = cx.batch()?;
+    let ev = Event::new(EventKind::StackWord, b)
+        .with_a(o.to_u32())
+        .with_b(bits.into())
+        .with_c(stack_word::c(stack_word::FLAGS, 0, 1));
+    cx.emit_with(&ev, &[]).map(|_| ())
 }
 
 /// Whether the face of `slot` has any kicker or multikicker record.
@@ -290,7 +310,8 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     }
 }
 
-/// The most times `rec` can be paid, with what the targets then add (CR 601.2f, 702.33a, 702.33c).
+/// The most times `rec` can be paid, with what the targets then add (CR 601.2f, 702.33a, 702.33c) and with the
+/// creature that may be tapped for a cast with harmonize (CR 702.180a).
 fn most<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (f, seat): (FrameRef, u8),
@@ -298,12 +319,51 @@ fn most<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     rec: &Casting,
     p: &Pay,
 ) -> Result<u8, StepError> {
+    let bare = most_now(cx, (f, seat), (o, spell), rec, p)?;
+    // Engine point (CR 702.180a, wrong): no creature is counted as an optional cost is announced.
+    if gx_state::mutant::on("harmonize-kicker-ignores-tap") {
+        return Ok(bare);
+    }
+    let ask = |cx: &mut Ctx<'_, '_, J, L, G, C>| match Pay::build(cx, f, seat, spell, (o, true))? {
+        Some(p) => most_now(cx, (f, seat), (o, spell), rec, &p),
+        None => Ok(0),
+    };
+    origin::harmonize::with_each(cx, f, bare, ask, u8::max)
+}
+
+/// [`most`] as the board is.
+fn most_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (f, seat): (FrameRef, u8),
+    (o, spell): (ObjRef, &Spell<'_>),
+    rec: &Casting,
+    p: &Pay,
+) -> Result<u8, StepError> {
     let n = if rec.multikicker() {
-        p.max_kicks(cx, seat, rec.pips)?
+        let n = p.max_kicks(cx, seat, rec.pips)?;
+        super::run::kicks(cx, (o, seat), spell, n)?
     } else {
         u8::from(can_pay_single(cx, seat, o, spell, rec, p)?)
     };
     costmods::taxed::whole::announced::optional::kicks(cx, f, (o, spell), rec, n)
+}
+
+/// The part that is no mana of the optional cost chosen in `addl`, if one has such a part (CR 702.33a,
+/// 601.2h).
+pub(super) fn leg<G: EmitStore>(
+    g: &mut G,
+    prog: &dyn Program,
+    slot: u16,
+    addl: u16,
+) -> Option<Leg> {
+    let chosen = |i: &usize| addl & casting::kick::bit(*i) != 0;
+    let mut legs = (0..2).filter(chosen).filter_map(|i| at(g, prog, slot, i));
+    legs.find(|r| r.alt.kind != 0).map(|r| r.alt)
+}
+
+/// Whether `rec` has a part that is no mana. Engine point (CR 118.3): wrong, no one looks at it.
+fn has_part(rec: &Casting) -> bool {
+    rec.alt.kind != 0 && !gx_state::mutant::on("kick-sacrifice-unchecked")
 }
 
 /// Whether a single kicker or entwine record `rec` is affordable and (for
@@ -316,15 +376,49 @@ fn can_pay_single<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     rec: &Casting,
     p: &Pay,
 ) -> Result<bool, StepError> {
+    if super::convoke::helped(&rec.alt) != 0 {
+        return helped(cx, (seat, o, spell), rec, p.f);
+    }
     // The wrong engine (scoped point `KickerAskedByOneWalk`) looks once.
     let paid = if gx_state::mutant::on("kicker-asked-by-one-walk") {
         p.pays_extra(rec.pips)
     } else {
         p.pays_total(cx, seat, rec.pips)?
     };
-    Ok(paid
-        && kick_cost::payable(cx, seat, o, rec)?
-        && (!rec.entwine() || modes::all_feasible(cx, cx.env.derive.prog, spell, o.slot, seat)?))
+    let modes = !rec.entwine() || modes::all_feasible(cx, cx.env.derive.prog, spell, o.slot, seat)?;
+    if !paid || !modes || !has_part(rec) {
+        return Ok(paid && modes);
+    }
+    if !origin::given::room(cx, p.f, (o, seat), &rec.alt)? {
+        return Ok(false);
+    }
+    // One optional cost of a face has such a part (`gx-compile::casting::kick`).
+    let i = (0..2).find(|&i| at(cx.g, cx.env.derive.prog, o.slot, i).is_some_and(|r| has_part(&r)));
+    let chosen = casting::kick::bit(i.unwrap_or(0));
+    required_cost::together(cx, (p.f, seat, o), (&rec.alt, chosen), (p, &rec.pips))
+}
+
+/// Whether the kicker `rec`, which permanents may be tapped to help to pay for (CR 701.67a), can be paid in
+/// frame `f`: they help only once it is announced, so the cost is asked about with it announced.
+#[cold]
+#[inline(never)]
+fn helped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, o, spell): (u8, ObjRef, &Spell<'_>),
+    rec: &Casting,
+    f: FrameRef,
+) -> Result<bool, StepError> {
+    let i = (0..2).find(|&i| at(cx.g, cx.env.derive.prog, o.slot, i) == Some(*rec));
+    let (addl, bit) = (f.at as usize + ADDL_AT, casting::kick::bit(i.unwrap_or(0)));
+    real::within(cx, |cx| {
+        let now = cx.read(addl, 2);
+        cx.set(addl, 2, now | u64::from(bit))?;
+        let Some(p) = Pay::build(cx, f, seat, spell, (o, true))? else {
+            return Ok(false);
+        };
+        let said = p.searched(cx, seat, &[0; 8]);
+        Ok(said.unwrap_or_else(|| p.pays_extra([0; 8])))
+    })
 }
 
 /// Read-only pricing context for kicker payability (CR 601.2f).
@@ -335,6 +429,8 @@ pub(super) struct Pay {
     inc: Pips,
     red: Pips,
     only: Pips,
+    /// What the way of a cost choice that is asked about takes off ([`Self::less`]).
+    cut: Pips,
     cells: mana::Supply,
     gen_only: u8,
     admit: u128,
@@ -368,11 +464,10 @@ impl Pay {
         let base = total::with_generic(base, tax);
         let addl = cx.read(at_off + ADDL_AT, 2) as u16;
         let prior = sum(cx.g, cx.env.derive.prog, o.slot, addl);
-        // CR 118.9: another cost holds no `{X}` of the mana cost.
-        let by_x = if fl & (flag::FREE | flag::ALT) == 0 {
-            costmods::by_x::by_x(cx, (f, o), spell, kicked)?.map(|b| (b, spell.x))
-        } else {
+        let by_x = if origin::pays_no_x(cx, f, o.slot, fl) {
             None
+        } else {
+            costmods::by_x::by_x(cx, (f, o), spell, kicked)?.map(|b| (b, spell.x))
         };
         let (inc, red, only) = match &by_x {
             Some((b, _)) => b.at(0),
@@ -389,6 +484,7 @@ impl Pay {
             inc,
             red,
             only,
+            cut: [0; 8],
             cells,
             gen_only,
             admit,
@@ -397,13 +493,20 @@ impl Pay {
         }))
     }
 
+    /// Takes `cut` off the total from now on, and nothing that was taken off before (CR 601.2f).
+    pub(super) fn less(&mut self, cut: Pips) {
+        self.cut = cut;
+    }
+
     /// The total with `kicks`, the coloured-only reductions taken first.
     fn total(&self, kicks: Pips) -> Pips {
         let add = [self.additional, kicks];
+        let mut red = self.red;
+        required_cost::add(&mut red, &self.cut);
         if self.only == [0; 8] {
-            cost::total(&self.base, &add, &self.inc, &self.red)
+            cost::total(&self.base, &add, &self.inc, &red)
         } else {
-            cost::total_with_only(&self.base, &add, &self.inc, (&self.only, &self.red))
+            cost::total_with_only(&self.base, &add, &self.inc, (&self.only, &red))
         }
     }
 
@@ -411,10 +514,7 @@ impl Pay {
         let Some(kicks) = checked_add_times(&self.prior, &extra, 1) else {
             return false;
         };
-        let mut t = self.total(kicks);
-        if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
-            *g = g.saturating_sub(self.gen_only);
-        }
+        let t = mana::any::helped(&self.total(kicks), self.gen_only, self.admit);
         mana::pays(&self.cells, &t, self.admit)
     }
 
@@ -441,6 +541,15 @@ impl Pay {
         extra: Pips,
         mut judge: Option<&mut Announced>,
     ) -> Result<bool, StepError> {
+        let o = super::obj(cx, self.f);
+        // CR 107.4e, 601.2b: the walks leave out the symbols that are announced after this. Engine point: wrong,
+        // no one looks at them.
+        if !flex::to_come(cx, self.f, o).is_empty()
+            && !gx_state::mutant::on("symbols-to-come-unread")
+            && let Some(said) = self.searched(cx, seat, &extra)
+        {
+            return Ok(said);
+        }
         // The wrong engine (scoped point `AltAskedByOneWalk`) stops at the first walk.
         if self.pays_at_some_x(extra) {
             return Ok(true);
@@ -453,7 +562,29 @@ impl Pay {
                 return Ok(true);
             }
         }
-        Ok(false)
+        Ok(self.listed_by_search(cx, seat, extra))
+    }
+
+    /// Whether the payment search pays the cost with `extra` more where the judge does not know (CR 601.2g, 119.4):
+    /// the listing asked it there too.
+    #[cold]
+    #[inline(never)]
+    fn listed_by_search<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        extra: Pips,
+    ) -> bool {
+        // Engine point (wrong): the judge's doubt gives the cast up.
+        if question::ask::knows_of_no_discard() || gx_state::mutant::on("announced-search-unasked")
+        {
+            return false;
+        }
+        let total = checked_add_times(&self.prior, &extra, 1).map(|kicks| self.total(kicks));
+        let no = total.filter(|_| self.by_x.is_none()).is_some_and(|t| {
+            question::ask::refuses(cx, (self.f, seat), (t, self.admit)).is_some_and(|no| no(t))
+        });
+        !no && self.searched(cx, seat, &extra) == Some(true)
     }
 
     #[cold]
@@ -468,10 +599,8 @@ impl Pay {
         let Some(kicks) = checked_add_times(&self.prior, &extra, 1) else {
             return Ok(false);
         };
-        let mut t = self.total(kicks);
-        if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
-            *g = g.saturating_sub(self.gen_only);
-        }
+        let t = mana::any::helped(&self.total(kicks), self.gen_only, self.admit);
+        let t = t.saturating_pips();
         let mut s = mana::Supply::of([0; gx_state::event::mana::CELLS]);
         let mut met = Met::new();
         try_potential_met(cx, seat, &mut s, &mut met, None)?;
@@ -498,15 +627,30 @@ impl Pay {
         question::ask::announced(cx, (self.f, seat), t)
     }
 
-    /// What the payment search says of the same as the frame has its other part; `None`: not known.
+    /// What the payment search says of the cost with `extra` more, as the frame has its other part;
+    /// `None`: not known.
     #[cold]
     pub(super) fn searched<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
+        extra: &Pips,
     ) -> Option<bool> {
-        let total = self.total(self.prior);
-        question::choice::pays(cx, seat, Of::Window(self.f), Price { total, life: 0 })
+        let o = super::obj(cx, self.f);
+        let (symbols, mut known) = (flex::to_come(cx, self.f, o), true);
+        for at in self.each() {
+            let said = question::choice::some_way(symbols, &mut |more, life| {
+                let kicks = checked_add_times(&self.prior, extra, 1);
+                let total = at.total(checked_add_times(&kicks?, more, 1)?);
+                question::choice::pays(cx, seat, Of::Window(self.f), Price { total, life })
+            });
+            match said {
+                Some(true) => return said,
+                Some(false) => {}
+                None => known = false,
+            }
+        }
+        known.then_some(false)
     }
 
     /// [`Self::pays_extra`], for a spell with `{X}` whose modifiers differ with X at some allowed X
@@ -526,6 +670,7 @@ impl Pay {
                     inc,
                     red,
                     only,
+                    admit: by.admit(x.into(), self.admit),
                     by_x: None,
                     ..*self
                 }
@@ -542,10 +687,7 @@ impl Pay {
         let Some(kicks) = checked_add_times(&self.prior, &step, n) else {
             return false;
         };
-        let mut t = self.total(kicks);
-        if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
-            *g = g.saturating_sub(self.gen_only);
-        }
+        let t = mana::any::helped(&self.total(kicks), self.gen_only, self.admit);
         mana::pays(&self.cells, &t, self.admit)
     }
 
@@ -624,8 +766,15 @@ fn checked_add_times(base: &Pips, step: &Pips, times: u8) -> Option<Pips> {
     Some(out)
 }
 
-/// Whether a spell with `unkicked_only` targets whose unkicked cast failed can
-/// still be cast kicked (CR 702.33d, 601.2b, 601.2c, 601.2f).
+/// `spell` as it is cast kicked, if it then asks for less than unkicked: a target of the unkicked spell alone goes, or
+/// "any number" of modes is none (CR 107.1c, 601.2c, 702.33d, 702.33g).
+pub(super) fn easier<'a>(prog: &dyn Program, spell: &Spell<'a>) -> Option<Spell<'a>> {
+    super::modes::several::modeless_kicked(prog, spell)
+        .or_else(|| announce::has_unkicked_only(spell).then_some(*spell))
+}
+
+/// Whether a card in a hand or a commander, whose unkicked cast failed, can still be cast kicked ([`easier`]; CR
+/// 702.33d, 601.2b, 601.2c, 601.2f). From elsewhere `origin::printed_testable_for` asks it with the cast.
 #[cold]
 #[inline(never)]
 pub(super) fn castable<
@@ -648,7 +797,7 @@ pub(super) fn castable<
     let Some(mut base) = (in_hand || command)
         .then(|| prog.spell(card, face))
         .flatten()
-        .filter(announce::has_unkicked_only)
+        .and_then(|s| easier(prog, &s))
     else {
         return Ok(false);
     };
@@ -659,6 +808,29 @@ pub(super) fn castable<
     if command {
         base.cost = total::with_generic(base.cost, super::super::commander::tax(cx.g, slot));
     }
+    any_paid(cx, seat, (slot, card, face), &base, memo, (true, 2))
+}
+
+/// Whether `base`, cast as `branch` says, can be cast with one of its kickers paid (CR 702.33b, 702.33d,
+/// 601.2f).
+#[cold]
+#[inline(never)]
+pub(super) fn any_paid<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+    base: &Spell<'_>,
+    memo: &mut super::Listing<MODS, FLEX>,
+    branch: (bool, u8),
+) -> Result<bool, StepError> {
+    let prog = cx.env.derive.prog;
     let incarnation =
         cx.g.regions()
             .slots
@@ -676,9 +848,12 @@ pub(super) fn castable<
         let Some(additional) = checked_add_times(&base.additional, &rec.pips, 1) else {
             continue;
         };
-        let ks = Spell { additional, ..base };
-        if kick_cost::payable(cx, seat, obj, rec)?
-            && origin::printed_testable_for(cx, seat, (slot, card, face), &ks, memo, (true, 2))?
+        let ks = Spell {
+            additional,
+            ..*base
+        };
+        if (!has_part(rec) || required_cost::leg_payable(cx, obj, seat, &rec.alt)?)
+            && origin::testable_from(cx, seat, (slot, card, face), &ks, memo, branch)?
         {
             ok = true;
             break;

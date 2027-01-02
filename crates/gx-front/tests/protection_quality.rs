@@ -2,8 +2,9 @@
 //! Walls", "from artifacts", "from mana value 3 or less", "from
 //! multicoloured", "from monocoloured", "from instant spells", "from
 //! permanents" and the chosen type or colour each lower to the quality's
-//! object filter, while a colour quality keeps the colours mask. A quality of
-//! players, a chosen card type, or one that shares a colour with something
+//! object filter, while a colour quality keeps the colours mask. "From each of
+//! your opponents" lowers to what they control (CR 702.16k). A quality of any
+//! other players, a chosen card type, or one that shares a colour with something
 //! refuses. Invented sample JSON, not card text.
 
 gx_alloc::install!();
@@ -11,7 +12,7 @@ gx_alloc::install!();
 use gx_front::json::{Value, parse};
 use gx_front::lower::mech;
 use gx_ir::ability::Ability;
-use gx_ir::filter::{CardType, Colour, Filter, Prop};
+use gx_ir::filter::{CardType, ChosenQuality, Colour, Filter, Prop, Relation};
 use gx_ir::keyword::Keyword;
 use gx_ir::value::{Cmp, Value as Num};
 
@@ -210,14 +211,15 @@ fn a_chosen_colour_quality_lowers_to_the_chosen_atom() {
 }
 
 #[test]
-fn a_chosen_card_type_quality_still_refuses() {
-    // The filter has no chosen-card-type atom (CR 607.2 names a creature type
-    // or a colour, and a card type would need a new one).
+fn a_chosen_card_type_quality_lowers_to_the_chosen_atom() {
+    // CR 607.2, 205.2a: the card type it chose.
     assert_eq!(
         lowered(
             r#"{"kind":"Keyword","args":{"kind":"Protection","args":{"Objects":{"kind":"Any","filter":{"kind":"Chosen","args":"CardType"}}}}}"#
         ),
-        Some(Err("engine:protection quality".to_owned()))
+        Some(Ok(Ability::Keyword(Keyword::ProtectionFrom(Box::new(
+            Filter::ChosenQuality(ChosenQuality::CardType)
+        )))))
     );
 }
 
@@ -233,12 +235,33 @@ fn a_shares_a_colour_quality_still_refuses() {
     );
 }
 
+/// Protection from the player set `set`.
+fn from_players(set: &str) -> Option<Result<Ability, String>> {
+    lowered(&format!(
+        r#"{{"kind":"Keyword","args":{{"kind":"Protection","args":{{"Players":{set}}}}}}}"#
+    ))
+}
+
 #[test]
-fn a_player_quality_still_refuses() {
+fn an_opponents_quality_lowers_to_what_they_control() {
     assert_eq!(
-        lowered(
-            r#"{"kind":"Keyword","args":{"kind":"Protection","args":{"Players":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}}}}"#
-        ),
-        Some(Err("engine:protection quality".to_owned()))
+        from_players(r#"{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}"#),
+        Some(Ok(Ability::Keyword(Keyword::ProtectionFrom(Box::new(
+            Filter::Controller(Relation::Opponent)
+        )))))
     );
+}
+
+#[test]
+fn any_other_player_quality_still_refuses() {
+    for set in [
+        r#"{"kind":"All"}"#,
+        r#"{"kind":"One","args":{"kind":"AbilityController"}}"#,
+    ] {
+        assert_eq!(
+            from_players(set),
+            Some(Err("engine:protection quality".to_owned())),
+            "{set}"
+        );
+    }
 }

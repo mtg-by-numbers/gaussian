@@ -1,0 +1,70 @@
+# An instant for {X}{B}, whose caster exiles X cards of the graveyard too, is cast with retrace. X is 1 and
+# there are two Swamps in hand and one on the battlefield. The other mana comes from a creature that exiles the
+# only card of the graveyard. The Swamp that is discarded comes there, and is the card that X takes.
+scenario a-land-discarded-for-retrace-is-exiled-for-the-spell-itself
+cites 601.2h 702.81a
+source cr-rule 601.2h
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Test Walker" oracle 108ae90a-50fa-4cfd-b751-d630e41425fe
+def "Test Bargain" oracle 561c68d8-b727-48d8-a832-2e42d1345fac
+def "Test Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Test Digger" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+def "Test Wolf" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+
+[setup]
+card p1 battlefield "Test Walker" as @walker counter loyalty 9
+card p1 graveyard "Test Bargain" as @spell
+card p1 battlefield "Test Swamp" as @swamp
+card p1 battlefield "Test Digger" as @digger
+card p1 hand "Test Swamp" as @first
+card p1 hand "Test Swamp" as @second
+card p1 graveyard "Test Wolf" as @wolf
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @walker ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 cast @spell as retrace
+
+[expect]
+offered amount 0..1
+not-offered amount 2
+
+[actions]
+p1 choose 1
+
+[expect]
+offered activate @digger 1
+
+[actions]
+p1 activate @swamp
+p1 activate @digger ability 1
+p1 choose @wolf
+
+[expect]
+decision p1 choose
+offered choose @first
+offered choose @second
+
+[actions]
+p1 choose @first
+p1 choose @first
+
+[expect]
+zone @wolf exile
+zone @first exile
+zone @second hand
+zone @spell stack
+pool p1 0

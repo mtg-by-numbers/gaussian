@@ -29,8 +29,10 @@ fn walk(list: &[Effect], ctx: u8, out: &mut [u8; 2]) {
             } => {
                 note(ctx, out, routine::targets::cond_mask(cond));
                 let (t, f) = match (ctx, cond) {
-                    (OUTSIDE, Cond::AltCostPaid) => (PAID, UNPAID),
-                    (OUTSIDE, Cond::Not(x)) if matches!(**x, Cond::AltCostPaid) => (UNPAID, PAID),
+                    (OUTSIDE, Cond::AltCostPaid(_)) => (PAID, UNPAID),
+                    (OUTSIDE, Cond::Not(x)) if matches!(**x, Cond::AltCostPaid(_)) => {
+                        (UNPAID, PAID)
+                    }
                     _ => (ctx, ctx),
                 };
                 walk(then, t, out);

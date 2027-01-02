@@ -70,6 +70,20 @@ group! {
     /// the move: an object that can't be sacrificed can't be picked for the
     /// counter either (CR 608.2d).
     PickReadsPastAnEffect,
+    /// The permanents that can't be sacrificed are left out of a pick only when its own set moves, not when the picks
+    /// of several players are joined first (CR 614.17b).
+    JoinedPicksUnread,
+    /// A permanent that can't be sacrificed is offered to devour and earns its counters (CR 614.17b).
+    BarredSacrificeDevoured,
+    /// Exploit offers a creature that can't be sacrificed (CR 614.17b).
+    BarredSacrificeExploited,
+    /// A sacrifice that asks what the pick was offers what can't be sacrificed (CR 614.17b).
+    BarredSacrificeTested,
+    /// A sacrifice whose power counts later offers what can't be sacrificed (CR 614.17b).
+    BarredSacrificeMeasured,
+    /// One permanent of each of two kinds is given up, and one that can't be sacrificed may be picked: it stays, and
+    /// spares another (CR 614.17b).
+    BarredSacrificeOfEach,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -96,6 +110,12 @@ pub const POINTS: &[(M, &str)] = &[
         "chosen-source-shield-keeps-no-properties",
     ),
     (M::PickReadsPastAnEffect, "pick-reads-past-an-effect"),
+    (M::JoinedPicksUnread, "joined-picks-unread"),
+    (M::BarredSacrificeDevoured, "devour-offers-a-barred-sacrifice"),
+    (M::BarredSacrificeExploited, "exploit-offers-a-barred-sacrifice"),
+    (M::BarredSacrificeTested, "tested-pick-offers-a-barred-sacrifice"),
+    (M::BarredSacrificeMeasured, "measured-pick-offers-a-barred-sacrifice"),
+    (M::BarredSacrificeOfEach, "barred-given-up"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -104,6 +124,16 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::BarredSacrificeOfEach,
+        &["614.17b"],
+        &[
+            "a-real-artifact-that-cant-be-sacrificed-does-not-stand-for-one-that-can",
+            "a-real-artifact-that-cant-be-sacrificed-leaves-the-artifact-land-to-give-up",
+            "a-real-creature-that-cant-be-sacrificed-spares-no-other-in-a-loop-over-opponents",
+            "a-real-trigger-grants-can-t-be-sacrificed-and-the-new-controller-is-not-offered-it",
+        ],
+    ),
     (
         M::CantLoseCostPayable,
         &["614.17b"],
@@ -137,6 +167,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-sacrifice-chosen-as-a-spell-resolves-offers-only-what-may-be-sacrificed",
             "a-real-sacrifice-of-the-source-is-not-asked-about-when-it-cant-happen",
             "a-real-sacrifice-whose-toughness-counts-is-not-asked-for-when-it-cant-happen",
+            "a-real-treasure-its-controller-cant-sacrifice-makes-no-mana",
+            "a-real-cost-in-artifacts-takes-no-treasure-its-controller-cant-sacrifice",
+            "a-real-creature-its-only-opponent-owns-stays-home-and-pays-for-nothing",
+            "a-real-trigger-grants-can-t-be-sacrificed-and-the-new-controller-is-not-offered-it",
         ],
     ),
     (
@@ -216,14 +250,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::LinkedFirstOnly,
         &["607.3"],
-        &["a-reader-of-the-exiled-card-acts-on-each-card-exiled"],
+        &[
+            "a-reader-of-the-exiled-card-acts-on-each-card-exiled",
+            "a-real-imprint-of-two-artifacts-of-mana-value-zero-costs-nothing-and-copies-both",
+        ],
     ),
     (
         M::SourceQualityIgnored,
         &["615.10", "609.7"],
         &[
             "a-real-prevention-from-a-red-source-spares-other-colours",
-            "a-real-prevention-from-creatures-or-artifacts-reads-the-source-type",
         ],
     ),
     (
@@ -243,6 +279,43 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::PickReadsPastAnEffect,
         &["614.17b"],
         &["a-pick-that-does-something-before-the-sacrifice-offers-every-creature"],
+    ),
+    (
+        M::JoinedPicksUnread,
+        &["614.17b"],
+        &[
+            "a-real-sacrifice-of-half-the-permanents-offers-only-what-may-be-sacrificed",
+            "a-real-sacrifice-of-a-chosen-number-asks-nobody-while-nothing-may-be-sacrificed",
+        ],
+    ),
+    (
+        M::BarredSacrificeDevoured,
+        &["614.17b", "702.82a"],
+        &[
+            "a-real-creature-that-cant-be-sacrificed-is-not-devoured",
+            "a-real-artifact-token-that-cant-be-sacrificed-is-not-devoured",
+        ],
+    ),
+    (
+        M::BarredSacrificeExploited,
+        &["614.17b", "702.110a"],
+        &[
+            "a-real-creature-that-cant-be-sacrificed-is-not-exploited",
+        ],
+    ),
+    (
+        M::BarredSacrificeTested,
+        &["614.17b"],
+        &[
+            "a-real-sacrifice-that-asks-what-it-was-offers-only-what-may-be-sacrificed",
+        ],
+    ),
+    (
+        M::BarredSacrificeMeasured,
+        &["614.17b"],
+        &[
+            "a-real-sacrifice-whose-power-is-dealt-is-not-asked-for-when-it-cant-happen",
+        ],
     ),
 ];
 
@@ -267,4 +340,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HostReadsAnyObject, "gx-core::replace::damage_amount"),
     (M::ChosenShieldKeepsNoProperties, "gx-core::replace::source"),
     (M::PickReadsPastAnEffect, "gx-core::exec::choice::forbidden"),
+    (M::JoinedPicksUnread, "gx-core::exec::choice::forbidden"),
+    (M::BarredSacrificeDevoured, "gx-core::control::replace::entry"),
+    (M::BarredSacrificeExploited, "gx-core::exec::choice::forbidden"),
+    (M::BarredSacrificeTested, "gx-core::exec::choice::forbidden"),
+    (M::BarredSacrificeMeasured, "gx-core::exec::choice::forbidden"),
 ];

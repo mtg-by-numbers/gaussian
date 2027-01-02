@@ -1,0 +1,76 @@
+# Two vowels: one of the two top cards goes to the hand, the other under the library. Without a sticker no card is
+# looked at.
+scenario a-real-wizard-looks-at-as-many-cards-as-vowels
+cites 123.6e
+source cr-rule 123.6e
+seats 4
+format commander
+tag sticker oracle multiplayer
+def "Stand-in Sheet" oracle eb980d94-2860-4fe5-85e0-2757985721f1
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wizard" oracle 786b0b50-adc7-4d58-b578-1e80680b89bd
+
+[setup]
+card p1 command "Stand-in Sheet" as @s
+card p1 hand "Stand-in Wizard" as @b
+card p1 hand "Stand-in Wizard" as @c
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}{G}{9}{9}
+tickets p1 20
+card p1 library "Stand-in Bear" as @l1
+card p1 library "Stand-in Bear" as @l2
+card p1 library "Stand-in Bear" as @l3
+card p1 library "Stand-in Bear" as @l4
+card p1 library "Stand-in Bear" as @l5
+card p1 library "Stand-in Bear" as @l6
+card p1 library "Stand-in Bear" as @l7
+card p1 library "Stand-in Bear" as @l8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose 0
+p1 choose 0
+
+[expect]
+decision p1 choose
+offered choose @l1
+offered choose @l2
+not-offered choose @l3
+
+[actions]
+p1 choose @l2
+
+[expect]
+zone @l2 hand
+zone @l1 library
+count p1 hand 2
+count p1 library 7
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+
+[expect]
+count p1 hand 1
+count p1 library 7

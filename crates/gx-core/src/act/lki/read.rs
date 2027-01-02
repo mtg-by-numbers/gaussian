@@ -7,12 +7,13 @@
 //! [04 "Data"](../../../../docs/hld/04-control-stack.md).
 
 use gx_state::event::emit::{
-    NO_LKI, RESOLVE_KIND, RESOLVE_OBJ, SpellImage, ability_host_row, frame,
+    NO_LKI, RESOLVE_KIND, RESOLVE_OBJ, SpellImage, ability_host_row, frame, phased_image,
 };
 use gx_state::event::{EmitStore, push_ability, stack_word};
 use gx_state::store::ObjRef;
-use gx_state::store::d01_store_identity_zones::Lki;
+use gx_state::store::d01_store_identity_zones::{Lki, Slot};
 use gx_state::store::d04_control_stack::FrameResolve;
+use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d06_layers::ChEntry;
 use gx_state::zone;
 use gx_view::chars;
@@ -21,7 +22,7 @@ use super::target;
 
 /// Whether `row` in `lki` is currently free (or out of range of `lki_free`).
 #[inline]
-fn lki_is_free(lki_free: &[u32], row: usize) -> bool {
+pub(crate) fn lki_is_free(lki_free: &[u32], row: usize) -> bool {
     lki_free
         .get(row / 32)
         .is_none_or(|w| w & (1 << (row % 32)) != 0)
@@ -36,37 +37,43 @@ pub(crate) fn ability_source_lki<G: EmitStore + ?Sized>(
     si: usize,
     src: u32,
 ) -> Option<ChEntry> {
-    use push_ability::LKI_MASK;
-    if src == 0 {
-        return None;
-    }
-    let r = g.regions();
-    let obj = r.slots.get(si)?;
-    if obj.stack_source != src {
-        return None;
-    }
-    let row = usize::from((obj.cast_flags & LKI_MASK).checked_sub(1)?);
-    if lki_is_free(r.lki_free, row) {
-        return None;
-    }
-    let l = r.lki.get(row).filter(|l| l.old == src)?;
+    let l = stack_source_lki_row(g, si, src)?;
     Some(chars::from_bytes(&l.chars_copy))
 }
 
 /// Last-known characteristics of departed event-group member `src` held by
-/// stack ability slot `si` (CR 603.10a, 608.2h, 702.15c, 702.2e).
+/// stack ability slot `si` (CR 603.10a, 608.2h, 702.15c, 702.2e), or of the event's other object or the
+/// giver, which stand behind the members.
 #[cold]
 #[inline(never)]
 fn top_group_lki<G: EmitStore + ?Sized>(g: &mut G, si: usize, src: u32) -> Option<ChEntry> {
-    let (group_at, has_lki) = {
-        let r = g.regions();
-        gx_state::event::emit::ability_group(r.slots, r.choices, si)?
-    };
-    if !has_lki {
-        return None;
-    }
-    let l = group_lki_row(g, group_at, src)?;
+    let l = whole_group_row(g, si, src)?;
     Some(chars::from_bytes(&l.chars_copy))
+}
+
+/// The row that the run of stack ability `si`'s event keeps of `obj`, a member of its group or not.
+fn whole_group_row<G: EmitStore + ?Sized>(g: &mut G, si: usize, obj: u32) -> Option<Lki> {
+    let r = g.regions();
+    // Engine point (CR 608.2h): wrong, nothing is known of what stands behind the members.
+    let (at, has_lki) = match gx_state::mutant::on("gone-event-other-unknown") {
+        true => gx_state::event::emit::ability_group(r.slots, r.choices, si)?,
+        false => gx_state::event::emit::ability_group_whole(r.slots, r.choices, si)?,
+    };
+    group_lki_row(g, at, obj).filter(|_| has_lki)
+}
+
+/// What the object or ability that resolves keeps of `obj`, which left before: its row and its facts word
+/// (CR 113.7a, 608.2h). `None` when nothing kept it.
+#[cold]
+#[inline(never)]
+pub(crate) fn held_row<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<(Lki, u64)> {
+    let top = resolving_stack_slot(g)?;
+    let l = top_source_lki_row(g, obj)
+        .or_else(|| top_subject_lki_row(g, obj))
+        .or_else(|| whole_group_row(g, top, obj))
+        .or_else(|| target::held_target_lki(g, obj))?;
+    let facts = gx_state::event::emit::lki_row_facts(&l, g.regions().lki_spill);
+    Some((l, facts.unwrap_or(0)))
 }
 
 /// The event group (`stack_word` position) the resolving triggered ability holds, if any
@@ -84,16 +91,6 @@ pub(crate) fn resolving_group<G: EmitStore + ?Sized>(g: &mut G) -> Option<u16> {
 /// to `stack.first()` only when no `Resolve` frame exists on the control stack.
 fn resolving_stack_slot<G: EmitStore + ?Sized>(g: &mut G) -> Option<usize> {
     resolving_slot(g, true)
-}
-
-/// The controller of the object the innermost `Resolve` frame resolves: the
-/// player whose spell or ability is causing what happens now (CR 608.2,
-/// 701.9a). Unlike [`resolving_stack_slot`] it has no `stack.first()`
-/// fallback: with no `Resolve` frame there is no causing spell or ability (the
-/// cleanup discard, CR 514.1; a discard paid as a cost, CR 118.8), so `None`.
-pub(crate) fn resolving_controller<G: EmitStore + ?Sized>(g: &mut G) -> Option<u8> {
-    let si = resolving_slot(g, false)?;
-    g.regions().slots.get(si).map(|s| s.controller())
 }
 
 /// [`resolving_stack_slot`], with the `stack.first()` fallback when `fallback`.
@@ -179,26 +176,95 @@ pub(crate) fn group_lki_row<G: EmitStore + ?Sized>(
     None
 }
 
+/// Whether the object in slot `si` is read as it was when it phased out, where that is known (CR 702.26b).
+#[inline]
+fn is_out(slots: &[Slot], si: usize) -> bool {
+    // Engine point (CR 702.26d; wrong): once it phased out, it stays what it was.
+    (slots.get(si)).is_some_and(|s| s.status & zone::status::PHASED_OUT != 0)
+        || gx_state::mutant::on("phased-in-member-is-the-old-one")
+}
+
+/// Row `row` that an ability holds, when it is in use and tells how its object last was. The image of an object
+/// that phased out does not once that has phased in: it is the same object still (CR 702.26d).
+fn row_at<G: EmitStore + ?Sized>(g: &mut G, row: usize) -> Option<Lki> {
+    let r = g.regions();
+    let l = r.lki.get(row).filter(|_| !lki_is_free(r.lki_free, row))?;
+    let back = phased_image(l)
+        && gx_state::store::resolve(r.slots, ObjRef::from_u32(l.old))
+            .is_some_and(|si| !is_out(r.slots, usize::from(si)));
+    (!back).then_some(*l)
+}
+
+/// The slot in which the resolving ability reads object `obj` as it is now. `None` for one that is gone, and
+/// for a permanent that is phased out while the ability holds how it was, as its own source, what its cost
+/// named, its source's host or a member of the event group at `group`: the readers then take what was last
+/// known ([`held_lki`]; CR 608.2h, 702.26b).
+#[inline]
+pub(crate) fn here<G: EmitStore + ?Sized>(
+    g: &mut G,
+    group: Option<u16>,
+    obj: u32,
+) -> Option<usize> {
+    source_here(g, (group, 0), obj)
+}
+
+/// [`here`] for the source `obj` of the ability `q`, which may wait on the stack or be about to be put there; 0
+/// for the resolving ability's readers.
+#[inline]
+pub(crate) fn source_here<G: EmitStore + ?Sized>(
+    g: &mut G,
+    (group, q): (Option<u16>, u32),
+    obj: u32,
+) -> Option<usize> {
+    let r = g.regions();
+    let si = usize::from(gx_state::store::resolve(r.slots, ObjRef::from_u32(obj))?);
+    (!is_out(r.slots, si) || !held_from_phasing(g, (group, q), obj)).then_some(si)
+}
+
+/// Whether an ability that [`source_here`] is asked for holds `obj` as it phased out.
+#[cold]
+#[inline(never)]
+fn held_from_phasing<G: EmitStore + ?Sized>(
+    g: &mut G,
+    (group, q): (Option<u16>, u32),
+    obj: u32,
+) -> bool {
+    if group.is_some_and(|at| group_lki_row(g, at, obj).is_some()) {
+        return true;
+    }
+    let own = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(q))
+        .and_then(|si| stack_source_lki_row(g, usize::from(si), obj));
+    own.or_else(|| top_source_lki_row(g, obj))
+        .or_else(|| top_subject_lki_row(g, obj))
+        .or_else(|| top_host_lki_row(g, obj))
+        .or_else(|| (q != 0).then(|| pending_source_lki_row(g, obj)).flatten())
+        .is_some_and(|l| phased_image(&l))
+}
+
 /// The LKI row, and whether its spell had targets, that event group
 /// `group_at` holds for departed spell `obj`, when the row kept the spell's
 /// image (CR 608.2h, 707.10; `SPELL` entries). None for a row without one.
 pub(crate) fn held_spell_row<G: EmitStore + ?Sized>(
     g: &mut G,
-    group_at: u16,
+    group: Option<u16>,
     obj: u32,
 ) -> Option<(usize, bool)> {
-    held_spell(g, group_at, obj).map(|(row, img)| (row, !img.targets().is_empty()))
+    held_spell(g, group, obj).map(|(row, img)| (row, !img.targets().is_empty()))
 }
 
-/// [`held_spell_row`]'s row and the image it keeps.
+/// [`held_spell_row`]'s row and the image it keeps: a member of the event group, or the event's other object,
+/// the ability that was activated or that targets, which is no member of it (CR 603.2).
 pub(crate) fn held_spell<G: EmitStore + ?Sized>(
     g: &mut G,
-    group_at: u16,
+    group: Option<u16>,
     obj: u32,
 ) -> Option<(usize, SpellImage)> {
-    let (first, count) = stack_word::run(group_at)?;
+    let on = resolving_stack_slot(g);
     let r = g.regions();
-    for &t in r.targets.get(first..first + count)? {
+    let (first, count) = group.and_then(stack_word::run).unwrap_or((0, 0));
+    let other = on.and_then(|si| gx_state::event::emit::ability_other(r.slots, r.choices, si));
+    let members = r.targets.get(first..first + count)?;
+    for &t in members.iter().chain(other.and_then(|at| r.targets.get(at))) {
         if t.incarnation != 0 {
             continue;
         }
@@ -218,7 +284,7 @@ pub(crate) fn held_spell<G: EmitStore + ?Sized>(
 #[cold]
 #[inline(never)]
 pub(crate) fn held_spell_x<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<i16> {
-    let group = resolving_group(g)?;
+    let group = resolving_group(g);
     let (_, img) = held_spell(g, group, obj)?;
     Some(i16::try_from(img.cast_x).unwrap_or(i16::MAX))
 }
@@ -248,6 +314,38 @@ pub(crate) fn held_lki<G: EmitStore + ?Sized>(
             let l = target::held_target_lki(g, obj)?;
             Some(chars::from_bytes(&l.chars_copy))
         })
+        .or_else(|| about_row(g, obj).map(|l| chars::from_bytes(&l.chars_copy)))
+}
+
+/// The row of the departed object `obj` that the text is about which is followed in place of its event or
+/// behind its damage (CR 608.2h, 614.6, 615.5).
+#[cold]
+#[inline(never)]
+pub(crate) fn about_row<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<Lki> {
+    let about = crate::control::replace::replaced(g)? == obj;
+    about.then(|| gone_row(g, obj)).flatten()
+}
+
+/// The permanent `obj` as it last existed, while anything on the stack or waiting refers to it: whose keyword action
+/// an effect takes the place of, and who controlled it (CR 608.2h, 701.44c).
+#[cold]
+#[inline(never)]
+pub(crate) fn gone<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<ChEntry> {
+    gone_row(g, obj).map(|l| chars::from_bytes(&l.chars_copy))
+}
+
+/// The row of [`gone`].
+fn gone_row<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<Lki> {
+    // Engine point (CR 701.44c): wrong, what left is nobody's.
+    if gx_state::mutant::on("gone-permanent-acts-for-nobody") {
+        return None;
+    }
+    let r = g.regions();
+    let free = r.lki_free;
+    let row = r.lki.iter().enumerate();
+    row.filter(|(k, l)| l.old == obj && !gx_state::zone::bit(free, *k))
+        .map(|(_, l)| *l)
+        .next()
 }
 
 /// Owner of a departed ability source, delayed named subject, or event-group
@@ -298,10 +396,7 @@ fn stack_source_lki_row<G: EmitStore + ?Sized>(g: &mut G, si: usize, src: u32) -
         return None;
     }
     let row = usize::from((obj.cast_flags & LKI_MASK).checked_sub(1)?);
-    if lki_is_free(r.lki_free, row) {
-        return None;
-    }
-    r.lki.get(row).copied().filter(|l| l.old == src)
+    row_at(g, row).filter(|l| l.old == src)
 }
 
 /// Resolving triggered ability's held `Lki` row for departed source `src`
@@ -314,15 +409,15 @@ pub(crate) fn top_source_lki_row<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> 
 /// Pending trigger's held `Lki` row for departed source `src` before
 /// `TriggerPut` moves it onto a stack object (CR 603.3d, 400.7e).
 fn pending_source_lki_row<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> Option<Lki> {
-    let r = g.regions();
-    for (i, p) in r.pending.iter().enumerate() {
-        if lki_is_free(r.pending_free, i) || p.source != src || p.source_lki == NO_LKI {
+    for i in 0..g.regions().pending.len() {
+        let r = g.regions();
+        let Some(p) = r.pending.get(i).filter(|p| {
+            !lki_is_free(r.pending_free, i) && p.source == src && p.source_lki != NO_LKI
+        }) else {
             continue;
-        }
+        };
         let row = usize::from(p.source_lki);
-        if !lki_is_free(r.lki_free, row)
-            && let Some(&l) = r.lki.get(row).filter(|l| l.old == src)
-        {
+        if let Some(l) = row_at(g, row).filter(|l| l.old == src) {
             return Some(l);
         }
     }
@@ -392,6 +487,22 @@ pub(crate) fn source_card_for_target<G: EmitStore + ?Sized>(g: &mut G, source: u
     live_public_obj(g, source)
 }
 
+/// Resolves the top source LKI row for a resolving ability, applying the two
+/// Aura LKI mutants once: `None` means no row (fall back to the live object),
+/// `Some(None)` means a mutant hid the row, `Some(Some(l))` returns the row.
+fn source_lki_found<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> Option<Option<Lki>> {
+    let l = top_source_lki_row(g, source)?;
+    if gx_state::mutant::on("aura-new-object-lost") {
+        return Some(None);
+    }
+    // CR 400.7f broken: an Aura that left in the same event as its host
+    // (its row still names the host) finds no new object.
+    if l.attached != 0 && gx_state::mutant::on("aura-lost-with-host") {
+        return Some(None);
+    }
+    Some(Some(l))
+}
+
 /// Source card object reference (`FilterCx::source_card`) for a filter
 /// evaluated inside a resolving routine (CR 400.2, 400.7, 400.7e, 603.6,
 /// 704.5d).
@@ -401,25 +512,135 @@ pub(crate) fn source_card_for_resolving<G: EmitStore + ?Sized>(g: &mut G, source
     if source == 0 {
         return 0;
     }
-    if let Some(l) = top_source_lki_row(g, source) {
-        if gx_state::mutant::on("aura-new-object-lost") {
-            return 0;
-        }
-        // CR 400.7f broken: an Aura that left in the same event as its host
-        // (its row still names the host) finds no new object.
-        if l.attached != 0 && gx_state::mutant::on("aura-lost-with-host") {
-            return 0;
-        }
-        return public_new_ref(g, &l);
+    match source_lki_found(g, source) {
+        Some(Some(l)) => public_new_ref(g, &l),
+        Some(None) => 0,
+        None => live_public_obj(g, source),
     }
-    live_public_obj(g, source)
 }
 
-/// The object the resolving trigger's event subject became (CR 400.7, 400.7e,
-/// 603.10a): the `new_ref` of its held subject row while that exact incarnation
-/// is still live in the public zone it moved to; `0` outside a resolving
-/// trigger, with no subject row, past a hidden zone, or once it moved again.
-pub(crate) fn event_subject_became<G: EmitStore + ?Sized>(g: &mut G) -> u32 {
+/// Whether `l` could have left a `marks::link::PILE_FIRST` row (CR 713.8c, 731.3c): it must have left
+/// the battlefield to a public zone.
+fn may_have_pile_other<G: EmitStore + ?Sized>(g: &mut G, l: &Lki) -> bool {
+    let n = g.regions().n;
+    l.new_ref != 0 && l.from == zone::battlefield(n) && zone::kind(l.to, n).is_public()
+}
+
+/// The live rows of `marks::link::PILE_FIRST`: the slot of the card each is on, and its row.
+fn pile_rows<'a>(
+    slots: &'a [Slot],
+    links: &'a [LinkedAbilityRecord],
+    free: &'a [u32],
+) -> impl Iterator<Item = (usize, &'a LinkedAbilityRecord)> {
+    (links.iter().enumerate())
+        .filter(|(i, _)| !zone::bit(free, *i))
+        .filter(|(_, rec)| rec.link == crate::marks::link::PILE_FIRST)
+        .filter_map(|(_, rec)| {
+            let si = gx_state::store::resolve(slots, ObjRef::from_u32(rec.owner))?;
+            Some((usize::from(si), rec))
+        })
+}
+
+/// The next card, by slot from `from` on, of the melded or merged permanent whose first card left with
+/// the tag `first`, while that card is still live and phased in in zone `to` (CR 713.8c, 731.3c); a token
+/// is no card and comes back nowhere (CR 111.8). `0` for none. Reads `marks::link::PILE_FIRST` rows,
+/// written only as such a permanent leaves to a public zone.
+#[cold]
+#[inline(never)]
+pub(crate) fn pile_other_in<G: EmitStore + ?Sized>(
+    g: &mut G,
+    first: u16,
+    to: u8,
+    from: usize,
+) -> u32 {
+    use zone::status::{PHASED_OUT, TOKEN};
+    let r = g.regions();
+    let here = |si: usize| {
+        (r.slots.get(si)).is_some_and(|s| s.zone == to && s.status & (PHASED_OUT | TOKEN) == 0)
+    };
+    pile_rows(r.slots, r.links, r.links_free)
+        .filter(|(si, rec)| rec.value == first && *si >= from && here(*si))
+        .min_by_key(|(si, _)| *si)
+        .map_or(0, |(_, rec)| rec.owner)
+}
+
+/// Whether the card in slot `si` is one that left the battlefield beside the first card of its permanent, to
+/// a public zone: that permanent is one object that moved, this card none (CR 713.8e, 731.3).
+#[cold]
+#[inline(never)]
+pub(crate) fn beside_first<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> Option<u16> {
+    let r = g.regions();
+    pile_rows(r.slots, r.links, r.links_free)
+        .find(|(at, _)| *at == si)
+        .map(|(_, rec)| rec.value)
+}
+
+/// The card behind `card` among those its permanent left as (CR 731.3c), where both are; `card` may name
+/// what a move staged in the same batch will make of it. `0` for none.
+pub(crate) fn pile_next<G: EmitStore + ?Sized>(g: &mut G, card: u32) -> u32 {
+    // Engine point (CR 731.3c): wrong, only two of the cards are found.
+    if gx_state::mutant::on("merged-cards-found-two-at-most") {
+        return 0;
+    }
+    let slot = usize::from(ObjRef::from_u32(card).slot);
+    let r = g.regions();
+    let Some(first) = (pile_rows(r.slots, r.links, r.links_free).find(|(si, _)| *si == slot))
+        .map(|(_, rec)| rec.value)
+    else {
+        return 0;
+    };
+    let to = r.slots.get(slot).map_or(zone::NONE, |s| s.zone);
+    pile_other_in(g, first, to, slot + 1)
+}
+
+/// The objects the resolving ability's source became in zone kind `want` (graveyard or exile;
+/// CR 400.7, 400.7e, 713.8c): `(first, other)`, each `0` when gone or in another zone.
+pub(crate) fn source_became_in<G: EmitStore + ?Sized>(
+    g: &mut G,
+    source: u32,
+    want: zone::ZoneKind,
+    need_other: bool,
+) -> (u32, u32) {
+    if source == 0 {
+        return (0, 0);
+    }
+    match source_lki_found(g, source) {
+        Some(None) => return (0, 0),
+        Some(Some(l)) => {
+            if zone::kind(l.to, g.regions().n) != want {
+                return (0, 0);
+            }
+            let first = public_new_ref(g, &l);
+            let other = if (need_other || first == 0) && may_have_pile_other(g, &l) {
+                pile_other_in(g, crate::marks::link::tag(l.new_ref), l.to, 0)
+            } else {
+                0
+            };
+            return (first, other);
+        }
+        None => {}
+    }
+    let live = live_public_obj(g, source);
+    if live == 0 {
+        return (0, 0);
+    }
+    let r = g.regions();
+    let si = usize::from(ObjRef::from_u32(live).slot);
+    let ok = r
+        .slots
+        .get(si)
+        .is_some_and(|s| zone::kind(s.zone, r.n) == want);
+    (if ok { live } else { 0 }, 0)
+}
+
+/// The object(s) the resolving trigger's event subject became (CR 400.7, 400.7e,
+/// 603.10a, 713.8c): `(first, other)`, where `first` is `new_ref` of its held subject row
+/// while that exact incarnation is live in the public zone it moved to, and `other` is the
+/// second card of a melded permanent when `need_other || first == 0`.
+pub(crate) fn event_subject_became_pair<G: EmitStore + ?Sized>(
+    g: &mut G,
+    need_other: bool,
+) -> (u32, u32) {
     // A batch with several subjects names no one of them.
     if let Some(si) = resolving_stack_slot(g) {
         let r = g.regions();
@@ -427,13 +648,19 @@ pub(crate) fn event_subject_became<G: EmitStore + ?Sized>(g: &mut G) -> u32 {
             .and_then(|(at, _)| crate::trigger::held::group_run(r.targets, at))
             .is_some_and(|(_, n)| n > 1);
         if many {
-            return 0;
+            return (0, 0);
         }
     }
-    match resolving_subject_row(g) {
-        Some(l) => public_new_ref(g, &l),
-        None => 0,
-    }
+    let Some(l) = resolving_subject_row(g) else {
+        return (0, 0);
+    };
+    let first = public_new_ref(g, &l);
+    let other = if (need_other || first == 0) && may_have_pile_other(g, &l) {
+        pile_other_in(g, crate::marks::link::tag(l.new_ref), l.to, 0)
+    } else {
+        0
+    };
+    (first, other)
 }
 
 /// Resolving triggered ability's held subject `Lki` row (`cast_x`, D17; CR
@@ -462,24 +689,21 @@ pub(crate) fn event_became<G: EmitStore + ?Sized>(g: &mut G, q: u32) -> u32 {
         .map_or(0, |l| public_new_ref(g, &l))
 }
 
-/// The held subject row of the ability in stack slot `si`.
+/// The held subject row of the spell or ability in stack slot `si`.
 fn subject_row<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> Option<Lki> {
     use push_ability::{ACTIVATED, LKI_MASK};
     let r = g.regions();
     let s = r.slots.get(si)?;
-    if s.stack_source == 0 || ability_host_row(s).is_some() {
+    if ability_host_row(s).is_some() {
         return None;
     }
-    let held = if s.cast_flags & ACTIVATED != 0 {
+    let held = if s.stack_source == 0 || s.cast_flags & ACTIVATED != 0 {
         s.pile & LKI_MASK
     } else {
         s.cast_x
     };
     let row = usize::from(held.checked_sub(1)?);
-    if lki_is_free(r.lki_free, row) {
-        return None;
-    }
-    r.lki.get(row).copied()
+    row_at(g, row)
 }
 
 /// The held host `Lki` row of the resolving ability (`SourceLki`, cause `HOST`;
@@ -488,10 +712,7 @@ fn resolving_host_row<G: EmitStore + ?Sized>(g: &mut G) -> Option<Lki> {
     let top = resolving_stack_slot(g)?;
     let r = g.regions();
     let row = ability_host_row(r.slots.get(top)?)?;
-    r.lki
-        .get(row)
-        .filter(|_| !lki_is_free(r.lki_free, row))
-        .copied()
+    row_at(g, row)
 }
 
 /// Resolving ability's held host `Lki` row matching `obj` (CR 301.5, 303.4, 608.2h).
@@ -682,6 +903,17 @@ pub(crate) fn held_lki_attacked<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> O
     gx_state::event::emit::lki_row_attacked(&l, g.regions().lki_spill)
 }
 
+/// What the departed object `obj` of the event group at `group` was attacking as it left (CR
+/// 608.2h), as [`held_lki_attacked`] says it of a source.
+pub(crate) fn group_lki_attacked<G: EmitStore + ?Sized>(
+    g: &mut G,
+    group: Option<u16>,
+    obj: u32,
+) -> Option<u32> {
+    let l = group_lki_row(g, group?, obj)?;
+    gx_state::event::emit::lki_row_attacked(&l, g.regions().lki_spill)
+}
+
 /// The count of counters of kind `id` a departed ability source, delayed named
 /// subject, or event-group member had as it left (CR 122.2, 608.2h), in the
 /// order [`held_lki`] reads the rows: the cells of its spill-pool entries of
@@ -710,6 +942,18 @@ fn held_counters_row<G: EmitStore + ?Sized>(
     top_source_lki_row(g, obj)
         .or_else(|| top_subject_lki_row(g, obj))
         .or_else(|| group.and_then(|at| group_lki_row(g, at, obj)))
+}
+
+/// The stickers the departed object `obj` had as it left, each the card id of its sheet and its number above it
+/// (CR 123.4, 608.2h); from the row [`held_lki_counters`] reads, `None` when none is held.
+pub(crate) fn held_lki_stickers<G: EmitStore + ?Sized>(
+    g: &mut G,
+    group: Option<u16>,
+    obj: u32,
+) -> Option<impl Iterator<Item = u32> + use<'_, G>> {
+    let l = held_counters_row(g, group, obj).filter(|_| obj != 0)?;
+    let spill: &[_] = g.regions().lki_spill;
+    Some(gx_state::event::emit::lki_row_stickers(&l, spill))
 }
 
 /// The counters of every kind the departed object `obj` had as it left, one cell

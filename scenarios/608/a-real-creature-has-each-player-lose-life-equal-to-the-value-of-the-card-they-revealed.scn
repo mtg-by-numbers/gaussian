@@ -1,0 +1,41 @@
+# CR 701.20a, 108.3: each player reveals the top card for a real trigger (Oracle id d8d9c7e2), loses life equal to the mana value of
+# that card, not of the others, and takes it. A land costs p3 nothing. p4 has no library: nothing is lost.
+scenario a-real-creature-has-each-player-lose-life-equal-to-the-value-of-the-card-they-revealed
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag reveal life library oracle multiplayer
+def "Stand-in Seer" oracle d8d9c7e2-8ae7-4e1c-9859-bb3b85a48117
+def "Stand-in Kavu" oracle 01565f61-a3c8-42ca-99f3-07cfc64034a2
+def "Stand-in Elephant" oracle 17975a20-2c13-4325-be1e-0bcda5063a2d
+def "Stand-in Wastes" oracle 0222414f-98b5-458a-a0fd-831a66cd8b07
+
+[setup]
+card p1 battlefield "Stand-in Seer"
+card p1 library "Stand-in Kavu" as @t1
+card p2 library "Stand-in Elephant" as @t2
+card p3 library "Stand-in Wastes" as @t3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 35
+life p2 32
+life p3 40
+life p4 40
+zone @t1 hand
+zone @t2 hand
+zone @t3 hand
+count p1 hand 1
+count p4 hand 0

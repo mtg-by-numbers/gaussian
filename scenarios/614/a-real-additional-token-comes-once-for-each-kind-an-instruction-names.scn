@@ -1,0 +1,52 @@
+# An instruction that names three kinds of token (Oracle id 885d68de) is a creation for each kind (published
+# ruling, 2021-06-18): beside an effect that adds a token to a creation (188da0ad) p1 gets six, not four.
+scenario a-real-additional-token-comes-once-for-each-kind-an-instruction-names
+cites 614.5
+source cr-rule 614.5
+seats 4
+format commander
+tag oracle
+def "Stand-in Baker" oracle 188da0ad-8524-4fb2-915e-1876dc9df89f
+def "Stand-in Trader" oracle 885d68de-db97-4c9e-bb44-8e561a482dde
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Baker"
+mana p1 {W}{W}{W}{U}{U}{U}{B}{B}{B}{R}{R}{R}{G}{G}{G}{C}{C}{C}{C}{C}{C}{C}{C}
+card p1 battlefield "Stand-in Trader"
+card p1 hand "Stand-in Bolt" as @a
+card p1 hand "Stand-in Bear" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 6 artifact
+tokens p1 0 creature

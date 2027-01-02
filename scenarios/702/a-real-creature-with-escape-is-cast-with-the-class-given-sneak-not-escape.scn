@@ -1,0 +1,103 @@
+# Four seats. A class at its sneak level gives a creature card in its controller's graveyard
+# sneak {3}{B} and the permission to cast it from there (CR 702.190a, 717.2a). The card
+# also has escape (CR 702.138a). Before combat it can be cast for its escape cost; in the
+# declare blockers step the class's permission casts it for sneak only, returning an
+# unblocked attacker and entering tapped and attacking (CR 702.190b): no other graveyard
+# card is exiled for escape.
+scenario a-real-creature-with-escape-is-cast-with-the-class-given-sneak-not-escape
+cites 702.190a 702.190b 702.138a
+source cr-rule 702.190a
+seats 4
+format commander
+tag keyword combat cost class escape oracle multiplayer
+def "Stand-in Class" oracle 2c5044ff-a303-4276-8e23-7caac30a275b
+def "Stand-in Scout" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bird" oracle 0ad557fc-6b7e-4f7e-b060-e3c8ec8acf6d
+def "Stand-in Tide Flat" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Class" as @class
+card p1 battlefield "Stand-in Scout" as @scout
+card p1 graveyard "Stand-in Bird" as @bird
+card p1 graveyard "Stand-in Tide Flat" as @g1
+card p1 graveyard "Stand-in Tide Flat" as @g2
+card p1 graveyard "Stand-in Tide Flat" as @g3
+card p1 graveyard "Stand-in Tide Flat" as @g4
+card p1 battlefield "Stand-in Land" as @l1
+card p1 battlefield "Stand-in Land" as @l2
+card p1 battlefield "Stand-in Land" as @l3
+card p1 battlefield "Stand-in Land" as @l4
+mana p1 {B}{B}{B}{2}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @class ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @class ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable-as @bird escape
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @scout p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority blockers
+
+[actions]
+p1 activate @l1 ability 0
+p1 activate @l2 ability 0
+p1 activate @l3 ability 0
+p1 activate @l4 ability 0
+p1 cast @bird face 8 cast-as 15
+
+[expect]
+decision p1 choose
+offered choose @scout
+
+[actions]
+p1 choose @scout
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bird battlefield
+tapped @bird
+attacking @bird
+zone @scout hand
+zone @g1 graveyard
+zone @g2 graveyard
+zone @g3 graveyard
+zone @g4 graveyard
+stack 0
+life p2 39
+life p3 39
+life p4 39

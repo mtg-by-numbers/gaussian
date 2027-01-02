@@ -3,7 +3,7 @@
 //! records `ADD_EFFECT` writes (`gx-core::exec::effect`).
 //!
 //! A record names the routine that made it: the spell's (the card id), an
-//! activated ability's (`ABILITIES + card * 8 + i`) or a triggered
+//! activated ability's (`ability_routine(card, i)`) or a triggered
 //! ability's (`TRIGGERS + card * 8 + i`); its part index is the effect's
 //! slot in that routine's `gx_compile::effects::Table`. A part is scoped by
 //! its record (a locked object or set, CR 611.2c), so its filter is the
@@ -19,7 +19,7 @@ use gx_view::ce::part::{Filter, Op, Part, layer};
 
 use super::layer_op::{self, Grants};
 use super::statics::{BASE, Statics};
-use super::{ABILITIES, TRIGGERS, trigger_routine, trigger_split};
+use super::{ability_routine, ability_split, trigger_routine, trigger_split};
 
 /// `AddTypes`' argument for the legendary supertype (`gx_view::sba_cand::ty`, bit 1 above the 16 type bits).
 const LEGENDARY: u64 = (gx_view::sba_cand::ty::LEGENDARY as u64) << 16;
@@ -65,6 +65,19 @@ fn suspect_part(s: Suspect) -> (u8, Op, u64, i16, i16) {
 
 /// The layer part of `e`, a part of an effect a routine of the card of `g` makes.
 fn part_of(e: &EffectPart, g: Grants) -> Part {
+    if e.trigger_again {
+        return Part {
+            ext: 0,
+            layer: layer::RULES,
+            op: Op::Rule,
+            arg: 0,
+            p: gx_core::control::combat::require::TRIGGERS_AGAIN,
+            t: 0,
+            from_regs: false,
+            cda: false,
+            filter: Filter::SELF,
+        };
+    }
     let (layer, op, arg, p, t) = match e.op {
         COp::Rule(b)
             if b & gx_compile::rule::GRANTED == 0
@@ -93,7 +106,7 @@ fn part_of(e: &EffectPart, g: Grants) -> Part {
         op => layer_op::of(op, g),
     };
     Part {
-        ext: 0,
+        ext: e.op.found_at(),
         layer,
         op,
         arg,
@@ -112,7 +125,7 @@ pub(super) fn scopes(rows: &[Row]) -> Vec<(u32, gx_prog::filter::Filter)> {
     for (card, r) in (1u16..).zip(rows) {
         let e = &r.effects;
         let spell = std::iter::once((Some(card), &e.spell));
-        let abilities = (ABILITIES + card * 8..).map(Some).zip(&e.abilities);
+        let abilities = (0u8..).map(|i| ability_routine(card, i)).zip(&e.abilities);
         let triggers = (0u8..).map(|i| trigger_routine(card, i)).zip(&e.triggers);
         for (routine, t) in spell.chain(abilities).chain(triggers) {
             let Some(routine) = routine else { continue };
@@ -132,12 +145,11 @@ fn table(rows: &[Row], routine: u16) -> Option<&Table> {
     if routine < BASE {
         return e(routine).map(|x| &x.spell);
     }
-    if routine >= TRIGGERS {
-        let (c, i) = trigger_split(routine)?;
-        return e(c)?.triggers.get(usize::from(i));
+    if let Some((c, i)) = ability_split(routine) {
+        return e(c)?.abilities.get(usize::from(i));
     }
-    let k = routine.checked_sub(ABILITIES)?;
-    e(k / 8)?.abilities.get(usize::from(k % 8))
+    let (c, i) = trigger_split(routine)?;
+    e(c)?.triggers.get(usize::from(i))
 }
 
 /// Part `part` of the effects routine `routine` makes, if it has one.
@@ -154,14 +166,29 @@ pub fn block(rows: &[Row], routine: u16, part: u8) -> Option<&gx_prog::combat::C
         .as_deref()
 }
 
+/// What its controller pays to end the effect of routine `routine` that begins at part `part` (CR 116.2c).
+pub fn end_cost(rows: &[Row], routine: u16, part: u8) -> Option<gx_prog::spell::Pips> {
+    Rows::part_ref(table(rows, routine)?, part)?.end_cost
+}
+
+/// Whether a payment ends an effect of some row (`Program::has_end_costs`, CR 116.2c).
+pub fn end_costs(rows: &[Row]) -> bool {
+    let tables = rows.iter().flat_map(|r| {
+        let e = &r.effects;
+        std::iter::once(&e.spell)
+            .chain(&e.abilities)
+            .chain(&e.triggers)
+    });
+    tables.flatten().flatten().any(|p| p.end_cost.is_some())
+}
+
 /// The card whose routine `routine` is: the spell's id, or an ability's or
-/// trigger's slot divided by the eight a card holds.
+/// trigger's (`super::windows`).
 fn card_of(routine: u16) -> u16 {
     if routine < BASE {
         routine
-    } else if routine >= TRIGGERS {
-        trigger_split(routine).map_or(0, |(c, _)| c)
     } else {
-        routine.saturating_sub(ABILITIES) / 8
+        let of = ability_split(routine).or_else(|| trigger_split(routine));
+        of.map_or(0, |(c, _)| c)
     }
 }

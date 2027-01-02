@@ -1,0 +1,48 @@
+# Oracle id e2375f13-fd45-4087-abd1-c884acc6c736: cast from the hand with creature chosen, then with flashback with land chosen: the second
+# choice is its own, and the card is exiled (CR 702.34a).
+scenario a-real-flashback-cast-chooses-its-permanent-type-again-and-exiles-the-card
+cites 702.34a
+source cr-rule 702.34a
+seats 4
+format commander
+tag oracle choice graveyard flashback
+def "Card A" oracle e2375f13-fd45-4087-abd1-c884acc6c736
+def "Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Gate" oracle bf75a3d1-f184-4b48-a913-21caee1db084
+
+[setup]
+card p1 hand "Card A" as @s
+card p1 graveyard "Ox" as @ox
+card p1 graveyard "Gate" as @gate
+mana p1 {8}{G}{G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+
+[expect]
+zone @ox hand
+zone @gate graveyard
+zone @s graveyard
+
+[actions]
+p1 cast @s as flashback
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 4
+
+[expect]
+zone @gate hand
+zone @s exile

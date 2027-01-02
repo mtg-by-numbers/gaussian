@@ -12,6 +12,10 @@ group! {
     MovedCommanderUnread,
     /// "You may discard your hand" discards one card (CR 701.9a).
     HandPaidWithOneCard,
+    /// "If you do" holds after "return up to one target" with none chosen (CR 608.2c).
+    PaidMoveNothingCounts,
+    /// "A copy of the blighted creature" copies the source (CR 701.68a).
+    PaidCopyIsOfSource,
 }
 
 /// The compile toggle each wrong compile turns on.
@@ -21,6 +25,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::MovedCountNeverNone => "moved-count-never-none",
         M::MovedCommanderUnread => "moved-commander-unread",
         M::HandPaidWithOneCard => "may-discard-hand-is-one-card",
+        M::PaidMoveNothingCounts => "paid-move-nothing-counts",
+        M::PaidCopyIsOfSource => "paid-copy-is-of-source",
     }
 }
 
@@ -53,6 +59,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["118.12"],
         &["a-real-may-discard-your-hand-discards-every-card-and-then-draws"],
     ),
+    (
+        M::PaidMoveNothingCounts,
+        &["118.12"],
+        &[
+            "a-real-return-of-up-to-one-gives-a-counter-only-when-something-was-returned",
+            "a-real-exile-of-up-to-one-card-makes-a-copy-only-when-one-was-chosen",
+            "a-real-cast-trigger-grants-only-when-something-was-exiled",
+            "a-later-chapter-with-no-target-makes-no-return-trigger-aa913409",
+            "a-first-chapter-with-no-target-makes-no-return-trigger-aa913409",
+        ],
+    ),
+    (
+        M::PaidCopyIsOfSource,
+        &["701.68a"],
+        &["a-real-blight-taken-makes-an-attacking-copy-of-the-blighted-creature"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -67,4 +89,6 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-compile::routine::mill_this_way",
     ),
     (M::HandPaidWithOneCard, "gx-compile::routine::pay_chosen"),
+    (M::PaidMoveNothingCounts, "gx-front::lower::pay::moved"),
+    (M::PaidCopyIsOfSource, "gx-front::lower::lanes::paid_reads"),
 ];

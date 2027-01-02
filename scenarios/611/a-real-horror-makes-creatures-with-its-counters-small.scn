@@ -1,0 +1,49 @@
+# A real creature (Oracle id 2802fc92) puts a counter on up to one other creature as it attacks. Each creature with one that
+# is no Horror is 2/2 and has no abilities; one without, and a Horror with one, are as they were.
+scenario a-real-horror-makes-creatures-with-its-counters-small
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag counters oracle multiplayer
+def "Slime Thing" oracle 2802fc92-49a0-43c8-bc10-24882eeee3f1
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Kiln Hulk" oracle 7cfb32af-ac59-4459-ac9e-2762488e9180
+
+[setup]
+card p1 battlefield "Slime Thing" as @s counter slime 1
+card p2 battlefield "Kiln Hulk" as @h
+card p2 battlefield "Small Elf" as @e
+card p3 battlefield "Small Elf" as @f counter slime 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @s 5
+power @f 2
+toughness @f 2
+power @h 4
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s p2
+p1 choose target @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @h slime 1
+power @h 2
+toughness @h 2
+power @e 1
+power @s 5

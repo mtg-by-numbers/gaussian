@@ -1,0 +1,48 @@
+# Four seats. A real creature (Oracle id 2c0061ab-4123-4b0c-8286-3207e8f9497d) attacks, looks at
+# the top six cards, and exiles a legendary creature card (CR 608.2c, 701.20e). When its
+# controller does not cast the exiled card that turn, the permission expires at end of turn and
+# the card stays in exile on the following turn.
+scenario a-real-attack-look-exiled-permission-expires-next-turn
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag oracle multiplayer trigger look exile
+def "Pair Rider" oracle 2c0061ab-4123-4b0c-8286-3207e8f9497d
+def "Pond Legend" oracle 014d0bcd-b80f-4c43-8f00-f4c31e8f3370
+
+[setup]
+tape pick 5 0
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+card p1 battlefield "Pair Rider" as @rider
+card p1 library "Pond Legend" as @legend
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @rider p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @legend
+
+[expect]
+zone @legend exile
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+zone @legend exile
+not-castable-as @legend plotted

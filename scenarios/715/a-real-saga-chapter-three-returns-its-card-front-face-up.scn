@@ -1,0 +1,23 @@
+scenario a-real-saga-chapter-three-returns-its-card-front-face-up
+cites 715.2b
+source cr-rule 715.2b
+seats 2
+format duel
+tag oracle saga transform
+def "Stand-in Vorinclex" oracle 166e5680-b8cf-47da-bcae-3591367c5fb4
+[setup]
+card p1 battlefield "Stand-in Vorinclex" as @s back-face counter lore 2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 draw
+priority p1
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+[expect]
+zone @s battlefield
+controller @s p1
+has-type @s creature
+untapped @s

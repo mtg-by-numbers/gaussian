@@ -1,6 +1,6 @@
-//! The M1P-8b lane's lowering (`gx_front::lower::lanes::m1p_zonerepl`; CR 614.1a,
+//! Where an object goes instead (`gx_front::lower::replace_dies`; CR 614.1a,
 //! 614.1c, 614.12, 113.6, 401.3): "creatures your opponents control enter
-//! tapped" lowers to `Repl::EntersTapped`, "an instant or sorcery card, not a
+//! tapped" lowers to `Repl::Entering`, "an instant or sorcery card, not a
 //! token, that would be put into a graveyard from anywhere is exiled instead"
 //! to `Repl::ToGraveyardInstead` and "if this would be put into a graveyard
 //! from anywhere, reveal it and shuffle it into its owner's library instead"
@@ -15,10 +15,11 @@ mod named_faces;
 
 use gx_front::census::Schema;
 use gx_front::ir::effect::Destination;
-use gx_front::ir::filter::{CardType, Filter, Relation, Zone};
+use gx_front::ir::filter::{CardType, Filter, KeywordFamily, Relation, Zone};
 use gx_front::json::{Value, parse};
 use gx_front::lower::{self, ability, replace};
 use gx_front::ogram;
+use gx_ir::enter::{Came, Changed, Entering};
 use gx_ir::ability::{Ability, Repl};
 
 fn json(s: &str) -> Value {
@@ -74,7 +75,7 @@ fn replacement(schema: &Schema, f: &ogram::FaceRec, id: &str) -> Repl {
 fn your_lands_enter_untapped() {
     visit("e8d20361", |schema, f| {
         let got = replacement(schema, f, "e8d20361");
-        assert!(matches!(&got, Repl::EntersUntapped(Filter::AllOf(_))), "{got:?}");
+        assert!(matches!(&got, Repl::Entering(c) if c.to == Entering::Untapped && c.came == Came::Anywhere), "{got:?}");
     });
     let untapped = effect(r#"{"SetTapped":false}"#);
     let own = replacement_ability("Battlefield", &enter(SELF), &[untapped]);
@@ -87,10 +88,10 @@ fn opponents_creatures_enter_tapped() {
     visit("55f3c721", |schema, f| {
         assert_eq!(
             replacement(schema, f, "55f3c721"),
-            Repl::EntersTapped(Filter::AllOf(vec![
+            Changed::plain(Filter::AllOf(vec![
                 Filter::Type(CardType::Creature),
                 Filter::Controller(Relation::Opponent),
-            ]))
+            ]), Entering::Tapped)
         );
     });
 }
@@ -111,7 +112,7 @@ fn instants_and_sorceries_go_to_exile_instead() {
                     Filter::Any,
                     Filter::Not(Box::new(Filter::Token)),
                 ]),
-                to: Destination::Exile,
+                to: Destination::Exile, uncycled: false,
             }
         );
     });
@@ -169,16 +170,16 @@ fn the_control_shapes_lower() {
     );
     assert_eq!(
         ability::ability(&a).expect("lowers"),
-        Ability::Replacement(Repl::EntersTapped(Filter::AllOf(vec![
+        Ability::Replacement(Changed::plain(Filter::AllOf(vec![
             Filter::Type(CardType::Creature),
             Filter::Controller(Relation::Opponent),
-        ])))
+        ]), Entering::Tapped))
     );
     // CR 614.1c, 614.12: "permanents enter tapped" (`Any`).
     let a = replacement_ability("Battlefield", &enter(r#"{"kind":"Any"}"#), &[tapped]);
     assert_eq!(
         ability::ability(&a).expect("lowers"),
-        Ability::Replacement(Repl::EntersTapped(Filter::Any))
+        Ability::Replacement(Changed::plain(Filter::Any, Entering::Tapped))
     );
     let shuffle = effect(r#"{"SetDestination":"OwnersLibraryShuffled"}"#);
     let a = replacement_ability(
@@ -246,9 +247,29 @@ fn every_other_shape_keeps_its_refusal() {
         )),
         Ok(Ability::Replacement(Repl::ToGraveyardInstead {
             objects: Filter::Type(CardType::Creature),
-            to: Destination::Exile,
+            to: Destination::Exile, uncycled: false,
         }))
     );
+}
+
+/// "And it wasn't cycled" is a word of the replacement (CR 702.29a), said of any move but one from the battlefield.
+#[test]
+fn a_move_that_leaves_cycled_cards_out_says_so() {
+    let objects = r#"{"kind":"AllOf","args":[{"kind":"HasActivatedAbility","args":"Cycling"},
+        {"kind":"Not","args":{"kind":"History","args":{"event":"Cycled","window":"ThisGame"}}}]}"#;
+    let of = |from: &str, objects: &str| {
+        let exile = effect(r#"{"SetDestination":"Exile"}"#);
+        ability::ability(&replacement_ability("Battlefield", &to_graveyard(from, objects), &[exile]))
+    };
+    let Ok(Ability::Replacement(Repl::ToGraveyardInstead { objects: read, uncycled, .. })) =
+        of("null", objects)
+    else {
+        panic!("not lowered: {:?}", of("null", objects));
+    };
+    assert!(uncycled);
+    assert_eq!(read, Filter::HasFamily(KeywordFamily::Cycling));
+    assert!(of(r#""Battlefield""#, objects).is_err());
+    assert!(of("null", &objects.replace("ThisGame", "ThisTurn")).is_err());
 }
 
 /// CR 614.1a, 614.6: `ReplacementEvent::Either` of an opponent-owned nontoken
@@ -286,7 +307,7 @@ fn the_either_opponent_creature_exile_lowers() {
                         Filter::Not(Box::new(Filter::Zone(Zone::Battlefield))),
                         Filter::Owner(Relation::Opponent),
                     ]),
-                    to: Destination::Exile,
+                    to: Destination::Exile, uncycled: false,
                 },
             ]
         );
@@ -352,6 +373,32 @@ fn discard_by_any_player_refuses() {
     }
 }
 
+/// CR 614.1a, 701.20a: a card an opponent has you discard, revealed and put on top if you like. What only an effect
+/// causes, and not a cost, is refused, as is a causer who is anyone, and another place.
+#[test]
+fn a_card_an_opponent_has_you_discard_may_go_on_top() {
+    let reveal = r#"{"kind":"Effect","args":{"operation":{"kind":"Reveal","args":{"objects":{"kind":"One","args":{"kind":"Discarded"}}}},"result":1}}"#;
+    let may = |place: &str| {
+        let put = effect(&format!(r#"{{"SetDestination":"{place}"}}"#));
+        format!(
+            r#"{{"kind":"Optional","args":{{"body":{{"instructions":[{reveal},{put}]}},"decider":{{"kind":"AbilityController"}}}}}}"#
+        )
+    };
+    let lower = |active: &str, causes: &str, only: bool, place: &str| {
+        let a = replacement_ability(active, &discard("null", causes, only), &[may(place)]);
+        ability::ability(&a).ok()
+    };
+    let top = "OwnersLibraryTop";
+    assert_eq!(
+        lower("Battlefield", BY_OPPONENT, false, top),
+        Some(Ability::Replacement(Repl::MayDiscardOnTop { by: Relation::Opponent }))
+    );
+    assert_eq!(lower("Everywhere", BY_OPPONENT, false, top), None);
+    assert_eq!(lower("Battlefield", r#"{"kind":"Any"}"#, false, top), None);
+    assert_eq!(lower("Battlefield", BY_OPPONENT, true, top), None);
+    assert_eq!(lower("Battlefield", BY_OPPONENT, false, "OwnersLibraryBottom"), None);
+}
+
 /// The pinned release's own cards of the shape lower (CR 614.1a, 701.9a):
 /// the card's replacements hold the discard one. The card that also enters
 /// with two +1/+1 counters keeps its refusal (#5771 PR 3).
@@ -379,4 +426,24 @@ fn real_discard_instead_faces_lower() {
             );
         });
     }
+}
+
+/// CR 614.1a, 700.4: what would die goes to exile, to its owner's hand or to an end of its owner's library.
+#[test]
+fn what_would_die_goes_to_exile_a_hand_or_an_end_of_a_library() {
+    let to = |place: &str| {
+        let a = replacement_ability(
+            "Battlefield",
+            &to_graveyard(r#""Battlefield""#, SELF),
+            &[effect(&format!(r#"{{"SetDestination":"{place}"}}"#))],
+        );
+        match ability::ability(&a) {
+            Ok(Ability::Replacement(Repl::DiesInstead { to, .. })) => Some(to),
+            _ => None,
+        }
+    };
+    assert_eq!(to("Exile"), Some(Destination::Exile));
+    assert_eq!(to("OwnersHand"), Some(Destination::Hand));
+    assert_eq!(to("OwnersLibraryTop"), Some(Destination::LibraryTop));
+    assert_eq!(to("OwnersLibraryBottom"), Some(Destination::LibraryBottom));
 }

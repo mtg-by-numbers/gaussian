@@ -31,6 +31,11 @@ group! {
     /// The copy of the prepare spell made as a prepared permanent phases in
     /// reads its own card, not the copiable values' (wrong, CR 723.3c, 723.2b).
     RemakeReadsSlotCard,
+    /// A permanent that enters as a copy of a card that enters prepared is asked for the
+    /// prepare spell of its own card, so it isn't prepared (wrong, CR 614.12, 723.2b).
+    EntryCopyPreparesItsOwnCard,
+    /// A cast prepared spell is not recognized as prepared by a cast trigger (wrong, CR 723.3d).
+    PreparedSpellUnheard,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -49,6 +54,11 @@ pub const POINTS: &[(M, &str)] = &[
         "prepare-spell-timing-ignored",
     ),
     (M::RemakeReadsSlotCard, "remake-reads-slot-card"),
+    (
+        M::EntryCopyPreparesItsOwnCard,
+        "entry-copy-prepares-its-own-card",
+    ),
+    (M::PreparedSpellUnheard, "prepared-spell-unheard"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -97,12 +107,25 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PrepareSpellTimingIgnored,
         &["723.1"],
-        &["a-prepare-spell-is-an-instant-or-sorcery-and-is-timed-as-one"],
+        &[
+            "a-prepare-spell-is-an-instant-or-sorcery-and-is-timed-as-one",
+            "the-copy-of-a-sorcery-is-not-cast-for-five-colours-in-the-turn-of-another-player",
+        ],
     ),
     (
         M::RemakeReadsSlotCard,
         &["723.3c"],
         &["a-prepared-copy-of-a-prepare-card-has-its-spell-copy-again-as-it-phases-in"],
+    ),
+    (
+        M::EntryCopyPreparesItsOwnCard,
+        &["723.3a", "723.2b"],
+        &["a-real-creature-that-enters-as-a-copy-of-a-prepare-card-enters-prepared"],
+    ),
+    (
+        M::PreparedSpellUnheard,
+        &["723.3d"],
+        &["a-real-prepared-spell-cast-from-exile-is-copied-once"],
     ),
 ];
 
@@ -125,7 +148,12 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PrepareReadsSlotCard, "gx-core::exec::prepare"),
     (M::RemakeReadsSlotCard, "gx-core::exec::prepare"),
     (
+        M::EntryCopyPreparesItsOwnCard,
+        "gx-core::act::entering::prepared",
+    ),
+    (
         M::PrepareSpellTimingIgnored,
         "gx-core::control::cast::origin::prepared",
     ),
+    (M::PreparedSpellUnheard, "gx-core::trigger::program"),
 ];

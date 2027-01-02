@@ -1,0 +1,108 @@
+# A real replacement (22008c3b-6e15-41cc-a15c-7871495191aa) doubles the damage of its player's creatures that have counters.
+# A source that has left is asked as it was then (CR 608.2h): with a counter its 2 is 4, and without one 2. One that is
+# there is asked as it is: its counter taken off in response, its 1 stays 1. One that lost the counter and then left deals 1,
+# and one that left with it 2. A creature that dies with a counter has it for its own trigger.
+scenario a-real-doubler-asks-a-source-that-left-for-the-counters-it-had
+cites 608.2h 614.1a
+source cr-rule 608.2h
+seats 4
+format commander
+tag replace damage counter lki oracle
+def "Stand-in Turtle" oracle 22008c3b-6e15-41cc-a15c-7871495191aa
+def "Stand-in Soldier" oracle fdf2a8da-2933-44c5-b483-f035144da752
+def "Stand-in Pinger" oracle bc7b90b1-3517-4e5d-9bd8-68b4d8a259fd
+def "Stand-in Myr" oracle f1e8f746-1837-4ea8-9a07-e57946883353
+
+[setup]
+card p1 battlefield "Stand-in Turtle"
+card p1 battlefield "Stand-in Soldier" as @a counter feather 1
+card p1 battlefield "Stand-in Soldier" as @b
+card p1 battlefield "Stand-in Pinger" as @c counter feather 1
+card p1 battlefield "Stand-in Pinger" as @d counter feather 1
+card p1 battlefield "Stand-in Pinger" as @e counter feather 1
+card p1 battlefield "Stand-in Myr" as @m counter feather 1
+card p1 battlefield "Stand-in Myr" as @n
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+life p2 36
+
+[actions]
+p1 activate @b target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 34
+
+[actions]
+p1 activate @c target p2
+p1 op REMOVE_COUNTERS @c feather 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 33
+
+[actions]
+p1 activate @d target p2
+p1 op MOVE @d exile
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @d exile
+life p2 31
+
+[actions]
+p1 activate @e target p2
+p1 op REMOVE_COUNTERS @e feather 1
+p1 op MOVE @e exile
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 30
+
+[actions]
+p1 op MOVE @m graveyard
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 26
+
+[actions]
+p1 op MOVE @n graveyard
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 24

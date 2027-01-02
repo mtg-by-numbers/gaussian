@@ -1,0 +1,54 @@
+# Four seats. CR 614.1c, 119.4 (rulings 2026-10-07): a real Island Swamp
+# land (Oracle id fc9ec820-4245-4a96-b009-5308a818ca58) lets its controller
+# pay 2 life as it enters or enter tapped. At 3 life on turn 1, p1 pays 2 life
+# so the first copy enters untapped (life 1) and taps for blue; on turn 2 at 1
+# life, p1 cannot pay 2 life, so the second copy enters tapped with no choice.
+scenario real-std-shockland-island-swamp-pay-two-then-low-life-fc9ec820-a0
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag oracle replacement enters pay-life low-life tapped multiplayer
+def "Stand-in Shockland" oracle fc9ec820-4245-4a96-b009-5308a818ca58
+
+[setup]
+life p1 3
+card p1 hand "Stand-in Shockland" as @s1
+card p1 hand "Stand-in Shockland" as @s2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @s1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+zone @s1 battlefield
+untapped @s1
+life p1 1
+
+[actions]
+p1 activate @s1 ability 0
+
+[expect]
+tapped @s1
+pool p1 1
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 play @s2
+
+[expect]
+zone @s2 battlefield
+tapped @s2
+life p1 1

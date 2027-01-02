@@ -1,0 +1,78 @@
+# As combat begins, p1's creature (Oracle id 785f55bb) targets another, which is blocked and deals no
+# damage to a player. In a second combat of the turn p1 targets the first creature instead: the other's
+# damage to p2 is dealt and makes no token, for the effect was for the first combat only (CR 615.5).
+scenario a-real-knights-effect-ends-with-the-combat-it-was-made-in
+cites 615.5
+source cr-rule 615.5
+seats 4
+format commander
+tag oracle replace damage multiplayer combat
+def "Steel Dame" oracle 785f55bb-d47c-470c-94d4-95f69055e35f
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Five Stand" oracle 0d3d0da2-73fe-4f8a-b13c-23981eb7e2ee
+
+[setup]
+card p1 battlefield "Steel Dame" as @dame
+card p1 battlefield "Moss Bear" as @bear
+card p1 battlefield "Five Stand" as @big
+card p2 battlefield "Moss Bear" as @wall
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_STEP 33410 p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @big
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @big p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @wall @big
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 40
+tokens p1 0
+zone @wall graveyard
+
+[actions]
+p1 op UNTAP @big
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @dame
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @big p2
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 35
+tokens p1 0

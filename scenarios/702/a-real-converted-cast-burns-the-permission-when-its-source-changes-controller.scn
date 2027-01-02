@@ -1,0 +1,73 @@
+# After the attack trigger gives p1 the permission to cast one spell from among the milled cards, p2
+# takes control of its source until end of turn. The permission is still p1's, and a converted cast spends it.
+scenario a-real-converted-cast-burns-the-permission-when-its-source-changes-controller
+cites 702.162a 601.3
+source cr-rule 702.162a
+seats 4
+format commander
+tag keyword oracle permission graveyard cast multiplayer
+def "Alley Treasurer" oracle a800bec4-bacc-43f9-a773-dd795959935b
+def "Prism City" oracle d0ee5bdc-2b69-4b73-9a20-ffcc18783b29
+def "Card E" oracle cc18e782-a965-404f-96f1-348f3ed799fd
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Quick Bolt" oracle fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4
+def "Plain Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Plain Take" oracle 484b3586-c0ed-4793-a3c0-e99f265e092d
+def "Plain Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Alley Treasurer" as @m
+card p1 battlefield "Prism City" x 14
+card p2 hand "Plain Take" as @take
+autopay
+card p2 battlefield "Plain Land" x 4
+card p2 battlefield "Plain Peak" x 1
+card p1 library "Card E" as @own
+card p2 library "Moss Bear" as @b
+card p3 library "Quick Bolt" as @i
+card p4 library "Plain Land" as @l
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @m p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-castable-impulse @b
+
+[actions]
+p1 pass-to p1 main2
+p1 pass
+p2 cast @take target @m
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @m p2
+castable-as @own converted
+castable-impulse @b
+
+[actions]
+p1 cast @own as converted
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @own battlefield
+not-castable-impulse @b

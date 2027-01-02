@@ -1,0 +1,50 @@
+# Four seats. CR 614.1d: a real green Planet land (Oracle id
+# 83161d59-2520-4741-9328-e2a4a8b5d5bc) has a replacement effect causing it to
+# enter tapped. Playing it from hand under p1 puts it onto the battlefield
+# tapped so it cannot immediately tap for {G}; a second copy played by p2 on
+# p2's turn also enters tapped; on p1's next turn p1's copy untaps and can tap
+# for {G}.
+scenario real-std-planet-land-enters-tapped-83161d59-a0
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag oracle standard multiplayer replacement enters-tapped land
+def "Stand-in Planet" oracle 83161d59-2520-4741-9328-e2a4a8b5d5bc
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+
+[setup]
+card p1 hand "Stand-in Planet" as @pl1
+card p1 hand "Stand-in Elf" as @elf
+card p2 hand "Stand-in Planet" as @pl2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @pl1
+
+[expect]
+zone @pl1 battlefield
+tapped @pl1
+not-castable @elf
+
+[actions]
+p1 pass-to p2 main1
+p2 play @pl2
+
+[expect]
+zone @pl2 battlefield
+tapped @pl2
+
+[actions]
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+untapped @pl1
+castable @elf

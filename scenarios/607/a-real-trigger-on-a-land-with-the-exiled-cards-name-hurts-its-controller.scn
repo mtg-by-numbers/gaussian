@@ -1,0 +1,56 @@
+# Oracle id fe4c0dc1-f6a9-4828-9c19-4239c4f955a7 exiles a land as it enters. A land of that name that comes to an opponent costs that
+# player 2 life; another name, and one that comes to its controller, cost nothing (CR 607.2a, 201.2a).
+scenario a-real-trigger-on-a-land-with-the-exiled-cards-name-hurts-its-controller
+cites 607.2a 201.2a
+source cr-rule 607.2a
+seats 4
+format commander
+tag static oracle multiplayer trigger exile
+def "Stand-in Parasite" oracle fe4c0dc1-f6a9-4828-9c19-4239c4f955a7
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Stand-in Parasite" as @b
+card p2 battlefield "Stand-in Forest" as @o
+card p2 hand "Stand-in Forest" as @f
+card p2 hand "Stand-in Island" as @i
+card p1 hand "Stand-in Forest" as @m
+card p3 exile "Stand-in Island" as @else
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @b battlefield
+p1 choose target @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @o exile
+
+[actions]
+p1 op MOVE @i battlefield
+p1 op MOVE @m battlefield
+p1 op MOVE @f battlefield
+
+[expect]
+decision p1 priority
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+life p1 40
+life p3 40

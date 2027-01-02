@@ -10,7 +10,7 @@ use gx_front::ir::effect::Effect;
 use gx_front::ir::keyword::Keyword;
 use gx_front::json::{Value, parse};
 use gx_front::lower::index::Index;
-use gx_front::lower::{ability, effects, statics};
+use gx_front::lower::{ability, effects};
 use gx_front::ogram::{self, Release};
 
 /// Static enchantment: all creatures lose flying (CR 613.1f).
@@ -85,13 +85,7 @@ fn static_and_effect_lower_supported_keywords() {
         ("AnyWard", Keyword::Ward(ManaCost::default())),
         ("AnyLandwalk", Keyword::Landwalk(0)),
     ];
-    assert!(statics::KINDS.contains(&"Change::LosesAbility"));
     for (form, expected) in cases {
-        let term_kind = format!("Operand::Term[CheckHasable/{form}]");
-        assert!(
-            statics::KINDS.contains(&term_kind.as_str()),
-            "missing {term_kind} from statics::KINDS"
-        );
         let Ability::Static(s) = ability::ability(&static_loses(form, "")).expect("static lowers")
         else {
             panic!("not a static");
@@ -182,4 +176,28 @@ fn real_loses_ability_cards_lower() {
             "oracle id {id} should contain Change::LoseKeyword"
         );
     }
+}
+
+/// CR 113.11: "loses [keyword] and can't have or gain [keyword]" is one change; a ban on another keyword than
+/// the one lost, or with no loss, refuses.
+#[test]
+fn a_loss_with_a_ban_is_one_change() {
+    let term = |form: &str| {
+        format!(r#"{{"kind":"Term","args":{{"family":"CheckHasable","form":{form:?},"operands":[]}}}}"#)
+    };
+    let of = |changes: String| {
+        ability::ability(&json(&format!(
+            r#"{{"kind":"Static","args":{{"kind":"Ordinary",
+                "affected":{{"Objects":{{"kind":"One","args":{{"kind":"Source"}}}}}},"changes":[{changes}]}}}}"#
+        )))
+    };
+    let lost = |f| format!(r#"{{"kind":"LosesAbility","args":{}}}"#, term(f));
+    let ban = |f| format!(r#"{{"kind":"Rule","args":{{"CantGainAbility":{}}}}}"#, term(f));
+    let both = of(format!("{},{}", lost("AnyHexproof"), ban("AnyHexproof")));
+    let Ok(Ability::Static(s)) = both else {
+        panic!("a static: {both:?}");
+    };
+    assert_eq!(s.changes, [Change::CantHaveKeyword(Keyword::Hexproof)]);
+    assert!(of(format!("{},{}", lost("Flying"), ban("Trample"))).is_err());
+    assert!(of(ban("Flying")).is_err());
 }

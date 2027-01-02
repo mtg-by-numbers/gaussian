@@ -1,0 +1,52 @@
+# CR 614.17b, 608.2d, 609.3. A sorcery (de97ec82) has p2 sacrifice an artifact and a land. A creature of p2 that can't be
+# sacrificed (81c6c4f0) was made an artifact as well; it can't be chosen. The only other artifact of p2 is an
+# artifact land: it is sacrificed, though the artifact that stays is there too.
+scenario a-real-artifact-that-cant-be-sacrificed-leaves-the-artifact-land-to-give-up
+cites 614.17b
+source cr-rule 614.17b
+seats 4
+format commander
+tag choice sacrifice damage oracle multiplayer
+def "Stand-in Main" oracle de97ec82-d09d-440e-8c7d-a3f0fb552418
+def "Old Berserker" oracle 81c6c4f0-81ad-463c-a42b-60a73e6d70f3
+def "Silver Touch" oracle f4bdc551-c2eb-4a34-a3e3-b4a017c925af
+def "Hot Forge" oracle f4819061-b0b5-48ab-af7b-6525c3d2eab7
+
+[setup]
+card p1 hand "Stand-in Main" as @s
+card p2 battlefield "Old Berserker" as @c
+card p1 battlefield "Silver Touch" as @k
+card p2 battlefield "Hot Forge" as @f
+mana p1 {5}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 activate @k ability 0 target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @s target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @f
+not-offered choose @c
+
+[actions]
+p2 choose @f
+
+[expect]
+zone @f graveyard
+zone @c battlefield
+life p2 38
+stack 0

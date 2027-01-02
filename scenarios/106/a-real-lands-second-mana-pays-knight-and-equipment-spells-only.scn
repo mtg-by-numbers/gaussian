@@ -1,0 +1,46 @@
+# The {R}, {W} or {B} of a3ed5d7f-c554-4d46-86e5-7bb8df2693f6 pays for a Knight or Equipment spell
+# and for no equip ability, no other spell and no other ability; its {C} pays for any (CR 106.6;
+# rulings of 2019-10-04).
+scenario a-real-lands-second-mana-pays-knight-and-equipment-spells-only
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Grounds" oracle a3ed5d7f-c554-4d46-86e5-7bb8df2693f6
+def "Stand-in Knight" oracle 099fd4b3-92fd-4b5f-bb4f-eefa6f09700c
+def "Stand-in Gear" oracle 17042684-7af4-43a6-88c7-885032cfb27c
+def "Stand-in Raider" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Top" oracle 13575cf9-65c1-4861-b21e-eb2155e07766
+
+[setup]
+card p1 battlefield "Stand-in Grounds" as @g
+card p1 battlefield "Stand-in Gear" as @gear
+card p1 battlefield "Stand-in Raider" as @bearer
+card p1 hand "Stand-in Knight" as @knight
+card p1 hand "Stand-in Gear" as @new
+card p1 hand "Stand-in Raider" as @red
+card p1 hand "Stand-in Bolt" as @bolt
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @knight
+castable @new
+not-castable @red
+not-castable @bolt
+offered activate @gear 0
+
+[actions]
+p1 activate @g ability 2
+
+[expect]
+pool p1 1
+not-offered activate @gear 0
+castable @new
+not-castable @red

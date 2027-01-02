@@ -1,0 +1,58 @@
+# 5d27c63e-d1ef-48af-b51d-01ebc6daeac9 gives a melded non-Human permanent undying. The first card of the melded permanent leaves the graveyard
+# before the undying trigger resolves; the second card still returns with a +1/+1 counter on it (CR 713.8c, 400.7, 702.93a).
+scenario a-melded-permanent-with-undying-returns-the-second-card-when-the-first-has-gone
+cites 713.8c 400.7 702.93a
+source cr-rule 713.8c
+seats 4
+format commander
+tag meld zones trigger oracle multiplayer
+def "Meld Land" oracle 0e735ba6-7fd1-4d12-b20c-21525dc1e2b5
+def "Meld Partner" oracle 7cb29569-48e1-4782-9906-fad155ebfafe
+def "Whole Beast" oracle f4905c40-003e-4992-b8d7-3f07ba09c686
+def "Strike Spell" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Grave Warden" oracle 5d27c63e-d1ef-48af-b51d-01ebc6daeac9
+
+[setup]
+card p1 battlefield "Meld Land" as @land
+card p1 battlefield "Meld Partner" as @part
+await @whole "Whole Beast"
+card p1 battlefield "Grave Warden" as @w
+card p2 hand "Strike Spell" as @s
+mana p1 {W}{W}{U}{U}{B}{B}{R}{R}{G}{G}{9}
+mana p2 {W}{W}{U}{U}{B}{B}{R}{R}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @land ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @part
+p1 pass
+p2 cast @s target @whole
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @land graveyard
+zone @part graveyard
+
+[actions]
+p1 op EXILE @land
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @land exile
+zone @part battlefield
+counter @part +1/+1 1

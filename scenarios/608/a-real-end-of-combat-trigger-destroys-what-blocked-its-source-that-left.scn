@@ -1,0 +1,57 @@
+# Four seats. At the end of combat a real creature's trigger (Oracle id 39050823-ccda-43c0-818d-d5db15d82b99)
+# waits when the creature is destroyed. It destroys what was blocking the creature as it left
+# (CR 608.2h), and not the blocker of another attacker.
+scenario a-real-end-of-combat-trigger-destroys-what-blocked-its-source-that-left
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle combat block trigger destroy multiplayer
+def "Stand-in Thornbeast" oracle 39050823-ccda-43c0-818d-d5db15d82b99
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Rough Colossus" oracle 2457a9f7-8a46-4c7a-b35e-bcbf4a79c365
+def "Low Wall" oracle 08e6c786-d553-4c23-9137-cfad84146739
+
+[setup]
+card p1 battlefield "Stand-in Thornbeast" as @thorn
+card p1 battlefield "Field Hound" as @hound
+card p2 battlefield "Low Wall" as @wall
+card p2 battlefield "Rough Colossus" as @other
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @thorn p2
+p1 attack @hound p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @wall @thorn
+p2 block @other @hound
+p1 pass-to p1 end-combat
+
+[expect]
+stack 1
+zone @thorn battlefield
+
+[actions]
+p1 op DESTROY @thorn
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @thorn graveyard
+zone @wall graveyard
+zone @other battlefield

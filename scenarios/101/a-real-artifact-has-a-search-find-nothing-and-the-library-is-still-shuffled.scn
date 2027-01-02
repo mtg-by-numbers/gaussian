@@ -1,0 +1,43 @@
+# The player of the spell can't search: nobody chooses, no land is found, and the library is shuffled all the same (ruling of 2008-10-01).
+# No creature that hears an opponent search does (CR 701.23a).
+scenario a-real-artifact-has-a-search-find-nothing-and-the-library-is-still-shuffled
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag oracle multiplayer search artifact library
+def "Shut Books" oracle 5794b58e-f3b6-4637-b288-283b3a72a718
+def "Card Owl" oracle 2bace3ea-7d28-4a1c-857a-d3c3a1c11b59
+def "Card Tutor" oracle 8539f295-5d58-4436-a73a-b9277c4c7795
+def "Card Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Shut Books" as @l
+card p2 battlefield "Card Owl" as @c
+card p1 hand "Card Tutor" as @s
+card p1 library "Card Wood" as @k
+mana p1 {1}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+tape shuffle p1 9 8 7 6 5 4 3 2 1
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @s graveyard
+zone @k library
+not-known @k p1
+count p1 battlefield 1
+events Shuffle 1
+stack 0
+count p2 hand 0

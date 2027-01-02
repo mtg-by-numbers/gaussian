@@ -1,0 +1,71 @@
+# Four seats. CR 603.3, 603.7: a real 2/4 Toy artifact creature (Oracle id
+# f0fd78bb-cb83-4dfa-a910-0334d225f87c) triggers when it attacks to optionally
+# get +4/+0 until end of turn and sacrifice itself at the beginning of the next
+# end step. Choosing yes raises it to 6/4 to deal 6 unblocked combat damage to
+# p2, and the delayed end-step trigger then sacrifices it at p1's end step.
+scenario real-std-toy-attack-pump-delayed-sac-end-f0fd78bb-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger attack optional pump delayed-trigger sacrifice multiplayer
+def "Stand-in Toy" oracle f0fd78bb-cb83-4dfa-a910-0334d225f87c
+
+[setup]
+card p1 battlefield "Stand-in Toy" as @toy
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @toy p2
+
+[expect]
+count p1 stack 1
+power @toy 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+power @toy 6
+toughness @toy 4
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 34
+zone @toy battlefield
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 1
+zone @toy battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @toy graveyard

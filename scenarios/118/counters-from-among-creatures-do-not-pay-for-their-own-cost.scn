@@ -1,0 +1,22 @@
+# The cost takes {1} and three counters from among creatures. The only mana takes one of the three
+# counters there are, so two are left for the cost.
+scenario counters-from-among-creatures-do-not-pay-for-their-own-cost
+cites 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag activate mana cost counters oracle
+def "Card A" oracle ebe988c1-96e0-4a99-86b5-d948837545de
+def "Card B" oracle 28c0fd21-a88a-4a40-853f-2c1810517bc3
+
+[setup]
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p1 battlefield "Card A" as @data
+card p1 battlefield "Card B" as @tri counter +1/+1 3
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority
+not-offered activate @data 0

@@ -1,0 +1,68 @@
+# A CHOOSE_MAY that returns a dead creature face down as a land (Oracle id
+# 1fa20b05-cc06-4fb7-ae76-677a29e2185a) asks when nothing forbids it to enter, and is not asked
+# while 7866ab01-22f3-4d87-bdb0-c0ae0e91ffc9 forbids permanent cards in graveyards to enter
+# (CR 608.2d, 101.2, 614.17).
+scenario no-question-to-return-face-down-land-when-permanents-cannot-enter
+cites 608.2d 101.2 614.17
+source cr-rule 608.2d
+seats 2
+format duel
+tag oracle
+def "Stand-in Druid" oracle 1fa20b05-cc06-4fb7-ae76-677a29e2185a
+def "Stand-in Jailer" oracle 7866ab01-22f3-4d87-bdb0-c0ae0e91ffc9
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Druid"
+card p1 battlefield "Moss Bear" as @b1
+card p1 battlefield "Moss Bear" as @b2
+card p1 battlefield "Red Ridge" x 2
+card p2 battlefield "Red Ridge" x 2
+card p2 hand "Stand-in Jailer" as @j
+card p1 hand "Stand-in Bolt" as @k1
+card p1 hand "Stand-in Bolt" as @k2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k1 target @b1
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose yes
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @b1 battlefield
+decision p1 priority main1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 cast @j
+p2 pass
+p1 pass
+p2 pass
+p1 cast @k2 target @b2
+p1 pass
+p2 pass
+p2 pass
+p1 pass
+
+[expect]
+zone @b2 graveyard
+decision p2 priority main1

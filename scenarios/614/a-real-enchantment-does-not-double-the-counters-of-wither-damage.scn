@@ -1,0 +1,44 @@
+# Card A (Oracle id 01546b7d) of p2 doubles the counters an effect puts on a permanent of p2. A 2/1 with wither
+# (Oracle id d097b223) is blocked by p2's 3/3 (Oracle id 4c9f5359): the -1/-1 counters are a
+# result of the damage (CR 120.3d), which no effect puts (CR 614.16), so there are two of them and not four.
+# A +1/+1 counter an instant puts on p2's other creature is two.
+scenario a-real-enchantment-does-not-double-the-counters-of-wither-damage
+cites 614.1a 122.6
+source cr-rule 614.1a
+seats 2
+format duel
+tag replace counters damage combat oracle
+def "Stand-in Season" oracle 01546b7d-a233-4176-8843-d732074dc5b6
+def "Stand-in Blight" oracle d097b223-c558-4592-abb9-44dc8eb52a61
+def "Stand-in Elephant" oracle 4c9f5359-249e-488b-9a7e-db1a43c2b1f4
+def "Stand-in Growth" oracle 650bf82e-7f83-470c-bf4a-34281bfe9341
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Stand-in Bear" as @own
+card p2 hand "Stand-in Growth" as @g
+mana p2 {G}
+card p2 battlefield "Stand-in Season"
+card p1 battlefield "Stand-in Blight" as @wither
+card p2 battlefield "Stand-in Elephant" as @elephant
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 cast @g target @own
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+p1 attack @wither p2
+p1 pass
+p2 pass
+p2 block @elephant @wither
+p2 block done
+p1 pass-to p1 main2
+
+[expect]
+counter @elephant -1/-1 2
+counter @own +1/+1 2

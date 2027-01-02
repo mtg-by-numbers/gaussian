@@ -1,0 +1,126 @@
+# A real creature (Oracle id 2452be47-cc23-47f7-a3a1-fec900bb0119) enters and its controller takes, for each
+# player, up to one other artifact or creature of that player, none being allowed (CR 115.1c). While it stays,
+# each is a Treasure artifact with the Treasure's mana ability and no other ability: the new ability is
+# given after the loss, in the same effect (CR 613.1f, 613.7). Card types and subtypes go, the legendary
+# supertype stays (CR 205.1a, 205.4b). As it leaves, everything returns (CR 611.2b).
+scenario a-real-thief-makes-one-permanent-of-each-player-a-treasure
+cites 611.2b 205.1a 113.10a
+source cr-rule 611.2b
+seats 4
+format commander
+tag layers multiplayer target oracle mana
+def "Thief" oracle 2452be47-cc23-47f7-a3a1-fec900bb0119
+def "Old Captain" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Winged Lookout" oracle 0594f19c-c4c2-4812-8f4d-5630fc24c47a
+def "Living Glove" oracle 1aaddaeb-baab-42b6-a442-d97339da54db
+def "Black Stone" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Sprout" oracle 424c6f5e-b386-47e9-b3fe-25b263097d40
+def "Send Away" oracle 2f05f3ed-e3b7-4225-b3f2-c12eda335237
+
+[setup]
+card p1 battlefield "Old Captain" as @captain
+card p1 battlefield "Moss Bear" as @spare
+card p2 battlefield "Winged Lookout" as @scout
+card p3 battlefield "Black Stone" as @urn
+card p3 battlefield "Living Glove" as @glove
+card p4 battlefield "Moss Bear" as @left
+card p1 hand "Thief" as @thief
+card p1 hand "Send Away" as @away
+card p2 hand "Green Sprout" as @sprout
+mana p1 {U}{U}{U}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @thief
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @captain
+p1 choose target @scout
+p1 choose target @urn
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @captain artifact
+not-type @captain creature
+subtype @captain Treasure
+not-subtype @captain Dog
+is-legendary @captain
+has-type @scout artifact
+not-type @scout creature
+subtype @scout Treasure
+not-keyword @scout flying
+not-keyword @scout vigilance
+not-subtype @scout Construct
+subtype @urn Treasure
+has-type @glove creature
+not-subtype @glove Treasure
+has-keyword @glove lifelink
+has-type @left creature
+not-subtype @left Treasure
+has-type @spare creature
+not-subtype @spare Treasure
+has-type @thief creature
+not-subtype @thief Treasure
+has-keyword @thief flying
+
+# Its new controller's mana ability is the permanent's controller's, not the thief's. It is no creature, so it
+# can be tapped the turn it changed (CR 302.6).
+[actions]
+p1 activate @captain ability 2
+p1 pass
+
+[expect]
+offered activate @scout 4
+
+[actions]
+p2 activate @scout ability 4
+
+[expect]
+castable @sprout
+zone @captain graveyard
+zone @scout graveyard
+pool p1 6
+pool p2 1
+
+# The colour is the one asked for: its fifth ability adds {G}, which pays for a green spell.
+[actions]
+p2 cast @sprout
+
+[expect]
+zone @sprout stack
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[actions]
+p1 cast @away target @thief
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @thief graveyard
+has-type @urn artifact
+not-subtype @urn Treasure
+not-offered activate @urn

@@ -92,6 +92,10 @@ impl CoreEngine {
     pub fn queue_extra_turn(&mut self, seat: u8) -> Option<Result<(), Refusal>> {
         on_game!(self, g => g.queue_extra_turn(seat))
     }
+    /// Counts the turn a state is in, and those before it, as turns the players have had (CR 500.1).
+    pub fn count_turns_begun(&mut self) {
+        let _ = on_game!(self, g => g.count_turns_begun());
+    }
     pub fn mark_battlefield_echo(&mut self) -> Option<Result<(), Refusal>> {
         on_game!(self, g => g.mark_battlefield_echo())
     }
@@ -211,6 +215,7 @@ impl<G: Layout> Game<G> {
     }
 
     fn add_pool_mana(&mut self, seat: u8, units: &[u32; unit::TYPES]) -> Result<(), Refusal> {
+        let since = self.log.next_row();
         let mut left = *units;
         while left.iter().any(|&n| n > 0) {
             let chunk = core::array::from_fn(|i| {
@@ -220,6 +225,7 @@ impl<G: Layout> Game<G> {
             });
             self.add_mana_units(seat, chunk)?;
         }
+        self.log.returned_since(since);
         self.control(|g, d, log, env| {
             let mut cx = ctl::Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
             ctl::priority::after_injected(&mut cx)
@@ -243,6 +249,20 @@ impl<G: Layout> Game<G> {
         use gx_state::event::{Event, EventKind};
         self.emit(Event::new(EventKind::AddTurn, 1).with_seat(seat))
             .map(|_| ())
+    }
+
+    fn count_turns_begun(&mut self) {
+        let r = self.g.regions();
+        let (n, active) = (r.n as u32, u32::from(r.turn_plan.active));
+        for (seat, f) in (0u32..n).zip(r.seat_facts.iter_mut()) {
+            // This seat's last turn was `ago` turns before this one.
+            let ago = (active + n - seat) % n;
+            let turns = (r.turn_plan.turn_no + n - 1).saturating_sub(ago) / n;
+            f.turns_taken = u16::try_from(turns).unwrap_or(u16::MAX);
+        }
+        for seat in 0..n as usize {
+            self.touched(None, Some(seat), gx_state::event::facet::TURN);
+        }
     }
 
     fn mark_battlefield_echo(&mut self) -> Result<(), Refusal> {
@@ -527,7 +547,12 @@ impl<G: Layout> Game<G> {
     ) -> Result<usize, Refusal> {
         let (recs, n_recs) =
             cast_convoke::spell_records(&mut *self.g, &self.d.view(), &self.prog, info.0);
-        if n_recs == 0 {
+        // Only a part of its cost lets permanents help to pay for an ability, each for a generic mana
+        // (CR 701.67a), and the engine lists none but those.
+        let ability = self
+            .pending_kind()?
+            .is_some_and(|(k, _)| k == FrameKind::Activate);
+        if n_recs == 0 && !ability {
             return Ok(0);
         }
         let has_convoke = recs[..n_recs]
@@ -555,7 +580,11 @@ impl<G: Layout> Game<G> {
                 .into_iter()
                 .filter_map(|slot| {
                     let e = chars::get(&v, usize::from(slot))?;
-                    let allow = allowed_pips(&recs[..n_recs], chars::types(&e), chars::colours(&e));
+                    let allow = if ability {
+                        1 << GENERIC
+                    } else {
+                        allowed_pips(&recs[..n_recs], chars::types(&e), chars::colours(&e))
+                    };
                     (allow != 0).then(|| (slot, allow, mana_slots.contains(&slot)))
                 })
                 .collect()

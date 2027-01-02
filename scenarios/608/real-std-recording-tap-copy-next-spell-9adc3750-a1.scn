@@ -1,0 +1,97 @@
+# Four seats. CR 608.1 (rulings 2024-09-20): a real {2}{R}{R} artifact (Oracle
+# id 9adc3750-0ddb-4f2c-a0e7-131e59d4cba5) taps to set up a delayed trigger
+# copying the next instant or sorcery spell its controller casts this turn with
+# optional new targets; the copy is not cast and does not add a second time
+# counter. Activating it waits on the stack until all four seats pass; casting
+# a creature spell does not consume it; casting a burn spell targeting p2 adds
+# only one time counter and copies the spell redirected at p3 so p2 and p3 each
+# take 3 damage.
+scenario real-std-recording-tap-copy-next-spell-9adc3750-a1
+cites 608.1
+source cr-rule 608.1
+seats 4
+format commander
+tag oracle standard multiplayer activated delayed-trigger copy-spell
+def "Stand-in Tape" oracle 9adc3750-0ddb-4f2c-a0e7-131e59d4cba5
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Tape" as @tape
+card p1 hand "Stand-in Elf" as @crea
+card p1 hand "Stand-in Bolt" as @bolt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {G}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @tape ability 0
+
+[expect]
+tapped @tape
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+
+[actions]
+p1 cast @crea
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @crea battlefield
+counter @tape time 0
+
+[actions]
+p1 cast @bolt target p2
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+stack 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+life p3 37
+counter @tape time 1

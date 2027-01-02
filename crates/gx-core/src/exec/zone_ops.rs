@@ -81,27 +81,64 @@ impl Exec<'_> {
     {
         let prog = self.work.derive.prog;
         if ability {
-            return Ok(routine.is_some_and(|r| prog.trigger_cant_be_countered(r))
-                && !gx_state::mutant::on("trigger-cant-be-countered-ignored"));
+            if routine.is_some_and(|r| prog.trigger_cant_be_countered(r))
+                && !gx_state::mutant::on("trigger-cant-be-countered-ignored")
+            {
+                return Ok(true);
+            }
+            if prog.rare() & gx_prog::rare::WIDE_RULE == 0 {
+                return Ok(false);
+            }
+            (self.work.derive)
+                .pull(&*g, d, ViewId::Chars)
+                .map_err(derive_err(pc))?;
+            return Ok(crate::control::player_rules::abilities_stay(
+                prog,
+                g,
+                &d.view(),
+                si,
+            ));
         }
-        if prog.cant_be_countered(card, face) && !gx_state::mutant::on("cant-be-countered-ignored")
-        {
+        let own = prog.cant_be_countered(card, face);
+        let always = own.is_some_and(|c| c.kind == gx_prog::spell::cond::NONE);
+        if always && !gx_state::mutant::on("cant-be-countered-ignored") {
             return Ok(true);
         }
-        if prog.rare() & gx_prog::rare::WIDE_RULE == 0 {
+        // CR 611.3a: while its own condition holds, for the player who controls it.
+        if let Some(c) = own.filter(|_| !always) {
+            (self.work.derive.pull(&*g, d, ViewId::Chars)).map_err(derive_err(pc))?;
+            let o = g
+                .regions()
+                .slots
+                .get(si)
+                .map(|s| (s.controller(), s.incarnation));
+            let (ctl, incarnation) = o.ok_or(ExecError::Slots(pc))?;
+            let slot = si as u16;
+            let spell = ObjRef { slot, incarnation }.to_u32();
+            let holds = crate::trigger::cond::holds(g, &*d, prog, c, ctl, spell, None);
+            if holds || gx_state::mutant::on("uncounterable-condition-unasked") {
+                return Ok(true);
+            }
+        }
+        let marked = prog.has_turn_rules() || crate::mana::rider::shields(prog);
+        if marked && crate::marks::turn_rule::shields(g, prog, si) {
+            return Ok(true);
+        }
+        if prog.rare() & gx_prog::rare::WIDE_RULE == 0
+            && !crate::control::player_rules::can_give(prog)
+        {
             return Ok(false);
         }
         self.work
             .derive
             .pull(&*g, d, ViewId::Chars)
             .map_err(derive_err(pc))?;
-        let kind = gx_prog::player_rule::kind::CANT_BE_COUNTERED;
-        Ok(crate::control::player_rules::names_object(
+        Ok(crate::control::player_rules::cant_be_countered(
             prog,
             g,
             &d.view(),
-            kind,
             si,
+            self.stack_obj,
         ))
     }
 
@@ -166,12 +203,8 @@ impl Exec<'_> {
             incarnation: inc,
         };
         if ability {
-            let shown = g
-                .regions()
-                .slots
-                .get(si)
-                .map(|s| ObjRef::from_u32(s.stack_source))
-                .and_then(|src| crate::control::activate::hand_conceal(g, src));
+            let staged = self.work.staged.get(..self.staged).unwrap_or(&[]);
+            let hide = crate::control::activate::hand_conceal(g, obj, staged);
             self.stage(
                 Event::new(K::PopStack, 0)
                     .with_a(obj.to_u32())
@@ -179,13 +212,8 @@ impl Exec<'_> {
                 pc,
             )?;
             // CR 702.49b: a card the ability showed is hidden again.
-            if let Some((src, others)) = shown {
-                self.stage(
-                    Event::new(K::Conceal, 0)
-                        .with_a(src.to_u32())
-                        .with_b(others),
-                    pc,
-                )?;
+            if let Some(hide) = hide {
+                self.stage(hide, pc)?;
             }
         } else {
             let op = Opcode::Counter;

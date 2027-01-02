@@ -20,6 +20,18 @@ pub enum Part {
     Move(Num, Sel, Place),
 }
 
+impl Part {
+    /// Whether this cost part reads an announced X (CR 107.3a, 601.2b, 602.2b).
+    pub fn reads_x(&self) -> bool {
+        let is_x = |n: &Num| matches!(n, Num::X);
+        match self {
+            Part::Discard(n, f) | Part::Sacrifice(n, f) | Part::Tap(n, f) => is_x(n) || f.reads_x(),
+            Part::Take(_, n) | Part::Energy(n) | Part::Move(n, ..) => is_x(n),
+            Part::Crew(..) | Part::MoveThis(_) => false,
+        }
+    }
+}
+
 pub(super) fn whole(v: &Value, k: &str) -> Option<Sel> {
     sel(only(v, &[k])?.get(k)?)
 }

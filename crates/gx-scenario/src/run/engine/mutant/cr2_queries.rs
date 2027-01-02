@@ -32,7 +32,8 @@ group! {
     /// The arms of a union effect run in separate batches instead of one
     /// simultaneous batch (CR 608.2f).
     UnionArmsSplit,
-    /// A spell that left the stack stops resolving (CR 608.2m).
+    /// A spell that left the stack stops resolving, and an ability whose
+    /// controller left the game (CR 608.2m).
     StopsWhenGone,
     /// A `FOR_EACH_SEAT` loop draws for the first seat it visits only, so the
     /// first of two one-step actions over several players has not run for
@@ -54,13 +55,16 @@ group! {
     LookAtFirstSeat,
 }
 
+/// The engine point a variant also turns on: a departed player's ability loses the rest of its text, and
+/// their spell what was chosen for it as it was cast.
+pub const POINTS: &[(M, &str)] = &[(M::StopsWhenGone, "departed-ability-text-lost")];
+
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::NameSharesAsDiffers, &["201.2"]),
     (M::NameDiffersAsShares, &["201.2c"]),
     (M::NamesAlwaysDistinct, &["201.2b"]),
-    (M::BasePtCurrent, &["208.4b"]),
     (M::TargetCountLegalOnly, &["115.9a"]),
     (M::TargetsAnyAsOnly, &["115.9", "115.9b"]),
     (M::TargetsOnlyAsAny, &["115.9", "115.9c"]),
@@ -74,6 +78,19 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::RevealToFirstSeat, &["701.20", "701.20a"]),
     (M::LookAtFirstSeat, &["701.20e"]),
 ];
+
+/// Claim-scoped mutations: CR ids and the scenario stems that must fail on it. [`M::BasePtCurrent`]
+/// breaks the op `BASE_PT` alone: a filter that asks for a base size never runs it, and the boards of
+/// that are held by `family_filter`'s `BaseSizeIsTheSizeNow`.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::BasePtCurrent,
+    &["208.4b"],
+    &[
+        "a-base-power-check-sees-a-set-base-power",
+        "a-base-size-check-reads-a-counted-and-a-chosen-size",
+        "base-size-ignores-pumps-and-counters",
+    ],
+)];
 
 /// [`M::EachStepPerSeat`]: the `FOR_EACH_SEAT` loop whose body draws exits
 /// past the loop after its first seat, so a `DRAW` inside the loop draws for

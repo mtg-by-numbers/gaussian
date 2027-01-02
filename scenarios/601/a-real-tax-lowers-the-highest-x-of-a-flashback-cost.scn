@@ -1,0 +1,47 @@
+# A permanent (Oracle id 09c96077) makes every spell cost {1} more. With {R}{R}{R} and three colourless
+# mana the highest X for the flashback cost of {X}{R}{R}{R} of a sorcery (Oracle id ee9f0b29) is 2, not 3
+# (CR 118.9d, 601.2f).
+scenario a-real-tax-lowers-the-highest-x-of-a-flashback-cost
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag oracle cost multiplayer
+def "Fire Call" oracle ee9f0b29-8a54-4cb8-8e2c-7bd67c2184ba
+def "Tax Orb" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+
+[setup]
+card p1 graveyard "Fire Call" as @s
+card p3 battlefield "Tax Orb"
+mana p1 {R}{R}{R}{3}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s as flashback
+
+[expect]
+decision p1 choose
+offered amount 0..2
+not-offered amount 3
+
+[actions]
+p1 choose 2
+p1 choose p3
+
+[expect]
+zone @s stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 38

@@ -382,9 +382,9 @@ fn an_optional_cost_named_as_a_mode_of_a_spell_with_no_modes_drives() {
     ok(&rich, agree, "$created_token_1.zone = battlefield");
     let (code, out) = once(&rich, "A cast $s choosing { mode_group 1 = [mode 2]; choice 0 = false; };");
     assert_eq!(code, Code::Illegal, "{out}");
-    // A third mode does not exist, and the cost needs its mana.
+    // The engine asks this spell for no mode, so it never judges a third one; the cost needs its mana.
     let (code, out) = once(&rich, "A cast $s choosing { mode_group 1 = [mode 3]; };");
-    assert_eq!(code, Code::Illegal, "{out}");
+    assert_eq!(code, Code::Unsupported, "{out}");
     let poor = c(OFFSPRING, "hand", "green: 1, colorless: 2");
     ok(&poor, m1(), "$s.zone = battlefield");
     let (code, out) = once(&poor, m2());
@@ -683,5 +683,73 @@ fn a_rule_that_offers_a_cast_is_taken_as_the_case_says() {
     let grave = spells(GRAVE_ONCE, ZOMBIE, "graveyard", "black: 2, colorless: 2");
     ok(&grave, "A cast $one;", "$one.zone = battlefield");
     let (code, out) = once(&grave, "A cast $one; A cast $two;");
+    assert_eq!(code, Code::Illegal, "{out}");
+}
+
+const OPTIONAL_EXILE_X: &str = "ed06e421-480c-40c8-8c3e-1e466e5327b2";
+const WHITE_PLAIN: &str = "ca945c1e-efa3-4bb2-bf5a-379b93409855";
+
+#[test]
+fn optional_cost_choice_counts_named_objects_and_declines_unnamed() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let st = format!(
+        "mana A = {{ white: 1, colorless: 4 }};\n\
+         card oracle \"{OPTIONAL_EXILE_X}\" as $s {{ owner = A; zone = hand; }}\n\
+         card oracle \"{WHITE_PLAIN}\" as $w1 {{ owner = A; zone = hand; }}\n\
+         card oracle \"{WHITE_PLAIN}\" as $w2 {{ owner = A; zone = hand; }}\n\
+         card oracle \"{VAN}\" as $c {{ owner = B; controller = B; zone = battlefield; }}"
+    );
+    let (code, out) = once(
+        &st,
+        "A cast $s choosing { variable x = 4; target_group 1 = [$c]; };",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("$w1.zone = A.hand;"), "{out}");
+    assert!(out.contains("$w2.zone = A.hand;"), "{out}");
+
+    let (code, out) = once(
+        &st,
+        "A cast $s choosing { variable x = 4; target_group 1 = [$c]; exile = $w1; exile = $w2; };",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("$w1.zone = exile;"), "{out}");
+    assert!(out.contains("$w2.zone = exile;"), "{out}");
+}
+
+/// A spell whose additional cost is a sacrifice of a creature or paying mana.
+const COST_OR_PAY: &str = "d437ecc2-2fd3-4ad3-b23e-217f55e58dae";
+
+#[test]
+fn additional_cost_or_pay_takes_the_way_the_case_names() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let st = format!(
+        "mana A = {{ black: 5 }};\n\
+         card oracle \"{COST_OR_PAY}\" as $s {{ owner = A; zone = hand; }}\n\
+         card oracle \"{VAN}\" as $mine {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{VAN}\" as $foe {{ owner = B; controller = B; zone = battlefield; }}"
+    );
+    let (code, out) = once(
+        &st,
+        "A cast $s choosing { target_group 1 = [$foe]; sacrifice = $mine; };",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("$mine.zone = A.graveyard;"), "{out}");
+    assert!(out.contains("$foe.zone = exile;"), "{out}");
+    assert!(out.contains("A.mana[0].amount = 4;"), "{out}");
+
+    let (code, out) = once(&st, "A cast $s targeting $foe;");
+    assert_eq!(code, Code::Legal, "{out}");
+    assert!(out.contains("$mine.zone = battlefield;"), "{out}");
+    assert!(out.contains("$foe.zone = exile;"), "{out}");
+    assert!(!out.contains("A.mana[0].amount"), "{out}");
+
+    let (code, out) = once(
+        &st,
+        "A cast $s choosing { target_group 1 = [$foe]; sacrifice = $foe; };",
+    );
     assert_eq!(code, Code::Illegal, "{out}");
 }

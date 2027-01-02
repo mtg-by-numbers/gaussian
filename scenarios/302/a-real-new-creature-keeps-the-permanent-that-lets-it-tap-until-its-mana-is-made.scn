@@ -1,0 +1,46 @@
+# An artifact lets the summoning-sick creature tap for {G}. Another makes {C}{C} as an artifact is sacrificed. For
+# {2}{G}, the first artifact is no choice for that while the green mana is still to be made, as the creature
+# could not tap then. So the second gives itself up, and the creature makes the green mana.
+scenario a-real-new-creature-keeps-the-permanent-that-lets-it-tap-until-its-mana-is-made
+cites 302.6
+source cr-rule 302.6
+seats 4
+format commander
+tag oracle multiplayer static mana cast artifact
+def "Quick Potion" oracle 4dc5726e-2f7e-4c2b-9616-c3301d212f78
+def "Leaf Elf" oracle 3f3b2c10-21f8-4e13-be83-4ef3fa36e123
+def "Scrap Oven" oracle 68e1f7e0-a9b3-437f-8086-0c0cb85f2880
+def "Late Cat" oracle 1d5e32b1-1a2d-4b3d-80f2-f8c688b90587
+
+[setup]
+card p1 battlefield "Quick Potion" as @e
+card p1 hand "Leaf Elf" as @a
+card p1 battlefield "Scrap Oven" as @i
+card p1 hand "Late Cat" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @a battlefield
+p1 cast @c
+p1 activate @i
+
+[expect]
+decision p1 choose
+offered choose @i
+not-offered choose @e
+
+[actions]
+p1 choose @i
+p1 activate @a
+
+[expect]
+zone @i graveyard
+zone @e battlefield
+tapped @a
+zone @c stack
+pool p1 0

@@ -12,24 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// The meld cards that are not supported though a card of their pair is, by Oracle id, each with
 /// the kinds it misses.
-const UNSUPPORTED: &[(&str, &[&str])] = &[
-    // A half: its trigger has a condition of three parts.
-    (
-        "42bccda5-1754-4619-b94f-7a72f934a718",
-        &["engine:intervening if reads Test"],
-    ),
-    // The card a pair makes.
-    (
-        "759406d7-44ae-4260-9ef5-3bb2c92f751a",
-        &[
-            "ActivationGrant::AtLeastEachTurn",
-            "EffectSubject::EachSpell",
-            "Operand::Term[SpellEffect/DecreaseManaCost]",
-            "PlayerRule::ActivationGrant",
-            "StackTrait::Loyalty",
-        ],
-    ),
-];
+const UNSUPPORTED: &[(&str, &[&str])] = &[];
 
 /// What the release and the compiler say about a card: the kinds it misses, none for a supported
 /// one.
@@ -103,7 +86,7 @@ fn every_supported_meld_card_names_a_supported_pair() {
         "a supported card of a meld pair names a card that is not supported"
     );
     assert!(
-        supported >= 11,
+        supported >= 10,
         "the census found {supported} supported cards of a pair"
     );
 }

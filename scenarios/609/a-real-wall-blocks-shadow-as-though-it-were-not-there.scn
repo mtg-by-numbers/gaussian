@@ -1,0 +1,54 @@
+# The first wall of p1 (Oracle id 6bb24767) blocks creatures with shadow as though they had none (CR 609.4),
+# and creatures without it. The second was given shadow: it blocks nothing at all, not even the creature with
+# shadow (ruling 2006-09-25; CR 702.28b).
+scenario a-real-wall-blocks-shadow-as-though-it-were-not-there
+cites 609.4
+source cr-rule 609.4
+seats 4
+format commander
+tag combat evasion oracle multiplayer
+def "Stand-in Wall" oracle 6bb24767-687e-4ff6-b7ac-3bf969f4dfeb
+def "Stand-in Shade" oracle cb754749-a769-4c9c-b62b-4972dfc5069f
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Veil" oracle cb5ab978-d9b1-4f2f-bf3a-5e28e96b9e2e
+
+[setup]
+card p1 battlefield "Stand-in Wall" as @first
+card p1 battlefield "Stand-in Wall" as @second
+card p1 battlefield "Stand-in Veil" attached @second as @veil
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Shade" as @shade
+card p2 battlefield "Stand-in Bear" as @plain
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @shade p1
+p2 attack @plain p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 blockers
+offered block @first @shade
+offered block @first @plain
+not-offered block @second @shade
+not-offered block @second @plain
+not-offered block @bear @shade
+
+[actions]
+p1 block @first @shade
+p1 block done
+
+[expect]
+blocking @first

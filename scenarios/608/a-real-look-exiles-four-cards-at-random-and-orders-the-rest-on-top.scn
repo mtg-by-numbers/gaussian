@@ -1,0 +1,61 @@
+# A real creature (Oracle id 3a05904d) looks at eight cards, exiles four of them at random and puts the rest back on top in any order.
+# The tape draws the first of those left each time.
+scenario a-real-look-exiles-four-cards-at-random-and-orders-the-rest-on-top
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag choose oracle multiplayer
+def "Stand-in Orc" oracle 3a05904d-5439-446d-a2a1-1475c9c7371d
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Stand-in Axe" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+
+[setup]
+card p1 battlefield "Stand-in Orc" as @o
+card p1 library "Stand-in Elf" as @c1
+card p1 library "Stand-in Elf" as @c2
+card p1 library "Stand-in Elf" as @c3
+card p1 library "Stand-in Elf" as @c4
+card p1 library "Stand-in Elf" as @c5
+card p1 library "Stand-in Elf" as @c6
+card p1 library "Stand-in Elf" as @c7
+card p1 library "Stand-in Elf" as @c8
+card p1 library "Stand-in Axe" as @under
+mana p1 {R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+tape pick 8 0
+tape pick 7 0
+tape pick 6 0
+tape pick 5 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c1 exile
+zone @c4 exile
+count p1 exile 4
+decision p1 choose
+offered choose @c5
+offered choose @c8
+not-offered choose @under
+
+[actions]
+p1 choose @c7
+p1 choose @c5
+p1 choose @c8
+
+[expect]
+decision p1 priority
+library p1 @c7 @c5 @c8 @c6
+count p1 library 14
+not-known @c7 p2

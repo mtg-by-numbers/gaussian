@@ -374,11 +374,11 @@ fn modal_arms_do_not_share_a_return() {
     assert!(compile(&b, &Subtypes::default()).is_ok());
 }
 
-/// CR 608.2b, 608.2h: a target that left before the resolution has no last-known controller
-/// here, so a second target "that creature's controller controls" refuses, unless the first
-/// deals all the damage there is and nothing happens without it.
+/// CR 608.2b, 608.2h: a target that left before resolution keeps its last-known controller
+/// via link `0x7E9C`, so a second target "that creature's controller controls" compiles even
+/// when later effects still run after the first target leaves.
 #[test]
-fn a_target_of_an_earlier_targets_controller_refuses() {
+fn a_target_of_an_earlier_targets_controller_compiles() {
     let second = Target {
         filter: Filter::Controller(Relation::ControllerOf(ObjRef::Target(0))),
         ..creature()
@@ -399,8 +399,7 @@ fn a_target_of_an_earlier_targets_controller_refuses() {
         compile(&b, &Subtypes::default()).err()
     };
     assert_eq!(got(vec![by_first.clone()]), None);
-    let want = "engine:target of an earlier target's controller";
-    assert_eq!(got(vec![by_first, gain]).as_deref(), Some(want));
+    assert_eq!(got(vec![by_first, gain]), None);
 }
 
 /// Issue #7670 (CR 400.7, 608.2c): "if it's still in the graveyard" after a move asks where the card

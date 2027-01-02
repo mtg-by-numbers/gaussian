@@ -1,0 +1,55 @@
+# CR 603.2. A spell with Oracle id 0296d57e targets p1 and a creature p1 controls. The creature with Oracle id
+# 7e4d1ce3 hears both: it triggers twice. The first to resolve is paid for and the second is not: the spell is
+# countered.
+scenario a-real-spell-that-targets-a-player-and-their-creature-is-heard-for-each
+cites 603.2
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger target oracle multiplayer
+def "Card A" oracle 7e4d1ce3-92f0-4acc-962b-8073d41d3673
+
+def "Card C" oracle 0296d57e-e5b9-456f-bb21-eb584adefb4c
+
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Stand-in Bear" as @x
+card p2 hand "Card C" as @c
+mana p2 {B}{1}{1}
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p2 cast @c face 1 as inset target @x target p1
+[expect]
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose yes
+[expect]
+events TriggerPend 2
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose no
+[expect]
+events TriggerPend 2
+zone @c graveyard
+life p1 40
+stack 0

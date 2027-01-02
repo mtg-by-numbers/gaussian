@@ -1,0 +1,30 @@
+# CR 608.2c: above 16 power a real creature (Oracle id 6b2d92f5) loses all but one of its counters, and its controller
+# gains 1 life for each of the 16 that came off.
+scenario a-real-creature-of-power-seventeen-keeps-one-counter
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag counter upkeep life oracle multiplayer
+def "Stand-in Mutant" oracle 6b2d92f5-b0a1-4f30-9140-da490bf01bda
+
+[setup]
+card p1 battlefield "Stand-in Mutant" as @lily counter +1/+1 17
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+now-counter @lily +1/+1 1
+power @lily 1
+life p1 56

@@ -1,0 +1,38 @@
+# Oracle id f6dae324-cc79-4093-8cce-667015c1de6d dies while no opponent controls more lands than p1: nobody can be chosen, and p1
+# searches and shuffles, but finds no card (CR 701.24a).
+scenario a-real-pegasus-finds-nothing-when-no-opponent-controls-more-lands
+cites 701.24a
+source cr-rule 701.24a
+seats 4
+format commander
+tag static oracle multiplayer choice search
+engine-only "the death is an op: how the creature dies takes no part in what its trigger does"
+def "Stand-in Charger" oracle f6dae324-cc79-4093-8cce-667015c1de6d
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Charger" as @k
+card p1 battlefield "Stand-in Forest"
+card p3 battlefield "Stand-in Forest"
+card p1 library "Stand-in Plains" as @a
+tape shuffle p1 1 2 3 4 5 6 7 8 9
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+zone @a library
+count p1 hand 0
+tape-empty

@@ -34,9 +34,29 @@ group! {
     /// "That player" of "whenever a player attacks one of your opponents" lowers to the
     /// attacking player, not the one attacked (wrong, CR 508.3e).
     AttackedPlayerIsTheAttacker,
+    /// "The attacking player" lowers to the ability's controller (wrong, CR 506.2).
+    AttackingPlayerIsYou,
     /// A condition on the player attacked ("a player who has more life than you") is asked again
     /// as the ability resolves (wrong, CR 508.3a, 603.4).
     AttackedPlayerTestedAgain,
+    /// "A player who is ..." of an event, "the monarch" among them, is the ability's controller (wrong, CR 726.1).
+    MatchedPlayerIsYou,
+    /// How many of a declaration's attackers attack, or attacked, you is counted over the
+    /// battlefield as the ability resolves (wrong, CR 608.2h).
+    AttackersOfYouOnTheBattlefield,
+    /// "If they attacked you" is asked again, of the creatures that still attack, as the ability
+    /// resolves (wrong, CR 508.6).
+    AttackedYouAskedAgain,
+    /// "You get an additional step" adds it to whoever's turn it is (wrong, CR 500.10a).
+    AddedPartInAnyTurn,
+    /// An added beginning phase is its upkeep step alone (wrong, CR 501.1).
+    AddedBeginningIsAnUpkeep,
+    /// An added upkeep step brings an untap and a draw step (wrong, CR 500.10).
+    AddedUpkeepIsABeginningPhase,
+    /// "The first upkeep each turn" is the first one the source hears (wrong, CR 603.2).
+    FirstUpkeepIsOnceEachTurn,
+    /// "If a Pirate and a Vehicle attacked" asks for the first of the two alone (wrong, CR 508.6).
+    AttackedByTheFirstKindAlone,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -82,10 +102,43 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-draw-for-an-attack-on-a-richer-opponent-names-attacker-and-attacked"],
     ),
     (
+        M::AttackingPlayerIsYou,
+        &["506.2"],
+        &["a-real-attacking-player-loses-life-and-takes-the-artifact-of-the-player-they-hit"],
+    ),
+    (
         M::AttackedPlayerTestedAgain,
         &["508.3a"],
         &["a-real-attack-on-the-richest-player-counts-though-they-lose-life-after"],
     ),
+    (
+        M::MatchedPlayerIsYou,
+        &["726.1"],
+        &[
+            "a-real-creature-gains-its-keywords-as-it-attacks-the-monarch",
+            "a-real-ability-draws-in-the-end-step-of-the-monarch-and-of-no-one-else",
+        ],
+    ),
+    (
+        M::AttackersOfYouOnTheBattlefield,
+        &["608.2h"],
+        &[
+            "two-attackers-that-left-were-still-attacking-you",
+            "an-attacker-that-left-was-attacking-your-planeswalker-that-left-after-it",
+            "an-attacker-that-died-attacked-you-so-its-controller-draws-nothing",
+            "a-creature-put-into-the-attack-is-none-of-those-that-attacked",
+        ],
+    ),
+    (
+        M::AttackedYouAskedAgain,
+        &["508.6"],
+        &["an-opponents-only-attacker-is-gone-and-they-attacked-you-still"],
+    ),
+    (M::AttackedByTheFirstKindAlone, &["603.4"], &["two-kinds-that-attacked-together-are-asked-for-as-attackers-are-declared"]),
+    (M::AddedPartInAnyTurn, &["500.10"], &["a-real-copied-ability-gives-no-upkeep-step-in-another-players-turn"]),
+    (M::AddedBeginningIsAnUpkeep, &["501.1"], &["a-real-sphinx-adds-a-whole-beginning-phase-after-the-second-main-phase", "a-real-curse-adds-a-beginning-phase-to-the-enchanted-players-turn"]),
+    (M::AddedUpkeepIsABeginningPhase, &["500.10"], &["a-real-ogres-damage-adds-that-many-upkeep-steps-after-the-combat-phase"]),
+    (M::FirstUpkeepIsOnceEachTurn, &["500.10"], &["a-real-curse-that-comes-after-the-first-upkeep-does-nothing-in-an-added-one"]),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -97,7 +150,16 @@ pub const HOMES: &[(M, &str)] = &[
     (M::UnblockedBatchAnyDefender, "gx-front::lower::atkdef"),
     (M::UnblockedBatchPlayerIsYou, "gx-front::lower::players"),
     (M::AttackedPlayerIsTheAttacker, "gx-front::lower::players"),
+    (M::AttackingPlayerIsYou, "gx-front::lower::players"),
     (M::AttackedPlayerTestedAgain, "gx-compile::routine::flow"),
+    (M::MatchedPlayerIsYou, "gx-front::lower::dmgtrig"),
+    (M::AttackersOfYouOnTheBattlefield, "gx-compile::routine::attackers"),
+    (M::AttackedYouAskedAgain, "gx-front::lower::lanes::m1p_raid"),
+    (M::AttackedByTheFirstKindAlone, "gx-front::lower::lanes::m1p_raid"),
+    (M::AddedPartInAnyTurn, "gx-compile::routine::m1p_combat"),
+    (M::AddedBeginningIsAnUpkeep, "gx-compile::routine::m1p_combat"),
+    (M::AddedUpkeepIsABeginningPhase, "gx-compile::routine::m1p_combat"),
+    (M::FirstUpkeepIsOnceEachTurn, "gx-compile::layout::nth"),
 ];
 
 /// The wrong-compile toggle a mutant turns on in `gx_front::toggle` and
@@ -111,7 +173,16 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::UnblockedBatchAnyDefender => Some("unblocked-batch-any-defender"),
         M::UnblockedBatchPlayerIsYou => Some("unblocked-batch-player-is-you"),
         M::AttackedPlayerIsTheAttacker => Some("attacked-player-is-the-attacker"),
+        M::AttackingPlayerIsYou => Some("attacking-player-is-you"),
         M::AttackedPlayerTestedAgain => Some("attacked-player-tested-again"),
+        M::MatchedPlayerIsYou => Some("matched-player-is-you"),
+        M::AttackersOfYouOnTheBattlefield => Some("attackers-of-you-counted-on-the-battlefield"),
+        M::AttackedYouAskedAgain => Some("attacked-you-asked-again"),
+        M::AttackedByTheFirstKindAlone => Some("attacked-by-the-first-kind-alone"),
+        M::AddedPartInAnyTurn => Some("added-part-in-any-turn"),
+        M::AddedBeginningIsAnUpkeep => Some("added-beginning-is-an-upkeep"),
+        M::AddedUpkeepIsABeginningPhase => Some("added-upkeep-is-a-beginning-phase"),
+        M::FirstUpkeepIsOnceEachTurn => Some("first-upkeep-is-once-each-turn"),
     }
 }
 

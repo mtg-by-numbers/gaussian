@@ -61,7 +61,7 @@ fn apply_one(
     w: &Walk<'_, '_>,
     p: &Part,
     x: &mut ChEntry,
-    ctl: u8,
+    (ctl, src): (u8, u32),
     regs: Option<[i16; 3]>,
 ) -> Result<(), DeriveError> {
     match (p.op, regs) {
@@ -79,6 +79,16 @@ fn apply_one(
                 Err(e) => return Err(e),
             }
         }
+        (Op::GrantKeywordsOf, _) => {
+            for arg in w.keywords_of(p, ctl, src)?.args() {
+                let one = Part {
+                    op: Op::AddKeywords,
+                    arg,
+                    ..*p
+                };
+                apply(&one, x, (ctl, w.f.left), None);
+            }
+        }
         _ => apply(p, x, (ctl, w.f.left), regs),
     }
     Ok(())
@@ -89,7 +99,7 @@ fn apply_part(
     w: &Walk<'_, '_>,
     py: &Part,
     after: &mut ChEntry,
-    ctl: u8,
+    by: (u8, u32),
     regs: Option<[i16; 3]>,
     pt_delta: Option<(i16, i16)>,
 ) -> Result<(), DeriveError> {
@@ -112,7 +122,7 @@ fn apply_part(
         }
         Ok(())
     } else {
-        apply_one(w, py, after, ctl, regs)
+        apply_one(w, py, after, by, regs)
     }
 }
 
@@ -168,8 +178,8 @@ pub(super) fn applies_in(
             return Err(DeriveError::Capacity(ID));
         };
         let mut after = base;
-        let own = w.pt_count_delta_of(&py, si, pt_delta);
-        apply_part(w, &py, &mut after, ctl, regs, own)?;
+        let own = w.pt_count_delta_of(&py, (ctl, si), pt_delta);
+        apply_part(w, &py, &mut after, (ctl, y.ce.src), regs, own)?;
         *dst = Copy {
             slot: si as u16,
             entry: after,
@@ -200,8 +210,8 @@ fn apply_group_part(
         .flatten();
     for si in derive::members(mem) {
         if let Some(existing) = out.iter_mut().take(*n).find(|c| usize::from(c.slot) == si) {
-            let own = w.pt_count_delta_of(py, si, pt_delta);
-            apply_part(w, py, &mut existing.entry, ctl, regs, own)?;
+            let own = w.pt_count_delta_of(py, (ctl, si), pt_delta);
+            apply_part(w, py, &mut existing.entry, (ctl, y.ce.src), regs, own)?;
             continue;
         }
         let Some(&base) = w.walk.get(si) else {
@@ -211,8 +221,8 @@ fn apply_group_part(
             return Err(DeriveError::Capacity(ID));
         };
         let mut after = base;
-        let own = w.pt_count_delta_of(py, si, pt_delta);
-        apply_part(w, py, &mut after, ctl, regs, own)?;
+        let own = w.pt_count_delta_of(py, (ctl, si), pt_delta);
+        apply_part(w, py, &mut after, (ctl, y.ce.src), regs, own)?;
         *dst = Copy {
             slot: si as u16,
             entry: after,
@@ -354,8 +364,8 @@ fn any_copy_single(
             continue;
         };
         let mut after = base;
-        let own = w.pt_count_delta_of(&py, si, pt_delta);
-        apply_part(w, &py, &mut after, ctl, regs, own)?;
+        let own = w.pt_count_delta_of(&py, (ctl, si), pt_delta);
+        apply_part(w, &py, &mut after, (ctl, y.ce.src), regs, own)?;
         let copy = Copy {
             slot: si as u16,
             entry: after,
@@ -418,7 +428,11 @@ pub(super) fn holds_over_windowed(
         }
         false
     })?;
-    Ok(w.turned(e, need == 0 || total >= need))
+    Ok(super::super::scope::negate::turned(
+        w,
+        e,
+        need == 0 || total >= need,
+    ))
 }
 
 /// Applies `y`'s part to a stack copy of one working entry `base`, returning
@@ -438,7 +452,7 @@ pub(super) fn apply_slot(
         .then(|| w.f.ce.get(y.ce.record as usize).map(|r| r.regs))
         .flatten();
     let mut after = *base;
-    apply_one(w, &py, &mut after, ctl, regs)?;
+    apply_one(w, &py, &mut after, (ctl, y.ce.src), regs)?;
     Ok(after)
 }
 

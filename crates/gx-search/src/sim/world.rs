@@ -27,7 +27,7 @@ use gx_state::play::fork as fk;
 use gx_state::play::scratch::Scratch;
 
 // `super::super`, not `crate`: tests/dup_rollouts compiles this file inside a module.
-use super::super::determinise::{Dv, Redeal, St};
+use super::super::determinise::{Dv, Redeal, St, draw_answers};
 use super::super::seat::root::SeatRoot;
 
 use super::walk::list_codes;
@@ -180,6 +180,9 @@ impl World {
         redeal
             .world_of(sr, &mut self.g, &mut self.d, seat, ws)
             .map_err(|_| Refuse::Mark)?;
+        if redeal.has_secrets() {
+            draw_answers(&mut self.g, root.program, seat, ws);
+        }
         legal::clear_tag(&mut self.x.legal_tag);
         let dec = root.dec;
         let n = list_codes(

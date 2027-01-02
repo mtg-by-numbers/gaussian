@@ -81,6 +81,8 @@ fn level_trigger_row_carries_the_level_it_sits_in() {
             trigger_min: vec![1, 2, 3],
             ability_req: vec![(0, 2), (0, 3)],
             rule_min: Vec::new(),
+            repl_min: Vec::new(),
+            cost_min: Vec::new(),
         })
     );
 }

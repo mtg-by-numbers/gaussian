@@ -1,0 +1,37 @@
+# CR 107.3e: an effect (Oracle id 7246d45b) makes the trigger of a real creature (Oracle id a9946ea0) create two
+# tokens. Each of them gets X counters.
+scenario each-of-two-real-tokens-takes-the-x-of-the-spell-cast
+cites 107.3e
+source cr-rule 107.3e
+seats 4
+format commander
+tag token counter trigger replacement oracle multiplayer
+def "Stand-in Hydra Maker" oracle a9946ea0-bf0e-4c9c-a3c6-21337a5029ab
+def "Stand-in Construct" oracle 0405e0a9-6d02-4691-bdb8-59c72b824dab
+def "Stand-in Two Tokens" oracle 7246d45b-2185-4cdd-981b-5419b7d52bce
+
+[setup]
+card p1 battlefield "Stand-in Hydra Maker" as @maker
+card p1 battlefield "Stand-in Two Tokens"
+card p1 hand "Stand-in Construct" as @spell
+await @a "Hydra"
+await @b "Hydra"
+mana p1 {6}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell x 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @a 3
+power @b 3
+count p1 battlefield 4

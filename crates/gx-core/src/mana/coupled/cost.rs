@@ -18,6 +18,11 @@ pub(crate) const fn tap_pay_key(attr: u8) -> u16 {
     mana::key(0, TAP_PAY_TYPE, attr)
 }
 
+/// Whether `key` is one that [`tap_pay_key`] made.
+pub(crate) const fn is_tap_pay(key: u16) -> bool {
+    mana::ty(key) == TAP_PAY_TYPE
+}
+
 /// The forfeited word of a source's tap-pay unit, one `Multi` alternative of
 /// key [`tap_pay_key`]`(attr)` and `mask`: a coupled ability that taps the
 /// source takes it out (CR 702.126a, 605.3a). Its bits `24..32` are the mask,
@@ -43,7 +48,7 @@ pub(crate) fn refuses(tap: bool) -> bool {
 /// the search only refuses. [`COST_ADMIT`] is the mask of a source nothing is
 /// known of.
 pub(crate) fn pays_cost(key: u16, mask: u128) -> bool {
-    if refuses(mana::ty(key) == TAP_PAY_TYPE) {
+    if refuses(is_tap_pay(key)) {
         return false;
     }
     let c = super::super::typed::class_or_max(key);
@@ -54,7 +59,7 @@ pub(crate) fn pays_cost(key: u16, mask: u128) -> bool {
     };
     c == 0
         || (c < 128 && mask >> c & 1 != 0)
-        || super::super::rider::is_rider(mana::class(key))
+        || super::super::rider::is_rider(super::super::typed::kind(key))
             && !gx_state::mutant::on("coupled-cost-refuses-rider-mana")
 }
 

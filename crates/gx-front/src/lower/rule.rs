@@ -13,23 +13,15 @@
 //! block" or "can't be blocked" filter the lowering cannot take
 //! (`shape:rule block except`, `shape:blocked except`).
 //!
-//! A `RuleChange::CombatCost` lowers when its payer is the declaring player,
-//! its cost is one mana part and its action is one this engine taxes: an
-//! `Attack` of the source's controller (`Players`) or of that player and the
-//! planeswalkers they control (`PlayersAndPlaneswalkers`) become an
-//! [`Rule::AttackTax`] (CR 508.1g, 508.1h), and a `Block` of anything becomes
-//! a [`Rule::BlockTax`] (CR 509.1d). Everything else refuses by shape:
-//! another payer (`shape:combat payer`), a cost part that is not one mana
-//! part (`shape:combat cost`), another action (`shape:combat action`), a tax
-//! on another player set (`shape:combat players`) and an unread key
+//! A `RuleChange::CombatCost` lowers to the one [`Rule::DeclareCost`] (CR 508.1g, 508.1h, 509.1d) when its
+//! payer is the declaring player: what it is about ([`declared`]: an attack on anyone, on the source's
+//! controller or on their planeswalkers, a block, or being blocked), and what is paid ([`declare_cost`]).
+//! Everything else refuses by shape: another payer (`shape:combat payer`), another cost (`shape:combat cost`), another action
+//! (`shape:combat action`), another player (`shape:combat players`) and an unread key
 //! (`shape:combat key`).
 //!
-//! The kinds of a `CombatCost` (`RuleChange::CombatCost`, the two
-//! `AttackDefenders` it reads and `PlayerRef::DeclaringPlayer`) are in
-//! [`KINDS`] for that position alone: the card gate refuses a card by any
-//! schema kind [`KINDS`] lacks, so a tax's own kinds must be named there even
-//! though a `Prohibit` of them still refuses by shape (`shape:rule attack
-//! where`) and another `RuleChange` still refuses by name.
+//! A `Prohibit` of a `CombatCost`'s own kinds refuses by shape (`shape:rule attack
+//! where`) and another `RuleChange` refuses by name.
 //!
 //! A `RuleChange::RequireCombat` with `action: {"Attack":"Any"}` and
 //! `amount: {"AtLeast":{"kind":"Constant","args":1}}` lowers to
@@ -50,18 +42,13 @@
 //! shape (per-blocker requirements, other attack targets, other amounts,
 //! unlowered blocker filters or unread keys) keeps its
 //! `RuleChange::RequireCombat` refusal.
-//! `RuleChange::RequireCombat`, `RequirementAmount::AtLeast` and
-//! `RequirementAmount::Each` are in [`KINDS`] for this position alone
-//! (`RequirementAmount` appears only in `RuleChange::RequireCombat` in the
-//! schema).
 //!
 //! A `RuleChange::UntapStep` with `behavior: "Skip"` and
 //! `players: One(ControllerOf(Affected))` lowers to [`Rule::CantUntap`]
 //! ("does not untap during its controller's untap step", CR 502.3). Every
 //! other behavior or player set refuses by shape (`shape:untap step
 //! behavior`, `shape:untap step who`), and any other key refuses
-//! `RuleChange::UntapStep`. `RuleChange::UntapStep` and
-//! `UntapBehavior::Skip` are in [`KINDS`] for this position alone.
+//! `RuleChange::UntapStep`.
 //!
 //! A `RuleChange::AttackException` of `{"defenders": "Any", "ignore":
 //! "Defender"}` lowers to [`Rule::IgnoreDefender`] (CR 702.3b: "may attack as
@@ -71,124 +58,77 @@
 //! of either keeps its `RuleChange` refusal; `AsUnblocked` and the other
 //! `AttackCheck`s stay refused.
 //!
-//! A static `RuleChange::GoadedBy` of the ability's controller lowers to
-//! [`Rule::Goad`] (CR 701.15b); in an effect, and for any other goader, it
-//! keeps the `RuleChange::GoadedBy` refusal.
+//! A `RuleChange::GoadedBy` of the ability's controller, a static's or an effect's, lowers to
+//! [`Rule::Goad`] (CR 701.15b); any other goader keeps the `RuleChange::GoadedBy` refusal.
 //!
 //! A `Prohibit` of `Activate` with the unrestricted filter lowers to
 //! [`Rule::CantActivate`] ("its activated abilities can't be activated", CR
-//! 602.5); one with a filter keeps its `ObjectAction::Activate` refusal.
+//! 602.5); one "unless they're mana abilities" lowers to [`Rule::CantActivateSome`], any other filter refuses.
 //!
-//! Not in [`KINDS`], so refused by kind name: `ObjectAction::Counter` (no
+//! Refused by kind name: `ObjectAction::Counter` (no
 //! counterspell is built) and the other `RuleChange`s.
-//!
-//! Bumps [`VERSION`] (only its own: the cache key hashes every family's,
-//! `super::families::key`).
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::change::Change;
-use gx_ir::cost::ManaCost;
-use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
-use gx_ir::rule::Rule;
-
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "Change::Rule",
-    "RuleChange::Prohibit",
-    "RuleChange::CombatCost",
-    "RuleChange::RequireCombat",
-    "RuleChange::GoadedBy",
-    "RuleChange::UntapStep",
-    "RuleChange::AttackException",
-    "RuleChange::CombatDamage",
-    "RuleChange::TapPowerBonus",
-    "RuleChange::BlockCapacity",
-    "BlockCapacity::Additional",
-    "BlockCapacity::Unlimited",
-    "RuleChange::CantAttackDefenderIf",
-    "RuleChange::LegendRuleExempt",
-    "TapPowerCost::Crew",
-    "AttackCheck::Defender",
-    "CombatDamageRule::UseToughness",
-    "CombatDamageRule::NoAssignment",
-    "CombatDamageRule::AsUnblocked",
-    "UntapBehavior::Skip",
-    "UntapBehavior::Additional",
-    "UntapBehavior::Optional",
-    "RequirementAmount::AtLeast",
-    "RequirementAmount::Each",
-    "ObjectAction::Attack",
-    "AttackDefenders::Any",
-    "AttackDefenders::Players",
-    "AttackDefenders::PlayersAndPlaneswalkers",
-    "AttackDefenders::DefendingPlayers",
-    "PlayerRef::DeclaringPlayer",
-    "ObjectAction::Block",
-    "ObjectAction::BeBlocked",
-    "ObjectAction::Activate",
-    "ObjectAction::Regenerate",
-    "ActivationFilter::Any",
-];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "rule/22";
+use gx_ir::cost::Cost;
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::flow::Measure;
+use gx_ir::keyword::Keyword;
+use gx_ir::players::Quality;
+use gx_ir::rule::{AsThough, Attachment, AttackBar, Attacked, Declared, Happening, Rule};
+use gx_ir::statics::{Scope, StaticAbility};
 
 /// Whether `v` is the unrestricted filter: `"Any"` or `{"kind": "Any"}`.
 fn any(v: &Value) -> bool {
     v.str() == Some("Any") || kind(v) == Some("Any")
 }
 
-/// Whether `r` is one of the five blocker combat checks (exhaustive so a new
-/// [`Rule`] is decided here for `grant` and `statics::cond`).
+/// Whether `r` is one of the blocker combat checks (`gx-compile::rule::Kind::Blocker`).
 pub(in crate::lower) const fn is_blocker_check(r: &Rule) -> bool {
     match r {
         Rule::BlockedBy(_)
         | Rule::MaxBlockers(_)
         | Rule::CantBlockMatching(_)
         | Rule::MinBlockers(_)
+        | Rule::BlockedOnlyByAll
         | Rule::BlockExtra(_)
+        | Rule::BlockExtraEach(_)
+        | Rule::Company { .. }
+        | Rule::BlocksDespite(_)
         | Rule::AssignAsUnblocked { .. } => true,
-        Rule::CantAttack
-        | Rule::CantBlock
-        | Rule::CantBeBlocked
-        | Rule::AttackTax { .. }
-        | Rule::BlockTax(_)
-        | Rule::MustAttack
-        | Rule::CantUntap
-        | Rule::NoMaxHandSize
-        | Rule::ExtraLands(_)
-        | Rule::Hexproof
-        | Rule::MustBeBlockedByAll
-        | Rule::MustBeBlocked
-        | Rule::MustBeBlockedByAllMatching(_)
-        | Rule::MustAttackHostController
-        | Rule::CantAttackYou { .. }
-        | Rule::CantAttackUnless(_)
-        | Rule::CantAttackIf(_)
-        | Rule::Goad
-        | Rule::IgnoreDefender
-        | Rule::ToughnessDamage
-        | Rule::CantActivate
-        | Rule::MayExert
-        | Rule::CrewBonus(_)
-        | Rule::UntapEachOtherStep
-        | Rule::FlashSpells(_)
-        | Rule::CastFromGraveyard(_)
-        | Rule::NoCombatDamage
-        | Rule::MustBlock
-        | Rule::MustBlockObject(_)
-        | Rule::MustAttackPlayer(_)
-        | Rule::MayStayTapped
-        | Rule::CantBeCountered
-        | Rule::NoLegendRule
-        | Rule::CantPlayLands
-        | Rule::HandSizeBy(_)
-        | Rule::CantBeRegenerated
-        | Rule::MayEnlist => false,
+        // `gx-compile::rule::kind` places every rule, and refuses one that nothing reads.
+        _ => false,
     }
+}
+
+/// The rule of an action `a` that is an event which can't happen to an object, or with `player` to a player
+/// (CR 614.17, 122.1); `None` for any other action. A kind of counter the subject never has refuses.
+pub(super) fn cant_happen(a: &Value, player: bool) -> Option<Result<Rule, Refusal>> {
+    if let Some([(k, v)]) = a.obj() {
+        let kind = || match v {
+            Value::Null => Ok(None),
+            v if !player => super::counter::object_kind(v).map(Some),
+            v => match super::counter::kind(v)? {
+                k if k.on_player() => Ok(Some(k)),
+                _ => Err(shape("object counter on player")),
+            },
+        };
+        return (k == "ReceiveCounters")
+            .then(|| kind().map(|k| Rule::CantHappen(Happening::ReceiveCounters(k))));
+    }
+    let on = match a.str().filter(|_| !player)? {
+        "Untap" => Happening::Untap,
+        "TurnFaceUp" => Happening::TurnFaceUp,
+        "PhaseIn" => Happening::PhaseIn,
+        "BecomeSuspected" => Happening::BecomeSuspected,
+        // CR 701.21a, 614.17b: for a cost and by an effect alike.
+        "Sacrifice" => Happening::Sacrificed,
+        _ => return None,
+    };
+    Some(Ok(Rule::CantHappen(on)))
 }
 
 /// The rule a `Prohibit` of action `a` lowers to (CR 508.1c, 509.1b).
@@ -197,10 +137,17 @@ fn prohibit(a: &Value) -> Result<Rule, Refusal> {
     if a.str() == Some("Regenerate") {
         return Ok(Rule::CantBeRegenerated);
     }
+    if let Some(r) = cant_happen(a, false) {
+        return r;
+    }
     let Some([(k, v)]) = a.obj() else {
         return match a.str() {
             // CR 101.2, 701.6a: "can't be countered", said of other spells than the source.
             Some("Counter") => Ok(Rule::CantBeCountered),
+            // CR 702.122d.
+            Some("Crew") => Ok(Rule::CantCrew),
+            // CR 508.1c: "can't be attacked" is a cap of 0 attackers on the permanent.
+            Some("BeAttacked") => Ok(Rule::MaxAttackersOnSelf(0)),
             Some(s) => Err(format!("ObjectAction::{s}")),
             None => Err(shape("rule prohibit")),
         };
@@ -214,6 +161,11 @@ fn prohibit(a: &Value) -> Result<Rule, Refusal> {
         // Mutant: the ban lowers to a harmless rule, the abilities stay usable.
         ("Activate", true) if crate::toggle::on("activate-ban-ignored") => Ok(Rule::MayExert),
         ("Activate", true) => Ok(Rule::CantActivate),
+        // CR 602.5, 605.1a: "unless they're mana abilities"; the objects are the static's subject.
+        ("Activate", false) => match super::player_rule::activated(v)? {
+            (which, Filter::Any) => Ok(Rule::CantActivateSome(which, Filter::Any)),
+            _ => Err("ObjectAction::Activate".to_owned()),
+        },
         // CR 508.1c, 802.3a: where the creatures may attack.
         ("Attack", false) => attack_where(v),
         // CR 509.1b: "can't block creatures with flying", "can block only
@@ -226,52 +178,199 @@ fn prohibit(a: &Value) -> Result<Rule, Refusal> {
             .map(Rule::CantBlockMatching)
             .map_err(|_| shape("rule block except")),
         // CR 509.1b: the filter is a blocker filter, "can't be blocked by ...".
-        ("BeBlocked", false) => super::filter::filter(v)
+        ("BeBlocked", false) => blocked_by_player(v)
+            .unwrap_or_else(|| super::filter::filter(v))
             .map(Rule::BlockedBy)
             .map_err(|_| shape("blocked except")),
+        // CR 115.1, 101.2: the filter is of the spell or ability that would target.
+        ("BeTargeted", _) => super::filter::filter(v).map(Rule::CantBeTargeted),
+        ("BeAttachedBy", _) => kept_off(v).map(Rule::CantBeAttached),
         _ => Err(format!("ObjectAction::{k}")),
     }
+}
+
+/// "Creatures the monarch controls" as blockers (CR 509.1b, 726.1): what the player who controls them is;
+/// `None` for any other set.
+fn blocked_by_player(v: &Value) -> Option<Result<Filter, Refusal>> {
+    let [creatures, whose] = args(v).arr().filter(|_| kind(v) == Some("AllOf"))? else {
+        return None;
+    };
+    let of = args(whose);
+    let monarch = kind(whose) == Some("ControlledBy")
+        && kind(of) == Some("One")
+        && kind(args(of)) == Some("Holder")
+        && args(args(of)).str() == Some("Monarch");
+    (monarch && unrestricted_creatures(creatures))
+        .then(|| Ok(Filter::Player(Box::new(Quality::Monarch))))
+}
+
+/// "Can't be blocked as long as defending player ...", or with `unless` unless they are so (CR 509.1b): the
+/// body `v` of a `BlockedByDefender`. The defending player of a creature is who controls its blockers.
+fn blocked_by_defender(v: &Value) -> Result<Rule, Refusal> {
+    super::statics::check_keys(v, &["players", "unless"])?;
+    let bad = || shape("blocked by defender");
+    let players = v.get("players").filter(|p| kind(p) == Some("Matching"));
+    let body = args(players.ok_or_else(bad)?);
+    let (Some(binding), Some(asked)) = (body.get("binding"), body.get("condition")) else {
+        return Err(bad());
+    };
+    let is = player_is(binding, asked).map_err(|_| bad())?;
+    Ok(Rule::BlockedBy(match v.get("unless") {
+        Some(Value::Bool(true)) => Filter::Not(Box::new(is)),
+        _ => is,
+    }))
+}
+
+/// The attachments a `BeAttachedBy` prohibition `v` names (CR 301.5, 303.4c): Equipment, or Auras other
+/// than the source ("other Auras"). One that keeps the attachments already there refuses: whether it was
+/// there first is not known.
+fn kept_off(v: &Value) -> Result<Attachment, Refusal> {
+    let refuse = || "ObjectAction::BeAttachedBy".to_owned();
+    super::statics::check_keys(v, &["attachments", "keep_existing"]).map_err(|_| refuse())?;
+    if v.get("keep_existing") != Some(&Value::Bool(false)) {
+        return Err(refuse());
+    }
+    let what = super::filter::filter(v.get("attachments").unwrap_or(&Value::Null))?;
+    let named = |s: &str| Filter::Subtype(s.to_owned());
+    let other = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
+    match what {
+        f if f == named("Equipment") => Ok(Attachment::Equipment),
+        Filter::AllOf(fs) if fs == [named("Aura"), other] => Ok(Attachment::Aura),
+        _ => Err(refuse()),
+    }
+}
+
+/// Whether `set` is the players the source has attacked this turn.
+fn attacked_already(set: &Value) -> bool {
+    fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
+        v.get(k).unwrap_or(&Value::Null)
+    }
+    let is = |v: &Value, k: &str| kind(v) == Some(k);
+    let (m, did) = (args(set), at(args(set), "condition"));
+    let (did, who) = (args(did), at(m, "binding").int());
+    let by = at(at(did, "event"), "AttackedBy");
+    is(set, "Matching")
+        && is(at(m, "condition"), "PlayerDid")
+        && who.is_some()
+        && is(at(did, "player"), "Bound")
+        && args(at(did, "player")).int() == who
+        && at(did, "window").str() == Some("ThisTurn")
+        && is(by, "SameObject")
+        && is(args(by), "Source")
 }
 
 /// The rule an `Attack` prohibition `v` with a defender set lowers to (CR
 /// 508.1c, 802.3a): "can't attack you" is `Players(One(AbilityController))`,
 /// and with your planeswalkers `PlayersAndPlaneswalkers` of the same set, so
 /// the walkers form never lowers as the seat alone; "can't attack unless
-/// defending player controls a [permanent]" is `DefendingPlayers` of a
-/// condition on that player. Any other set refuses (`shape:rule attack who`).
+/// defending player ..." is `DefendingPlayers` of a condition on that player
+/// ([`defender_is`]). Any other set refuses (`shape:rule attack who`).
 fn attack_where(v: &Value) -> Result<Rule, Refusal> {
     match single(v) {
-        Some(("Players", set)) => you(set)
-            .map(|()| Rule::CantAttackYou { walkers: false })
-            .map_err(|_| shape("rule attack who")),
-        Some(("PlayersAndPlaneswalkers", set)) => you(set)
-            .map(|()| Rule::CantAttackYou {
-                walkers: !crate::toggle::on("attack-walkers-as-players"),
+        // CR 508.6: "a player it has already attacked this turn".
+        Some(("Players", set)) if attacked_already(set) => {
+            let by = Filter::Player(Box::new(Quality::AttackedBySource));
+            Ok(Rule::CantAttackIf(by))
+        }
+        Some(("Players", set)) => barred_owner(set).map(|owner| Rule::CantAttackYou {
+            what: Attacked::Player,
+            owner,
+        }),
+        Some(("PlayersAndPlaneswalkers", set)) => {
+            barred_owner(set).map(|owner| Rule::CantAttackYou {
+                what: match crate::toggle::on("attack-walkers-as-players") {
+                    true => Attacked::Player,
+                    false => Attacked::PlayerOrPlaneswalkers,
+                },
+                owner,
             })
-            .map_err(|_| shape("rule attack who")),
-        Some(("DefendingPlayers", m)) => defender_controls(m).map(Rule::CantAttackUnless),
+        }
+        // CR 508.1b, 508.1c: "permanents you control", which creatures can attack: planeswalkers and battles.
+        Some(("Objects", set))
+            if super::filter::set(set).ok().as_ref() == Some(&your_permanents()) =>
+        {
+            Ok(Rule::CantAttackYou {
+                what: Attacked::Permanents,
+                owner: false,
+            })
+        }
+        Some(("DefendingPlayers", m)) => defender_is(m).map(Rule::CantAttackUnless),
+        // Some of your permanents only: "Dragons you control", planeswalkers or battles.
+        Some(("Objects", f)) => match super::filter::filter(f) {
+            Ok(Filter::AllOf(v)) if v.contains(&Filter::Controller(Relation::You)) => {
+                Ok(Rule::CantAttackYou {
+                    what: Attacked::Matching(Filter::AllOf(v)),
+                    owner: false,
+                })
+            }
+            _ => Err(shape("rule attack who")),
+        },
         _ => Err(shape("rule attack who")),
     }
 }
 
-/// The permanent filter of `Matching(binding 0, Not(count of that filter on
-/// the bound player's battlefield >= 1))`: "unless defending player controls
-/// a [permanent]". Any other condition refuses (`shape:rule attack unless`).
-fn defender_controls(m: &Value) -> Result<Filter, Refusal> {
+/// "Permanents you control" (CR 109.2).
+fn your_permanents() -> ObjSet {
+    ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(vec![Filter::Permanent, Filter::Controller(Relation::You)]),
+    }
+}
+
+/// What `Matching(binding 0, Not(condition))` asks of the defending player: "unless defending player
+/// controls a [permanent]" is the filter of the permanent, any other a [`Filter::Player`], as of a
+/// target player. What neither reads refuses (`shape:rule attack unless`).
+fn defender_is(m: &Value) -> Result<Filter, Refusal> {
     let bad = || shape("rule attack unless");
     let body = args(m);
+    let binding = body.get("binding").ok_or_else(bad)?;
+    let cond = body.get("condition").ok_or_else(bad)?;
     if kind(m) != Some("Matching")
-        || body.get("binding").and_then(Value::int) != Some(0)
+        || binding.int() != Some(0)
         || body.obj().is_some_and(|p| p.len() != 2)
+        || kind(cond) != Some("Not")
     {
         return Err(bad());
     }
-    let cond = body.get("condition").ok_or_else(bad)?;
-    let cmp = args(args(cond));
-    let (left, test) = (
-        cmp.get("left").ok_or_else(bad)?,
-        cmp.get("test").ok_or_else(bad)?,
-    );
+    let asked = args(cond);
+    if let Some(f) = defender_controls(asked) {
+        return f;
+    }
+    // "Controls an enchantment or an enchanted permanent" is one permanent that is either.
+    if kind(asked) == Some("AnyOf") {
+        let each = args(asked).arr().ok_or_else(bad)?.iter();
+        let one = |c| match super::players::quality::matching(binding, c) {
+            Ok(Quality::AtLeast(Measure::Count(f), 1)) => Ok(f),
+            _ => Err(bad()),
+        };
+        let each = each.map(one);
+        let some = Measure::Count(Filter::AnyOf(each.collect::<Result<_, _>>()?));
+        return Ok(Filter::Player(Box::new(Quality::AtLeast(some, 1))));
+    }
+    player_is(binding, asked).map_err(|_| bad())
+}
+
+/// The [`Filter::Player`] of the condition `asked` of the player bound by `binding`.
+fn player_is(binding: &Value, asked: &Value) -> Result<Filter, Refusal> {
+    super::players::quality::matching(binding, asked).map(|q| Filter::Player(Box::new(q)))
+}
+
+/// "Can't block unless ..." of the attacking player (CR 506.2, 509.1b): the condition `c` read with
+/// that player bound.
+fn blocks_only_if(c: &Value) -> Result<Rule, Refusal> {
+    let copy = super::players::quality::with_attacker_bound(c);
+    let since = crate::fields::mark();
+    let f = player_is(&Value::Int(0), &copy).map_err(|_| shape("rule block only if"))?;
+    crate::fields::read_rewritten(since, c, &copy);
+    Ok(Rule::CantBlockUnless(f))
+}
+
+/// The permanent filter of a count of permanents on the bound player's battlefield of at least one;
+/// `None` for any other condition.
+fn defender_controls(cond: &Value) -> Option<Result<Filter, Refusal>> {
+    let cmp = args(cond);
+    let (left, test) = (cmp.get("left")?, cmp.get("test")?);
     let at_least_one = kind(test) == Some("Compare")
         && args(test).get("comparison").and_then(Value::str) == Some("GreaterOrEqual")
         && args(test)
@@ -287,20 +386,20 @@ fn defender_controls(m: &Value) -> Result<Filter, Refusal> {
                 && kind(args(x)) == Some("Bound")
                 && args(args(x)).int() == Some(0)
         }));
-    if kind(cond) != Some("Not")
-        || kind(args(cond)) != Some("Compare")
+    if kind(cond) != Some("Compare")
         || kind(left) != Some("CountObjects")
         || kind(set) != Some("Zone")
         || kind(held) != Some("Permanent")
         || !at_least_one
         || !bound
     {
-        return Err(bad());
+        return None;
     }
     if crate::toggle::on("attack-unless-filter-dropped") {
-        return Ok(Filter::Any);
+        return Some(Ok(Filter::Any));
     }
-    super::filter::filter(held.get("filter").ok_or_else(bad)?).map_err(|_| bad())
+    let f = super::filter::filter(held.get("filter")?);
+    Some(f.map_err(|_| shape("rule attack unless")))
 }
 
 /// The keys a `CombatCost` reads; any other key refuses (`shape:combat key`).
@@ -317,16 +416,18 @@ fn keys(v: &Value) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// The mana cost of a `CombatCost`: one `Mana` part and nothing else.
-fn cost(v: &Value) -> Result<ManaCost, Refusal> {
-    let part = match v.get("parts").and_then(Value::arr).unwrap_or(&[]) {
-        [part] => part,
-        _ => return Err(shape("combat cost")),
-    };
-    let Some(("Mana", syms)) = single(part) else {
-        return Err(shape("combat cost"));
-    };
-    super::ability::mana_cost(syms).map_err(|_| shape("combat cost"))
+/// What a `CombatCost` has the player pay (CR 508.1h, 509.1d). "Each counter on that creature" is of the creature
+/// that is declared, a binding of its own.
+fn declare_cost(v: &Value) -> Result<Cost, Refusal> {
+    use super::each_object::{bound_ref, fresh_binding, with, with_affected_as};
+    let k = fresh_binding()?;
+    with(k, ObjRef::Bound(k), || {
+        with_affected_as(v, &bound_ref(k), super::pay::cost)
+    })
+    .ok()
+    // A cost of nothing isn't a cost this family reads.
+    .filter(|c| !c.parts.is_empty())
+    .ok_or_else(|| shape("combat cost"))
 }
 
 /// The player set of an attack a tax covers: the source's controller, alone.
@@ -334,6 +435,16 @@ fn you(set: &Value) -> Result<(), Refusal> {
     match super::filter::player_set(set)? {
         PlayerSet::One(PlayerRef::You) => Ok(()),
         _ => Err(shape("combat players")),
+    }
+}
+
+/// Whether the player `set` an attack is barred from is the source's owner (`true`) or its
+/// controller (`false`); any other set refuses (CR 108.3, 508.1c).
+fn barred_owner(set: &Value) -> Result<bool, Refusal> {
+    match super::filter::player_set(set) {
+        Ok(PlayerSet::One(PlayerRef::You)) => Ok(false),
+        Ok(PlayerSet::One(PlayerRef::OwnerOf(gx_ir::filter::ObjRef::Source))) => Ok(true),
+        _ => Err(shape("rule attack who")),
     }
 }
 
@@ -354,32 +465,41 @@ fn combat_cost(v: &Value) -> Result<Rule, Refusal> {
     if kind(v.get("payer").unwrap_or(&Value::Null)) != Some("DeclaringPlayer") {
         return Err(shape("combat payer"));
     }
-    let cost = cost(v.get("cost").unwrap_or(&Value::Null))?;
-    let action = v.get("action").unwrap_or(&Value::Null);
-    let Some((a, body)) = single(action) else {
-        return Err(shape("combat action"));
-    };
-    match (a, single(body)) {
-        // CR 508.1g-508.1h: the seat itself, or also its planeswalkers.
-        ("Attack", Some(("Players", set))) => {
-            you(set)?;
-            Ok(Rule::AttackTax {
-                cost,
-                walkers: false,
-            })
-        }
-        ("Attack", Some(("PlayersAndPlaneswalkers", set))) => {
-            you(set)?;
-            Ok(Rule::AttackTax {
-                cost,
-                walkers: true,
-            })
-        }
-        // CR 509.1d: creatures can't block unless their controller pays.
-        ("Block", _) if any(body) => Ok(Rule::BlockTax(cost)),
-        _ => Err(shape("combat action")),
-    }
+    Ok(Rule::DeclareCost {
+        act: declared(v.get("action").unwrap_or(&Value::Null))?,
+        cost: declare_cost(v.get("cost").unwrap_or(&Value::Null))?,
+    })
 }
+
+/// What a `CombatCost` with this `action` is paid for.
+fn declared(action: &Value) -> Result<Declared, Refusal> {
+    let bad = || shape("combat action");
+    let (a, body) = single(action).ok_or_else(bad)?;
+    Ok(match a {
+        "Attack" if any(body) => Declared::Attack(None),
+        "Attack" => Declared::Attack(Some(match single(body) {
+            // CR 508.1h: the player alone, or also their planeswalkers.
+            Some(("Players", set)) => you(set).map(|()| Attacked::Player)?,
+            Some(("PlayersAndPlaneswalkers", set)) => {
+                you(set).map(|()| Attacked::PlayerOrPlaneswalkers)?
+            }
+            Some(("Objects", f)) => match super::filter::filter(f)? {
+                Filter::AllOf(v) if v == YOUR_WALKERS => Attacked::Planeswalkers,
+                _ => return Err(bad()),
+            },
+            _ => return Err(bad()),
+        })),
+        "Block" => Declared::Block(super::filter::filter(body)?),
+        "BeBlocked" if any(body) => Declared::BeBlocked,
+        _ => return Err(bad()),
+    })
+}
+
+/// "Planeswalkers you control".
+const YOUR_WALKERS: [Filter; 2] = [
+    Filter::Type(CardType::Planeswalker),
+    Filter::Controller(Relation::You),
+];
 
 /// The keys a `RequireCombat` reads; any other non-inert key refuses.
 const REQUIRE_KEYS: [&str; 2] = ["action", "amount"];
@@ -425,14 +545,24 @@ fn require_attack(body: &Value) -> Result<Rule, Refusal> {
         });
     }
     if let Some(("Players", players)) = single(body)
-        && let Ok(PlayerSet::One(p @ (PlayerRef::You | PlayerRef::Target(_) | PlayerRef::Bound(_)))) =
-            super::filter::player_set(players)
+        && let Ok(PlayerSet::One(p)) = super::filter::player_set(players)
+        && matches!(
+            p,
+            PlayerRef::You | PlayerRef::Target(_) | PlayerRef::Bound(_) | PlayerRef::EventSubject
+        )
     {
         return Ok(if crate::toggle::on("must-attack-as-cant") {
             Rule::CantAttack
         } else {
             Rule::MustAttackPlayer(p)
         });
+    }
+    // "An opponent with the most life among your opponents": which of several is the attacker's choice.
+    if let Some(("Players", players)) = single(body)
+        && let Ok((gx_ir::effect::Players::Opponents, is @ Filter::Player(_))) =
+            super::players::quality::target(players)
+    {
+        return Ok(Rule::MustAttackOneOf(is));
     }
     Err("RuleChange::RequireCombat".into())
 }
@@ -462,14 +592,24 @@ fn require_be_blocked(body: &Value, amount: &Value, at_least_one: bool) -> Resul
     if at_least_one && unrestricted_creatures(body) {
         return Ok(Rule::MustBeBlocked);
     }
-    if amount.str() != Some("Each") {
+    // "Must be blocked by two or more creatures if able".
+    let two = matches!(
+        single(amount),
+        Some(("AtLeast", expr)) if tagged(expr, "Constant") && args(expr).int() == Some(2)
+    );
+    if two && unrestricted_creatures(body) {
+        return Ok(Rule::MustBeBlockedByTwo);
+    }
+    if !at_least_one && amount.str() != Some("Each") {
         return Err("RuleChange::RequireCombat".into());
     }
     if unrestricted_creatures(body) {
         return Ok(Rule::MustBeBlockedByAll);
     }
     let f = super::filter::filter(body).map_err(|_| "RuleChange::RequireCombat".to_owned())?;
-    Ok(if crate::toggle::on("filtered-lure-drops-filter") {
+    Ok(if at_least_one {
+        Rule::MustBeBlockedBy(f)
+    } else if crate::toggle::on("filtered-lure-drops-filter") {
         Rule::MustBeBlockedByAll
     } else {
         Rule::MustBeBlockedByAllMatching(f)
@@ -483,7 +623,9 @@ fn require_be_blocked(body: &Value, amount: &Value, at_least_one: bool) -> Resul
 /// `BeBlocked: Any | CardType(Creature)` with `AtLeast(Constant 1)` becomes
 /// [`Rule::MustBeBlocked`]; `BeBlocked: Any | CardType(Creature)` with `Each`
 /// becomes [`Rule::MustBeBlockedByAll`]; `BeBlocked: <filter>` with `Each`
-/// becomes [`Rule::MustBeBlockedByAllMatching`]; every other shape keeps its
+/// becomes [`Rule::MustBeBlockedByAllMatching`], with `AtLeast(Constant 1)`
+/// [`Rule::MustBeBlockedBy`]; `BeBlocked: Any` with `AtLeast(Constant 2)`
+/// becomes [`Rule::MustBeBlockedByTwo`]; every other shape keeps its
 /// `RuleChange::RequireCombat` refusal.
 fn require_combat(v: &Value) -> Result<Rule, Refusal> {
     let Some(pairs) = v.obj() else {
@@ -575,6 +717,8 @@ const GROUP_KEYS: [&str; 5] = [
 /// only the others (`others_only`) is another group and refuses. Every other
 /// role, comparison, amount or participant set refuses by shape
 /// (`shape:combat group`), as does an unread key.
+///
+/// The role of an attacker or a blocker is [`Rule::Company`] ([`company`]).
 fn combat_group(v: &Value) -> Result<Rule, Refusal> {
     let Some(pairs) = v.obj() else {
         return Err(shape("combat group"));
@@ -586,6 +730,9 @@ fn combat_group(v: &Value) -> Result<Rule, Refusal> {
     }
     let field = |k| v.get(k).unwrap_or(&Value::Null);
     let amount = field("amount");
+    if let Some(role @ ("Attacker" | "Blocker")) = field("role").str() {
+        return company(v, role == "Blocker").ok_or_else(|| shape("combat group"))?;
+    }
     let common = field("role").str() == Some("BlockedAttacker")
         && matches!(field("others_only"), Value::Null | Value::Bool(false))
         && unrestricted_creatures(field("participants"))
@@ -604,40 +751,205 @@ fn combat_group(v: &Value) -> Result<Rule, Refusal> {
     }
 }
 
-/// The rule an `AttackException` body `v` lowers to (CR 702.3b, 508.1a): the
-/// one shape "may attack although it has defender, at any defender" is
-/// [`Rule::IgnoreDefender`]. Another defender set, another ignored thing or
-/// an unread key refuses by name.
-fn attack_exception(v: &Value) -> Result<Rule, Refusal> {
-    let exact = v.obj().is_some_and(|p| p.len() == 2)
-        && v.get("defenders").is_some_and(any)
-        && v.get("ignore").and_then(Value::str) == Some("Defender");
-    if exact {
-        Ok(Rule::IgnoreDefender)
+/// "Can't attack alone", "can only attack alone", "no more than two creatures can block": how many
+/// others must be declared with an attacker or blocker, and how many may be (CR 506.5, 508.1c,
+/// 509.1b). The group counts the creature itself unless it is of the others only. A limit is on every
+/// creature declared, and only one of no other or of one other is built. `None` for any other shape.
+fn company(v: &Value, blocks: bool) -> Option<Result<Rule, Refusal>> {
+    let amount = v.get("amount").filter(|a| kind(a) == Some("Constant"))?;
+    let n = u8::try_from(args(amount).int()?).ok()?;
+    let own = match v.get("others_only")? {
+        Value::Bool(others) => u8::from(!others),
+        _ => return None,
+    };
+    let any = unrestricted_creatures(v.get("participants")?);
+    let (least, most) = match v.get("comparison")?.str()? {
+        "Greater" => (n.checked_add(1)?.checked_sub(own)?, None),
+        "GreaterOrEqual" => (n.checked_sub(own)?, None),
+        // Its own attack alone: one creature in all.
+        "Equal" if own == 1 && n == 1 => (0, Some(0)),
+        "LessOrEqual" => (0, Some(n.checked_sub(own)?)),
+        _ => return None,
+    };
+    if most.is_some_and(|m| m > 1 || !any) || (least == 0 && most.is_none()) {
+        return None;
+    }
+    let others = if any {
+        Ok(Filter::Any)
     } else {
-        Err("RuleChange::AttackException".into())
+        // The creature the rule is of is its static's source (`gx-compile` refuses any other).
+        let me = Value::Obj(vec![("kind".to_owned(), Value::Str("Source".to_owned()))]);
+        let of = super::each_object::with_affected_as;
+        of(v.get("participants")?, &me, super::filter::filter)
+    };
+    Some(others.map(|others| Rule::Company {
+        blocks,
+        least,
+        most,
+        others,
+    }))
+}
+
+/// "Can block creatures with landwalk as though they didn't have it" (CR 509.1b, 609.4): the rule the
+/// body `v` of a `BlocksDespite` (the attackers have not the ability) or, with `own`, of a
+/// `BlocksAsThoughHas` (the blocker has it) lowers to. The two differ for a blocker that has shadow
+/// itself (CR 702.28b). Flying refuses: "as though it had reach" also meets "can't be blocked except by
+/// creatures with flying or reach", which this rule does not say.
+fn blocks_despite(v: &Value, own: bool) -> Result<Rule, Refusal> {
+    super::statics::check_keys(v, &["attackers", "evasion"])?;
+    let evasion = v.get("evasion").and_then(Value::str);
+    let what = match evasion.filter(|_| v.get("attackers").is_some_and(any)) {
+        Some("Landwalk") if !own => AsThough::NoWalk(None),
+        Some("Shadow") if own => AsThough::HasShadow,
+        Some("Shadow") => AsThough::NoShadow,
+        _ if own => return Err("RuleChange::BlocksAsThoughHas".into()),
+        _ => return Err("RuleChange::BlocksDespite".into()),
+    };
+    Ok(Rule::BlocksDespite(what))
+}
+
+/// The filter of the permanents on the battlefield that `set` is; `None` for another set.
+fn every_permanent(set: &Value) -> Option<&Value> {
+    let zone = args(set);
+    let field = matches!(zone.get("scope").and_then(single), Some(("Shared", z)) if z.str() == Some("Battlefield"));
+    let permanents = zone.get("kind").and_then(Value::str) == Some("Permanent");
+    zone.get("filter")
+        .filter(|_| kind(set) == Some("Zone") && field && permanents)
+}
+
+/// The static `x` that lets its own permanent be attached only to what passes a filter (CR 301.5): as an
+/// Aura's enchant ability says it (CR 702.5a). `None` for another static.
+pub(super) fn attached_only_to(x: &Value) -> Option<Result<Keyword, Refusal>> {
+    let [c] = x.get("changes")?.arr()? else {
+        return None;
+    };
+    let (_, to) =
+        single(args(c)).filter(|(k, _)| kind(c) == Some("Rule") && *k == "AttachOnlyTo")?;
+    let own = x
+        .get("affected")
+        .is_some_and(|a| matches!(super::statics::scope(a), Ok(Scope::This)));
+    Some(match own {
+        true => super::filter::filter(to).map(|f| Keyword::EnchantWhere(Box::new(f))),
+        false => Err("RuleChange::AttachOnlyTo".into()),
+    })
+}
+
+/// "Creatures with swampwalk can be blocked as though they didn't have swampwalk" (CR 509.1b, 609.4,
+/// 702.14c): the static `x` as the rule it gives every creature that blocks. That the attackers have
+/// the ability needs no reading: the rule passes over it and nothing else. `None` for another static.
+pub(super) fn blocked_as_though(x: &Value) -> Option<Result<StaticAbility, Refusal>> {
+    let [c] = x.get("changes")?.arr()? else {
+        return None;
+    };
+    let (_, term) = single(args(c))
+        .filter(|(k, _)| kind(c) == Some("Rule") && *k == "BlockedAsThoughLacking")?;
+    let read = || {
+        let (_, set) = single(x.get("affected")?).filter(|(k, _)| *k == "Objects")?;
+        let all = every_permanent(set).filter(|f| kind(f) == Some("AllOf"))?;
+        let [creature, with] = args(all).arr()? else {
+            return None;
+        };
+        let every = !any(creature)
+            && unrestricted_creatures(creature)
+            && kind(with) == Some("HasKeyword")
+            && kind(args(with)) == Some("Landwalk");
+        let had = every.then(|| super::mech::landwalk(args(args(with))).ok())??;
+        let t = args(term);
+        let lacks = kind(term) == Some("Term")
+            && t.get("family").and_then(Value::str) == Some("CheckHasable")
+            && t.get("form").and_then(Value::str) == Some("Landwalk");
+        let [lands] = t.get("operands").filter(|_| lacks)?.arr()? else {
+            return None;
+        };
+        let lands = every_permanent(args(lands)).filter(|_| kind(lands) == Some("Objects"))?;
+        let Keyword::Landwalk(walk) = had else {
+            return None;
+        };
+        (super::mech::landwalk(lands).ok()? == had).then_some(walk)
+    };
+    Some(match read() {
+        Some(walk) => Ok(StaticAbility {
+            scope: Scope::Objects(ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter: Filter::Type(CardType::Creature),
+            }),
+            changes: vec![Change::Rule(Box::new(Rule::BlocksDespite(
+                AsThough::NoWalk(Some(walk)),
+            )))],
+            cond: None,
+        }),
+        None => Err("RuleChange::BlockedAsThoughLacking".into()),
+    })
+}
+
+/// The rule an `AttackException` body `v` lowers to (CR 302.6, 508.1a, 609.4, 702.3b): what does not keep the
+/// creatures from attacking, and whom they can attack so. "Although it has defender, at any defender" is
+/// [`Rule::IgnoreDefender`]. Another defender set, another ignored thing or an unread key refuses by name.
+fn attack_exception(v: &Value) -> Result<Rule, Refusal> {
+    let refuse = || Refusal::from("RuleChange::AttackException");
+    super::statics::check_keys(v, &["defenders", "ignore"])?;
+    let despite = match v.get("ignore").and_then(Value::str) {
+        Some("Defender") => AttackBar::Defender,
+        Some("SummoningSickness") => AttackBar::Sickness,
+        _ => return Err(refuse()),
+    };
+    let whom = v.get("defenders").ok_or_else(refuse)?;
+    if any(whom) {
+        return Ok(match despite {
+            AttackBar::Defender => Rule::IgnoreDefender,
+            AttackBar::Sickness => Rule::AttackDespite {
+                despite,
+                whom: Filter::Any,
+                walkers: true,
+            },
+        });
+    }
+    let (who, walkers) = match single(whom) {
+        Some(("Players", p)) => (p, false),
+        Some(("PlayersAndPlaneswalkers", p)) => (p, true),
+        _ => return Err(refuse()),
+    };
+    // CR 609.4: "players who attacked you during their last turn".
+    if kind(who) == Some("Matching") {
+        let part = |k| args(who).get(k).unwrap_or(&Value::Null);
+        let binding = part("binding");
+        let first = Value::Int(0);
+        let binding = if binding.is_null() { &first } else { binding };
+        let which = super::players::quality::matching(binding, part("condition"))?;
+        return Ok(Rule::AttackDespite {
+            despite,
+            whom: Filter::Player(Box::new(which)),
+            walkers,
+        });
+    }
+    match super::filter::player_set(who)? {
+        PlayerSet::Opponents(PlayerRef::You) => Ok(Rule::AttackDespite {
+            despite,
+            whom: Filter::Player(Box::new(Quality::Not(PlayerRef::You))),
+            walkers,
+        }),
+        _ => Err(refuse()),
     }
 }
 
 /// The rule a `TapPowerBonus` body `v` lowers to (CR 702.122a): "crews Vehicles as
-/// though its power were 2 greater" is [`Rule::CrewBonus`]. Another cost (saddle) or
-/// another amount refuses by shape.
+/// though its power were 2 greater" is [`Rule::CrewBonus`], "saddles Mounts" so is
+/// [`Rule::SaddleBonus`] (CR 702.171a). Another amount refuses by shape.
 fn tap_power_bonus(v: &Value) -> Result<Rule, Refusal> {
     let two = kind(v.get("bonus").unwrap_or(&Value::Null)) == Some("Constant")
         && args(v.get("bonus").unwrap_or(&Value::Null)).int() == Some(2);
-    if v.obj().is_some_and(|p| p.len() == 2)
-        && v.get("cost").and_then(Value::str) == Some("Crew")
-        && two
-    {
-        Ok(Rule::CrewBonus(2))
-    } else {
-        Err(shape("tap power bonus"))
+    let cost = v.get("cost").and_then(Value::str);
+    match cost.filter(|_| two && v.obj().is_some_and(|p| p.len() == 2)) {
+        Some("Crew") => Ok(Rule::CrewBonus(2)),
+        Some("Saddle") => Ok(Rule::SaddleBonus(2)),
+        _ => Err(shape("tap power bonus")),
     }
 }
 
 /// How many creatures a creature can block (CR 509.1a): the rule a `BlockCapacity` body `v`
 /// lowers to. `Additional` of a constant is that many creatures more than one, `Unlimited` is
-/// any number. A number that is counted ("for each Equipment attached to it") refuses by shape.
+/// any number. A number that is counted ("for each Equipment attached to it") is read as blockers are declared.
 fn block_capacity(v: &Value) -> Result<Rule, Refusal> {
     if v.str() == Some("Unlimited") {
         return Ok(Rule::BlockExtra(u8::MAX));
@@ -646,12 +958,53 @@ fn block_capacity(v: &Value) -> Result<Rule, Refusal> {
     let [(k, n)] = v.obj().ok_or_else(refuse)? else {
         return Err(refuse());
     };
-    if k != "Additional" || kind(n) != Some("Constant") {
+    if k != "Additional" {
         return Err(refuse());
+    }
+    if kind(n) != Some("Constant") {
+        return super::filter::number(n)
+            .map(Rule::BlockExtraEach)
+            .map_err(|_| refuse());
     }
     match args(n).int().map(u8::try_from) {
         Some(Ok(n @ 1..=254)) => Ok(Rule::BlockExtra(n)),
         _ => Err(refuse()),
+    }
+}
+
+/// The unique rule of planeswalkers that stay with loyalty 0 (CR 704.5i).
+const ZERO_LOYALTY: &str = "SurvivesZeroLoyalty";
+
+/// Whether the change `c` says that planeswalkers stay with loyalty 0: a rule asked of each as it would leave,
+/// apart from what else a static gives them.
+pub(super) fn keeps_at_zero_loyalty(c: &Value) -> bool {
+    kind(c) == Some("Rule") && args(c).get("Unique").and_then(Value::str) == Some(ZERO_LOYALTY)
+}
+
+/// The rule of a change that one card alone has.
+fn unique(v: &Value) -> Result<Rule, Refusal> {
+    match v.str() {
+        // CR 704.5i.
+        Some(ZERO_LOYALTY) => Ok(Rule::KeepsAtZeroLoyalty),
+        // CR 510.1a: read with its condition ([`super::statics::conditional`]).
+        Some("AssignsAsThoughPowerPositive") => Ok(Rule::PositivePower),
+        // CR 509.1b, 509.1c.
+        Some("BlockedOnlyByAll") => Ok(Rule::BlockedOnlyByAll),
+        Some("BlockedByExactlyOne") => Ok(Rule::MustBeBlockedByExactlyOne),
+        _ => Err("RuleChange::Unique".into()),
+    }
+}
+
+/// The rule of a change that is a name and nothing more.
+fn named(v: &Value) -> Result<Rule, Refusal> {
+    match v.str() {
+        // CR 704.5j.
+        Some("LegendRuleExempt") => Ok(Rule::NoLegendRule),
+        // CR 514.2, 120.6.
+        Some("DamageStaysMarked") => Ok(Rule::DamageStays),
+        // CR 509.1a, 609.4.
+        Some("BlockWhileTapped") => Ok(Rule::BlocksDespite(AsThough::Untapped)),
+        _ => Err(shape("rule change")),
     }
 }
 
@@ -664,16 +1017,31 @@ pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
         Some(("Prohibit", v)) => prohibit(v),
         Some(("CombatCost", v)) => combat_cost(v),
         Some(("RequireCombat", v)) => require_combat(v),
-        // CR 701.15b: "is goaded" by the source's controller, a static's (an effect
-        // refuses it by name: `super::effects`). Another goader refuses.
+        // CR 701.15b: "is goaded" by the controller of the static or of the effect. Another goader refuses.
         Some(("GoadedBy", v))
             if kind(v) == Some("AbilityController") && v.obj().is_some_and(|p| p.len() == 1) =>
         {
-            Ok(Rule::Goad)
+            // Wrong lowering (scenario mutant, CR 701.15b): no matter who goaded it.
+            let only_attack = crate::toggle::on("goaded-by-is-must-attack");
+            Ok(if only_attack {
+                Rule::MustAttack
+            } else {
+                Rule::Goad
+            })
         }
+        Some(("TapCostUsesToughness", v)) => match v.str() {
+            Some("Crew") => Ok(Rule::CrewsByToughness),
+            Some("Saddle") => Ok(Rule::SaddlesByToughness),
+            Some("Station") => Ok(Rule::StationsByToughness),
+            _ => Err("RuleChange::TapCostUsesToughness".into()),
+        },
+        Some(("BlocksDespite", v)) => blocks_despite(v, false),
+        Some(("BlocksAsThoughHas", v)) => blocks_despite(v, true),
+        Some(("BlocksOnlyIf", c)) => blocks_only_if(c),
         Some(("GoadedBy", _)) => Err("RuleChange::GoadedBy".into()),
         Some(("CombatGroup", v)) => combat_group(v),
         Some(("BlockCapacity", v)) => block_capacity(v),
+        Some(("BlockedByDefender", v)) => blocked_by_defender(v),
         Some(("UntapStep", v)) => untap_step(v),
         Some(("AttackException", v)) => attack_exception(v),
         // CR 510.1c: the creature assigns combat damage by its toughness.
@@ -692,10 +1060,10 @@ pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
         Some(("CantAttackDefenderIf", c)) => {
             super::statics::defender_controls_one(c).map(Rule::CantAttackIf)
         }
+        Some(("TargetableDespite", v)) => super::player_rule::despite(v),
+        Some(("Unique", v)) => unique(v),
         Some((k, _)) => Err(format!("RuleChange::{k}")),
-        // CR 704.5j.
-        None if args(c).str() == Some("LegendRuleExempt") => Ok(Rule::NoLegendRule),
-        _ => Err(shape("rule change")),
+        None => named(args(c)),
     };
     Some(r.map(|r| Change::Rule(Box::new(r))))
 }

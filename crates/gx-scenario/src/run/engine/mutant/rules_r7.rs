@@ -58,6 +58,12 @@ group! {
     /// An effect that puts an Aura onto the battlefield attached to an
     /// object it can't legally enchant lets it enter (CR 303.4i).
     PutAttachedAuraIllegalHostEnters,
+    /// An effect that puts a double-faced card onto the battlefield transformed and attached
+    /// enters it front-face up instead (CR 712.11a, 303.4h).
+    PutAttachedTransformedFrontFace,
+    /// An Aura spell enters attached to a target that can't be enchanted by it, and goes away at the
+    /// next check (CR 303.4i).
+    AuraSpellHostUnasked,
     /// A token created attached to a host enters with no host row, so it
     /// enters unattached (CR 701.7a, 303.4f).
     TokenEntersUnattached,
@@ -101,6 +107,11 @@ pub const POINTS: &[(M, &str)] = &[
         M::PutAttachedAuraIllegalHostEnters,
         "put-attached-aura-illegal-host-enters",
     ),
+    (
+        M::PutAttachedTransformedFrontFace,
+        "put-attached-transformed-front-face",
+    ),
+    (M::AuraSpellHostUnasked, "aura-spell-host-unasked"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -153,11 +164,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-static-regeneration-replaces-every-destruction"],
     ),
     (
+        M::AuraSpellHostUnasked,
+        &["303.4i"],
+        &[
+            "a-real-aura-spell-on-a-land-no-other-aura-may-enchant-never-enters",
+            "a-real-commander-aura-spell-that-cant-enchant-its-target-goes-home",
+            "real-copies-of-an-aura-spell-that-cant-enchant-their-target-are-not-created",
+            "a-real-aura-spell-on-a-guarded-creature-land-leaves-its-guard-there",
+        ],
+    ),
+    (
         M::AuraHostPermanentsOnly,
         &["303.4f"],
         &[
             "a-real-aura-put-onto-the-battlefield-enchants-the-opponent-chosen",
             "a-real-aura-put-onto-the-battlefield-enchants-its-own-controller",
+            "a-real-mill-put-offers-a-curse-and-a-bestow-creature-on-an-empty-battlefield",
         ],
     ),
     (
@@ -167,6 +189,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "an-aura-put-onto-the-battlefield-chooses-what-it-enchants",
             "a-real-aura-that-enchants-a-creature-is-offered-no-player",
             "an-aura-put-onto-the-battlefield-with-nothing-to-enchant-stays-where-it-is",
+            "a-real-aura-exiled-by-a-creature-that-mutated-enters-on-a-creature-there",
+            "a-real-may-put-of-an-aura-with-a-creature-to-enchant-is-asked",
+            "a-real-mill-put-offers-an-aura-for-a-creature-with-shroud",
+            "a-real-mill-put-offers-an-aura-once-its-player-has-a-creature-for-it",
+            "two-real-aura-cards-returning-together-even-each-chooses-a-host",
         ],
     ),
     (
@@ -180,6 +207,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-token-copy-of-a-role-is-attached-to-what-its-controller-chooses",
             "a-real-token-copy-that-enters-as-an-aura-chooses-its-host",
+            "each-real-aura-token-of-one-exile-chooses-its-own-host",
+            "two-real-aura-tokens-of-one-effect-without-a-doubler-choose-hosts",
+            "a-real-doubler-with-a-real-aura-token-and-a-real-food-token",
+            "a-real-aura-token-and-a-real-food-token-of-one-creation-ask-once",
+            "two-real-aura-tokens-of-one-doubled-creation-go-on-two-hosts",
+            "two-real-aura-tokens-of-one-doubled-creation-go-on-one-host",
+            "two-real-aura-tokens-of-one-doubled-creation-with-one-host-are-both-asked",
+            "four-real-curse-tokens-of-one-doubled-creation-each-take-a-player",
         ],
     ),
     (
@@ -204,9 +239,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::PutAttachedTransformedFrontFace,
+        &["303.4h"],
+        &[
+            "a-real-transforming-aura-returns-as-a-curse-attached-to-target-opponent",
+            "a-real-transforming-rogue-returns-as-an-aura-attached-to-target-creature",
+        ],
+    ),
+    (
         M::TokenEntersUnattached,
         &["303.4f"],
-        &["a-real-spell-creates-a-role-attached-to-its-target"],
+        &[
+            "a-real-spell-creates-a-role-attached-to-its-target",
+            "a-real-curse-token-made-by-a-death-doubles-the-life-the-target-opponent-loses",
+            "two-real-curse-tokens-of-one-death-are-both-on-the-target-opponent",
+        ],
     ),
     (
         M::LoyaltyXUncapped,
@@ -237,6 +284,12 @@ pub const HOMES: &[(M, &str)] = &[
     (M::StaticRegenerationIgnored, "gx-core::replace::regen"),
     (M::AuraHostNotChosen, "gx-core::act::entering::aura"),
     (M::AuraHostPermanentsOnly, "gx-core::act::entering::aura"),
+    (M::AuraSpellHostUnasked, "gx-core::control::resolve::finish"),
+    // The row of 303.4i names the other place that asks the same question.
+    (
+        M::AuraSpellHostUnasked,
+        "gx-core::exec::library::put_attached",
+    ),
     (M::AuraCopyHostNotChosen, "gx-core::act::entering::aura"),
     (M::TokenCopyHostNotChosen, "gx-core::act::entering::aura"),
     (M::TokenCopyHostNotChosen, "gx-core::control::choose"),
@@ -260,6 +313,15 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (
         M::PutAttachedAuraIllegalHostEnters,
+        "gx-core::exec::library::put_attached",
+    ),
+    (
+        M::PutAttachedTransformedFrontFace,
+        "gx-core::exec::library",
+    ),
+    // The front face the point leaves up is no Aura: the row's home (CR 303.4h) lets it enter unattached.
+    (
+        M::PutAttachedTransformedFrontFace,
         "gx-core::exec::library::put_attached",
     ),
     (M::TokenEntersUnattached, "gx-core::exec::attach"),

@@ -34,7 +34,7 @@ p2 pass
 decision p1 choose
 
 [actions]
-p1 choose 1
+p1 choose p2
 
 [expect]
 count p1 stack 2

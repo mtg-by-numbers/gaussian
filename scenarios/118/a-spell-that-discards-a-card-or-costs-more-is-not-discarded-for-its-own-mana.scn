@@ -1,0 +1,28 @@
+# p1 has a permanent that makes mana for a card discarded, and two cards: the spell (Oracle id 37827e84) and one
+# that is no help. Its cost is a card discarded or more mana. The spell is on the stack before any
+# mana is made, so it is not itself discarded for the mana, and the other card makes too little (CR 118.3, 601.2a).
+scenario a-spell-that-discards-a-card-or-costs-more-is-not-discarded-for-its-own-mana
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag oracle cost multiplayer
+def "Test Bolt" oracle 37827e84-9f5f-49ed-b939-0cf80dac82e7
+def "Test Golem" oracle 7cfb32af-ac59-4459-ac9e-2762488e9180
+def "Test Bloom" oracle fbb0f73b-5e30-4632-99c1-e49582e41f8d
+def "Test Outcast" oracle a61ef0cc-1da9-49f9-b0dc-01cf9f6205be
+
+[setup]
+card p1 hand "Test Bolt" as @a
+card p2 battlefield "Test Golem" as @t
+card p1 battlefield "Test Bloom" as @f
+card p1 hand "Test Outcast" as @q
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered cast @a

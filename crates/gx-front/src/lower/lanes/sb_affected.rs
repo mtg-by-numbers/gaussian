@@ -21,18 +21,11 @@ use super::Hooks;
 use crate::json::Value;
 use crate::lower::ability::effects_of;
 use crate::lower::filter::set;
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::{Refusal, args, field as at, kind, shape};
 use gx_ir::effect::Effect;
-
-/// The parser kinds this lane lowers: none, [`again`] is asked from `lanes::m1_t15::pair`.
-pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks: none.
 pub const HOOKS: Hooks = Hooks::NONE;
-
-fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// Which second instruction reads the set again.
 #[derive(Clone, Copy, PartialEq)]
@@ -177,9 +170,7 @@ fn first_set(inst: &Value, untap: bool) -> Option<&Value> {
 /// the same result lies between the two.
 fn source(ins: &[Value], at_: usize) -> Option<(Read, &Value)> {
     let (read, r) = read_of(ins.get(at_)?)?;
-    let first = ins[..at_]
-        .iter()
-        .position(|i| kind(i) == Some("Effect") && at(args(i), "result").int() == Some(r))?;
+    let first = crate::lower::results::alone(&ins[..at_], r)?.at;
     if ins[first + 1..at_]
         .iter()
         .any(|i| read_of(i).is_none_or(|(_, q)| q != r))

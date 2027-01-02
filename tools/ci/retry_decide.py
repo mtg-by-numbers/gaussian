@@ -2,7 +2,7 @@
 """Whether to re-run a finished gate run's failed jobs (.github/workflows/retry.yml): once, and
 only when no failed job gave a failure verdict of its own.
 
-    python3 tools/ci/retry_decide.py CONCLUSION ATTEMPT EVENT LOG_FILE [--superseded]
+    python3 tools/ci/retry_decide.py CONCLUSION ATTEMPT EVENT LOG_FILE [--superseded] [--runs RUNS_FILE RUN_ID]
 
 Prints one line, `rerun: <reason>` or `skip: <reason>`; the exit status is 0 either way.
 Every gate job ends `gate: PASS`, `gate: FAIL <step>`, `gate: SKIP <reason>` or
@@ -12,9 +12,12 @@ with no verdict, or a TIMEOUT): it is re-run once, merge-queue and batch runs to
 stays pending meanwhile, tools/ci/verdict.py). A `gate: FAIL` anywhere is never re-run, nor is a
 second attempt, nor a run a newer push to the branch cancelled (--superseded: re-running it would
 cancel the newer run in turn), nor a merge group the queue cancelled or no longer
-holds (--superseded: its gh-readonly-queue branch is gone). The classification of a verdict is verdict.kind, shared with the
+holds (--superseded: its gh-readonly-queue branch is gone). RUNS_FILE is `gh run list --json
+databaseId,headSha,createdAt,conclusion` of the branch: whether one of them replaced RUN_ID is
+`replaced`. The classification of a verdict is verdict.kind, shared with the
 verdict job.
 """
+import json
 import os
 import re
 import sys
@@ -23,6 +26,22 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from verdict import kind  # noqa: E402
 
 VERDICT = re.compile(r"\bgate: (PASS|FAIL \S+.*?|SKIP \S.*?|TIMEOUT \S.*?)\s*$", re.M)
+
+
+def replaced(runs, run_id):
+    """Whether a run of `runs` took the place of `run_id`: a later one, but not a cancelled one of
+    the same head commit. Two events of one second start two
+    runs of one head, and one of them is cancelled at once: neither replaces the other (#7942)."""
+    mine = next((r for r in runs if str(r["databaseId"]) == str(run_id)), None)
+    if mine is None:
+        # Older than every run of the list.
+        return bool(runs)
+    at = (mine["createdAt"], mine["databaseId"])
+    for r in runs:
+        gone = r["headSha"] == mine["headSha"] and r["conclusion"] == "cancelled"
+        if r is not mine and not gone and (r["createdAt"], r["databaseId"]) > at:
+            return True
+    return False
 
 
 def decide(conclusion, attempt, event, log, superseded=False):
@@ -48,13 +67,19 @@ def decide(conclusion, attempt, event, log, superseded=False):
 
 
 def main(argv):
-    if len(argv) not in (4, 5) or argv[4:] not in ([], ["--superseded"]):
+    rest = argv[4:]
+    superseded = rest[:1] == ["--superseded"]
+    rest = rest[superseded:]
+    if len(argv) < 4 or not (rest == [] or (len(rest) == 3 and rest[0] == "--runs")):
         print(__doc__.split("\n\n")[1].strip(), file=sys.stderr)
         return 2
     conclusion, attempt, event, path = argv[:4]
     with open(path, encoding="utf-8", errors="replace") as f:
         log = f.read()
-    print("%s: %s" % decide(conclusion, attempt, event, log, superseded=len(argv) == 5))
+    if rest:
+        with open(rest[1], encoding="utf-8") as f:
+            superseded = superseded or replaced(json.load(f), rest[2])
+    print("%s: %s" % decide(conclusion, attempt, event, log, superseded=superseded))
     return 0
 
 

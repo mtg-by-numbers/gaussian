@@ -221,6 +221,11 @@ fn a_retarget_lowers_to_a_change_of_the_spells_targets() {
         effects(&spell(&op)),
         vec![Effect::ChangeTargets(ObjRef::Source)]
     );
+    let that = retarget(YOU, r#"{"kind":"EventSubject"}"#, "May", "null");
+    assert_eq!(
+        effects(&spell(&that)),
+        vec![Effect::ChangeTargets(ObjRef::EventSubject)]
+    );
 }
 
 /// Another actor, another rule for the new target and a trigger suppression refuse by name.

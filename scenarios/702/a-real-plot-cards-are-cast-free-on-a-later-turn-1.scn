@@ -1,0 +1,51 @@
+# Plot (CR 702.170): each card is plotted from the hand; that turn it can not be cast, and on its
+# owner's next turn it is cast from exile with no mana.
+scenario a-real-plot-cards-are-cast-free-on-a-later-turn-1
+cites 702.170d
+source cr-rule 702.170d
+seats 2
+format duel
+tag keyword oracle
+def "Plot Card 1" oracle 00ff5598-2f7f-4e28-8b63-5ae1ce18f0c5
+
+[setup]
+card p1 hand "Plot Card 1" as @s1
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}{G}{G}{G}{C}{C}{C}{C}{C}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+playable @s1 plot
+
+[actions]
+p1 play @s1 plot
+
+[expect]
+zone @s1 exile
+not-castable-as @s1 plotted
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+decision p1 priority main1
+pool p1 0
+castable-as @s1 plotted
+
+[actions]
+p1 cast @s1 face 2 as impulse
+
+[expect]
+zone @s1 stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @s1 battlefield
+

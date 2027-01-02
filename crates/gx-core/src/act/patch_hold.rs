@@ -55,12 +55,13 @@ impl Held {
     }
 
     /// The patch of every `ZoneMove` of cause `Cease` in `rows` whose object
-    /// is a token or copy with one, read before the batch's rows fold.
-    /// Nothing for a batch with no such row (one scan of `rows`).
+    /// is a token or copy with one, and of every move of a merged permanent,
+    /// read before the batch's rows fold. Nothing for a batch with no such row
+    /// (one scan of `rows`).
     fn take<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> Self {
         let mut held = Self::none();
         for ev in rows {
-            if ev.kind != K::ZoneMove as u8 || ev.cause != Cause::Cease as u8 {
+            if ev.kind != K::ZoneMove as u8 || ev.cause == Cause::Create as u8 {
                 continue;
             }
             let slots = g.regions().slots;
@@ -69,7 +70,9 @@ impl Held {
             else {
                 continue;
             };
-            let id = if s.status & status::CARRIED != 0 {
+            // CR 731.3: a merged permanent gives back its patch wherever it goes.
+            let ceases = ev.cause == Cause::Cease as u8 && s.status & status::CARRIED != 0;
+            let id = if ceases || s.pile != 0 {
                 copy_val::patch(s.base)
             } else {
                 0

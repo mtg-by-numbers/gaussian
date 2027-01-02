@@ -12,8 +12,8 @@ use gx_front::json::{Value, parse};
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
 use gx_ir::ability::Ability;
-use gx_ir::effect::{Effect, GrantPrice, GrantUntil, PlayGrant};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef};
+use gx_ir::effect::{Effect, GrantUntil, PlayGrant, PlayTerms};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef};
 use gx_ir::rule::Rule;
 
 fn json(s: &str) -> Value {
@@ -129,13 +129,10 @@ fn continuous(permission: &str) -> String {
 fn grant(card: ObjRef) -> Effect {
     Effect::PlayGrant(Box::new(PlayGrant {
         cards: ObjSet::One(card),
-        player: PlayerRef::You,
-        until: GrantUntil::EndOfTurn,
-        cast_only: true,
-        price: GrantPrice::Own,
-        spells: Filter::Any,
-        cond: None,
-        into_exile: false,
+        play: PlayTerms {
+            cast_only: true,
+            ..PlayTerms::plain(PlayerRef::You, GrantUntil::EndOfTurn)
+        },
     }))
 }
 
@@ -160,15 +157,25 @@ fn a_snapshot_reading_of_the_same_permission_lowers_the_same() {
     );
 }
 
-/// Another action is another permission: playing the card from the graveyard
-/// is not casting it (CR 305.1, 601.3).
+/// A permission to play the card as a land alone covers land plays and no spell, for no land is
+/// cast (CR 305.1, 305.9, 601.3); of some lands only, it is refused.
 #[test]
-fn another_action_still_refuses() {
+fn a_permission_to_play_lands_covers_no_spell() {
     let play = PERMISSION.replace(r#""action": "CastSpell""#, r#""action": "PlayLand""#);
-    assert_eq!(
-        effect_of(&tapper(&continuous(&play))).err().as_deref(),
-        Some("shape:permission to play named cards")
+    let got = effect_of(&tapper(&continuous(&play))).expect("lowers");
+    let [Effect::PlayGrant(g)] = got.as_slice() else {
+        panic!("one permission: {got:?}");
+    };
+    assert_eq!((g.play.cast_only, &g.play.spells), (false, &Filter::Type(CardType::Land)));
+    let some = play.replace(
+        r#""filter": {"kind": "Any"},
+            "origins""#,
+        r#""filter": {"args": "Desert", "kind": "Subtype"},
+            "origins""#,
     );
+    assert_ne!(some, play);
+    let why = effect_of(&tapper(&continuous(&some))).err();
+    assert_eq!(why.as_deref(), Some("shape:permission to play named cards"));
 }
 
 /// A permission to cast spells from the controller's graveyard this turn
@@ -202,7 +209,7 @@ fn a_permission_for_the_controllers_graveyard_set_lowers() {
     );
     assert_eq!(
         effect_of(&tapper(&continuous(&all))).err().as_deref(),
-        Some("EffectEvaluation::LiveObjects")
+        Some("shape:play permission")
     );
 }
 
@@ -212,7 +219,7 @@ fn another_origin_still_refuses() {
     let exile = PERMISSION.replace(r#"["Graveyard"]"#, r#"["Exile"]"#);
     assert_eq!(
         effect_of(&tapper(&continuous(&exile))).err().as_deref(),
-        Some("EffectEvaluation::LiveObjects")
+        Some("shape:rule about a player")
     );
 }
 

@@ -98,7 +98,7 @@ pub(in crate::control) fn departed<
     let open = f.kind == FrameKind::Sba && cx.read(at + STEP, 1) == u64::from(stage::CHOOSE);
     // Engine point (CR 800.4a): wrong, the choices stand though a legend of theirs left.
     let stand = gx_state::mutant::on("legend-choices-outlast-a-departure");
-    if !open || cx.read(at + COUNT, 2) == 0 || stand {
+    if !open || stand {
         return Ok(());
     }
     cx.set(at + COUNT, 2, u64::from(AGAIN))
@@ -307,6 +307,36 @@ fn write<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     Ok(())
 }
+/// Marks anew the live legends of `key` when `again`: the groups with two names keep their
+/// existing behaviour, and a plain group with a choice open before the departure offers an object
+/// that came back (CR 704.5j, 800.4a).
+fn returned_marks<F: Fn(usize) -> Option<LegendKey>>(
+    hi: usize,
+    key: F,
+    was: &[u8],
+    live: u8,
+    set: &mut [u8],
+) {
+    for si in 0..hi {
+        let Some(k) = key(si) else { continue };
+        let (mut total, mut linked, mut pending) = (0usize, false, 0usize);
+        for y in 0..hi {
+            let Some(k2) = key(y) else { continue };
+            if y != si && !in_group(Some(k2), k) {
+                continue;
+            }
+            total += 1;
+            linked |= k2.0 >> 16 != 0;
+            pending += usize::from(has(was, y));
+        }
+        // Engine point (CR 704.5j, 800.4a): wrong, a legend that came back after a departure is
+        // not offered at the open choice.
+        let returned = !gx_state::mutant::on("legend-returned-not-offered");
+        if total >= 2 && (linked || (returned && pending >= 2 && live >> k.1 & 1 != 0)) {
+            put_bit(set, si, true);
+        }
+    }
+}
 
 /// CR 704.5j, 800.4a: a seat that left between the gather and now (a
 /// concession at a choice) can have ended a control effect that handed a
@@ -347,6 +377,7 @@ pub(super) fn regather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let again = cx.read(f.at as usize + COUNT, 2) == u64::from(AGAIN);
     let mut moved = false;
     let stays = gx_state::mutant::on("legend-pends-though-spared");
+    let live = if again { cx.live_mask() } else { 0 };
     {
         let facts = cx.g.facts();
         let v = cx.d.view();
@@ -369,13 +400,7 @@ pub(super) fn regather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
             }
         }
         if again {
-            for (si, k) in (0..hi).filter_map(|y| key(y).map(|k| (y, k))) {
-                let mut group = (0..hi).filter_map(key).filter(|&y| in_group(Some(y), k));
-                let two = group.clone().nth(1).is_some();
-                if two && group.any(|y| y.0 >> 16 != 0) {
-                    put_bit(&mut set, si, true);
-                }
-            }
+            returned_marks(hi, key, &was, live, &mut set);
         }
     }
     if again {

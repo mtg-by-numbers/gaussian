@@ -1,0 +1,36 @@
+# The two mana of 582c7e54-d64c-4ffb-ae5f-d2752b3ed10b are for abilities. The {W/B} that a
+# triggered ability of a3c8d817-7949-4dae-b9f5-f9d952479270 asks for as it resolves is the cost of
+# no ability, so with that mana alone nothing is asked (CR 106.6, 107.4e, 118.12).
+scenario mana-for-abilities-does-not-pay-a-hybrid-cost-asked-for-as-a-trigger-resolves
+cites 106.6
+source cr-rule 106.6
+seats 4
+format commander
+tag cast mana trigger oracle multiplayer
+def "Stand-in Maker" oracle 582c7e54-d64c-4ffb-ae5f-d2752b3ed10b
+def "Stand-in Ghast" oracle a3c8d817-7949-4dae-b9f5-f9d952479270
+def "Stand-in Construct" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+
+[setup]
+card p1 battlefield "Stand-in Maker" as @m
+card p1 battlefield "Stand-in Ghast" as @cg
+card p1 hand "Stand-in Construct" as @s
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m ability 0
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+pool p1 2
+life p1 40

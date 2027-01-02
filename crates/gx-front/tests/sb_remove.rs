@@ -89,9 +89,42 @@ fn other_removals_refuse_by_shape() {
     assert_ne!(two, ONE);
     let any = lowered(&remove("null", &two, "null")).expect_err("refused");
     assert_eq!(any, "shape:counter removal kind");
-    let chosen =
-        lowered(&remove(r#"{"PowerToughness":[-1,-1]}"#, ONE, r#""Chosen""#)).expect_err("refused");
-    assert_eq!(chosen, "shape:counter removal selection");
+}
+
+/// CR 608.2d: counters off "one of" or "any number of" objects come off what was picked just before.
+#[test]
+fn a_removal_from_picked_objects_is_a_pick_and_a_removal() {
+    let sel = r#"{"count":"AnyNumber","player":{"kind":"AbilityController"}}"#;
+    let all = r#"{"args":{"filter":{"args":"Creature","kind":"CardType"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}"#;
+    let op = remove(r#"{"Named":"ChargeCounter"}"#, ONE, sel);
+    let source = r#"{"args":{"kind":"Source"},"kind":"One"}"#;
+    assert!(op.contains(source), "{op}");
+    let effects = lowered(&op.replace(source, all)).expect("lowers");
+    let [Effect::Pick(_), Effect::RemoveCounters(ObjSet::Moved(_), Counter::Charge, Num::Fixed(1))] =
+        &effects[..]
+    else {
+        panic!("{effects:?}");
+    };
+}
+
+/// CR 122.1: a player loses every counter, or every one of a kind that players have.
+#[test]
+fn players_lose_all_their_counters() {
+    use gx_ir::filter::{PlayerRef, PlayerSet};
+    let lost = |kind: &str, amount: &str| {
+        lowered(&format!(
+            r#"{{"args":{{"removals":[{{"amount":{amount},"kind":{kind},"player":{{"kind":"AbilityController"}},
+            "recipients":{{"args":{{"args":{{"kind":"AbilityController"}},"kind":"OpponentsOf"}},"kind":"Players"}},
+            "selection":null}}]}},"kind":"RemoveCounters"}}"#
+        ))
+    };
+    let them = PlayerSet::Opponents(PlayerRef::You);
+    for (kind, k) in [("null", Counter::EachKind), (r#"{"Named":"RadCounter"}"#, Counter::Rad)] {
+        assert_eq!(lost(kind, r#""All""#), Ok(vec![Effect::LosePlayerCounters(them, k)]));
+    }
+    let charge = lost(r#"{"Named":"ChargeCounter"}"#, r#""All""#);
+    assert_eq!(charge, Err("shape:counter removal recipients".into()));
+    assert_eq!(lost("null", ONE), Err("shape:counter removal amount".into()));
 }
 
 /// CR 122.1: "remove all gold counters from all creatures" is one instruction
@@ -131,4 +164,21 @@ fn removing_all_of_every_kind_from_one_object() {
         effects,
         vec![Effect::CountersWhole(ObjSet::One(ObjRef::Source), Counter::EachKind, true)]
     );
+}
+
+/// CR 122.1, 107.1: "remove up to two counters" and "any number" are picked as it resolves, of the kind named
+/// or of any; "up to" is one number for all kinds together.
+#[test]
+fn a_removal_of_up_to_a_number_is_picked() {
+    let two = r#"{"Count":{"UpTo":{"args":2,"kind":"Constant"}}}"#;
+    let any = r#"{"Count":"AnyNumber"}"#;
+    for (amount, most) in [(two, Some(gx_ir::value::Value::Fixed(2))), (any, None)] {
+        for (kind, want) in [("null", None), (r#"{"Named":"ChargeCounter"}"#, Some(Counter::Charge))] {
+            let effects = lowered(&remove(kind, amount, "null")).expect("lowers");
+            let [Effect::PickedCounters(x)] = &effects[..] else {
+                panic!("{effects:?}");
+            };
+            assert_eq!((x.kind, &x.most, &x.to), (want, &most, &None));
+        }
+    }
 }

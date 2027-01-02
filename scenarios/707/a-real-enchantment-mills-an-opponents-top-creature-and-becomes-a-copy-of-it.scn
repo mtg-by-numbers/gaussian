@@ -1,0 +1,36 @@
+# A real enchantment (a5a2d17d) has an opponent reveal a creature card at their
+# upkeep, puts it into their graveyard, and permanently becomes a copy of that
+# card (CR 707.2, 701.20a, 608.2h).
+scenario a-real-enchantment-mills-an-opponents-top-creature-and-becomes-a-copy-of-it
+cites 707.2 701.20b 608.2h
+source cr-rule 707.2
+seats 4
+format commander
+tag oracle copy reveal multiplayer
+def "Stand-in Marrow" oracle a5a2d17d-5759-46fb-8e44-694bd3b72f5d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Marrow" as @marrow
+card p2 library "Stand-in Bear" as @top
+card p2 library "Filler Card" x 6
+card p1 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 end
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @top graveyard
+power @marrow 2
+toughness @marrow 2

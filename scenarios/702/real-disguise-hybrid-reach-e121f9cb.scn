@@ -1,0 +1,103 @@
+# CR 702.168a, 702.168d, 702.21a, 702.17a: a real {5}{R}{G} 6/7 Reach creature
+# with Disguise {4}{R/G}{R/G} (Oracle id e121f9cb-ed25-4be1-9822-b68cce2f2623)
+# is cast face down for {3} as a 2/2 with ward {2} and without reach. An
+# opponent's spell targeting it is countered when ward {2} is declined. Turning
+# it face up for its hybrid disguise cost restores 6/7 stats and reach, letting
+# it block and destroy a flying attacker.
+scenario real-disguise-hybrid-reach-e121f9cb
+cites 702.168a 702.168d
+source cr-rule 702.168a
+seats 2
+format duel
+tag oracle disguise hybrid ward reach combat
+def "Stand-in Hellion" oracle e121f9cb-ed25-4be1-9822-b68cce2f2623
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Flyer" oracle 013e4281-4e3e-47c2-ac9a-f570668bcb16
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Hellion" as @hellion
+card p2 hand "Stand-in Bolt" as @bolt
+card p2 battlefield "Stand-in Flyer" as @flyer
+card p1 battlefield "Stand-in Peak" as @r1
+card p1 battlefield "Stand-in Peak" as @r2
+card p1 battlefield "Stand-in Peak" as @r3
+card p1 battlefield "Stand-in Peak" as @r4
+card p1 battlefield "Stand-in Peak" as @r5
+card p1 battlefield "Stand-in Wood" as @g1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {3}
+mana p2 {R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @hellion as face-down
+p1 pass
+p2 pass
+
+[expect]
+zone @hellion battlefield
+face-down @hellion
+stats @hellion 2 2
+has-keyword @hellion ward
+not-keyword @hellion reach
+
+[actions]
+# Opponent targets face-down creature with bolt and cannot pay ward {2}: bolt is countered.
+p1 pass
+p2 cast @bolt target @hellion
+p2 pass
+p1 pass
+
+[expect]
+zone @bolt graveyard
+zone @hellion battlefield
+damage @hellion 0
+
+[actions]
+# Tap lands for {4}{R}{G} and turn face up choosing R then G for the two {R/G} hybrid symbols.
+p1 activate @r1
+p1 activate @r2
+p1 activate @r3
+p1 activate @r4
+p1 activate @r5
+p1 activate @g1
+
+[expect]
+playable @hellion up
+
+[actions]
+p1 play @hellion up
+p1 choose 0
+p1 choose 1
+
+[expect]
+face-up @hellion
+stats @hellion 6 7
+has-keyword @hellion reach
+not-keyword @hellion ward
+
+[actions]
+# On opponent's combat, face-up creature with reach blocks and destroys the flying attacker.
+p1 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack @flyer p1
+p2 pass
+p1 pass
+
+[expect]
+offered block @hellion @flyer
+
+[actions]
+p1 block @hellion @flyer
+p2 pass
+p1 pass
+
+[expect]
+zone @flyer graveyard
+zone @hellion battlefield
+life p1 20

@@ -1,0 +1,55 @@
+# When card A (Oracle id e5e8e116) attacks with an artifact creature its trigger deals damage and
+# scries for the tapped artifacts of its controller: the two attackers, and not the one that stays
+# untapped.
+scenario a-real-golem-scries-its-controllers-tapped-artifacts
+cites 701.22a
+source cr-rule 701.22a
+seats 4
+format commander
+tag library oracle multiplayer scry
+def "Stand-in Golem" oracle e5e8e116-10fe-48b0-b3d8-6edb39bd5f90
+def "Stand-in Thopter" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+
+[setup]
+card p1 battlefield "Stand-in Golem" as @g
+card p1 battlefield "Stand-in Thopter" as @a
+card p1 battlefield "Stand-in Thopter" as @b
+card p1 library "Filler Card" as @k0
+card p1 library "Filler Card" as @k1
+card p1 library "Filler Card" as @k2
+card p1 library "Filler Card" as @k3
+card p1 library "Filler Card" as @k4
+card p1 library "Filler Card" as @k5
+card p1 library "Filler Card" as @k6
+card p1 library "Filler Card" as @k7
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @g p2
+p1 attack @a p2
+p1 attack done
+p1 choose p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 38
+
+[actions]
+p1 choose @k0
+p1 choose @k1
+p1 choose @k0
+
+[expect]
+library p1 @k2 @k3 @k4

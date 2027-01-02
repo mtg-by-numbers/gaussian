@@ -1,0 +1,87 @@
+# Four seats. A real creature (Oracle id 9b10e0f7-9414-4769-85d7-c1cd1c74a9a6) has p1 choose one mode as each
+# combat of p1's begins (CR 700.2b): incubate 2 twice, then in the next combat every Incubator token of p1 turns
+# over, then Phyrexians of p1 gain first strike and deathtouch until end of turn.
+scenario a-real-elf-incubates-twice-turns-every-token-or-arms-its-phyrexians
+cites 700.2b 701.53a
+source cr-rule 700.2b
+seats 4
+format commander
+tag incubate modal trigger transform keyword oracle multiplayer
+def "Dark Elf" oracle 9b10e0f7-9414-4769-85d7-c1cd1c74a9a6
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Dark Elf" as @g
+card p1 battlefield "Ash Bear" as @m
+await @e "0/0 Incubator"
+await @f "0/0 Incubator"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2 artifact
+counter @e +1/+1 2
+counter @f +1/+1 2
+
+[actions]
+p1 op ADD_TURN p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2 creature
+back-face-up @e
+back-face-up @f
+stats @e 2 2
+
+[actions]
+p1 op ADD_TURN p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @g deathtouch
+has-keyword @e deathtouch
+has-keyword @f first-strike
+not-keyword @m deathtouch

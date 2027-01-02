@@ -20,62 +20,90 @@ pub fn all(effects: &[Effect]) -> Vec<&Effect> {
     out
 }
 
+/// The effect immediately following the first effect matching `pred` inside the
+/// same instruction slice of `effects` (or any nested slice).
+pub fn next_after<'a>(effects: &'a [Effect], pred: &dyn Fn(&Effect) -> bool) -> Option<&'a Effect> {
+    for (i, e) in effects.iter().enumerate() {
+        if pred(e) {
+            return effects.get(i + 1);
+        }
+        let mut found = None;
+        children(e, &mut |sub| {
+            if found.is_none() {
+                found = next_after(sub, pred);
+            }
+        });
+        if found.is_some() {
+            return found;
+        }
+    }
+    None
+}
+
 fn push<'a>(effects: &'a [Effect], out: &mut Vec<&'a Effect>) {
     for e in effects {
         out.push(e);
-        match e {
-            Effect::If {
-                then, otherwise, ..
-            } => {
-                if crate::toggle::on("if-token-faces-then-first") {
-                    push(then, out);
-                    push(otherwise, out);
-                } else {
-                    push(otherwise, out);
-                    push(then, out);
-                }
+        children(e, &mut |sub| push(sub, out));
+    }
+}
+
+fn children<'a>(e: &'a Effect, f: &mut impl FnMut(&'a [Effect])) {
+    match e {
+        Effect::If {
+            then, otherwise, ..
+        } => {
+            if crate::toggle::on("if-token-faces-then-first") {
+                f(then);
+                f(otherwise);
+            } else {
+                f(otherwise);
+                f(then);
             }
-            Effect::May(steps)
-            | Effect::MayBy(_, steps)
-            | Effect::MayOnceEachTurn(steps)
-            | Effect::GainControlThen(_, _, steps) => push(steps, out),
-            Effect::ChooseOne(arms)
-            | Effect::MayElse(arms)
-            | Effect::MayCast(arms)
-            | Effect::MayByElse(_, arms) => arms.iter().for_each(|a| push(a, out)),
-            Effect::ChooseAmong(lists)
-            | Effect::ChooseSubset(lists)
-            | Effect::ChooseAmongBy(_, lists) => lists.iter().for_each(|a| push(a, out)),
-            // The production a persist wrapper keeps (colour identity reads its symbols, CR 903.4).
-            Effect::AddManaPersists(inner, _) => push(std::slice::from_ref(&**inner), out),
-            // A for-each-player instruction's body, run once per seat.
-            Effect::ForEachPlayer(x) => push(&x.body, out),
-            Effect::ForEachObject(x) => push(&x.body, out),
-            Effect::Repeat(_, v) => push(v, out),
-            Effect::TokensEnter(x) => push(std::slice::from_ref(&x.make), out),
-            // What winning a clash does (CR 701.30d).
-            Effect::KeywordAct(k) => {
-                if let KeywordAct::Clash(then) = &**k {
-                    push(then, out);
-                }
-            }
-            // A modal spell's modes (CR 700.2a), in printed order.
-            Effect::Modal(m) => {
-                for (_, effects) in &m.modes {
-                    push(effects, out);
-                }
-            }
-            Effect::ModalPick(p) => {
-                for (_, effects) in &p.modal.modes {
-                    push(effects, out);
-                }
-            }
-            Effect::ModalWeighted(p) => {
-                for (_, effects) in &p.pick.modal.modes {
-                    push(effects, out);
-                }
-            }
-            _ => {}
         }
+        Effect::May(steps)
+        | Effect::MayBy(_, steps)
+        | Effect::MayOnceEachTurn(steps)
+        | Effect::GainControlThen(_, _, steps) => f(steps),
+        Effect::ChooseOne(arms)
+        | Effect::MayElse(arms)
+        | Effect::MayCast(arms)
+        | Effect::MayByElse(_, arms) => arms.iter().for_each(|a| f(a)),
+        Effect::ChooseAmong(lists)
+        | Effect::ChooseSubset(lists)
+        | Effect::ChooseAmongBy(_, lists) => lists.iter().for_each(|a| f(a)),
+        // The production a wrapper keeps (colour identity reads its symbols, CR 903.4).
+        Effect::AddManaPersists(inner, _)
+        | Effect::AddManaOnly(inner, _)
+        | Effect::AddManaMarked(inner, _)
+        | Effect::AddManaFor(_, inner) => f(std::slice::from_ref(&**inner)),
+        // A for-each-player instruction's body, run once per seat.
+        Effect::ForEachPlayer(x) => f(&x.body),
+        Effect::ForEachObject(x) => f(&x.body),
+        Effect::Repeat(_, v) => f(v),
+        Effect::TokensEnter(x) => f(std::slice::from_ref(&x.make)),
+        // What winning a clash does, or not winning it (CR 701.30d).
+        Effect::KeywordAct(k) => {
+            if let KeywordAct::Clash { won, lost, .. } = &**k {
+                f(won);
+                f(lost);
+            }
+        }
+        // A modal spell's modes (CR 700.2a), in printed order.
+        Effect::Modal(m) => {
+            for (_, effects) in &m.modes {
+                f(effects);
+            }
+        }
+        Effect::ModalPick(p) => {
+            for (_, effects) in &p.modal.modes {
+                f(effects);
+            }
+        }
+        Effect::ModalWeighted(p) => {
+            for (_, effects) in &p.pick.modal.modes {
+                f(effects);
+            }
+        }
+        _ => {}
     }
 }

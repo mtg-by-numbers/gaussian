@@ -1,0 +1,67 @@
+# The equipped creature lets its controller look at the top card of their library at any time, and has an attack trigger that has it explore
+# (Oracle id 2034d41b-5e77-49a6-884e-d3a6017f84d0). Not attached, it shows nothing. On a creature, that creature's controller alone knows the
+# top card. The land found by the attack goes to the hand and the next card is known at once.
+scenario a-real-equipment-lets-the-controller-of-its-creature-look-at-the-top-card
+cites 401.5
+source cr-rule 401.5
+seats 4
+format commander
+tag keyword multiplayer oracle equipment explore visibility
+def "Lamp" oracle 2034d41b-5e77-49a6-884e-d3a6017f84d0
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Lamp" as @lamp
+card p1 battlefield "Moss Bear" as @bear
+card p1 library "Stand-in Wood" as @top
+card p1 library "Growth" as @next
+card p1 library "Growth" as @third
+card p2 library "Growth" as @theirs
+mana p1 {1}{1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @lamp target @bear
+
+[expect]
+not-known @top p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+known @top p1
+not-known @top p2
+not-known @top p3
+not-known @next p1
+not-known @theirs p1
+not-known @theirs p2
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top hand
+power @bear 2
+known @next p1
+not-known @next p2
+not-known @third p1

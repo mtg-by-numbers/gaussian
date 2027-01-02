@@ -1,0 +1,37 @@
+# A real creature (727ef984) reveals a creature card from the top of its
+# controller's library at the beginning of combat and becomes a copy of it
+# until end of turn, except it has flying (CR 707.2, 701.20a).
+scenario a-real-shapeshifter-reveals-a-top-creature-and-copies-it-with-flying-until-end-of-turn
+cites 707.2 701.20b
+source cr-rule 707.2
+seats 4
+format commander
+tag oracle copy reveal multiplayer
+def "Stand-in Shifter" oracle 727ef984-1643-4a09-8283-a665508e85dd
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Shifter" as @shifter
+card p1 library "Stand-in Bear" as @top
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+power @shifter 2
+toughness @shifter 2
+zone @top library

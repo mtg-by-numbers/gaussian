@@ -1,5 +1,5 @@
 # Four seats, p1's turn. Creatures of p1, p2 and p3 are returned together. p1 orders, p2 devours a creature, which
-# is exiled and makes a token for p1, and orders. Then the devour of p3 is asked (CR 101.4, 614.12a).
+# is exiled and makes a token for p4, and orders. Then the devour of p3 is asked (CR 101.4, 614.12a).
 scenario a-devour-after-two-players-orders-comes-before-the-token-it-stands-behind
 cites 101.4 614.12a
 source cr-rule 101.4
@@ -18,7 +18,7 @@ card p1 hand "Card A" as @r
 mana p1 {4}{B}{B}
 card p4 battlefield "Card B" as @t
 card p4 battlefield "Card C" as @u
-card p1 battlefield "Card D" as @k
+card p4 battlefield "Card D" as @k
 card p1 graveyard "Card E" as @a
 card p2 graveyard "Card F" as @d
 card p2 battlefield "Card E" as @c

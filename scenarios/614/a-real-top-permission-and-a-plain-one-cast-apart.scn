@@ -1,0 +1,58 @@
+# With a top permission that gives a creature spell an additional +1/+1 counter
+# (CR 614.1c) and one without it on the battlefield, the player chooses which
+# permission each cast uses (CR 601.3b): top-rider gives the counter, then top
+# gives none.
+scenario a-real-top-permission-and-a-plain-one-cast-apart
+cites 614.1c 601.3b
+source cr-rule 614.1c
+seats 4
+format commander
+tag cast library permission counters oracle multiplayer
+def "Stand-in Host" oracle 529178e8-425e-4d59-948c-ca7d0663f6ff
+def "Stand-in Vizier" oracle 4f890d42-e4f1-4eed-aa6c-718865de8927
+def "Stand-in Mutant" oracle 315ddc7a-c39c-43d9-b134-23acbd865e3e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+mana p1 {G}{B}{G}{B}
+card p1 battlefield "Stand-in Host" as @host
+card p1 battlefield "Stand-in Vizier" as @plain
+card p1 library "Stand-in Mutant" as @m1
+card p1 library "Stand-in Mutant" as @m2
+card p1 library "Stand-in Bear" x 10
+card p2 library "Stand-in Bear" x 10
+card p3 library "Stand-in Bear" x 10
+card p4 library "Stand-in Bear" x 10
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @m1 top
+castable-as @m1 top-rider
+
+[actions]
+p1 cast @m1 as top-rider
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m1 battlefield
+counter @m1 +1/+1 1
+
+[expect]
+castable-as @m2 top
+castable-as @m2 top-rider
+
+[actions]
+p1 cast @m2 as top
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m2 battlefield
+counter @m2 +1/+1 0

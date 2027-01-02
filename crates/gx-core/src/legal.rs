@@ -149,6 +149,8 @@ pub mod operand {
             slot: u16,
             /// The face it enters with: 0 the main face, 1 a modal card's back.
             face: u8,
+            /// Which of the permissions that cover it, and differ, is used: 0 the first (CR 601.3).
+            permit: u8,
         },
         /// Turn the face-down permanent in `slot` face up by paying its mana
         /// cost (a special action; CR 116.2b, 701.40b, 701.58b, 708.7).
@@ -172,6 +174,12 @@ pub mod operand {
         /// face up (a special action; CR 116.2k, 702.170a).
         Plot {
             /// The card.
+            slot: u16,
+        },
+        /// Pay for the end of an effect on the object in `slot` (a special action;
+        /// CR 116.2c, 611.2a).
+        EndEffect {
+            /// The object.
             slot: u16,
         },
         /// Activate mana ability `ability` of `slot`.
@@ -232,7 +240,7 @@ pub mod operand {
     }
 
     /// Decodes action code `code`.
-    pub const fn decode(code: u32) -> Action {
+    pub fn decode(code: u32) -> Action {
         let arg = arg_of(code);
         match class_of(code) {
             class::PASS => Action::Pass,
@@ -242,13 +250,33 @@ pub mod operand {
                 let (slot, act) = crate::control::land::split(arg);
                 match act as u32 {
                     crate::control::land::action::PLAY_LAND
-                    | crate::control::land::action::PLAY_BACK => {
-                        Action::PlayLand { slot, face: act }
+                    | crate::control::land::action::PLAY_BACK => Action::PlayLand {
+                        slot,
+                        face: act,
+                        permit: 0,
+                    },
+                    // The same play with another use of a permission.
+                    0x40..=0x7F => {
+                        let (face, k) = crate::control::land::face_and_use(act);
+                        // Engine point (CR 601.3): wrong, the plays of one land are told as one.
+                        let k = if gx_state::mutant::on("land-permissions-told-as-one") {
+                            0
+                        } else {
+                            k
+                        };
+                        Action::PlayLand {
+                            slot,
+                            face,
+                            permit: k as u8,
+                        }
                     }
                     crate::control::land::action::TURN_FACE_UP => Action::TurnFaceUp { slot },
                     crate::control::land::action::SUSPEND => Action::Suspend { slot },
                     crate::control::land::action::FORETELL => Action::Foretell { slot },
-                    crate::control::land::action::PLOT => Action::Plot { slot },
+                    // For its own plot cost, or the one a rule gives it: the byte tells them apart.
+                    crate::control::land::action::PLOT
+                    | crate::control::land::action::GIVEN_PLOT => Action::Plot { slot },
+                    crate::control::land::action::END_EFFECT => Action::EndEffect { slot },
                     _ => Action::Other,
                 }
             }
@@ -414,6 +442,7 @@ pub fn clear_tag(tag: &mut [u8; 16]) {
 /// `None` when the list did not fit or is not `d`'s (another store or
 /// decision, a fork, a rollback): then [`enumerate`] or [`nth`] lists it. A
 /// slice of the caller's own buffer; nothing is copied or allocated.
+#[inline(always)]
 pub fn posed<'x, X: crate::control::CoreScratch + ?Sized, G: gx_view::derive::Source>(
     scratch: &'x X,
     g: &G,

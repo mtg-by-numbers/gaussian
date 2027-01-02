@@ -1,0 +1,44 @@
+# 649512ed costs {3}{W} and destroys a creature with power 4 or more; e233cb5b takes {2} off for a creature target.
+# 783f059f has power 3 while p1 holds two cards and 4 once 649512ed is on the stack (CR 601.2a, 601.2c). The cost is
+# that of the target chosen then (CR 601.2f), {1}{W}, which p1 can pay.
+scenario a-real-spell-in-hand-is-offered-at-the-lower-cost-of-a-target-that-grows-as-it-is-cast
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast targeting cost oracle multiplayer
+def "Giant Slayer" oracle 649512ed-4908-450a-9652-b2c80df5e24d
+def "Hand Demon" oracle 783f059f-90d0-4148-898b-9e694b22ac0a
+def "Cheap Aimer" oracle e233cb5b-7237-4271-8157-9179cc897b6c
+
+[setup]
+card p1 battlefield "Cheap Aimer" as @k
+card p1 hand "Giant Slayer" as @s
+card p1 hand "Filler Card"
+card p2 battlefield "Hand Demon" as @m
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {W}{W}
+turn p1 main1
+priority p1
+
+[expect]
+power @m 3
+castable @s
+
+[actions]
+p1 cast @s target @m
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m graveyard

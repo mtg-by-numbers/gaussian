@@ -81,12 +81,14 @@ fn other_properties_refuse_by_kind() {
     }
 }
 
-/// CR 202.3, 205.3m: mana values and creature types are counted like the other properties.
+/// CR 202.3, 205.3j, 205.3m: mana values, creature types and planeswalker types are counted like
+/// the other properties.
 #[test]
 fn mana_values_and_creature_types_are_counted() {
     for (name, p) in [
         ("ManaValues", DistinctProp::ManaValues),
         ("CreatureTypes", DistinctProp::CreatureTypes),
+        ("PlaneswalkerTypes", DistinctProp::PlaneswalkerTypes),
     ] {
         let set = filter::set(&json(SET)).expect("the set lowers");
         assert_eq!(

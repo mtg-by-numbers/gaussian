@@ -1,0 +1,43 @@
+# Four seats. A real instant (Oracle id ae005f00-3817-40ca-b8be-069a4085cfee) deals X damage to p3
+# and its controller gains X life, X the number of cards with a cycling ability in that player's
+# graveyard. The three cards with cycling count, one of them with a kind of landcycling (CR
+# 702.29f); the creature without it and p2's card do not.
+scenario a-real-instant-deals-damage-for-each-card-with-cycling-in-the-graveyard
+cites 702.29f 702.29b
+source cr-rule 702.29f
+seats 4
+format commander
+tag cycling graveyard damage life count oracle multiplayer
+def "Flare Burst" oracle ae005f00-3817-40ca-b8be-069a4085cfee
+def "Long Beast" oracle 07237694-b5d5-4c92-a429-55e343b8dd1c
+def "Typed Giant" oracle 137594f7-2422-461b-a3ae-7ce3c135e0c7
+def "Land Breaker" oracle 04cc9d99-69a9-499b-91bc-f2f30d217bdd
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Flare Burst" as @l
+mana p1 {2}{R}{W}
+card p1 graveyard "Long Beast" as @beast
+card p1 graveyard "Typed Giant" as @giant
+card p1 graveyard "Land Breaker" as @spell
+card p1 graveyard "Plain Bear" as @bear
+card p2 graveyard "Long Beast" as @theirs
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @l target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+life p1 43
+life p2 40
+zone @l graveyard

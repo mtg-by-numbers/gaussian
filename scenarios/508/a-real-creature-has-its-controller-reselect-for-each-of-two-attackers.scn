@@ -1,0 +1,74 @@
+# p2 flashes in a real creature (Oracle id 05c5f17e) as p1's creatures attack p2 and p2's planeswalker, and chooses both. p2
+# reselects whom each attacks (CR 508.7, 608.2c): the first now attacks p3; the second stays, which is to choose what it
+# attacks. The attacking player is no choice (CR 508.7c).
+scenario a-real-creature-has-its-controller-reselect-for-each-of-two-attackers
+cites 508.7 508.7c
+source cr-rule 508.7
+seats 4
+format commander
+tag combat oracle multiplayer reselect
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Walker" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+def "Stand-in Officer" oracle 05c5f17e-40f9-4259-9b03-03683e1c5ba6
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Walker" as @w counter loyalty 3
+card p2 hand "Stand-in Officer" as @o
+card p2 battlefield "Stand-in Island" as @l1
+card p2 battlefield "Stand-in Island" as @l2
+card p2 battlefield "Stand-in Island" as @l3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b @w
+p1 pass
+p2 cast @o pay @l1 pay @l2 pay @l3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose target @a
+p2 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose p3
+offered choose p2
+not-offered choose p1
+
+[actions]
+p2 choose p3
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block done
+p1 pass-to p1 main2
+
+[expect]
+life p2 40
+life p3 38
+counter @w loyalty 1

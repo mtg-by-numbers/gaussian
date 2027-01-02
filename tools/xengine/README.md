@@ -179,8 +179,8 @@ takes the sister driver from `standing-driver.sh path` (on the runner box, `curr
 lockstep follower pin built as in "The lockstep follower pin" above, with a `STAMP` and an
 `env.sh` naming `GORGE_CARDS`) and the decks from `GX_PARITY_DECKS`, and runs
 `lockstep.py run` over `pairs15.toml` under all three policies with `--publish
-docs/hld/spec/parity-latest.json`. The pins workflow runs it on its scheduled runs and ships the
-changed file in its patch; a runner without the decks or the driver prints `parity: not measured`
+docs/hld/spec/parity-latest.json`. No workflow runs it (the daily run in pins is off, owner 01-01); run
+by hand. The pins path ships a changed file in its patch; a runner without the decks or the driver prints `parity: not measured`
 and ships nothing. The file it replaces is the previous standing number, which carries the state
 between runs:
 

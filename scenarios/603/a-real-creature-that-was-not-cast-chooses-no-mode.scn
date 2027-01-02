@@ -1,0 +1,29 @@
+# Put onto the battlefield without being cast, its X is 0: no mode can be chosen, and the ability is
+# removed from the stack (CR 107.3m, 603.3c).
+scenario a-real-creature-that-was-not-cast-chooses-no-mode
+cites 603.3c
+source cr-rule 603.3c
+seats 4
+format commander
+tag trigger modes oracle
+engine-only "the creature is put onto the battlefield by an op: that it was not cast is the fact"
+def "Stand-in Crew" oracle 0ff9c0cc-4fb3-4117-9a8e-5b51f62306c4
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Crew" as @w
+card p1 battlefield "Stand-in Bear" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @w battlefield
+
+[expect]
+stack 0
+decision p1 priority
+zone @b battlefield

@@ -7,53 +7,17 @@
 //! The wrong compile (`cr_keywords_4`) takes any permanent for the cost.
 
 use crate::json::Value;
-use crate::lower::{Refusal, args, kind, null};
+use crate::lower::{Refusal, mechanic_named, null};
 use crate::toggle;
 use gx_ir::ability::Ability;
 use gx_ir::casting::Casting;
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::filter::{CardType, Filter, ObjSet, Zone};
 
-/// Refuses a face that prints bargain beside another keyword that holds kick
-/// bits, or twice, so the bits never mean two things on one face.
-pub fn check_face(abs: &[Value]) -> Result<(), Refusal> {
-    let name = |a: &Value| {
-        let mut a = a;
-        while kind(a) == Some("WithPresentation") {
-            a = args(a).get("ability")?;
-        }
-        let x = args(a);
-        match kind(a)? {
-            "Mechanic" => x.get("mechanic").and_then(Value::str).map(str::to_owned),
-            "CostBranch" => x.get("keyword").and_then(Value::str).map(str::to_owned),
-            _ => None,
-        }
-    };
-    let names: Vec<String> = abs.iter().filter_map(name).collect();
-    let holds = |n: &String| {
-        matches!(
-            n.as_str(),
-            "Kicker" | "Multikicker" | "Entwine" | "Buyback" | "Squad" | "Offspring" | "Casualty"
-        )
-    };
-    let own = names.iter().filter(|n| *n == "Bargain").count();
-    if own > 0 && (own > 1 || names.iter().any(holds)) {
-        return Err("engine:mechanic Bargain".to_owned());
-    }
-    Ok(())
-}
-
 /// The ability a printed bargain ability `a` lowers to, or `None` when `a` is
 /// not one.
 pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
-    let x = args(a);
-    if kind(a) != Some("Mechanic") || x.get("mechanic").and_then(Value::str) != Some("Bargain") {
-        return None;
-    }
+    let x = mechanic_named(a, "Bargain")?;
     Some(
         if null(x.get("amount")) && null(x.get("cost")) && null(x.get("filter")) {
             Ok(vec![Ability::Casting(Box::new(Casting::KickerCost(

@@ -1,0 +1,39 @@
+# First-spell trigger (Oracle id 01a79429): declining to cast a lesser-mana-value revealed card
+# puts it into your hand (CR 608.2g), and when the library is empty nothing is cast or moved.
+scenario first-spell-reveal-decline-and-empty-library
+cites 608.2g
+source cr-rule 608.2g
+seats 4
+format commander
+tag cast library oracle multiplayer
+def "First Crafter" oracle 01a79429-7d57-4a51-9815-a20905ed4707
+def "Small Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Four Drop" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+
+[setup]
+card p1 battlefield "First Crafter" as @crafter
+card p1 hand "Four Drop" as @cast
+card p1 library "Small Bear" as @top
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{W}{W}{U}{U}{B}{B}{R}{R}{G}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cast
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Decline to cast @top (MV 2 < 4): it goes to hand, leaving p1's library empty
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top hand
+zone @cast battlefield

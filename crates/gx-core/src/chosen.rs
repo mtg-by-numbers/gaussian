@@ -31,6 +31,7 @@ pub use gx_view::chars::chosen::{Marks, set_cx};
 /// `LinkSet` link id on an entering permanent holding its chosen creature
 /// type (a subtype id; CR 614.1c, 205.3m), from the engine mark registry.
 pub use crate::marks::link::CHOSEN_TYPE as CHOSEN_TYPE_LINK;
+const _: () = assert!(CHOSEN_TYPE_LINK == gx_state::event::emit::CHOSEN_TYPE_LINK);
 
 /// `LinkSet` link id on an entering permanent holding its chosen colour (an
 /// index W U B R G; CR 614.1c, 105.1), from the engine mark registry.
@@ -40,6 +41,14 @@ pub use crate::marks::link::CHOSEN_COLOUR as CHOSEN_COLOUR_LINK;
 /// its controller chose for it (0 first; CR 614.1c, 614.12b, 607.2f), from the
 /// engine mark registry.
 pub use crate::marks::link::CHOSEN_WORD as CHOSEN_WORD_LINK;
+
+/// `LinkSet` link id on an entering permanent holding the seat of the player its controller chose for it
+/// (CR 607.2d, 614.12), from the engine mark registry.
+pub use crate::marks::link::CHOSEN_PLAYER as CHOSEN_PLAYER_LINK;
+
+/// `LinkSet` link id on an entering permanent holding the number its controller chose, or the life they paid,
+/// for it (CR 607.2d, 614.12), from the engine mark registry.
+pub use crate::marks::link::CHOSEN_NUMBER as CHOSEN_NUMBER_LINK;
 
 /// `LinkSet` link id on an entering permanent holding the index of the size
 /// its controller chose for it (0 first; CR 208.2b, 614.12a), from the engine
@@ -54,11 +63,6 @@ pub use crate::marks::link::MADE_UNLINKED;
 /// controller chose (0 the +1/+1 counter, 1 haste; CR 702.136a), from the
 /// engine mark registry.
 pub use crate::marks::link::RIOT as RIOT_LINK;
-
-/// `LinkSet` link id on a reveal land holding the index its controller chose
-/// (0 reveal a card, 1 enter tapped; CR 701.20a, 118.12), from the engine mark
-/// registry.
-pub use crate::marks::link::REVEAL as REVEAL_LINK;
 
 /// `LinkSet` link id of a staged optional life payment, or else tapped, (CR 614.1c,
 /// 119.4), its row operand the life; from the engine mark registry.
@@ -78,11 +82,10 @@ pub use crate::marks::link::ENTERS_WHEN as ENTERS_WHEN_LINK;
 /// The answer that pays nothing: the permanent enters tapped.
 pub const ENTER_PRICE_DECLINE: u16 = 1;
 
+/// Id of the staged question under which opponent's control a permanent enters (CR 616.1b).
+pub use crate::marks::link::ENTERS_UNDER as ENTERS_UNDER_LINK;
 /// `LinkSet` link id of a staged "may enter as a copy" choice (CR 614.1c, 707.2), from the registry.
 pub use crate::marks::link::ENTRY_COPY as ENTRY_COPY_LINK;
-
-/// The reveal-land answer that declines the reveal: it enters tapped.
-pub const REVEAL_DECLINE: u16 = 1;
 
 /// `LinkSet` link id on an entering permanent with unleash holding the index
 /// its controller chose (0 the +1/+1 counter, 1 none; CR 702.98a), from the
@@ -227,12 +230,27 @@ pub fn chosen_word<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u8> 
     kept.get(kind::WORD).map(|i| i as u8)
 }
 
+/// The word chosen for the abilities the permanent in `slot` has now ([`Choices::linked`], CR 607.2d, 607.5).
+pub(crate) fn word_now<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u8> {
+    let obj = obj_of(g, slot)?;
+    let now = choices(&g.regions()).linked(obj, table::one(kind::WORD));
+    now.get(kind::WORD).map(|i| i as u8)
+}
+
 /// The player the permanent in `slot` had chosen as it entered (a seat;
 /// CR 614.12, 607.2), or `None` when it chose none.
 pub fn chosen_player<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u8> {
     let obj = obj_of(g, slot)?;
     let kept = choices(&g.regions()).kept(obj, table::one(kind::PLAYER));
     kept.get(kind::PLAYER).map(|s| s as u8)
+}
+
+/// The number the permanent in `slot` had chosen as it entered (CR 107.1, 607.2d, 614.12), or `None`
+/// when it chose none for the abilities it has now (CR 607.5a).
+pub(crate) fn chosen_number<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u16> {
+    let obj = obj_of(g, slot)?;
+    let want = table::one(kind::NUMBER);
+    choices(&g.regions()).linked(obj, want).get(kind::NUMBER)
 }
 
 /// Whether the choice of the permanent in `slot` was made for none of the
@@ -300,6 +318,18 @@ pub fn choices<'a, B: ?Sized>(r: &'a Regions<'_, B>) -> Choices<'a> {
     }
 }
 
+/// [`choices`] for a caller that holds the store only to read it.
+pub fn choices_ref<'a>(r: &gx_state::event::RegionsRef<'a>) -> Choices<'a> {
+    Choices {
+        links: r.links,
+        links_free: r.links_free,
+        ce: r.ce,
+        ce_free: r.ce_free,
+        locked: r.locked,
+        slots: r.slots,
+    }
+}
+
 /// [`marks`] for a caller that borrowed the regions already (a static's scope
 /// filter, a prospective entry): none while a copy effect gives `obj` abilities
 /// its choice was not made for (CR 607.5a).
@@ -314,9 +344,9 @@ pub fn marks_of(from: &Choices<'_>, obj: u32) -> Marks {
 /// other reads the choice its source made, of the kinds `want`. With no such stack object (a static,
 /// a cost, a mana ability), or for another object's choice, [`marks`].
 ///
-/// Known limits: a mana ability whose cost sacrificed its source, and a trigger
-/// whose source left before it was put on the stack, read the choice as if the
-/// source had been no copy, as no mark was written and the copy effect is gone.
+/// A mana ability whose cost sacrificed its source, and a trigger whose source left before it was put on the
+/// stack, are told by `crate::act::left_copy`. Known limit: without a card in the game whose ability is linked
+/// to cards in exile there is no such row, and they read the choice as if the source had been no copy.
 pub(crate) fn marks_resolving<G: EmitStore + ?Sized>(
     g: &mut G,
     stack_obj: u32,
@@ -333,10 +363,9 @@ pub(crate) fn marks_resolving<G: EmitStore + ?Sized>(
     if !own || gx_state::mutant::on("ability-reads-source-as-it-is-now") {
         return borrowed(&from, from.linked(source, want));
     }
-    let m = if is_made_unlinked(&from, stack_obj) {
-        Marks::EMPTY
-    } else {
-        from.kept(source, want)
+    let m = match made(&from, stack_obj) {
+        Some(by) => from.given(source, by, want),
+        None => from.kept(source, want),
     };
     borrowed(&from, m)
 }
@@ -365,8 +394,7 @@ pub(crate) fn value<G: EmitStore + ?Sized>(
         None
     };
     let v = now.or_else(|| marks_resolving(g, stack_obj, obj, want).get(k));
-    // Engine point (CR 607.2): wrong, "the chosen player" is the source's controller.
-    if k == kind::PLAYER && gx_state::mutant::on("chosen-player-is-controller") {
+    if k == kind::PLAYER && gx_view::chars::chosen::wrong_seat() {
         let slots = g.regions().slots;
         let si = gx_state::store::resolve(slots, ObjRef::from_u32(obj))?;
         return slots
@@ -376,32 +404,58 @@ pub(crate) fn value<G: EmitStore + ?Sized>(
     v.filter(|&v| k != kind::PLAYER || !crate::exec::each::left(g, v as u8))
 }
 
-/// Whether the ability on the stack as `stack_obj` carries [`MADE_UNLINKED`].
-pub(crate) fn is_made_unlinked(from: &Choices<'_>, stack_obj: u32) -> bool {
-    mark(from.links, from.links_free, stack_obj, MADE_UNLINKED).is_some()
+/// The player "the chosen player" of the source `obj` is (CR 607.2d), as [`value`] reads it: the
+/// one reader for the rows that name a seat and no object.
+pub(crate) fn seat_of<G: EmitStore + ?Sized>(g: &mut G, stack_obj: u32, obj: u32) -> Option<u8> {
+    value(g, stack_obj, obj, kind::PLAYER).map(|s| s as u8)
 }
 
-/// Whether an ability of `source` made now is made with no choice, though its
-/// source made one (CR 607.5a): the stack object then takes [`unlinked_row`].
-/// One bitmap test while no link row is live.
-pub(crate) fn makes_unlinked<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> bool {
+/// The value of the [`MADE_UNLINKED`] the ability on the stack as `stack_obj` carries.
+pub(crate) fn made(from: &Choices<'_>, stack_obj: u32) -> Option<u16> {
+    mark(from.links, from.links_free, stack_obj, MADE_UNLINKED)
+}
+
+/// The value of [`MADE_UNLINKED`] for an ability of `source` made now, when a copy effect gives the source
+/// its abilities ([`Choices::copied`]) and the ability is linked to what it isn't linked to there: a
+/// choice the source keeps (CR 607.5a), or, when `linked` says so, the cards exiled with it (CR 607.5). The
+/// stack object then takes [`unlinked_row`]. `linked` reads the whole text of the ability, so it is asked
+/// last, and only where `may` says that some card has linked abilities (`gx_prog::rare::LINKED`). One bitmap
+/// test without such a card while no link row is live.
+pub(crate) fn made_unlinked<G: EmitStore + ?Sized>(
+    g: &mut G,
+    source: u32,
+    may: bool,
+    linked: impl FnOnce() -> bool,
+) -> Option<u16> {
     let r = g.regions();
-    if crate::control::step::none_used(r.links_free, r.links.len()) {
-        return false;
+    let none = crate::control::step::none_used(r.links_free, r.links.len());
+    if !may && none {
+        return None;
     }
     let from = choices(&r);
-    from.kept(source, table::ON_STACK).on_stack()
-        && from.unlinked(source)
-        // Wrong engine: the ability is put on the stack with no mark.
-        && !gx_state::mutant::on("ability-made-unlinked-unmarked")
+    let card = from.copied(source)?;
+    let chose = || {
+        !none
+            && from.kept(source, table::ON_STACK).on_stack()
+            // Wrong engine: the ability is put on the stack with no mark.
+            && !gx_state::mutant::on("ability-made-unlinked-unmarked")
+    };
+    (may && linked() || chose()).then_some(card)
+}
+
+/// Whether `source` keeps a choice that an ability of it on the stack may read (CR 607.2d): none of it
+/// is for an ability it was given (CR 607.5a).
+pub(crate) fn has_choice<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> bool {
+    let r = g.regions();
+    choices(&r).kept(source, table::ON_STACK).on_stack()
 }
 
 /// The row that marks the stack object `obj` [`MADE_UNLINKED`] in batch `b`. A
 /// full links pool refuses it as a counted stall, so the mark is never lost.
-pub(crate) fn unlinked_row(obj: u32, b: u16) -> Event {
+pub(crate) fn unlinked_row(obj: u32, effect: u16, b: u16) -> Event {
     Event::new(EventKind::LinkSet, b)
         .with_a(obj)
-        .with_b(u32::from(MADE_UNLINKED) | 1 << 16)
+        .with_b(u32::from(MADE_UNLINKED) | u32::from(effect) << 16)
 }
 
 /// `m`, what an object reads of a choice. Engine point
@@ -445,8 +499,8 @@ pub(crate) fn fill_ability<G: EmitStore + ?Sized>(
 }
 
 /// [`fill_ability`] for a routine of the resolving spell or ability `stack_obj`
-/// (`exec`), when `f` reads a choice: a creature type chosen as it resolves
-/// (CR 608.2d, 205.3m) is a [`CHOSEN_TYPE_LINK`] row on the stack object
+/// (`exec`), when `f` reads a choice: a creature type or card name chosen as it
+/// resolves (CR 608.2d, 205.3m, 201.4) is a row of its kind's link on the stack object
 /// (`control::choose::chosen`), and the instructions after the choice read it
 /// as "the chosen type" before the source's own entry choice (CR 607.2).
 pub(crate) fn fill_resolving<G: EmitStore + ?Sized>(
@@ -460,9 +514,13 @@ pub(crate) fn fill_resolving<G: EmitStore + ?Sized>(
     }
     fill_ability(g, cx, stack_obj);
     if stack_obj != 0 && stack_obj != cx.source {
-        let ty = marks(g, stack_obj).ty();
-        if ty != 0 {
-            cx.chosen_type = ty;
+        let now = marks(g, stack_obj);
+        if now.ty() != 0 {
+            cx.chosen_type = now.ty();
+        }
+        // Engine point (CR 608.2c): wrong, only the source's own choice of a name is read.
+        if now.name() != 0 && !gx_state::mutant::on("name-of-the-resolution-unread") {
+            cx.chosen_name = now.name();
         }
     }
 }
@@ -533,13 +591,13 @@ pub(crate) fn protector_cx<G: EmitStore + ?Sized>(
 
 /// Whether live link record `rec` is a mark of ours (CR 614.1c), riot's
 /// included (CR 702.136a).
-pub const fn is_mark_record(rec: &LinkedAbilityRecord) -> bool {
+pub fn is_mark_record(rec: &LinkedAbilityRecord) -> bool {
     gx_prog::chosen::of_link(rec.link).is_some()
         || rec.link == RIOT_LINK
-        || rec.link == REVEAL_LINK
         || rec.link == UNLEASH_LINK
         || rec.link == DEVOUR_LINK
         || rec.link == AMPLIFY_LINK
         || rec.link == TRIBUTE_LINK
         || rec.link == MADE_UNLINKED
+        || rec.link == gx_prog::chosen::given::LINK
 }

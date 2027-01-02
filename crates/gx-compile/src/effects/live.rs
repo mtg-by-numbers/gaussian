@@ -27,12 +27,26 @@ enum LiveExclude {
     Picked(u8),
 }
 
-/// The player a live set's controller test names: a target, or the controller of a target
+/// The player a live set's controller test names: a target, the event's, the one a loop is at, or the controller of a target
 /// (CR 109.4, 115.1, 611.2c).
 fn seat_of(r: Relation) -> Option<PlayerRef> {
     match r {
         Relation::TargetPlayer(i) => Some(PlayerRef::Target(i)),
+        Relation::EventSubject => Some(PlayerRef::EventSubject),
+        // The player of this pass of a loop over players: the register has them as the effect is made.
+        Relation::Bound(k) => Some(PlayerRef::Bound(k)),
         Relation::ControllerOf(o @ ObjRef::Target(_)) => Some(PlayerRef::ControllerOf(o)),
+        _ => None,
+    }
+}
+
+/// The player whose creatures the live set `on` is, when an effect names one (CR 109.4, 611.2c).
+pub(super) fn player_of(on: &Recipient) -> Option<PlayerRef> {
+    let Recipient::Live(set) = on else {
+        return None;
+    };
+    match split_dynamic(set) {
+        (_, seat, None) => seat,
         _ => None,
     }
 }
@@ -101,11 +115,11 @@ fn split_dynamic(set: &ObjSet) -> (ObjSet, Option<PlayerRef>, Option<LiveExclude
 ///
 /// "While it has a counter" also carries the counter's id in the high byte
 /// (`ce::dur::WHILE_COUNTER`, CR 611.2b, 122.1).
-pub(super) fn dur_code(d: gx_ir::continuous::Duration) -> Result<u16, Refusal> {
+pub(super) fn dur_code(d: gx_ir::continuous::Duration, st: &Subtypes) -> Result<u16, Refusal> {
     use gx_ir::continuous::Duration as D;
     Ok(match d {
         D::WhileAffectedHasCounter(k) => {
-            super::WHILE_COUNTER | u16::from(crate::routine::counter::of(k)?) << 8
+            super::WHILE_COUNTER | u16::from(crate::routine::counter::of(k, st)?) << 8
         }
         D::EndOfTurn => super::END_OF_TURN,
         D::Indefinite => super::INDEFINITE,
@@ -116,7 +130,61 @@ pub(super) fn dur_code(d: gx_ir::continuous::Duration) -> Result<u16, Refusal> {
         D::WhileSourcePhasedIn => super::WHILE_PHASED_IN,
         D::EndOfCombat => super::END_OF_COMBAT,
         D::UntilSourceCast => super::UNTIL_CAST,
+        D::WhileSourceInExile => super::WHILE_IN_EXILE,
+        D::EndOfYourNextTurn => super::END_OF_YOUR_NEXT_TURN,
+        D::WhileYouControlTappedSource => super::WHILE_CONTROLLED_AND_TAPPED,
+        D::UntilPaid(_) => super::UNTIL_PAID,
+        D::EndOfItsNextCombat => super::END_OF_ITS_NEXT_COMBAT,
+        D::DuringAddedCombat => super::DURING_ADDED_COMBAT,
+        D::WhileAffectedTapped => super::WHILE_AFFECTED_TAPPED,
+        D::DuringExtraTurn => super::DURING_EXTRA_TURN,
+        D::UntilNextEndStep => super::UNTIL_STEP | super::END_STEP << 8,
+        // Only [`duration`] has the player at hand.
+        D::DuringNextTurnOf(_) => return Err("engine:next turn effect".to_owned()),
     })
+}
+
+/// The one object an effect is on.
+pub(super) fn one_of(on: &Recipient) -> Option<ObjRef> {
+    match on {
+        Recipient::Target(i) => Some(ObjRef::Target(*i)),
+        Recipient::Objects(ObjSet::One(o)) => Some(*o),
+        _ => None,
+    }
+}
+
+/// `x`, for a time that is of the controller of `o`, as an effect on that one object; `None` when it is one already.
+/// The event's object is a group of one there, and the record names it alone.
+pub(super) fn on_that(x: &Continuous, o: ObjRef) -> Option<Continuous> {
+    let group = Recipient::Objects(ObjSet::EventGroup);
+    (o == ObjRef::EventSubject && x.on == group).then(|| Continuous {
+        on: Recipient::Objects(ObjSet::One(o)),
+        ..x.clone()
+    })
+}
+
+/// [`dur_code`] of any duration: one of a player's turn loads that player first, and names the register. The
+/// controller of the effect's one object `on` is found as a turn begins, and of any other object refused.
+pub(super) fn duration(
+    d: gx_ir::continuous::Duration,
+    on: Option<ObjRef>,
+    c: &mut crate::routine::Compiled,
+    t: &mut crate::routine::Text<'_>,
+) -> Result<u16, Refusal> {
+    let gx_ir::continuous::Duration::DuringNextTurnOf(p) = d else {
+        return dur_code(d, t.st);
+    };
+    if let PlayerRef::ControllerOf(o) = p {
+        return match on == Some(o) {
+            true => Ok(super::DURING_NEXT_TURN_OF | super::OF_ITS_CONTROLLER << 8),
+            false => Err("engine:next turn effect of another's controller".to_owned()),
+        };
+    }
+    let of = crate::routine::player(&p, t)?;
+    let r = t.reg()?;
+    t.lines.push(format!("LOAD r{r}, {of}"));
+    c.regs = c.regs.max(r + 1);
+    Ok(super::DURING_NEXT_TURN_OF | u16::from(r) << 8)
 }
 
 /// `ADD_EFFECT` scoped to the members of set register `reg` (CR 611.2c).
@@ -137,12 +205,19 @@ pub(super) fn set_register(
 /// `ADD_EFFECT` of a live effect: no locked set, the part's own scope, and any
 /// target player seat or excluded object register (CR 611.2c, 115.1, 400.7).
 pub(super) fn line(
+    x: &Continuous,
     set: &ObjSet,
     part: usize,
     dur: u16,
     c: &mut crate::routine::Compiled,
     t: &mut crate::routine::Text<'_>,
 ) -> Result<(), Refusal> {
+    if super::block::needs_reg(x) {
+        super::block::emit_reg(x, c, t)?;
+        let a = part as u16 | super::LIVE_SCOPE;
+        t.lines.push(format!("ADD_EFFECT #{a}, ctx.self, #{dur}"));
+        return Ok(());
+    }
     let (_, seat, exclude) = split_dynamic(set);
     let seat_reg = match seat {
         None => None,
@@ -152,8 +227,21 @@ pub(super) fn line(
         }
         Some(p) => {
             let r = crate::routine::player(&p, t)?;
-            let n = r.strip_prefix('r').and_then(|n| n.parse::<u8>().ok());
-            Some(n.ok_or("engine:live effect filter")?)
+            let n = match r.strip_prefix('r').and_then(|n| n.parse::<u8>().ok()) {
+                Some(n) => n,
+                None => {
+                    let dst = t.reg()?;
+                    // Wrong compile (scenario mutant `LiveSeatUsesSelf`, CR 611.2c): binds to controller.
+                    let src = if crate::toggle::on("live-seat-uses-self") {
+                        "ctx.controller"
+                    } else {
+                        &r
+                    };
+                    t.lines.push(format!("ADD r{dst}, {src}, #0"));
+                    dst
+                }
+            };
+            Some(n)
         }
     };
     let excl_op = match exclude {
@@ -185,8 +273,8 @@ pub(super) fn scope(
         return Ok(parts);
     };
     // CR 611.2c: only a change of the rules reads its objects live.
-    // These three kinds are served live via `effect_block` on `ce_scope::NONE`; the last one's
-    // check has a filter of its own for the attackers.
+    // These kinds are served live via `effect_block` on `ce_scope::NONE`; the last two's
+    // checks have a filter of their own for the attackers.
     use gx_prog::combat::Kind;
     let kinds = || {
         parts
@@ -197,10 +285,20 @@ pub(super) fn scope(
     let bad_block = kinds().any(|k| {
         !matches!(
             k,
-            Kind::BlockRequire | Kind::AssignAsUnblocked | Kind::CantBeBlockedBy
+            Kind::BlockRequire
+                | Kind::AssignAsUnblocked
+                | Kind::CantBeBlockedBy
+                | Kind::CantBeTargeted
+                | Kind::CantAttackYou
+                | Kind::AttackHostController
         )
     });
-    let unfiltered = kinds().any(|k| k != Kind::CantBeBlockedBy);
+    let unfiltered = kinds().any(|k| {
+        !matches!(
+            k,
+            Kind::CantBeBlockedBy | Kind::CantAttackYou | Kind::CantBeTargeted
+        )
+    });
     if !x.changes.iter().all(|c| matches!(c, Change::Rule(_))) || bad_block {
         return Err("engine:live effect changes".to_owned());
     }
@@ -213,24 +311,32 @@ pub(super) fn scope(
     let dyn_bits = if seat.is_some() { LIVE_SEAT } else { 0 }
         | if exclude.is_some() { LIVE_EXCLUDE } else { 0 };
     for p in &mut parts {
-        if dyn_bits != 0 {
-            if p.block.is_some() {
-                return Err("engine:live effect changes".to_owned());
-            }
-            let Op::Rule(ref mut b) = p.op else {
-                return Err("engine:live effect changes".to_owned());
-            };
-            if p.from_regs
-                || *b == ATTACK_PLAYER
-                || *b & (LIVE_SEAT | LIVE_EXCLUDE | GRANTED | GOAD) != 0
-            {
-                return Err("engine:live effect changes".to_owned());
-            }
-            *b |= dyn_bits;
+        // A check whose record holds the player in the register it reads takes no scope here.
+        if dyn_bits != 0 && !bind(p, dyn_bits)? {
+            continue;
         }
         p.live = Some(sc);
     }
     Ok(parts)
+}
+
+/// Has the rule of `p` read the player or the object that `bits` name: `false` for a ban on attacks or an order to attack, whose
+/// check reads its own register.
+fn bind(p: &mut EffectPart, bits: u16) -> Result<bool, Refusal> {
+    let refused = || "engine:live effect changes".to_owned();
+    if let Some(c) = p.block.as_deref() {
+        use gx_prog::combat::Kind;
+        let own = matches!(c.kind, Kind::CantAttackYou | Kind::AttackHostController) && p.from_regs;
+        return own.then_some(false).ok_or_else(refused);
+    }
+    let Op::Rule(ref mut b) = p.op else {
+        return Err(refused());
+    };
+    if p.from_regs || *b == ATTACK_PLAYER || *b & (LIVE_SEAT | LIVE_EXCLUDE | GRANTED | GOAD) != 0 {
+        return Err(refused());
+    }
+    *b |= bits;
+    Ok(true)
 }
 
 /// The scope of a live battlefield set, as a static's.

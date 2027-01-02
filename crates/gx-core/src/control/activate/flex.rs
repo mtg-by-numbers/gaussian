@@ -249,7 +249,7 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (mut paid, mut before) = (0u16, 0u16);
     // The total as it is locked later (`stages::total`).
     let slot = ObjRef::from_u32(cx.read(f.at as usize + super::OBJ, 4) as u32).slot;
-    let mut base = super::costs::reduce::reduced_total(cx, seat, slot, ab)?;
+    let mut base = super::costs::reduce::total(cx, seat, slot, ab)?;
     for (i, p) in pips(ab, src).take(idx).enumerate() {
         // The life for these is in the question already ([`life_at`]).
         p.apply(opt(choices, i), &mut base, &mut before);
@@ -275,11 +275,13 @@ pub(super) fn searched<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 ) -> Option<bool> {
     let (buf, n) = symbols(ab, super::source_cost::flex_in_frame(cx, f, ab));
     let rest = buf.get(next..n).unwrap_or(&[]);
+    let ab = &xcost::kept_at(ab, xcost::announced(cx, f));
     choice::some_way(rest, &mut |more, life| {
         let mut total = base;
         for (t, m) in total.iter_mut().zip(more) {
             *t = t.checked_add(*m)?;
         }
+        super::costs::reduce::refloor(ab, &mut total);
         let life = paid.checked_add(life)?;
         choice::pays(cx, seat, Of::Window(f), Price { total, life })
     })
@@ -304,6 +306,7 @@ fn offers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     };
     let (mut cost, spare) = prefix(cx, f, seat, ab, choices, idx);
+    let ab = &xcost::kept_at(ab, xcost::announced(cx, f));
     let mut paid = 0u16;
     pip.apply(o, &mut cost, &mut paid);
     let left = spare - i32::from(paid);
@@ -311,9 +314,10 @@ fn offers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     let slot = ObjRef::from_u32(cx.read(f.at as usize + super::OBJ, 4) as u32).slot;
+    let made = cx.read(f.at as usize + super::FLAGS, 1) as u8 & super::flag::COST_ONLY != 0;
     search(
         cx,
-        (seat, slot, ab, af),
+        (seat, slot, (ab, made), af),
         cost,
         buf.get(idx + 1..n).unwrap_or(&[]),
         left,
@@ -392,12 +396,13 @@ pub(super) fn life_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 /// mana options with the fixed cost through [`super::afford::pays`], its
 /// life options against the activator's life less the ability's life legs
 /// (CR 119.4). At most 3^8 assignments; a real card has at most four
-/// symbols of two options.
+/// symbols of two options. `made`: the cost is of no ability (a special action's, a payment an instruction
+/// makes), so the mana that pays it is judged as [`super::cost_only::ready`] does (CR 106.6, 116.2, 118.12).
 pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
-    ab: &Ability<'_>,
+    (ab, made): (&Ability<'_>, bool),
     af: &mut Afford,
 ) -> Result<bool, StepError> {
     let src = super::source_cost::flex(cx, slot, ab);
@@ -405,14 +410,14 @@ pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let spare = spare(cx, seat, ab);
     search(
         cx,
-        (seat, slot, ab, af),
+        (seat, slot, (ab, made), af),
         ab.cost,
         buf.get(..n).unwrap_or(&[]),
         spare,
     )
 }
 
-type Who<'a, 'b, 'c> = (u8, u16, &'a Ability<'b>, &'c mut Afford);
+type Who<'a, 'b, 'c> = (u8, u16, (&'a Ability<'b>, bool), &'c mut Afford);
 
 fn search<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -421,10 +426,17 @@ fn search<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     rest: &[FlexPip],
     spare: i32,
 ) -> Result<bool, StepError> {
-    let (seat, slot, ab, af) = w;
+    let (seat, slot, (ab, made), af) = w;
     let Some((&pip, tail)) = rest.split_first() else {
-        let one = Ability { cost: base, ..*ab };
-        return super::afford::pays(cx, seat, slot, &one, af);
+        let mut one = Ability { cost: base, ..*ab };
+        super::costs::reduce::refloor(ab, &mut one.cost);
+        let base = one.cost;
+        // Engine point (CR 106.6, 116.2b, wrong): with a hybrid symbol the cost is an ability's.
+        if !made || base == [0; 8] || gx_state::mutant::on("hybrid-cost-is-an-abilitys") {
+            return super::afford::pays(cx, seat, slot, &one, af);
+        }
+        let admit = crate::control::admit::cost_only(cx, (slot, ab.effect.routine), &base);
+        return super::afford::pays_with_admit(cx, seat, slot, &one, af, admit);
     };
     for o in 0..pip.options() {
         let mut next = base;
@@ -434,7 +446,7 @@ fn search<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if left < 0 {
             continue;
         }
-        if search(cx, (seat, slot, ab, &mut *af), next, tail, left)? {
+        if search(cx, (seat, slot, (ab, made), &mut *af), next, tail, left)? {
             return Ok(true);
         }
     }

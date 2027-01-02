@@ -1,0 +1,42 @@
+# Oracle id 090d815b-b2c8-48cd-a0b3-dc662d5352ac: odd is chosen, its own mana value is 3, and it stays: each other creature is destroyed.
+scenario a-real-ability-that-destroys-creatures-of-odd-mana-value-spares-its-own-source
+cites 107.1
+source cr-rule 107.1
+seats 4
+format commander
+tag oracle choice destroy
+def "Card A" oracle 090d815b-b2c8-48cd-a0b3-dc662d5352ac
+def "Zero" oracle 61023b48-0433-4993-9534-308c08cef07e
+def "One" oracle 0a1a0911-dcd5-4a2f-8deb-abb5b273b0fb
+def "Two" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Three" oracle 10871545-1c44-4e31-a49a-5b16c3b5cac5
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p1 battlefield "Zero" as @zero
+card p2 battlefield "One" as @one
+card p3 battlefield "Two" as @two
+card p1 battlefield "Three" as @three
+card p2 battlefield "One" as @tok token
+mana p1 {C}{W}{U}{B}{R}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+zone @one graveyard
+zone @three graveyard
+zone @zero battlefield
+zone @two battlefield
+zone @s battlefield

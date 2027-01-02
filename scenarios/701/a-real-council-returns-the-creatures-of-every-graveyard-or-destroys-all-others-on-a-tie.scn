@@ -1,0 +1,66 @@
+# Three votes for the first word return the creature cards of every graveyard under their owners' control. A tie destroys every creature
+# except the one whose ability it is, the earlier one too.
+scenario a-real-council-returns-the-creatures-of-every-graveyard-or-destroys-all-others-on-a-tie
+cites 701.38b
+source cr-rule 701.38b
+seats 4
+format commander
+tag oracle multiplayer vote trigger creature
+def "Plain Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Bright Judge" oracle 0429d146-332f-4fb0-8273-c73679ca6d47
+
+[setup]
+card p1 battlefield "Plain Ox" as @o1
+card p1 graveyard "Plain Ox" as @g1
+card p2 graveyard "Plain Ox" as @g2
+card p2 battlefield "Plain Ox" as @o2
+card p1 hand "Bright Judge" as @a
+card p1 hand "Bright Judge" as @a2
+mana p1 {G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @a battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+p2 choose 0
+p3 choose 1
+p4 choose 0
+
+[expect]
+zone @g1 battlefield
+zone @g2 battlefield
+controller @g2 p2
+zone @o1 battlefield
+
+[actions]
+p1 op MOVE @a2 battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p2 choose 1
+p3 choose 1
+p4 choose 0
+
+[expect]
+zone @g1 graveyard
+zone @g2 graveyard
+zone @o1 graveyard
+zone @o2 graveyard
+zone @a graveyard
+zone @a2 battlefield

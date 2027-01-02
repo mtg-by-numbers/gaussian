@@ -1,0 +1,40 @@
+# CR 702.24a, 613.1f. An Aura (340d27c6) gives p1's creature cumulative upkeep, and an enchantment (477f5011) gives it
+# to every green creature: each of them has the keyword, not only the trigger it means. A creature neither names
+# (8a76a9b9) has it not.
+scenario a-real-creature-given-cumulative-upkeep-has-the-keyword
+cites 702.24a
+source cr-rule 702.24a
+seats 4
+format commander
+tag keyword grant oracle multiplayer
+def "Mind Toll" oracle 340d27c6-2e8e-472a-85f5-9b36d9cc3e42
+def "Second Mind Toll" oracle 477f5011-aaeb-4a5f-8a65-5fb45cb06389
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Gate Priest" oracle 8a76a9b9-3127-45fe-b20f-a8f643276281
+
+[setup]
+card p1 battlefield "Gate Priest" as @t
+card p4 battlefield "Mind Toll" attached @t as @aura
+card p2 battlefield "Second Mind Toll" as @cold
+card p3 battlefield "Field Hound" as @green
+card p3 battlefield "Gate Priest" as @white
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[expect]
+has-keyword @t cumulative-upkeep
+has-keyword @green cumulative-upkeep
+not-keyword @white cumulative-upkeep
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+events TriggerPend 1

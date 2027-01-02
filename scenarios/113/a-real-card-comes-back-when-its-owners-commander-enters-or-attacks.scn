@@ -1,0 +1,70 @@
+# A real sorcery card (Oracle id 2fb76cdf) in the graveyard triggers when its owner's commander enters and
+# again when it attacks: the first time its owner does not pay, the second time they pay {1}{B} and take the
+# card back.
+scenario a-real-card-comes-back-when-its-owners-commander-enters-or-attacks
+cites 113.6
+source cr-rule 113.6
+seats 4
+format commander
+tag trigger commander graveyard zone-change oracle
+def "Stand-in Hound" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Stand-in Ranks" oracle 2fb76cdf-438b-48f5-aceb-db637381d052
+def "Black Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Fervor" oracle 8e0cea9c-3110-4728-9378-76849e33bb90
+
+[setup]
+commander p1 "Stand-in Hound" as @cmd
+card p1 graveyard "Stand-in Ranks" as @s
+card p1 battlefield "Black Fen" as @w1
+card p1 battlefield "Black Fen" as @w2
+card p1 battlefield "Stand-in Fervor"
+mana p1 {W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cmd
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+
+[expect]
+zone @s graveyard
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @cmd p2
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 activate @w1
+p1 activate @w2
+
+[expect]
+zone @s hand

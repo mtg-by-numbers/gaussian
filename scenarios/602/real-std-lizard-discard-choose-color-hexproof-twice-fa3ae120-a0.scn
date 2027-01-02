@@ -1,0 +1,102 @@
+# Four seats. CR 602.1c, 602.2b, 613.1e (rulings 2026-01-27): a real 2/3
+# legendary Lizard Mutant (Oracle id fa3ae120-756d-4c52-91f9-235767539d67)
+# pays {1} and discards a card to become only the chosen color and gain
+# hexproof from that color until end of turn, while retaining hexproof from
+# colors chosen earlier that turn. Activating twice (Red then Black) makes it
+# Black (no longer Blue or Red) while stopping both p2's red Bolt and black
+# Murder from targeting it, and its combat damage trigger draws 2 cards (Black
+# plus a White permanent, not Blue or Red).
+scenario real-std-lizard-discard-choose-color-hexproof-twice-fa3ae120-a0
+cites 602.1c 602.2b
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle activated discard choose-color hexproof combat-draw multiplayer
+def "Stand-in Lizard" oracle fa3ae120-756d-4c52-91f9-235767539d67
+def "Stand-in Dwarf" oracle 0a1a0911-dcd5-4a2f-8deb-abb5b273b0fb
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Murder" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 battlefield "Stand-in Lizard" as @liz
+card p1 battlefield "Stand-in Dwarf" as @dwf
+card p1 hand "Filler Card" as @d1
+card p1 hand "Filler Card" as @d2
+card p2 hand "Stand-in Bolt" as @bolt
+card p2 hand "Stand-in Murder" as @murd
+mana p1 {2}
+mana p2 {1}{B}{B}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @liz 0
+
+[actions]
+p1 activate @liz ability 0
+p1 choose @d1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 3
+p1 activate @liz ability 0
+p1 choose @d2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+
+[expect]
+zone @d1 graveyard
+zone @d2 graveyard
+colour @liz B
+
+[actions]
+p1 pass
+p2 cast @bolt
+
+[expect]
+not-offered choose @liz
+offered choose @dwf
+
+[actions]
+p2 choose target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 cast @murd
+
+[expect]
+not-offered choose @liz
+offered choose @dwf
+
+[actions]
+p2 choose target @dwf
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @liz p2
+p1 pass-to p1 main2
+
+[expect]
+life p2 38
+count p1 hand 1

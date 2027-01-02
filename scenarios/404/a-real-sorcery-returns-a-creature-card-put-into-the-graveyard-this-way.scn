@@ -1,0 +1,60 @@
+# Four seats. A real sorcery (Oracle id 7024532b-f99b-43a7-b0ed-5b3e7ec7592b) destroys all
+# creatures. The gift was promised to p3, who draws a card, so p1 returns one creature card put into
+# p1's graveyard this way (CR 608.2c): p1's own creatures can be chosen and the one p2 controlled,
+# for it went to its owner's graveyard (CR 400.3). The card that was there before, a token and the
+# one in p2's graveyard can't.
+scenario a-real-sorcery-returns-a-creature-card-put-into-the-graveyard-this-way
+cites 404.1
+source cr-rule 404.1
+seats 4
+format commander
+tag gift destroy graveyard battlefield oracle multiplayer
+def "Kind End" oracle 7024532b-f99b-43a7-b0ed-5b3e7ec7592b
+def "Typed Giant" oracle 137594f7-2422-461b-a3ae-7ce3c135e0c7
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Kind End" as @l
+mana p1 {3}{W}{W}
+card p1 battlefield "Plain Bear" as @a
+card p1 battlefield "Typed Giant" as @g
+card p1 battlefield "Plain Bear" as @lent controller p2
+card p1 battlefield "Plain Bear" as @tok token
+card p2 battlefield "Plain Bear" as @theirs
+card p1 graveyard "Plain Bear" as @before
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @l gift p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @g
+offered choose @lent
+not-offered choose @before
+not-offered choose @theirs
+not-offered choose @tok
+not-offered choose done
+
+[actions]
+p1 choose @lent
+
+[expect]
+zone @lent battlefield
+controller @lent p1
+zone @a graveyard
+zone @g graveyard
+zone @before graveyard
+zone @theirs graveyard
+count p3 hand 1
+zone @l graveyard

@@ -1,0 +1,44 @@
+# A real artifact (Oracle id d1deba03) gives the lands its controller has an ability that taps them for a
+# Treasure token, on the stack; not a nonland permanent, not an opponent's land.
+scenario a-real-artifact-lets-lands-make-treasure
+cites 613.1f
+source cr-rule 613.1f
+seats 4
+format commander
+tag grant activate tokens land oracle
+def "Stand-in Stash" oracle d1deba03-b26a-4a0d-b242-24bb3a3f9ea6
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Walker" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+
+[setup]
+card p1 battlefield "Stand-in Stash" as @s
+card p1 battlefield "Blue Isle" as @i
+card p1 battlefield "Stand-in Walker" as @w
+card p2 battlefield "Blue Isle" as @o
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @i 0
+offered activate @i 1
+not-offered activate @w
+
+[actions]
+p1 activate @i ability 1
+
+[expect]
+tapped @i
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 artifact

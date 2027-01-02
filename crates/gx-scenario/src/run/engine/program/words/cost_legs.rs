@@ -35,6 +35,24 @@ fn counter_leg(kind: u8, id: u8, n: u8) -> Leg {
     }
 }
 
+/// The leg of a cost that puts counters on the source or removes some (CR 118.3, 602.2b, 122.6): they
+/// ride in `n` (amount in bits 0 to 7, kind in bits 8 to 15), as the leg reads them.
+fn own_counters(l: &LegWord, m: Mutation) -> Leg {
+    match l {
+        LegWord::AddCountersSelf(id, n) => counter_leg(leg::ADD_COUNTERS_SELF, *id, *n),
+        LegWord::RemoveCountersSelf(id, n) if m == Mutation::RemoveCounterFree => {
+            counter_leg(leg::ADD_COUNTERS_SELF, *id, *n)
+        }
+        LegWord::RemoveCountersSelf(id, n) => counter_leg(leg::REMOVE_COUNTERS_SELF, *id, *n),
+        LegWord::RemoveAllCounters(id) => counter_leg(
+            spell_legs::REMOVE_COUNTERS_SELF_X,
+            *id,
+            spell_legs::ALL_COUNTERS,
+        ),
+        _ => plain_leg(0, 0),
+    }
+}
+
 /// A cost leg that moves the ability's own source to its owner's hand
 /// (`hand`) or to exile (CR 118.3, 602.2b, 400.3, 406.2): one object, no
 /// filter, no `Choose` decision. No other object can stand in for it.
@@ -147,15 +165,9 @@ pub(in super::super) fn legs(
             LegWord::MoveThisToHand | LegWord::MoveThisToExile => {
                 Ok(self_move_leg(matches!(l, LegWord::MoveThisToHand), m))
             }
-            // CR 118.3, 602.2b, 122.6: the counters ride in `n` (amount in
-            // bits 0 to 7, kind in bits 8 to 15), as the leg reads them.
-            LegWord::AddCountersSelf(id, n) => Ok(counter_leg(leg::ADD_COUNTERS_SELF, *id, *n)),
-            LegWord::RemoveCountersSelf(id, n) if m == Mutation::RemoveCounterFree => {
-                Ok(counter_leg(leg::ADD_COUNTERS_SELF, *id, *n))
-            }
-            LegWord::RemoveCountersSelf(id, n) => {
-                Ok(counter_leg(leg::REMOVE_COUNTERS_SELF, *id, *n))
-            }
+            LegWord::AddCountersSelf(..)
+            | LegWord::RemoveCountersSelf(..)
+            | LegWord::RemoveAllCounters(_) => Ok(own_counters(l, m)),
             LegWord::Life(0) if m == Mutation::ZeroLifePaymentRefused => {
                 Ok(plain_leg(leg::LIFE, u16::MAX))
             }
@@ -181,8 +193,8 @@ pub(in super::super) fn legs(
             LegWord::RequiresControl(n, fw) => cr2_costs::requires(false, *n, fw, ids, m),
             LegWord::RequiresSameName(n, fw) => cr2_costs::requires(true, *n, fw, ids, m),
             LegWord::RequiresTotal(kind, n, fw) => cr2_costs::requires_total(*kind, *n, fw, ids, m),
-            LegWord::ReduceEach(per, fw) => cr2_costs::reduce_each(*per, fw, ids, m),
-            LegWord::ReduceIf(n, k, fw) => cr2_costs::reduce_if(*n, *k, fw, ids, m),
+            LegWord::ManaChange(n) => Ok(plain_leg(leg::MANA_CHANGE, *n)),
+            LegWord::LessByOwnCost => Ok(plain_leg(leg::LESS_BY_OWN_COST, 0)),
         })
         .collect::<Result<Vec<_>, String>>()?;
     if a.instant {

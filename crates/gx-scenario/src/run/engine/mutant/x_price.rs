@@ -16,6 +16,8 @@ group! {
     LifeOfXUnread,
     /// A kicker is asked at an X that leaves no legal target too (wrong, CR 601.2c).
     KickerAtAnyX,
+    /// Restricted mana reads the mana value of a spell with X as if X were 0 (wrong, CR 202.3e, 106.6).
+    RestrictedManaReadsXAsZero,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -25,6 +27,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::HigherXUnasked, "x-price-no-higher-x"),
     (M::LifeOfXUnread, "x-price-leg-unread"),
     (M::KickerAtAnyX, "x-price-at-any-x"),
+    (
+        M::RestrictedManaReadsXAsZero,
+        "restricted-mana-reads-x-as-zero",
+    ),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -66,6 +72,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2f"],
         &["a-real-buyback-that-no-x-with-a-target-pays-for-is-not-offered"],
     ),
+    (
+        M::RestrictedManaReadsXAsZero,
+        &["106.6"],
+        &[
+            "a-real-x-of-two-is-paid-with-mana-for-spells-of-mana-value-four",
+            "a-real-spell-only-an-x-of-two-makes-payable-is-castable",
+        ],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -81,4 +95,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HigherXUnasked, "gx-core::control::cast::costmods::by_x"),
     (M::LifeOfXUnread, "gx-core::control::cast::costmods::by_x"),
     (M::KickerAtAnyX, "gx-core::control::cast::costmods::by_x"),
+    (
+        M::RestrictedManaReadsXAsZero,
+        "gx-core::control::cast::costmods::by_x",
+    ),
 ];

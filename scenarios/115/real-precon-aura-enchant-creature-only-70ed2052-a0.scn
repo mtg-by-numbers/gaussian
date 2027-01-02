@@ -1,0 +1,54 @@
+# CR 115.1b: a real {2}{G} Aura with enchant creature (Oracle id
+# 70ed2052-f03c-461d-b32a-8835c97c559f) targets only creatures when cast; both
+# p1's and p2's creatures are offered as targets while a noncreature artifact
+# and a land are not, and on resolution the Aura enters attached to the chosen
+# creature. Four seats.
+scenario real-precon-aura-enchant-creature-only-70ed2052-a0
+cites 115.1b
+source cr-rule 115.1b
+seats 4
+format commander
+tag oracle multiplayer aura enchant target
+def "Stand-in Umbra" oracle 70ed2052-f03c-461d-b32a-8835c97c559f
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Relic" oracle 09aeea91-b1dc-443f-a509-4758f052c0a7
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Umbra" as @aura
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Relic" as @art
+card p1 battlefield "Stand-in Wood" as @land tapped
+card p2 battlefield "Stand-in Bear" as @foe
+mana p1 {2}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @aura
+
+[actions]
+p1 cast @aura
+
+[expect]
+decision p1 choose
+offered target @bear
+offered target @foe
+not-offered target @art
+not-offered target @land
+
+[actions]
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @aura battlefield
+attached @aura @bear
+stats @bear 3 3

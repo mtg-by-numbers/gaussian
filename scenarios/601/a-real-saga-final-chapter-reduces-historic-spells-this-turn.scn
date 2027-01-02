@@ -1,0 +1,67 @@
+# Four seats. A real Saga's fourth chapter (Oracle id e8e15ab4) reduces the cost of historic spells its controller
+# casts this turn by {2} (CR 601.2f, 611.2a, 714.2b). Both an artifact and a legendary creature cast in the same turn
+# get the reduction (it is not used up by the first), while a non-historic creature pays full cost.
+scenario a-real-saga-final-chapter-reduces-historic-spells-this-turn
+cites 601.2f 714.2b
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost saga oracle multiplayer
+def "Stand-in Saga" oracle e8e15ab4-e4c7-4faf-b469-288451ddee02
+def "Stand-in Relic" oracle 0004ebd0-dfd6-4276-b4a6-de0003e94237
+def "Stand-in Hero" oracle 0527b7b5-a55d-4720-af1f-17fc1178f4a6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Saga" as @saga counter lore 3
+card p1 battlefield "Stand-in Mountain" as @m1
+card p1 battlefield "Stand-in Mountain" as @m2
+card p1 hand "Stand-in Relic" as @r1
+card p1 hand "Stand-in Hero" as @hero
+card p1 hand "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 draw number 3
+priority p1
+
+[actions]
+p1 pass-to p1 main1
+# Chapter IV triggers after draw step; resolve it.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+# Historic spells cost {2} less: @r1 ({3}->{1}) and @hero ({2}{R}->{R}) are castable.
+castable @r1
+castable @hero
+
+[actions]
+p1 cast @r1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @r1 battlefield
+# Still active for the second historic spell: @hero costs {R} (1 Mountain left).
+castable @hero
+# Non-historic @bear costs {1}{G} and cannot be cast with only 1 land left.
+not-castable @bear
+
+[actions]
+p1 cast @hero
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hero battlefield

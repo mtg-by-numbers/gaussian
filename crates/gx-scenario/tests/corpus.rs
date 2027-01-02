@@ -4,8 +4,9 @@
 //! (docs/hld/16-scenarios.md, "gaussian implements `Engine`"). Bazel declares
 //! the inputs as data; Cargo finds them from CARGO_MANIFEST_DIR.
 //!
-//! Every check over the whole corpus is in this one file's process, because the runs cost
-//! far more than the checks: `runs.rs` makes each run once.
+//! Every check that reads the runs is in this one file's process, because the runs cost
+//! far more than the checks: `runs.rs` makes each run once. The hidden-card twins read no
+//! run, so they are six targets of their own (`twins.rs`).
 
 gx_alloc::install!();
 
@@ -233,6 +234,7 @@ fn the_corpus_runs_on_the_core_engine() {
 fn mutation_shard(shard: usize) {
     let (_, _, good) = runs::clean();
     let mut pairs = 0;
+    let mut wrong = Vec::new();
     for (m, ids) in run::engine::Mutation::all()
         .enumerate()
         .filter(|(i, _)| i % SHARDS == shard)
@@ -252,10 +254,15 @@ fn mutation_shard(shard: usize) {
                 survivors.push(g.path.clone());
             }
         }
-        assert!(claims > 0, "{m:?}: no passing scenario claims {ids:?}");
-        assert!(survivors.is_empty(), "{m:?} survives {survivors:?}");
+        if claims == 0 {
+            wrong.push(format!("{m:?}: no passing scenario claims {ids:?}"));
+        }
+        if !survivors.is_empty() {
+            wrong.push(format!("{m:?} survives {survivors:?}"));
+        }
     }
-    pairs += scoped::check_scoped_shard(good, shard, SHARDS);
+    pairs += scoped::check_scoped_shard(good, shard, SHARDS, &mut wrong);
+    assert!(wrong.is_empty(), "{} problems:\n{}", wrong.len(), wrong.join("\n"));
     println!("mutation_shard_{shard}: {pairs} pairs");
 }
 

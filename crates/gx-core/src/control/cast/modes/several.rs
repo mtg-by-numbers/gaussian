@@ -18,6 +18,7 @@
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md) "Modes and their targets".
 
 use gx_prog::spell::{ModePick, ModeWhen, Spell};
+use gx_state::event::{Event, EventKind as K, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -82,6 +83,113 @@ fn by_condition<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let holds = gx_state::mutant::on("commander-modes-ignore-commander")
         || crate::trigger::cond::holds(cx.g, &*cx.d, prog, &w.cond, seat, source, None);
     Ok(if holds { w.then } else { w.otherwise })
+}
+
+/// The pick of the modal spell `routine` when it is `kicked` or when it is not, if that decides it
+/// ("choose one. If this spell was kicked, choose both instead"; CR 601.2b, 700.2).
+pub(in crate::control::cast) fn by_kick(
+    prog: &dyn Program,
+    routine: u16,
+    kicked: bool,
+) -> Option<ModePick> {
+    let w = prog.mode_when(routine)?;
+    if w.cond.kind != gx_prog::spell::cond::KICKED {
+        return None;
+    }
+    let holds = kicked != (w.cond.cmp != 0);
+    Some(if holds { w.then } else { w.otherwise })
+}
+
+/// The modal `spell` as it is cast kicked with no mode chosen, so without a target, if it then chooses "any
+/// number" of its modes: none is a number (CR 107.1c, 601.2b, 700.2a).
+pub(in crate::control::cast) fn modeless_kicked<'a>(
+    prog: &dyn Program,
+    spell: &Spell<'a>,
+) -> Option<Spell<'a>> {
+    // Engine point (wrong, CR 107.1c): with no mode that can be chosen the kicked cast is not listed.
+    let none = spell.modes != 0
+        && by_kick(prog, spell.routine, true).is_some_and(|p| p.least() == 0)
+        && !gx_state::mutant::on("kicked-without-a-mode-unlisted");
+    none.then_some(Spell {
+        modes: 0,
+        targets: &[],
+        ..*spell
+    })
+}
+
+/// Whether a cast that is `kicked`, or is not, asks for more modes than have their targets, so that this may not
+/// be announced (CR 601.2, 601.2e, 700.2a). "Any number" asks for none.
+pub(in crate::control::cast) fn kick_dead_end<J, L, G, C>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    (o, seat): (ObjRef, u8),
+    kicked: bool,
+) -> Result<bool, StepError>
+where
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+{
+    let prog = cx.env.derive.prog;
+    let Some(pick) = by_kick(prog, spell.routine, kicked) else {
+        return Ok(false);
+    };
+    let mut need = pick.least();
+    for m in 0..count(spell) {
+        if need == 0 {
+            break;
+        }
+        need -= u8::from(super::feasible_mode(
+            cx, prog, spell, o.slot, seat, m, None,
+        )?);
+    }
+    Ok(need != 0)
+}
+
+/// "If you controlled a Mount as you cast this spell" (`Program::mode_when` of a spell without
+/// modes): asked as the spell becomes cast (CR 601.2i), its costs paid, and kept in the spell's
+/// mode word ([`stack_word::AS_CAST`]). A copy was not cast, so for it the answer is no (CR 707.10).
+#[inline]
+pub(in crate::control::cast) fn as_cast<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    (o, seat): (ObjRef, u8),
+) -> Result<(), StepError> {
+    match cx.env.derive.prog.mode_when(spell.routine) {
+        Some(w) if spell.modes == 0 => keep(cx, w, (o, seat)),
+        _ => Ok(()),
+    }
+}
+
+/// [`as_cast`] of a spell that asks.
+#[cold]
+#[inline(never)]
+fn keep<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    w: &ModeWhen,
+    (o, seat): (ObjRef, u8),
+) -> Result<(), StepError> {
+    cx.pull(gx_view::derive::ViewId::Chars)?;
+    let prog = cx.env.derive.prog;
+    let holds = crate::trigger::cond::holds(cx.g, &*cx.d, prog, &w.cond, seat, o.to_u32(), None);
+    let answer = if holds {
+        stack_word::HELD
+    } else {
+        stack_word::NOT_HELD
+    };
+    let b = cx.batch()?;
+    let row = Event::new(K::StackWord, b)
+        .with_a(o.to_u32())
+        .with_b(answer | stack_word::AS_CAST)
+        .with_c(stack_word::c(stack_word::CHOICES, 0, 1));
+    cx.emit_with(&row, &[])?;
+    Ok(())
 }
 
 /// The modes `spell` may name: its count, at most a mode word's.

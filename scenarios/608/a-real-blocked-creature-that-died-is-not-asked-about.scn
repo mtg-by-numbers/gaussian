@@ -1,0 +1,47 @@
+# A blocked creature may go back to its owner's hand: the
+# creature is destroyed while the trigger waits, so nothing can be returned and nothing is asked (CR 608.2d).
+scenario a-real-blocked-creature-that-died-is-not-asked-about
+cites 608.2d 400.7
+source cr-rule 608.2d
+seats 4
+format duel
+tag oracle trigger combat multiplayer
+def "Block Returner" oracle 3e56606d-562e-4c77-9769-213997fea28e
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Block Returner" as @s
+card p1 battlefield "Moss Bear" as @a
+card p2 battlefield "Moss Bear" as @d
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @d @a
+
+[expect]
+stack 1
+
+[actions]
+p1 op DESTROY @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+stack 0
+zone @a graveyard

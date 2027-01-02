@@ -1,0 +1,84 @@
+# CR 608.2h, 707.10. The artifact with Oracle id bbf9494c copies an ability that was countered, and the artifact with
+# Oracle id 0bf299da copies that copy. Two abilities were activated and neither copy was: two triggers.
+scenario a-real-copy-of-a-countered-ability-is-copied-again
+cites 707.10 608.2h
+source cr-rule 707.10
+seats 4
+format commander
+tag trigger activate copy stack oracle multiplayer
+def "Card A" oracle bbf9494c-c4bb-4d36-98fe-8387846b342e
+def "Card P" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Card E" oracle 0bf299da-1854-4153-baea-3cee2eb01ee8
+def "Card C" oracle b8fe20ee-d52d-4494-acf4-202808a2a22d
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card P" as @p
+card p1 battlefield "Card E" as @e
+await-ability @one @p
+await-ability @two @p
+card p2 hand "Card C" as @c
+mana p2 {1}{U}
+mana p1 {4}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @p target p2
+p1 pass
+p2 cast @c target @one
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose target p3
+[expect]
+stack 1
+
+[actions]
+p1 activate @e ability 0 target @two
+[expect]
+events TriggerPend 2
+stack 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p4
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+life p4 39
+life p3 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 2
+life p3 39
+life p2 40
+stack 0

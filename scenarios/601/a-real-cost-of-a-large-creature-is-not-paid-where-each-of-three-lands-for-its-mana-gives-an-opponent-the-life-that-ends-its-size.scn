@@ -1,0 +1,30 @@
+# The spell needs a green mana from one of three lands that give each opponent 1 life for it, whichever that is. At 10 life that ends the power of 4.
+scenario a-real-cost-of-a-large-creature-is-not-paid-where-each-of-three-lands-for-its-mana-gives-an-opponent-the-life-that-ends-its-size
+cites 601.2h 611.3a
+source cr-rule 601.2h
+seats 4
+format commander
+tag cast cost mana life oracle multiplayer
+def "Card Spell" oracle 8dd5b7d5-3d92-40e2-9572-bf70ae591bed
+def "Stand-in One" oracle b7748ad6-a8cd-45e7-a4d6-4ee747722657
+def "Card Grove" oracle d33c3fbb-8306-4c2d-b0dd-88f12639da94
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Grey Land" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+
+[setup]
+life p2 10
+card p1 hand "Card Spell" as @s
+card p1 battlefield "Stand-in One" as @me
+card p1 battlefield "Card Grove" x 3
+card p1 battlefield "Green Land"
+card p1 battlefield "Grey Land"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @me 4
+not-castable @s

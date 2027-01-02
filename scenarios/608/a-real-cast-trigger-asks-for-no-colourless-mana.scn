@@ -1,0 +1,42 @@
+# CR 608.2h: The real creature (Oracle id c116801e) triggers as it is cast if no colourless mana was
+# spent to cast it: an opponent may put a creature card from the hand onto the battlefield. p2 does.
+scenario a-real-cast-trigger-asks-for-no-colourless-mana
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger cast mana colourless oracle multiplayer
+def "Stand-in Beast" oracle c116801e-9893-46e8-a967-352b5fa27e86
+def "Stand-in Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Kill" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 hand "Stand-in Beast" as @b
+card p2 hand "Stand-in Cub" as @c
+card p2 hand "Stand-in Kill" as @k
+mana p1 {G}{G}{G}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @c
+
+[expect]
+zone @c battlefield
+zone @k hand
+count p1 stack 1

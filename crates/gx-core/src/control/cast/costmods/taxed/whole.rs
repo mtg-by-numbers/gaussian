@@ -16,8 +16,8 @@
 //! Each place is first read alone ([`Search::alone`]): one whose every object adds a cost that
 //! cannot be paid hides the cast, however many choices the others leave.
 //!
-//! The answer is first looked for with the card where it is. Where a condition or a static could
-//! read a hand or the stack, a no is asked for again with the card on the stack (CR 601.2a).
+//! The answer is looked for with the card on the stack where that can change its targets (CR 601.2a), else first
+//! where the card is; if a condition or a static could read a hand or the stack, a no is asked for again there.
 //!
 //! Design: [05-cast-resolve.md](../../../../../../../docs/hld/05-cast-resolve.md#target-dependent-costs).
 
@@ -243,17 +243,27 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     active: &Active,
     who: (u8, u16, u16, u8),
-    spell: &Spell<'_>,
+    (spell, flex): (&Spell<'_>, &[FlexPip]),
     way: Way,
+) -> Result<bool, StepError> {
+    // CR 601.2b, 702.174m: a gift costs nothing, so the spell with its promise may be payable.
+    let gift = spell.gift && spell.targets.iter().any(|t| t.unkicked_only);
+    let cost = (spell, flex);
+    Ok(hopeless_as(cx, active, who, cost, (way, way.branch == 2))?
+        && (!gift || hopeless_as(cx, active, who, cost, (way, true))?))
+}
+
+/// [`hopeless`] with the targets of a spell that has its optional extra (`extra`), or has not.
+fn hopeless_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    active: &Active,
+    who: (u8, u16, u16, u8),
+    (spell, flex): (&Spell<'_>, &[FlexPip]),
+    (way, extra): (Way, bool),
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
     let (seat, slot, card, face) = who;
-    let (alt, kicked) = (way.branch == 1, way.branch == 2);
-    let flex = if cx.env.flex_pips && way.printed_cost {
-        prog.flex_pips(card, face)
-    } else {
-        &[]
-    };
+    let alt = way.branch == 1;
     let ways = flex
         .iter()
         .fold(1u32, |n, p| n.saturating_mul(p.options().into()));
@@ -263,14 +273,9 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         return Ok(false);
     }
     let by_cost = cx.env.has_casting.then_some((card, face, alt));
-    let skip = unfilled(prog, spell, by_cost, kicked);
+    let skip = unfilled(prog, spell, by_cost, extra);
     let more = active.eases() && chooses_more(prog, spell, skip);
     if more && !gx_state::mutant::on("target-tax-lone-target-eases") {
-        return Ok(false);
-    }
-    // CR 609.4b: with mana spent as though it were of another type, the symbols to announce are
-    // not read as that permission leaves them.
-    if as_any_type(cx, seat, slot, card)? {
         return Ok(false);
     }
     let x = least_x(cx, spell, (slot, seat), way, by_x)?;
@@ -291,10 +296,15 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         way: if alt { packed::OTHER } else { 0 },
         // The total has the symbols, and the life for them comes with it.
         symbols: Some(0),
+        // And X.
+        x: 0,
     };
     let of = (!recs.iter().any(|c| c.choice())).then_some((seat, of));
-    // CR 601.2a: what is read of a hand or of a condition is asked again with the card on the stack.
-    let again = cx.env.cond_read || cx.env.reads_hand_stack;
+    // CR 601.2a: the targets are those of the card on the stack, and what is read of a hand or of a condition is asked
+    // again there.
+    let reads = active.reads(prog, (card, face));
+    let there = on_stack::moves_price(cx, spell, reads, (slot, seat))?;
+    let again = there || cx.env.cond_read || cx.env.reads_hand_stack;
     let cast = Cast {
         who,
         spell,
@@ -304,7 +314,7 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         grants,
         recs: records(prog, card, face),
         mode: way.mode,
-        up_to: prog.up_to_targets(spell.routine),
+        up_to: upto::mask(cx, (spell.targets, spell.routine), seat),
         skip,
         off: 0,
         known: 0,
@@ -318,18 +328,13 @@ pub(super) fn hopeless<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         again,
     };
     let mut lost = Lost::NONE;
-    if !refused(cx, &cast, active, &mut lost)? {
+    if !there && !refused(cx, &cast, active, &mut lost)? {
         return Ok(false);
     }
-    if !again {
-        return Ok(true);
-    }
-    let Some((mark, moved)) = on_stack::put(cx, (slot, seat), (spell.routine, face)) else {
-        return Ok(false);
-    };
-    let no = moved.and_then(|moved| Ok(moved && refused(cx, &cast, active, &mut lost)?));
-    crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, mark)?;
-    no
+    Ok(!again
+        || on_stack::judged(cx, true, (slot, seat, face), |cx| {
+            refused(cx, &cast, active, &mut lost)
+        })?)
 }
 
 /// The places of `spell` that a cast paid so does not fill (CR 601.2c), as a bit set. `by_cost`: its
@@ -343,7 +348,7 @@ fn unfilled(
     let skip = by_cost.map_or(0, |(card, face, alt)| {
         inactive_alt_mask_for(prog, card, face, alt)
     });
-    joint::inactive_mask(spell.targets, true, kicked, skip)
+    joint::inactive_mask(spell.targets, kicked, skip)
 }
 
 /// Whether the cast could choose something besides, a further mode or a place that it may leave empty
@@ -385,20 +390,6 @@ fn unread<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let whole = gx_state::mutant::on("target-tax-alternative-x-unread");
     alt && (by_x
         || (whole || active.by_value(prog)) && feasible_x::alt_leg(cx.g, prog, slot).is_some())
-}
-
-/// Whether `seat` may spend mana as though it were of another type for the card in `slot`.
-fn as_any_type<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    slot: u16,
-    card: u16,
-) -> Result<bool, StepError> {
-    Ok(
-        (cx.env.derive.prog.has_play_permits()
-            && origin::top_permit::spends(cx, seat, card)?.any())
-            || origin::exile_permit::held_any(cx, seat, slot).any(),
-    )
 }
 
 /// Whether every choice of targets for `cast` is refused, of the board as it is.
@@ -738,16 +729,21 @@ impl Search<'_> {
         if let Some(g) = by.more.get_mut(GENERIC) {
             *g = g.saturating_add(up);
         }
-        // The listing asked about the cost with the best of the spell's own reductions.
-        if by.more == [0; 8] {
+        // The listing asked about the cost with the best that a target takes off it: another may take off less. Engine
+        // point (CR 601.2f, wrong): whatever adds nothing is as good as that one.
+        let best = self.cast.recs.n == 0 && !self.active.eases()
+            || gx_state::mutant::on("target-without-reduction-unasked");
+        if best && by.more == [0; 8] {
             return Ok(false);
         }
         let ask = match &mut self.ask {
             Some(a) => a,
             None => {
                 let (seat, slot, card, face) = cast.who;
-                let tap = TapPay(card, face, cx.env.has_casting, cast.grants);
-                let admit = admit::listing_spell(cx, (card, face), None);
+                let (prog, printed) = (cx.env.derive.prog, cx.env.has_casting);
+                let tap = TapPay::of(prog, (card, face), printed, cast.grants);
+                let any = origin::top_permit::how(cx, seat, (slot, face))?;
+                let admit = admit::spell_to_be(cx, seat, (slot, card, face), None) | any.admit();
                 let asked = question::listed(cx, seat, (slot, tap), admit, !cast.again);
                 self.ask.insert(Asker::new(cast.of, asked))
             }

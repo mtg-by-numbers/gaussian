@@ -1,0 +1,107 @@
+# Four seats. CR 603.3 (ruling 2025-09-19): a real {1} Equipment (Oracle id
+# a5a18764-eb29-4bd8-a2e9-0ce55f4f6c88) triggers whenever a creature its
+# controller controls with mana value 5 or greater enters, letting them attach
+# it to that creature for +4/+4. A mana-value-4 creature entering under p1 does
+# not trigger it; a mana-value-5 creature entering under p2 does not trigger
+# it; a mana-value-5 creature entering under p1 triggers it and attaches the
+# Equipment to boost the 4/2 to 8/6.
+scenario real-std-equip-auto-attach-mv-five-enters-a5a18764-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger enters mana-value equipment attach
+def "Stand-in Hammer" oracle a5a18764-eb29-4bd8-a2e9-0ce55f4f6c88
+def "Stand-in Croc" oracle 028fa430-722d-45aa-b415-3f84076091a9
+def "Stand-in Lizard" oracle a12a66b5-ea4a-4a58-b0f0-13152598b7e6
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Hammer" as @eq
+card p1 hand "Stand-in Croc" as @mv4
+card p1 hand "Stand-in Lizard" as @mv5
+card p2 hand "Stand-in Lizard" as @p2_mv5
+card p2 battlefield "Stand-in Peak" as @r1
+card p2 battlefield "Stand-in Peak" as @r2
+card p2 battlefield "Stand-in Peak" as @r3
+card p2 battlefield "Stand-in Peak" as @r4
+card p2 battlefield "Stand-in Peak" as @r5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {6}{B}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @mv4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mv4 battlefield
+count p1 stack 0
+unattached @eq
+
+[actions]
+p1 cast @mv5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mv5 battlefield
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 choose target @mv4
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+attached @eq @mv5
+power @mv5 8
+toughness @mv5 6
+
+[actions]
+p1 pass-to p2 main1
+p2 activate @r1
+p2 activate @r2
+p2 activate @r3
+p2 activate @r4
+p2 activate @r5
+p2 cast @p2_mv5
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose target @mv4
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+attached @eq @mv5

@@ -1,0 +1,69 @@
+# p1 has {G}{G} alone and casts a creature (Oracle id e5e8fce4) for its evoke cost of two hybrid symbols,
+# both paid with that colour. Two mana of it were spent, so its trigger for the colour exiles an artifact;
+# the other colour's does nothing, and the creature is sacrificed (CR 702.74a, 107.4e).
+scenario a-real-evoke-cost-of-two-hybrid-symbols-is-paid-with-green-alone-e5e8fce4
+cites 702.74a 107.4e
+source cr-rule 702.74a
+seats 4
+format commander
+tag oracle cost multiplayer
+def "Twin Brook" oracle e5e8fce4-c97a-4ae4-9583-003c565e3bd6
+def "Test Drake" oracle 0bf1f2c1-2148-4302-a6e7-d509a005a85f
+
+[setup]
+card p1 hand "Twin Brook" as @s
+card p2 battlefield "Test Drake" as @orb
+mana p1 {G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @s
+
+[actions]
+p1 cast @s
+p1 choose 0
+p1 choose 0
+
+[expect]
+zone @s stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s battlefield
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 choose @orb
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @s graveyard
+zone @orb exile
+count p1 hand 0

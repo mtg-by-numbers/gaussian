@@ -1,0 +1,37 @@
+# CR 608.2c: one creature entered this turn, with a counter on it. The ability of a real creature (Oracle id b93915ac)
+# puts one more: the creature has two, one was put this way, and nothing is drawn.
+scenario a-real-ability-does-not-count-the-counters-that-were-there
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag counter draw activated oracle multiplayer
+def "Stand-in Adviser" oracle b93915ac-744b-4b59-8f16-ae68d6d898c6
+def "Stand-in Construct" oracle 0405e0a9-6d02-4691-bdb8-59c72b824dab
+
+[setup]
+card p1 battlefield "Stand-in Adviser" as @adv
+card p1 hand "Stand-in Construct" as @a
+mana p1 {3}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a x 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @adv
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+now-counter @a +1/+1 2
+count p1 hand 0

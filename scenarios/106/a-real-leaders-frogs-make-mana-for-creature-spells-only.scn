@@ -1,0 +1,54 @@
+# Each Frog of the player of 57ce5ebd-cfac-4bb9-b010-04d0c285be27, itself one, makes {G} or {U}
+# for a creature spell alone; a creature that is no Frog makes none (CR 106.6, 113.10a).
+scenario a-real-leaders-frogs-make-mana-for-creature-spells-only
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Leader" oracle 57ce5ebd-cfac-4bb9-b010-04d0c285be27
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Lion" oracle 45b42694-9ee8-44f3-9de3-aa2c0f1b6a13
+def "Stand-in Merfolk" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+def "Stand-in Trick" oracle 081764b4-ef96-44aa-836c-05353efd215c
+def "Stand-in Oxide" oracle 0ff78353-a26e-4b5a-948d-1c3b41d2dd1f
+def "Stand-in Top" oracle 13575cf9-65c1-4861-b21e-eb2155e07766
+
+[setup]
+card p1 battlefield "Stand-in Leader" as @c
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Top" as @top
+card p1 hand "Stand-in Lion" as @green
+card p1 hand "Stand-in Merfolk" as @blue
+card p1 hand "Stand-in Trick" as @trick
+card p1 hand "Stand-in Oxide" as @oxide
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @green
+castable @blue
+not-castable @trick
+not-castable @oxide
+not-offered activate @bear 0
+not-offered activate @top 0
+
+[actions]
+p1 activate @c ability 1
+
+[expect]
+pool p1 1
+castable @green
+not-castable @blue
+not-castable @oxide
+
+[actions]
+p1 cast @green
+
+[expect]
+zone @green stack
+pool p1 0

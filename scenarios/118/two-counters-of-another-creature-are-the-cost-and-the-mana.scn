@@ -1,0 +1,23 @@
+# The second ability takes {1} and a counter of another creature. That creature has one for the mana and one for
+# the cost.
+scenario two-counters-of-another-creature-are-the-cost-and-the-mana
+cites 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag activate mana cost counters oracle
+def "Card B" oracle 28c0fd21-a88a-4a40-853f-2c1810517bc3
+def "Card A" oracle ba48a1a6-a53f-4e7e-881a-472637a3a007
+
+[setup]
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p1 battlefield "Card A" as @con counter +1/+1 1
+card p1 battlefield "Card B" as @tri counter +1/+1 2
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority
+offered activate @con 0
+offered activate @con 1

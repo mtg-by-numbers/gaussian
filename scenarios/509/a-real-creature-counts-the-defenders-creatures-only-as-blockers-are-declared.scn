@@ -1,0 +1,53 @@
+# CR 509.1b, 611.3a: p2 controls the most creatures as the real creature attacks. After the attack p1
+# destroys one, p2 has fewer than p3, who is not attacked at all, and so p2 may block it.
+scenario a-real-creature-counts-the-defenders-creatures-only-as-blockers-are-declared
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format commander
+tag combat static multiplayer oracle
+def "Hood" oracle 8267561e-bc25-4aaa-8242-f6d7ec88143e
+def "Big Guard" oracle 017568ea-613f-4057-9a8d-61b087d6dc92
+def "Trinket" oracle 1436dd81-496e-42a5-b210-fb5b9cdf073f
+def "Stand-in Murder" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Hood" as @one
+card p1 hand "Stand-in Murder" as @bolt
+card p1 battlefield "Black Mire" as @m1
+card p1 battlefield "Black Mire" as @m2
+card p1 battlefield "Black Mire" as @m3
+card p2 battlefield "Big Guard" as @big
+card p2 battlefield "Big Guard" as @gone
+card p3 battlefield "Big Guard" x 2
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @one p2
+p1 activate @m1
+p1 activate @m2
+p1 activate @m3
+p1 cast @bolt target @gone
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @gone graveyard
+decision p2 blockers blockers
+offered block @big @one

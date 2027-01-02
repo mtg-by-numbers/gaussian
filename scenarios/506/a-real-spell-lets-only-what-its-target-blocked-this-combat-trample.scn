@@ -1,0 +1,73 @@
+# CR 506.1, 509.1g: the destroyed creature blocked one attacker in this combat and another in the one before: the first alone gains trample.
+scenario a-real-spell-lets-only-what-its-target-blocked-this-combat-trample
+cites 506.1
+source cr-rule 506.1
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Ride" oracle 9d136448-7331-4a61-b2ad-cfeb23dfa464
+def "Again" oracle dc1c0e8c-d0c1-445c-968f-7dec91e5d5fc
+def "Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Wall" oracle cd4cadb4-3156-49bd-b36e-12ba5c85938b
+
+[setup]
+card p1 battlefield "Bear" as @a
+card p1 battlefield "Bear" as @b
+card p2 battlefield "Wall" as @w
+card p1 hand "Ride" as @ride
+card p1 hand "Again" as @again
+card p1 battlefield "Peak" as @m1
+card p1 battlefield "Peak" as @m2
+card p1 battlefield "Peak" as @m3
+card p1 battlefield "Peak" as @m4
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @w @a
+p1 pass-to p1 main2
+p1 cast @again pay @m1 pay @m2 pay @m3 pay @m4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p3
+p1 attack @b p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @w @b
+p1 op ADD_MANA p1 598784
+p1 op ADD_MANA p1 598016
+p1 cast @ride target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w graveyard
+has-keyword @b trample
+not-keyword @a trample

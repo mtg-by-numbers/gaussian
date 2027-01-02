@@ -76,7 +76,7 @@ fn shown(l: &lower::Lowered) -> String {
     format!("{:?}", l.card.abilities)
 }
 
-/// CR 111.1, 614.1d: a token created tapped lowers to `CreateTokensTapped`.
+/// CR 111.1, 614.1d: a token created tapped has a face that is made tapped.
 #[test]
 fn a_tapped_token_lowers_to_the_tapped_creation() {
     let Some(r) = judge_card(&sorcery(&[&create(13, true, "[]")])) else {
@@ -84,29 +84,29 @@ fn a_tapped_token_lowers_to_the_tapped_creation() {
     };
     let l = r.expect("a tapped creation lowers through the census");
     let s = shown(&l);
-    assert!(s.contains("CreateTokensTapped"), "{s}");
+    assert!(s.contains("tapped: true"), "{s}");
 }
 
-/// An untapped creation stays `CreateTokens`.
+/// An untapped creation has a face that is not.
 #[test]
 fn an_untapped_token_stays_untapped() {
     let Some(r) = judge_card(&sorcery(&[&create(2, false, "[]")])) else {
         return;
     };
     let s = shown(&r.expect("lowers"));
-    assert!(!s.contains("CreateTokensTapped"), "{s}");
+    assert!(!s.contains("tapped: true"), "{s}");
 }
 
-/// A tapped creation with another entry change (counters) still refuses by
-/// name: only the tapped bit is built.
+/// A tapped creation with counters is both: made tapped, and the counters are on it as it enters.
 #[test]
-fn a_tapped_token_with_counters_refuses_the_entry() {
-    let counters = r#"[{"amount":{"args":1,"kind":"Constant"},"kind":{"PowerToughness":[1,1]}}]"#;
+fn a_tapped_token_with_counters_lowers_to_both() {
+    let counters = r#"[[{"PowerToughness":[1,1]},{"args":1,"kind":"Constant"}]]"#;
     let Some(r) = judge_card(&sorcery(&[&create(1, true, counters)])) else {
         return;
     };
-    let why = r.expect_err("counters on a created token are not built");
-    assert!(why.iter().any(|w| w == "engine:token entry"), "{why:?}");
+    let s = shown(&r.expect("lowers"));
+    assert!(s.contains("tapped: true"), "{s}");
+    assert!(s.contains("AddCounters") && s.contains("Entering(0)"), "{s}");
 }
 
 /// CR 122.6, 614.1c: "enters with a +1/+1 counter for each Zombie card in
@@ -167,7 +167,7 @@ fn each_player_sacrifices_n_lowers() {
     let s = shown(&r.expect("the whole face judges clean"));
     assert!(s.contains("SacrificeN"), "{s}");
     assert!(s.contains("count: 6"), "{s}");
-    assert!(s.contains("CreateTokensTapped"), "{s}");
+    assert!(s.contains("tapped: true"), "{s}");
 }
 
 /// One pick stays `Sacrifice { one: true }`, no choice stays all of them.

@@ -1,0 +1,56 @@
+# p1 controls a Bird, so the tax is {4}: the opponent pays it and their spell is not countered (CR 118.12, 608.2c).
+scenario the-tax-of-6d56bd32-is-four-and-paid
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag cost waterbend oracle multiplayer
+def "Card Under Test" oracle 6d56bd32-f47a-4e54-a88e-b69d16283ea4
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Spell" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bird" oracle 01f07ab9-3c3e-4fea-9cd6-543a5b7056b8
+
+[setup]
+card p1 hand "Card Under Test" as @s
+card p2 hand "Red Spell" as @b
+mana p1 {1}{U}
+mana p2 {R}{4}
+card p1 battlefield "Stand-in Bird" as @w
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @b target p1
+p2 pass
+p3 pass
+p4 pass
+p1 cast @s target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose yes
+
+[expect]
+zone @b stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b graveyard
+life p1 37
+pool p2 0

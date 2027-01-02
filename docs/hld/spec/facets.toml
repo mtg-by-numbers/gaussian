@@ -303,7 +303,7 @@ reserved = true
 [[facet]]
 bit = 42
 name = "STICKERS"
-holds = "the sticker pool (reserved)"
+holds = "the sticker pool"
 owner = ["15"]
 reserved = true
 

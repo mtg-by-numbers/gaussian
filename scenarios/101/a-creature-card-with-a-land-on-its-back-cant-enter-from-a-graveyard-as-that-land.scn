@@ -1,0 +1,41 @@
+# Four seats. p1 may play lands from the graveyard, and p2's artifact keeps creature cards there from entering the
+# battlefield. In a graveyard a double-faced card has only its front face (CR 712.6a), here a creature, so it can't
+# be played as the land its back is. The same card in hand can.
+scenario a-creature-card-with-a-land-on-its-back-cant-enter-from-a-graveyard-as-that-land
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag play zones oracle faces
+def "Yard Lens" oracle 33c722cf-b4bf-431f-aefd-ee96241a7fbf
+def "Shut Crypt" oracle 753cb2b2-24ce-484f-a2d0-be6fd2c67ebd
+def "Two Ways" oracle 2ac1c95c-2a9d-40bc-9cad-9cadfa3f19f7
+
+[setup]
+card p1 battlefield "Yard Lens"
+card p2 battlefield "Shut Crypt" as @ban
+card p1 graveyard "Two Ways" as @two
+card p1 hand "Two Ways" as @held
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-playable @two face 1
+playable @held face 1
+
+[actions]
+p1 op DESTROY @ban
+
+[expect]
+playable @two face 1
+
+[actions]
+p1 play @two face 1
+
+[expect]
+zone @two battlefield
+lands-played p1 1

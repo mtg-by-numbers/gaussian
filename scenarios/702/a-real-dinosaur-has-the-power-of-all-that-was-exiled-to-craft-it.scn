@@ -1,0 +1,72 @@
+# A craft "with one or more" announces how many it exiles, one at least (CR 601.2b, 702.167a), from the
+# battlefield and the graveyard together. Four could pay here: three cards and a token. Three are exiled, of
+# power 3, 6 and 3; the token does not stay in exile, so 9 is the power of the back face (CR 702.167c). Four seats.
+scenario a-real-dinosaur-has-the-power-of-all-that-was-exiled-to-craft-it
+cites 702.167a 702.167c
+source cr-rule 702.167a
+seats 4
+format commander
+tag keyword cost zone x oracle multiplayer token
+def "Stand-in Fossil" oracle ef8df503-6160-4e40-a689-49e97fd56cd0
+def "Small Saurian" oracle 20e65887-c68c-4dc0-b74b-9ce093f40b06
+def "Green Saurian" oracle 2da32ec3-f42f-4edc-b5b3-e5f39fcf370c
+def "Great Saurian" oracle 08c7db90-c0cf-4482-b7ee-bb033e5996d2
+def "Plain Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Stand-in Fossil" as @fossil
+card p1 battlefield "Small Saurian" as @small
+card p1 battlefield "Small Saurian" as @token token
+card p1 graveyard "Green Saurian" as @green
+card p1 graveyard "Great Saurian" as @great
+card p1 graveyard "Plain Giant" as @giant
+card p2 battlefield "Small Saurian" as @other
+card p2 graveyard "Great Saurian" as @yard
+mana p1 {4}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @fossil ability 0
+
+[expect]
+decision p1 choose
+not-offered mode 0
+offered mode 1
+offered mode 2
+offered mode 3
+offered mode 4
+not-offered mode 5
+
+[actions]
+p1 choose 3
+
+[expect]
+offered choose @small
+offered choose @token
+offered choose @green
+offered choose @great
+not-offered choose @giant
+not-offered choose @other
+not-offered choose @yard
+
+[actions]
+p1 choose @small
+p1 choose @great
+p1 choose @token
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+back-face-up @fossil
+zone @small exile
+zone @great exile
+zone @green graveyard
+power @fossil 9
+toughness @fossil 4

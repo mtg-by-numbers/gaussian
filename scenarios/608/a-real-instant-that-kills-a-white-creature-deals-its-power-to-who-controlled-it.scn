@@ -1,0 +1,48 @@
+# A real instant (Oracle id f64ea1a7-0e10-4549-8056-25ebc2ce0175) destroys a creature, and one that was white and died
+# deals its controller damage equal to its power as it last was on the battlefield: a 3/1 with two +1/+1 counters deals 5
+# to p2, who controlled it, not to p3, who owns it (CR 608.2h). A creature that is not white deals nothing.
+scenario a-real-instant-that-kills-a-white-creature-deals-its-power-to-who-controlled-it
+cites 608.2h
+source cr-rule 608.2h
+seats 3
+format commander
+tag decision oracle destroy
+def "Stand-in Cinder" oracle f64ea1a7-0e10-4549-8056-25ebc2ce0175
+def "Pale Guard" oracle 014d00fc-434a-4b06-84b2-afd930677d61
+def "Two Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p3 battlefield "Pale Guard" as @w controller p2 counter +1/+1 2
+card p2 battlefield "Two Bear" as @g
+card p1 hand "Stand-in Cinder" as @a
+card p1 hand "Stand-in Cinder" as @b
+mana p1 {3}{R}{R}{3}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a target @w
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @w graveyard
+life p1 40
+life p2 35
+life p3 40
+
+[actions]
+p1 cast @b target @g
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @g graveyard
+life p1 40
+life p2 35
+life p3 40

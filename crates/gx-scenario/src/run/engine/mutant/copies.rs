@@ -31,6 +31,10 @@ group! {
     CopyKeepsChoice,
 }
 
+/// The `gx_state::mutant::on` point that a variant turns on beside its fixture: a permanent that
+/// enters as a copy has a built-in part, which no program's table reaches.
+pub const POINTS: &[(M, &str)] = &[(M::CopyValuesLost, "entry-copy-values-lost")];
+
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[

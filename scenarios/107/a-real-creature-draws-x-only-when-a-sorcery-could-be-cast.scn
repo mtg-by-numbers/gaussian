@@ -1,0 +1,47 @@
+# A real double-faced creature (Oracle id b6c0ee14) taps and takes {X}{X} to draw X cards: 2 for four mana. It
+# cannot do so in the upkeep.
+scenario a-real-creature-draws-x-only-when-a-sorcery-could-be-cast
+cites 107.3a
+source cr-rule 107.3a
+seats 4
+format commander
+tag activate x draw oracle
+def "Stand-in Doctor" oracle b6c0ee14-2028-4e8b-9acd-ff78821bca9b
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Doctor" as @d
+card p1 battlefield "Blue Isle" as @i1
+card p1 battlefield "Blue Isle" as @i2
+card p1 battlefield "Blue Isle" as @i3
+card p1 battlefield "Blue Isle" as @i4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 upkeep
+priority p1
+
+[expect]
+not-offered activate @d
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+offered activate @d 0
+
+[actions]
+p1 activate @d ability 0 x 2 pay @i1 pay @i2 pay @i3 pay @i4
+
+[expect]
+tapped @d
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 3

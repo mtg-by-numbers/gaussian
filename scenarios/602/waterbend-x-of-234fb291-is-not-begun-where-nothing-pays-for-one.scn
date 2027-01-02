@@ -1,0 +1,23 @@
+# X is no 0, and its source is tapped: nothing pays for an X of 1.
+scenario waterbend-x-of-234fb291-is-not-begun-where-nothing-pays-for-one
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost activate oracle multiplayer
+def "Card K" oracle 234fb291-0b62-4092-9071-81311c71bd53
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card K" as @c tapped
+card p2 battlefield "Stand-in Bear"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @c 0

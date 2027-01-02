@@ -1,0 +1,64 @@
+# Mana from a Treasure in the pool pays for the mana ability of a real creature (Oracle id
+# 23f93411-f83c-4ed2-abed-99cf905f7d7f) like any other. The mana made with it came from that
+# creature: the real sorcery (Oracle id abf8264e-d020-4939-8092-83469b1a2244) that it pays for
+# leaves the choice to its target.
+scenario mana-from-a-treasure-in-the-pool-pays-for-another-mana-ability
+cites 608.2h 605.3b
+source cr-rule 608.2h
+seats 4
+format commander
+tag mana cast oracle multiplayer
+def "Evidence Stand-in" oracle abf8264e-d020-4939-8092-83469b1a2244
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Gem Cache" oracle c34c17c7-3827-49a2-be25-67f44fdfe150
+def "Dark Changer" oracle 23f93411-f83c-4ed2-abed-99cf905f7d7f
+
+[setup]
+autopay
+mana p1 {R}
+card p1 hand "Gem Cache" as @g1
+card p1 hand "Evidence Stand-in" as @h
+card p1 battlefield "Dark Changer" as @conv
+card p2 hand "Ash Bear" as @bear
+card p2 hand "Plain Forest" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @t1 "Treasure"
+
+[actions]
+p1 activate @t1 ability 0
+
+[expect]
+offered activate @conv
+
+[actions]
+p1 activate @conv
+
+[expect]
+pool p1 1
+castable @h
+
+[actions]
+p1 cast @h target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @land

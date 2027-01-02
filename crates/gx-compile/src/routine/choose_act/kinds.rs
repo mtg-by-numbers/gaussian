@@ -32,7 +32,7 @@ const SEATS: u8 = 8;
 
 /// Compiles `Effect::ChooseKinds(x)` into `t`.
 pub(super) fn line(x: &ChooseKinds, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:choose kinds in a mana ability".into());
     }
     if t.batched {
@@ -134,7 +134,7 @@ fn each_list(f: &Filter, l: &Lists, c: &mut Compiled, t: &mut Text<'_>) -> Resul
     let f = filter_ref(c, f, t)?;
     let k = t.reg()?;
     match l.seat {
-        Some(s) => t.lines.push(format!("ADD r{k}, r{s}, #{bits}")),
+        Some(s) => sacrifice::after_word(k, (&format!("r{s}"), bits), l.picks, c, t),
         None => t
             .lines
             .push(format!("LOAD r{k}, #{}", rest::ALL_SEATS | bits)),

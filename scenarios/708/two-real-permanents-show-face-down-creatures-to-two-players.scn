@@ -1,0 +1,67 @@
+# Card A (Oracle id 84b28100) of p1 and card B (Oracle id ad37551c) of p3 let each of them look at the face-down
+# creatures of others: both see the two that p4 casts, and p2 sees neither. Then p2 takes card A and sees them, and p1
+# goes on knowing what they saw but learns no new one (CR 708.5).
+scenario two-real-permanents-show-face-down-creatures-to-two-players
+cites 708.5
+source cr-rule 708.5
+seats 4
+format commander
+tag face-down multiplayer oracle control
+def "Stand-in Golem" oracle 84b28100-ad70-4a78-b557-99f5ef6126a3
+def "Stand-in Clue" oracle ad37551c-9d20-4902-8190-6a0aa32a7947
+def "Hidden Elf" oracle dfe51046-12db-4be8-a4b4-ffa6359cac15
+def "Stand-in Hour" oracle 634d6357-af76-4e25-8c63-81522bc726f5
+
+[setup]
+card p1 battlefield "Stand-in Golem" as @golem
+card p3 battlefield "Stand-in Clue" as @clue
+card p4 hand "Hidden Elf" as @one
+card p4 hand "Hidden Elf" as @two
+card p2 hand "Stand-in Hour" as @hour
+mana p4 {6}
+mana p2 {4}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 main1
+priority p4
+
+[actions]
+p4 cast @one as face-down
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+known @one p1
+known @one p3
+known @one p4
+not-known @one p2
+
+[actions]
+p4 pass
+p1 pass
+p2 cast @hour target @golem
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @golem p2
+known @one p2
+known @one p1
+
+[actions]
+p4 cast @two as face-down
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+known @two p2
+known @two p3
+not-known @two p1

@@ -1,0 +1,26 @@
+scenario a-real-divided-spell-taps-a-token-creature-it-damages
+cites 101.2
+source cr-rule 101.2
+seats 2
+format duel
+tag oracle damage divided
+def "Stand-in Rage" oracle ceaa0e02-2dec-412d-86aa-c1129fd0fb08
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+[setup]
+card p1 battlefield "Stand-in Bear" as @orig
+await-copy @tok @orig
+card p1 hand "Stand-in Rage" as @rage
+mana p1 {R}{W}{1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+[actions]
+p1 op CREATE_TOKEN_COPY @orig p1
+p1 cast @rage x 1 target @tok divide 1
+p1 pass
+p2 pass
+[expect]
+tokens p1 1 creature
+tapped @tok
+untapped @orig

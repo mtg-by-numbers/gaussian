@@ -12,10 +12,11 @@
 //! they run before any probe (CR 616.1a by construction). Nothing here writes
 //! the store or allocates.
 
+use gx_prog::side;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::zone::{Cause, Pos, ZoneClass, pack_dest, unpack_dest};
-use gx_view::derive::{Buffer, DeriveError, PullCx, ReplBuf, Source, View, WorkParts};
+use gx_view::derive::{Buffer, DeriveError, PullCx, ReplBuf, Source, View, ViewId, WorkParts};
 use gx_view::repl_index::{self, Bits, EMPTY, NIL, ReplIndex, class, filter, flags, routine};
 
 mod alike;
@@ -23,6 +24,7 @@ pub(crate) mod apnap;
 mod body;
 pub(crate) mod chance;
 mod contest;
+mod copy_host;
 mod counters;
 pub(crate) mod creation;
 mod damage_amount;
@@ -32,6 +34,8 @@ mod each_token;
 mod entering;
 pub(crate) mod excess;
 mod filters;
+mod floor;
+mod has_dealt;
 mod less;
 pub(crate) mod lifelink;
 pub mod matching;
@@ -42,7 +46,6 @@ mod phase1;
 mod program_filter;
 pub(crate) mod protection;
 mod put_counters;
-pub(crate) use put_counters::later as later_counters;
 mod qual;
 mod regen;
 pub(crate) mod rider;
@@ -58,9 +61,9 @@ pub use alike::{repeated, tapped_already};
 pub use apnap::apnap_order;
 pub(crate) use apnap::early_turn;
 pub(crate) use contest::{Apply, Contest};
-pub(crate) use filters::zone_class_of;
 pub use filters::{Affected, affected, decider, decider_in, source};
 use filters::{affected_ok, affected_ok_hot, controller_of, owner_of, slot_of, source_ok, you_of};
+pub(crate) use filters::{source_controller, zone_class_of};
 pub use numbering::numbering_ok;
 pub(crate) use phase1::{Stop, TURN, phase1_to};
 pub use phase1::{phase1, phase1_via};
@@ -140,11 +143,6 @@ pub enum ReplError {
     Derive(DeriveError),
     /// A chosen entry is not a candidate.
     NotCandidate(u16),
-    /// An entry choice switched on a counter grant while a replacement of
-    /// entering counters is in play. The second pass puts those counters in
-    /// after the stage that applies it, so it refuses the pair by name rather
-    /// than leave the counters unmodified (CR 614.12, 616.1f).
-    EntryCounterReplaced,
 }
 
 impl From<DeriveError> for ReplError {
@@ -169,6 +167,9 @@ pub struct Rows<'a> {
     pub(crate) entered: u32,
     /// Whether some card may hear a prevention ([`noted::listen`]). Not saved.
     hears: bool,
+    /// Whether an effect staged with the batch takes the abilities of what enters (CR 613.1f), when
+    /// some card may say what can't happen to it ([`Rows::read_effects`]). Read back with a frame.
+    strips: bool,
 }
 
 impl<'a> Rows<'a> {
@@ -188,6 +189,7 @@ impl<'a> Rows<'a> {
             result: 0,
             entered: Self::NONE,
             hears: false,
+            strips: false,
         }
     }
 
@@ -196,6 +198,15 @@ impl<'a> Rows<'a> {
         ReplBuf {
             ev: self.ev,
             applied: self.applied,
+        }
+    }
+
+    /// Notes what the effects staged in `payload` with the rows take from what enters.
+    #[inline]
+    pub(crate) fn read_effects(&mut self, prog: &dyn gx_view::ce::part::Program, payload: &[u16]) {
+        if prog.has_cant_move() {
+            self.strips =
+                crate::act::entering::own::staged_remove_all(prog, self.rows(), payload, None);
         }
     }
 
@@ -234,6 +245,18 @@ impl<'a> Rows<'a> {
         self.n -= 1;
     }
 
+    /// Takes row `from` out and puts it in front of row `to`, which stands before it.
+    pub(crate) fn lift(&mut self, from: usize, to: usize) {
+        if from < self.n && to <= from {
+            if let Some(t) = self.ev.get_mut(to..=from) {
+                t.rotate_right(1);
+            }
+            if let Some(t) = self.applied.get_mut(to..=from) {
+                t.rotate_right(1);
+            }
+        }
+    }
+
     /// Inserts `ev` after row `at`, inheriting its applied set (CR 614.5).
     fn insert_child(&mut self, at: usize, ev: Event) -> Result<(), ReplError> {
         // Engine point (CR 616.1f, 614.5): a child starts with nothing applied.
@@ -242,18 +265,35 @@ impl<'a> Rows<'a> {
         } else {
             self.applied_of(at)
         };
+        self.insert_row(at + 1, ev, applied)
+    }
+
+    /// Makes `ev` row `at`, in front of the row that is there now.
+    fn insert_row(&mut self, at: usize, ev: Event, applied: Bits) -> Result<(), ReplError> {
         self.push(ev)?;
         let end = self.n;
-        if let Some(t) = self.ev.get_mut(at + 1..end) {
+        if let Some(t) = self.ev.get_mut(at..end) {
             t.rotate_right(1);
         }
-        if let Some(t) = self.applied.get_mut(at + 1..end) {
+        if let Some(t) = self.applied.get_mut(at..end) {
             t.rotate_right(1);
         }
-        if let Some(a) = self.applied.get_mut(at + 1) {
+        if let Some(a) = self.applied.get_mut(at) {
             *a = applied;
         }
         Ok(())
+    }
+
+    /// Inserts `ev` after row `at`, an event that no replacement effect applies to.
+    pub(crate) fn insert_final(&mut self, at: usize, ev: Event) -> Result<(), ReplError> {
+        self.insert_child(at, ev)?;
+        self.set_applied(at + 1, EMPTY.map(|w: u64| !w))
+    }
+
+    /// Inserts `ev` after row `at` with nothing applied to it.
+    pub(crate) fn insert_plain(&mut self, at: usize, ev: Event) -> Result<(), ReplError> {
+        self.insert_child(at, ev)?;
+        self.set_applied(at + 1, EMPTY)
     }
 
     /// Row `at`'s applied set.
@@ -359,15 +399,105 @@ pub fn probe<G: EmitStore + Source + ?Sized>(
             && zone_redirect::affected_ok(g, prog, ch, &e, (ev, staged))
                 .unwrap_or_else(|| affected_ok_hot(g, prog, ch, &e, (ev, staged)))
             && source_ok(g, prog, ch, &e, ev)
-            && damage_to::entry_ok(g, ch, kind, &e, ev)
-            && tokens::once_for_event(&e, ev, staged, |r| {
-                affected_ok(g, prog, ch, &e, (r, staged))
-            })
+            && damage_to::entry_ok(g, prog, ch, &e, ev)
+            && milled::once_for_event(g, prog, ch, (&e, ev), staged)
         {
             repl_index::insert(&mut out, i);
         }
     }
     qual::settled(idx, kind, ev, out)
+}
+
+/// Whether a `class::CANT` replacement drops `ev` as things are now (CR 614.17c), so that nobody may choose it
+/// and nothing else happens in its place. `staged` is the batch it is in, if it is in one.
+pub(crate) fn barred<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    (ev, staged): (&Event, &[Event]),
+) -> Result<bool, ReplError>
+where
+    G::Derived: Buffer,
+{
+    for v in [ViewId::Chars, ViewId::ReplIndex] {
+        pcx.pull(&*g, d, v).map_err(ReplError::Derive)?;
+    }
+    let idx = repl_index::read(&*d).map_err(ReplError::Derive)?;
+    if ev.event_kind().is_some_and(|k| !idx.has_cant(k)) {
+        return Ok(false);
+    }
+    let cand = probe(g, pcx.prog, &idx, &d.view(), ev, &EMPTY, staged);
+    Ok(!repl_index::is_empty(&cand) && narrow(&idx, &cand).1)
+}
+
+/// Whether an effect has something else done in place of the keyword action `ev`, an `Act` that is about to be done
+/// (CR 614.1a), but for the effects that were applied to the action in whose place this one is done (CR 614.5).
+/// No such effect asks whether to apply, so it is replaced whichever of them is chosen.
+#[cold]
+#[inline(never)]
+pub(crate) fn takes_place<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    ev: &Event,
+) -> Result<bool, ReplError>
+where
+    G::Derived: Buffer,
+{
+    for v in [ViewId::Chars, ViewId::ReplIndex] {
+        pcx.pull(&*g, d, v).map_err(ReplError::Derive)?;
+    }
+    let idx = repl_index::read(&*d).map_err(ReplError::Derive)?;
+    // Engine point (CR 614.6): wrong, the action is done whatever takes its place.
+    if idx.kinds() & K::Act.mask() == 0 || gx_state::mutant::on("keyword-action-not-replaced") {
+        return Ok(false);
+    }
+    let had = match crate::control::replace::resolves(g) {
+        true => crate::control::replace::already(g, &idx),
+        false => EMPTY,
+    };
+    let cand = probe(g, pcx.prog, &idx, &d.view(), ev, &had, &[]);
+    Ok(!repl_index::is_empty(&cand))
+}
+
+/// `seat` about to draw `n` cards by one instruction, where an effect has something else done in place of all of it
+/// (CR 121.2a, 614.1a), unless that player can't draw even the first of them (CR 614.17c).
+#[inline(always)]
+pub(crate) fn whole_draw<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    of: (u8, u32),
+) -> Result<Option<Event>, ReplError>
+where
+    G::Derived: Buffer,
+{
+    match pcx.prog.has_whole_draws() {
+        true => whole_draw_taken(g, d, pcx, of),
+        false => Ok(None),
+    }
+}
+
+/// [`whole_draw`] in a program that has such an effect.
+#[cold]
+#[inline(never)]
+fn whole_draw_taken<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    (seat, n): (u8, u32),
+) -> Result<Option<Event>, ReplError>
+where
+    G::Derived: Buffer,
+{
+    let ev = drawn::about_to_draw(seat, n);
+    // Engine point (CR 614.7, wrong): an instruction of no card is one to draw.
+    let taken = (n != 0 || gx_state::mutant::on("draw-of-no-card-replaced"))
+        && takes_place(g, d, pcx, &ev)?
+        // Engine point (CR 614.17c, wrong): a draw that can't happen is replaced.
+        && (gx_state::mutant::on("barred-draw-replaced-whole")
+            || !barred(g, d, pcx, (&Event::draw(0, seat, 0), &[]))?);
+    Ok(taken.then_some(ev))
 }
 
 /// Whether an engine point drops candidate `e` for `ev` (never in release).
@@ -419,6 +549,16 @@ fn apply_rewrite<G: EmitStore + Source + ?Sized>(
     if routine::form(e.routine) == routine::DROP && shield::shield_once(g, e) {
         return shield::drop_once(g, rows, at, e);
     }
+    if routine::form(e.routine) == routine::ZONE_REPL
+        && routine::arg(e.routine) == routine::UNDER_YOU
+    {
+        return zone_redirect::under_you(g, ch, rows, at, e);
+    }
+    if routine::form(e.routine) == routine::REPEAT
+        && routine::arg(e.routine) == routine::TOKEN_UNDER_YOU
+    {
+        return tokens::under_you(g, ch, rows, at, e);
+    }
     if counters::is_rider(e.routine) {
         let by = filters::doer_of(g, ch, e);
         return counters::prevent_and_change(rows, at, routine::arg(e.routine), by);
@@ -447,6 +587,10 @@ fn redirect_row<G: EmitStore + ?Sized>(
     arg: u16,
     exile: bool,
 ) -> u8 {
+    // CR 111.1, 701.7a: a token that would enter goes nowhere else, there is none.
+    if each_token::creates(ev) && arg != routine::ZONE_BATTLEFIELD {
+        return drop_row(rows, at, ev);
+    }
     if let Some(to) = redirect_zone(g, ev, arg) {
         let next = if exile {
             ev.with_c(pack_dest(to, Pos::Top))
@@ -488,6 +632,10 @@ pub fn rewrite<G: EmitStore + ?Sized>(
     }
     Ok(match routine::form(id) {
         routine::DROP => drop_row(rows, at, &ev),
+        routine::NONE if arg == routine::NOT_PREVENTED => {
+            set(rows, shield::made_unpreventable(&ev));
+            0
+        }
         routine::PREVENT if counters::is_rider(id) => {
             counters::prevent_and_change(rows, at, arg, None)?
         }
@@ -510,6 +658,7 @@ pub fn rewrite<G: EmitStore + ?Sized>(
         routine::MULTIPLY | routine::ADD if ev.event_kind() == Some(K::AddCounters) => {
             put_counters::apply(rows, at, id)
         }
+        routine::MULTIPLY | routine::ADD if milled::mills(&ev) => milled::more(g, rows, at, id)?,
         routine::MULTIPLY | routine::ADD => {
             if let Some(n) = ev
                 .event_kind()
@@ -586,8 +735,15 @@ pub fn apply_entry<G: EmitStore + Source + ?Sized>(
             bit
         }
         _ => {
+            let was = (e.shield != NIL)
+                .then(|| rows.ev.get(at).copied())
+                .flatten();
+            let had = rows.n;
             let bit = apply_other(g, ch, rows, at, &e)?;
-            shield::end_once(g, rows, at, &e)?;
+            // CR 609.7b: a prevention that prevented none of the damage is not used up.
+            if !was.is_some_and(|ev| shield::prevents_none(&e, &ev)) {
+                shield::end_once(g, rows, at, &e, was.filter(|_| rows.n < had))?;
+            }
             bit
         }
     };
@@ -683,20 +839,24 @@ pub fn own_first<G: EmitStore + ?Sized>(
 }
 
 #[inline(always)]
-fn advance_plain<G: EmitStore + ?Sized>(
+fn advance_plain<G: EmitStore + Source + ?Sized>(
     g: &mut G,
+    read: (&dyn gx_view::ce::part::Program, &View<'_>),
     rows: &mut Rows<'_>,
     cursor: usize,
     ev: &Event,
-) -> usize {
-    if crate::act::entering::names_moved(ev) && !entering::attach_holds(g, rows, cursor, ev) {
+) -> Result<usize, ReplError> {
+    if crate::act::entering::names_moved(ev) && !entering::holds(g, read, rows, cursor, ev) {
         rows.remove(cursor);
-        return cursor;
+        return Ok(cursor);
+    }
+    if drawn::expands(rows, cursor, ev)? {
+        return Ok(cursor);
     }
     if ev.kind == K::GameOver as u8 {
         drawn::ends(rows, cursor);
     }
-    cursor + 1
+    Ok(cursor + 1)
 }
 
 /// The cursor past final row `cursor`. A final `DamageDealt` row first
@@ -719,7 +879,7 @@ where
     // elsewhere is dropped (CR 614.12, 122.6, 701.40f, and the chosen-type
     // and chosen-colour marks of `act::entering::chosen`, CR 614.1c).
     let names_made = crate::act::entering::names_moved(&ev);
-    if names_made && !entering::attach_holds(g, rows, cursor, &ev) {
+    if names_made && !entering::holds(g, (pcx.prog, &d.view()), rows, cursor, &ev) {
         rows.remove(cursor);
         return Ok(cursor);
     }
@@ -743,6 +903,9 @@ where
     // CR 120.10: only a program that reads excess damage records it.
     if pcx.prog.rare() & gx_prog::rare::EXCESS != 0 {
         excess::stage(g, d, rows, cursor)?;
+    }
+    if pcx.prog.side_flags() & side::flag(side::HAS_DEALT) != 0 {
+        has_dealt::stage(g, rows, cursor)?;
     }
     // Engine point (CR 120.4d): wrong, the results happen but the damage event
     // does not: the row goes and its results, now at `cursor`, are probed next.

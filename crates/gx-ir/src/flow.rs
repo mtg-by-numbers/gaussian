@@ -36,7 +36,7 @@ pub enum Cond {
     /// A condition of a trigger event ("whenever a land enters, if it is
     /// your turn" read as one event, CR 603.2): tested when the event
     /// occurs and never again on resolution. Only as the whole condition
-    /// of a triggered ability's leading `Effect::Intervening`.
+    /// of a triggered ability's leading `Effect::Intervening`, or as a member of its [`Cond::All`].
     OnEvent(Box<Cond>),
     /// The `n`th payment of the ability was made (CR 118.1, 608.2c).
     Paid(u8),
@@ -52,8 +52,9 @@ pub enum Cond {
     /// Some opponent of the controller has more of the measure than the
     /// controller (CR 603.4): more life, or more objects passing a filter.
     OpponentHasMore(Measure),
-    /// The player is the monarch (CR 726).
-    Monarch(PlayerRef),
+    /// The player has the designation: is the monarch, has the initiative, the city's blessing
+    /// or an enduring story (CR 726.2, 727.2, 702.131d, 702.195b, 603.4).
+    Holds(crate::filter::SeatDesignation, PlayerRef),
     /// The controller controls an object passing the filter whose property
     /// is the greatest among all battlefield objects passing it, or tied
     /// (CR 603.4, 202.3).
@@ -74,6 +75,9 @@ pub enum Cond {
     // M1P-0b (seam M1P)
     /// The player is the active player (CR 102.1).
     ActivePlayerIs(PlayerRef),
+    /// The two are one player (CR 102.1): asked of each player of a loop for "each other player" than one
+    /// that an event names.
+    SamePlayer(PlayerRef, PlayerRef),
     // M1P-5c (this chunk, IR_VERSION 48)
     /// Some opponent of the controller has a this-turn tally that compares
     /// as stated with the number: "an opponent was dealt 7 or more damage
@@ -94,10 +98,10 @@ pub enum Cond {
     /// battlefield under this ability's controller" (CR 603.4).
     EchoDue,
     // Rules sub-orch run 32 (IR_VERSION 191)
-    /// The source's spell, or the permanent it became, was cast for its
+    /// The source's spell, or the permanent it became, was cast for this
     /// alternative cost (CR 118.9, 601.2b): "if its evoke cost was paid"
     /// (CR 702.74a).
-    AltCostPaid,
+    AltCostPaid(crate::casting::AltCost),
     // #2393 renown (D-LABEL append)
     /// The source is renowned (CR 702.112b, 603.4): "if it isn't renowned" is
     /// `Not(Renowned)`. Tested when the event occurs and again on resolution.
@@ -181,10 +185,6 @@ pub enum Cond {
     /// stack). Wrapped in [`Cond::OnEvent`], optionally under [`Cond::Not`]
     /// for "from anywhere other than its caster's hand".
     SpellCastFromCaster(Zone),
-    // SIGN: gx-4e1d ascend (D-LABEL append)
-    /// The player has the city's blessing (CR 702.131c, 702.131d, 603.4), as a
-    /// designation any number of players may have.
-    CitysBlessing(PlayerRef),
     // SIGN: #7300, appended
     /// The library was searched by the search instruction before this one in the same body
     /// (CR 701.23a, 701.24a, 608.2c): what a [`crate::library::SearchZones`] with `asked` was
@@ -199,8 +199,6 @@ pub enum Cond {
     /// same body (CR 608.2c, 608.2h).
     Kept(PlayerRef),
     // fam-keywords, appended
-    /// The player has an enduring story (CR 702.195b).
-    EnduringStory(PlayerRef),
     // fam-periods
     /// A part of the turn, in the turns named, "you" being the controller
     /// (CR 500.1, 102.1, 603.4): "if it's the first combat phase of the turn".
@@ -208,6 +206,62 @@ pub enum Cond {
     // fam-conditions, appended
     /// Some player is one of [`crate::players::Who`] (CR 603.4, 608.2h).
     SomePlayer(Box<crate::players::Who>),
+    // fam-triggers, appended
+    /// A spell or ability causes the trigger event: its cost or its effect does it (CR 608.2, 601.2h,
+    /// 614.6). Who controls it, and what the spell must be. Wrapped in [`Cond::OnEvent`].
+    Caused(CausedBy, Option<Box<Filter>>),
+    // fam-seats, appended
+    /// The player has more of the measure than each other player still in the game, no tie
+    /// (CR 102.1, 603.4, 608.2h).
+    Leads(PlayerRef, Measure),
+    // fam-actions, appended
+    /// The permanent that became tapped is being declared as an attacker (CR 508.1, 508.1f). Only a
+    /// condition of a trigger on that event; no resolving ability stands in a declaration.
+    DeclaredAttacker,
+    // numbers, appended
+    /// It is your turn, and one of the first so many you have begun this game (CR 500.1, 102.1).
+    FirstTurns(u8),
+    // fam-triggers, appended
+    /// The card drawn is the first its player draws in that player's own draw step (CR 504.1, 121.2):
+    /// asked of a draw as it happens, in [`Cond::OnEvent`].
+    FirstStepDraw,
+    // fam-conditions, appended
+    /// The number is prime (CR 107.1): a whole number above 1 that only 1 and itself divide.
+    Prime(Value),
+    // SIGN: gx-d99c, appended
+    /// The action can be done as the condition is tested, whether or not anyone is asked to (CR 118.3, 608.2d):
+    /// "if you do" and "if you don't" after an action (CR 118.12).
+    Can(Box<crate::effect::Effect>),
+    // SIGN: gx-d99c, appended
+    /// The player could cast a sorcery now: their own main phase and an empty stack (CR 307.1, 307.5).
+    SorceryTime(PlayerRef),
+    // Standard rest, appended
+    /// You are activating a craft ability (CR 602.2, 702.167a): asked as the event occurs, in [`Cond::OnEvent`].
+    Crafting,
+    /// The source spell (or permanent it became) was cast by its controller, from `z` if named
+    /// (CR 601.2a, 603.4, 112.2): false when cast by another player (`CAST_BY_OTHER`).
+    SourceCastByYou(Option<Zone>),
+    /// The player (`EventSubject`) declared an attacker against `You` (or a planeswalker `You`
+    /// controlled, when `walkers`) this turn (CR 508.1, 508.4).
+    PlayerAttackedYou {
+        /// Whether attacking a planeswalker `You` control counts beside attacking `You`.
+        walkers: bool,
+    },
+}
+
+/// Who controls the spell or ability of a [`Cond::Caused`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum CausedBy {
+    /// Any player.
+    Anyone,
+    /// The controller.
+    You,
+    /// An opponent.
+    Opponent,
+    /// The player the event names ("causes its controller to shuffle").
+    EventPlayer,
+    /// Anything or nothing, but not a player who plays the land that enters ("without being played", CR 305.4).
+    AnythingButPlay,
 }
 
 /// The game's day and night designation (CR 732.1).
@@ -233,4 +287,6 @@ pub enum Measure {
     /// The number of objects passing the filter the player controls, or for
     /// a hidden zone in the filter, the player owns.
     Count(Filter),
+    /// The player's speed, 0 for a player who has none (CR 702.179b, 702.179f).
+    Speed,
 }

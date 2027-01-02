@@ -1,0 +1,51 @@
+# A real creature (Oracle id cbcb6d9a: when an opponent attacks, if two or more of the creatures
+# are attacking its controller or a planeswalker of theirs, it draws a card). Two
+# attack p1 and one a battle that p1 protects; one of the two is removed from combat while the
+# ability waits. A battle is neither its protector nor a planeswalker, so one creature is left
+# (CR 608.2h) and p1 draws nothing.
+scenario attackers-of-your-battle-are-not-attacking-you-one-of-them-gone
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag combat trigger lki oracle multiplayer
+def "Gate Warden" oracle cbcb6d9a-6ae5-4bcd-8013-2b657553764a
+def "Frontier Hold" oracle 1e5a5a7d-2c34-4e56-96e9-ebcf7745a03c
+def "Ash Bear" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 battlefield "Gate Warden"
+card p2 battlefield "Ash Bear" as @a
+card p2 battlefield "Ash Bear" as @b
+card p2 battlefield "Ash Bear" as @c
+card p3 battlefield "Frontier Hold" as @hold counter defense 5
+protector @hold p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a p1
+p2 attack @b p1
+p2 attack @c @hold
+p1 op REMOVE_FROM_COMBAT @a
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 hand 0
+stack 0

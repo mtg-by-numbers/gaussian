@@ -1,0 +1,51 @@
+# Four seats. A real creature (Oracle id c3780529-d47e-48dc-86f6-c1a282c3b656) attacks and its controller searches for a
+# basic land card that shares no land type with a land they control. An Island is offered though another player
+# controls one; a Forest, of the type of their own land, is not (CR 205.3i).
+scenario a-real-search-finds-only-a-land-with-no-land-type-of-the-lands-its-controller-has
+cites 205.3i
+source cr-rule 205.3i
+seats 4
+format commander
+tag oracle multiplayer set search land-type attack
+def "Stand-in Trail" oracle c3780529-d47e-48dc-86f6-c1a282c3b656
+def "Stand-in Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+tape shuffle p1 9 8 7 6 5 4 3 2 1
+card p1 battlefield "Stand-in Trail" as @s
+card p1 battlefield "Stand-in Grove" as @g
+card p2 battlefield "Stand-in Isle" as @i
+card p1 library "Stand-in Grove" as @g1
+card p1 library "Stand-in Isle" as @i1
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @i1
+not-offered choose @g1
+
+[actions]
+p1 choose @i1
+
+[expect]
+zone @i1 battlefield
+zone @g1 library
+stack 0

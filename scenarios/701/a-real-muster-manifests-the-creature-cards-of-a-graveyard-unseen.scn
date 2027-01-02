@@ -1,0 +1,58 @@
+scenario a-real-muster-manifests-the-creature-cards-of-a-graveyard-unseen
+cites 701.40b
+source cr-rule 701.40b
+seats 4
+format commander
+tag token faces special oracle multiplayer
+def "Grave Muster" oracle 3bf20e68-0e19-4242-bfba-a8a1bb244685
+def "Hidden Drake" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Snap Back" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+
+[setup]
+card p1 hand "Grave Muster" as @s
+mana p1 {5}{B}{B}{C}{C}
+card p2 graveyard "Hidden Drake" as @d
+card p2 graveyard "Ash Bear" as @g
+card p2 graveyard "Snap Back" as @z
+card p3 graveyard "Ash Bear" as @o
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+tape pick 2 1
+
+[actions]
+p1 cast @s target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-down @d
+face-down @g
+stats @d 2 2
+stats @g 2 2
+controller @d p1
+controller @g p1
+known-to @d p1
+hidden-from @d p2
+hidden-from @d p3
+hidden-from @g p2
+hidden-from @g p4
+zone @z graveyard
+zone @o graveyard
+count p1 exile 0
+count p2 exile 0
+playable @d up
+
+[actions]
+p1 play @d up
+
+[expect]
+face-up @d
+controller @d p1
+hidden-from @g p2

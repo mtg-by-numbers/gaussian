@@ -1,0 +1,49 @@
+# p1's real Class at level 3 asks as each end step begins whether a modified creature died under p1's
+# control. One with an Equipment did, so p1 gets an Inkling, and again in no other turn.
+scenario a-real-class-asks-whether-a-modified-creature-died
+cites 603.4 700.9
+source cr-rule 603.4
+seats 4
+format commander
+tag oracle multiplayer
+def "Pen Class" oracle 6c948f71-5c86-450c-8828-df4d8deaf1dd
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in S 603" oracle 394fae8f-3757-4e08-b97c-5d7c451f4e72
+
+[setup]
+card p1 battlefield "Pen Class" as @s
+card p1 battlefield "Moss Bear" as @b
+card p1 battlefield "Stand-in S 603" attached @b
+mana p1 {3}{B}{B}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @s ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @s ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DESTROY @b
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+tokens p1 1 creature
+
+[actions]
+p1 pass-to p2 end
+
+[expect]
+count p1 stack 0

@@ -1,0 +1,42 @@
+# {X}{G/U}{G/U}: four storage counters and a creature that pays 1 life for {G} make five mana, so X is at most 3 (CR 107.3a, 107.4e).
+scenario a-real-x-beside-hybrid-symbols-is-paid-with-counters-and-life
+cites 107.3a 107.4e
+source cr-rule 107.3a
+seats 4
+format commander
+tag cost mana counters oracle multiplayer
+def "Stand-in Cove" oracle f7dda04a-c9c6-4952-9bbc-87e3c7480347
+def "Stand-in Druid" oracle 351091cb-1263-4202-9447-021c6019cff1
+def "Stand-in Fractal" oracle ce690421-db1d-4177-a2db-338f29aab623
+
+[setup]
+card p1 battlefield "Stand-in Cove" as @l counter storage 4
+card p1 battlefield "Stand-in Druid" as @d
+card p1 hand "Stand-in Fractal" as @c
+life p1 2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+
+[expect]
+offered choose 3
+not-offered choose 4
+
+[actions]
+p1 choose 3
+p1 choose 0
+p1 choose 1
+p1 activate @l ability 1
+p1 choose 4
+p1 activate @d
+
+[expect]
+zone @c stack
+life p1 1
+counter @l storage 0

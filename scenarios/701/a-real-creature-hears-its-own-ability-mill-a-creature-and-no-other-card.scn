@@ -1,0 +1,35 @@
+# Four seats. The ability of a creature (4dde484a-8d5b-4eb6-ab4a-e30cc370431c) mills three cards of p2, one of them a creature:
+# one token.
+scenario a-real-creature-hears-its-own-ability-mill-a-creature-and-no-other-card
+cites 701.17a
+source cr-rule 701.17a
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Aura" oracle 090d88a9-7f2d-4bd1-a30a-7c48d05068be
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Mind" oracle 4dde484a-8d5b-4eb6-ab4a-e30cc370431c
+
+[setup]
+card p1 battlefield "Card Mind" as @c
+mana p1 {2}
+card p2 library "Card Aura" as @k
+card p2 library "Card Bear" as @k2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+zone @k2 graveyard
+zone @k graveyard

@@ -1,0 +1,76 @@
+# p2 has an enchantment (Oracle id 51f561db-ca7f-4661-bc04-99b8af02b8c9): an attack on p2 costs {X} for each creature, X the number of basic land
+# types among the lands p2 controls: Mountain and Forest here, once each, and a Desert is none. The Swamp and the Plains of p1
+# don't count (CR 508.1h). An attack on p2's planeswalker or on another player is free.
+scenario a-real-cost-to-attack-counts-the-basic-land-types-of-the-player-attacked
+cites 508.1h 508.1i
+source cr-rule 508.1h
+seats 4
+format commander
+tag oracle combat cost multiplayer
+def "Border Wards" oracle 51f561db-ca7f-4661-bc04-99b8af02b8c9
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Stone" oracle 376ee366-e082-402f-b4db-6592fcfcacd2
+def "Timber Guide" oracle 04f2c320-dfcc-440a-9e24-3c2083d74e7c
+def "Red Green Land" oracle 22e3cf1d-3559-4ce1-954c-8dc815342979
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Dry Land" oracle b66deeb5-7371-4f06-b10e-d65165bc07b2
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p2 battlefield "Border Wards" as @x
+card p2 battlefield "Red Green Land" as @l1
+card p2 battlefield "Stand-in Forest" as @l2
+card p2 battlefield "Dry Land" as @l3
+card p2 battlefield "Timber Guide" as @w counter loyalty 5
+card p1 battlefield "Stand-in Swamp" as @m1 tapped
+card p1 battlefield "Stand-in Plains" as @m2 tapped
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Bear" as @c
+card p1 battlefield "Green Stone" as @s1
+card p1 battlefield "Green Stone" as @s2
+card p1 battlefield "Green Stone" as @s3
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+done-offered
+offered attack @a p2
+
+[actions]
+p1 attack @a p2
+
+[expect]
+not-offered attack @b p2
+offered attack @b p3
+offered attack @b @w
+
+[actions]
+p1 attack @b @w
+p1 attack @c p3
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 activate @s1
+p1 activate @s2
+p1 choose done
+
+[expect]
+attacking @a
+attacking @b
+attacking @c
+untapped @s3
+pool p1 0

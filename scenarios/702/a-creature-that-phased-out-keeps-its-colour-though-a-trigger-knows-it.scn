@@ -1,0 +1,63 @@
+# A creature turns each creature that blocks it green for good. The blocker phases out in response: the effect
+# doesn't include it (CR 702.26e), and it phases in as red as it was.
+scenario a-creature-that-phased-out-keeps-its-colour-though-a-trigger-knows-it
+cites 702.26e
+source cr-rule 702.26e
+seats 4
+format commander
+tag oracle
+def "Real Colour Changer" oracle 5456f00c-0bef-4c14-902f-f5c14475f284
+def "Real Wall" oracle cd4cadb4-3156-49bd-b36e-12ba5c85938b
+def "Island Card" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Real Phasing Spell" oracle 504d5c29-7c37-4c31-8549-2a49eeef74c8
+
+[setup]
+autopay
+card p1 battlefield "Real Colour Changer" as @a
+card p2 battlefield "Real Wall" as @x
+card p2 battlefield "Island Card" as @i1
+card p2 battlefield "Island Card" as @i2
+card p2 hand "Real Phasing Spell" as @r
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @x @a
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 cast @r target @x
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+colour @x R

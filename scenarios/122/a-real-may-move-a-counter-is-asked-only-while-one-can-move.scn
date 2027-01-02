@@ -1,0 +1,155 @@
+# Each combat of its controller, a counter may go from one target creature to another
+# (e8fbcafd). A no moves nothing and a yes moves one. When the second creature
+# or the first has left, or the first has no counter, none can move and nothing is asked (CR 122.5).
+scenario a-real-may-move-a-counter-is-asked-only-while-one-can-move
+cites 122.5
+source cr-rule 122.5
+seats 4
+format commander
+tag counters choice oracle multiplayer
+def "Cheer" oracle e8fbcafd-3617-4cd7-b55d-457fb7b60162
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Cheer" as @k
+card p1 battlefield "Bear" as @a counter flying 1 counter +1/+1 1
+card p1 battlefield "Bear" as @b
+card p1 battlefield "Bear" as @c
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @a
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+
+[expect]
+stack 0
+counter @a flying 1
+counter @b flying 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @a
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose flying
+
+[expect]
+stack 0
+counter @a flying 0
+counter @a +1/+1 1
+counter @b flying 1
+
+# The second creature is gone.
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @a
+p1 choose target @c
+p1 op DESTROY @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+stack 0
+zone @c graveyard
+counter @a +1/+1 1
+
+# The first creature is gone.
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @b
+p1 choose target @a
+p1 op DESTROY @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+stack 0
+zone @b graveyard
+counter @a flying 0
+
+# The first creature has no counter.
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @k
+p1 choose target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+stack 0
+counter @a +1/+1 1

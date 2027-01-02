@@ -1,0 +1,54 @@
+# Four seats. p2 exiles a real card (Oracle id 08787942-456f-4c71-a821-1c90b5639ca1) of the name that p1 chose for
+# a real creature (Oracle id 16a5ed42-ee86-4dcb-b8ea-239ac2b13d67) from their graveyard, to pay for its own
+# ability. Its source keeps its name (CR 113.7a) and p2 loses 3 life.
+scenario a-real-creature-costs-an-opponent-life-for-an-ability-of-the-chosen-name-from-the-graveyard
+cites 201.2a
+source cr-rule 201.2a
+seats 4
+format commander
+tag trigger activate choice oracle multiplayer
+def "Name Seer" oracle 16a5ed42-ee86-4dcb-b8ea-239ac2b13d67
+def "Doctor Card" oracle 08787942-456f-4c71-a821-1c90b5639ca1
+def "Mana Elf" oracle 3f3b2c10-21f8-4e13-be83-4ef3fa36e123
+
+[setup]
+card p1 hand "Name Seer" as @n
+mana p1 {1}{B}
+card p2 graveyard "Doctor Card" as @x
+card p2 battlefield "Mana Elf" as @e
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose "Doctor Card"
+p1 pass-to p2 main1
+p2 activate @e
+
+[expect]
+count p1 stack 0
+
+[actions]
+p2 activate @x
+
+[expect]
+zone @x exile
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p2 37
+count p2 stack 1

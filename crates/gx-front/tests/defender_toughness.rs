@@ -6,10 +6,11 @@
 gx_alloc::install!();
 
 use gx_front::ir::change::Change;
-use gx_front::ir::rule::Rule;
+use gx_front::ir::filter::Filter;
+use gx_front::ir::rule::{AttackBar, Rule};
 use gx_front::json::{Value, parse};
 use gx_front::lower::rule::change;
-use gx_front::lower::{self};
+use gx_front::lower;
 use gx_front::ogram::{self, Release};
 
 fn rule(body: &str) -> Value {
@@ -26,6 +27,15 @@ fn the_exact_shapes_lower() {
         lowered(r#"{"AttackException":{"defenders":"Any","ignore":"Defender"}}"#),
         Ok(Change::Rule(Box::new(Rule::IgnoreDefender)))
     );
+    // CR 302.6, 609.4: "as though it had haste" is another bar to pass over.
+    assert_eq!(
+        lowered(r#"{"AttackException":{"defenders":"Any","ignore":"SummoningSickness"}}"#),
+        Ok(Change::Rule(Box::new(Rule::AttackDespite {
+            despite: AttackBar::Sickness,
+            whom: Filter::Any,
+            walkers: true,
+        })))
+    );
     assert_eq!(
         lowered(r#"{"CombatDamage":"UseToughness"}"#),
         Ok(Change::Rule(Box::new(Rule::ToughnessDamage)))
@@ -39,11 +49,11 @@ fn the_exact_shapes_lower() {
 #[test]
 fn another_shape_keeps_its_refusal() {
     for body in [
-        r#"{"AttackException":{"defenders":"Any","ignore":"SummoningSickness"}}"#,
+        r#"{"AttackException":{"defenders":"Any","ignore":"SummoningSickness","extra":1}}"#,
         r#"{"AttackException":{"defenders":{"Players":"Any"},"ignore":"Defender"}}"#,
         r#"{"AttackException":{"defenders":"Any","ignore":"Defender","extra":1}}"#,
     ] {
-        assert_eq!(lowered(body), Err("RuleChange::AttackException".to_owned()), "{body}");
+        assert!(lowered(body).is_err(), "{body}");
     }
     assert_eq!(
         lowered(r#"{"CombatDamage":"AsUnblocked"}"#),

@@ -1,0 +1,84 @@
+# Four seats. A spell (Oracle id 1e9c473e) puts two real artifacts (Oracle id
+# b2187f45) onto the battlefield at once, not cast. Each enters with its own
+# look at an opponent's hand before choosing a card name (CR 402.3, 614.1c).
+# p1 looks at p3's hand for the first and p4's for the second, choosing two
+# different names; only p1 learns those hands. Both restrictions hold: the
+# nonmana ability of the source named first is banned while its mana ability
+# stays, and the nonmana ability of the source named second is banned too.
+scenario a-real-entry-look-happens-for-each-card-entering-at-once-not-cast
+cites 402.3
+source cr-rule 402.3
+seats 4
+format commander
+tag entry look hand oracle multiplayer batch
+def "Stand-in b2187f45" oracle b2187f45-80ae-4ac4-9f83-5eb7a00978e2
+def "Stand-in 1e9c473e" oracle 1e9c473e-bd65-4e1f-b2ab-cac58dc581c9
+def "Stand-in 0e2575be" oracle 0e2575be-c596-4c8c-bf07-7941ca065721
+def "Stand-in 699fc7cf" oracle 699fc7cf-1ad3-4c32-b3e4-49f9a2da4b26
+def "Stand-in 14c8f55d" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 graveyard "Stand-in b2187f45" as @g1
+card p1 graveyard "Stand-in b2187f45" as @g2
+card p1 hand "Stand-in 1e9c473e" as @vault
+card p1 battlefield "Stand-in 0e2575be" as @hedron
+card p1 battlefield "Stand-in 699fc7cf" as @tap
+mana p1 {4}{W}{W}
+card p3 hand "Stand-in 14c8f55d" as @h3
+card p4 hand "Stand-in 0e2575be" as @h4
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @vault
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose p2
+offered choose p3
+offered choose p4
+
+[actions]
+p1 choose p3
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose "Stand-in 0e2575be"
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose p4
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose "Stand-in 699fc7cf"
+
+[expect]
+decision p1 priority main1
+zone @g1 battlefield
+zone @g2 battlefield
+controller @g1 p1
+controller @g2 p1
+known @h3 p1
+not-known @h3 p2
+not-known @h3 p4
+known @h4 p1
+not-known @h4 p2
+not-known @h4 p3
+not-offered activate @hedron 1
+offered activate @hedron 0
+not-offered activate @tap 0

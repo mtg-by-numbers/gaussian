@@ -1,0 +1,56 @@
+# Four seats. CR 706.2, 706.2b, 706.6: on a roll of X = 2 dice (Oracle id
+# 89e90361-822f-42b6-9ed9-d94e6d24fb95) with a real class (59faa1b9), a reroll
+# replacement, and a +2 modifier: both CLASS_REROLL effects suspend the batch for CR 616.1
+# ordering before +2 applies to each kept die (not the ignored die).
+# Tape: 1, 2 -> choose class first (draws 4 -> ignores 1, live 2 & 4) -> reroll applies to
+# first live die 2 (draws 6 -> live 6 & 4) -> +2 applies to 6 & 4 -> 8 & 6 (both even ->
+# four -1/-1 counters kill the 2/2, zero Bird tokens).
+scenario a-real-class-orders-extra-die-with-reroll-and-plus-modifier-on-two-dice
+cites 706.2b 706.6
+source cr-rule 706.2b
+seats 4
+format commander
+tag oracle multiplayer dice replace
+def "Dice Class" oracle 59faa1b9-17aa-4f2c-a8f8-17ab50392b36
+def "X Dice Spell" oracle 89e90361-822f-42b6-9ed9-d94e6d24fb95
+def "Black Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+tape die 6 1
+tape die 6 2
+tape die 6 4
+tape die 6 6
+tape die 6 2
+card p1 battlefield "Dice Class" as @cls
+card p1 battlefield "Stub Die Reroll" as @reroll
+card p1 battlefield "Stub Die Plus Two" as @plus
+card p1 battlefield "Black Swamp" x 4
+card p1 hand "X Dice Spell" as @am
+card p2 battlefield "Plain Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @am x 2 target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @cls
+
+[expect]
+tape-empty
+zone @bear graveyard
+tokens p1 0 creature
+decision p1 priority

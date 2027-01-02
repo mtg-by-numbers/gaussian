@@ -10,7 +10,7 @@
 //! | `AddManaChoice` outside a mana ability ([`mana_pick`]) | `CHOOSE_VALUE rD, #(OPTION_BASE + n)`, then per type `EQ`, `JUMP_IF_NOT`, `ADD_MANA`, `JUMP #end` | 608.2d, 106.4 |
 //! | `May(steps)` | `CHOOSE_MAY rD, ctx.controller`, `JUMP_IF_NOT rD, #end`, `steps`, end | 608.2d |
 //! | `May([PutFromHand \| PutAttacking \| ChooseCards { n: 1 }])` | the step alone, its `CHOOSE_HAND` "up to one": one pick list and a done, no yes or no | 608.2d |
-//! | `May([ChooseCards { n: 1 }, rest..])` | the same pick list, and `rest` only after a card moved (`COUNT_SET` of the pick) | 608.2c, 608.2d |
+//! | `May([ChooseCards { n: 1 }, rest..])` | the same pick list, and `rest` only after a card was picked (`COUNT_SET` before the move) | 608.2c, 608.2d |
 //! | `May([Sacrifice { one: true } \| ChooseMove \| Discard(1), rest..])` | one up-to-one `CHOOSE_OBJ`/`CHOOSE_HAND` pick list + `MOVE_SET`, guarding `rest` (or its reflexive trigger) on a non-empty set, no yes or no | 608.2d |
 //! | `May([PayMust(p) \| Pay(p)])` or `May([PayMust(p) \| Pay(p), Reflexive { after: 0, .. }])` | `Pay(p)` directly (and the guarded `REFLEX`), so `PAY_COST` tests affordability before posing a choice | 118.3, 118.12, 608.2d |
 //! | `Intervening(c)` | `cond`, `JUMP_IF rD, #next`, `RET`, next: (first in the routine) | 603.4 |
@@ -34,22 +34,43 @@
 
 mod cmps;
 mod count;
-mod may;
+pub(super) mod may;
 pub(in crate::routine) mod once;
+mod prime;
 pub(crate) mod row;
 mod union;
 use super::{Compiled, Text, amount, filter_ref, resolve_obj};
 use crate::filter::Refusal;
 use gx_ir::discard::Discard;
 use gx_ir::effect::{Effect, TargetKind};
-use gx_ir::filter::{Filter, ObjRef, PlayerRef, Zone};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, SeatDesignation, Zone};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::prop;
-pub(super) use may::{can, can_be_impossible};
+pub(super) use may::{can, can_be_impossible, up_to};
 pub(super) use row::cast::prologue as cast_prologue;
 pub(super) use row::{cond, members};
-use union::{act, batch_ones_of, draw_or_mill_union, is_batch, union_draw_or_mill};
+pub(super) use union::is_batch;
+use union::{act, batch_ones_of, draw_or_mill_union, union_draw_or_mill};
+
+/// The `then` arm an `If` compiles; a wrong compile (`optional-pick-body-dropped`) drops it
+/// when it is the body after a pick (CR 608.2c).
+fn then_arm<'a>(k: &C, then: &'a [Effect]) -> &'a [Effect] {
+    if crate::toggle::on("optional-pick-body-dropped") && pick_guard(k) {
+        &[]
+    } else {
+        then
+    }
+}
+
+/// Whether `k` is "at least one object was picked" (`Compare(Count(Moved(_)), Ge, 1)`).
+fn pick_guard(k: &C) -> bool {
+    matches!(
+        k,
+        C::Compare(Value::Count(s), Cmp::Ge, Value::Fixed(1))
+            if matches!(&**s, gx_ir::filter::ObjSet::Moved(_))
+    )
+}
 
 /// Compiles an `If`, `May` or `Intervening` effect `e` into `t`.
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -102,7 +123,11 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             // Only one arm runs, so each may look at a library (CR 608.2c).
             (t.found_live, t.look_used) = (found_before, look_before);
             t.last_search = search_before;
-            super::created::branch_lines(k, then, c, t)?;
+            if matches!(k, gx_ir::flow::Cond::AltCostPaid(_)) && t.effects.len() == 1 {
+                t.other_arm = jump..skip;
+            }
+            super::created::branch_lines(k, then_arm(k, then), c, t)?;
+            t.other_arm = 0..0;
             t.this_way.rejoin(left_before, left_otherwise);
             super::pay::close(c, [p0, p1, super::pay::ordinal(t)]);
             t.found_live |= found_otherwise;
@@ -193,15 +218,18 @@ fn may_by(
         return super::created::lines(steps, c, t);
     }
     // A mana ability refuses a `MayBy` in `layout` (CR 605.1a).
-    // CR 608.2d: nobody is asked to pick from a kept set that is empty.
-    let none = match steps {
-        [Effect::Pick(_), ..] => may::possible(steps, false, c, t)?,
+    // CR 608.2b, 608.2d: nobody is asked to pick from an empty kept set, or to act on a target
+    // that is no longer legal.
+    let guard_mark = t.next;
+    let first = match steps {
+        [Effect::Pick(_), ..] => may::possible(steps, false, c, t)?.map(|x| x.0),
         _ => None,
     };
-    let none = none.map(|(can, mark)| {
+    let targets = may::required::of_steps(steps, t);
+    let none = may::required::emit_live(&targets, first, t)?.map(|can| {
         let at = t.pc() + 2;
         t.lines.push(format!("JUMP_IF {can}, #{at}"));
-        t.release(mark, c);
+        t.release(guard_mark, c);
         hole(t)
     });
     let mark = t.next;
@@ -227,11 +255,56 @@ fn may_by(
     Ok(())
 }
 
-/// Compiles the `then` arm of a batched `If` (see [`is_batch`]) into `t`.
+/// Whether `e` moves what an earlier instruction picked: such a set is moved whole, not from within a
+/// batch ("exile a creature they chose and their graveyard", CR 608.2c, 608.2f).
+fn picked_before(e: &Effect) -> bool {
+    matches!(e, Effect::Move(gx_ir::filter::ObjSet::Moved(k), _) if super::pick::kept(*k))
+}
+
+/// Whether `e` only deals damage, in one instruction or several at once (CR 608.2c).
+pub(super) fn deals(e: &Effect) -> bool {
+    match e {
+        Effect::Damage { .. } | Effect::DamageFrom { .. } | Effect::DamageExcess { .. } => true,
+        Effect::Unpreventable(x) => deals(x),
+        Effect::If {
+            cond,
+            then,
+            otherwise,
+        } => is_batch(cond, otherwise) && then.iter().all(deals),
+        _ => false,
+    }
+}
+
+/// Whether `e` itself is an instruction that deals damage, a fight included (CR 120.1, 701.14a).
+pub(super) fn hurts(e: &Effect) -> bool {
+    matches!(
+        e,
+        Effect::Damage { .. }
+            | Effect::DamageFrom { .. }
+            | Effect::DamageExcess { .. }
+            | Effect::Fight { .. }
+            | Effect::FightEach { .. }
+    )
+}
+
+/// Compiles the `then` arm of a batched `If` into `t`: damage dealt together is one step, and leaves
+/// what it was dealt to for a later instruction.
 fn batch_if(then: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if !t.batched && then.iter().all(deals) {
+        let what = super::damage::COLLECTED;
+        return super::results::acting(what, c, t, |c, t| one_batch(then, c, t));
+    }
+    one_batch(then, c, t)
+}
+
+/// [`batch_if`] without what it leaves (see [`is_batch`]).
+fn one_batch(then: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     if !t.batched
-        && t.this_way.read()
         && let Some(Effect::Move(_, dest)) = then.first()
+        && (t.this_way.read()
+            || then.iter().any(picked_before)
+            // CR 607.2a: each card exiled together gets its link, so they are moved as one set.
+            || super::linked::writes(*dest))
         && then
             .iter()
             .all(|e| matches!(e, Effect::Move(_, d) if d == dest))
@@ -250,12 +323,15 @@ fn batch_if(then: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), R
         if !prev {
             t.batch_seats.clear();
         }
+        let lone = t.lone;
+        t.lone &= then.len() == 1;
         let mark = t.next;
         let res: Result<(), Refusal> = then.iter().try_for_each(|x| {
             super::line(x, c, t)?;
             t.release(mark, c);
             Ok(())
         });
+        t.lone = lone;
         t.dedup_seats = prev;
         if !prev {
             t.batch_seats.clear();
@@ -264,7 +340,7 @@ fn batch_if(then: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), R
     } else if let Some((is_draw, arms)) = draw_or_mill_union(then) {
         union_draw_or_mill(is_draw, &arms, c, t)?;
     } else {
-        super::seats::check_union(then, t.targets)?;
+        super::seats::check_union(then, t)?;
         // CR 121.2: draws and mills are not grouped into one simultaneous batch.
         let wrap = !then
             .iter()
@@ -330,6 +406,11 @@ fn up_to_one(steps: &[Effect], decider: PlayerRef) -> Option<Effect> {
             x.upto = true;
             Some(Effect::ChooseCards(x))
         }
+        // What is kept for a later instruction is what the list picked (CR 608.2c).
+        [Effect::Kept(id, e)] if matches!(**e, Effect::ChooseCards(_)) => {
+            let one = up_to_one(std::slice::from_ref(&**e), decider)?;
+            Some(Effect::Kept(*id, Box::new(one)))
+        }
         _ => None,
     }
 }
@@ -372,15 +453,26 @@ fn try_may_pick(
                 },
             to: Destination::Hand,
         } => super::sacrifice::choose_move_optional(first, c, t),
+        // CR 603.12: "you may exile a creature you control. When you do".
+        Effect::ChooseAct(x)
+            if super::reflexive::moves_picked(x)
+                && matches!(rest, [Effect::Reflexive { after: 0, .. }]) =>
+        {
+            super::choose_act::one_act(x, true, c, t)
+        }
         Effect::AttachToChosen {
             player: PlayerRef::You,
             ..
         } => super::attach::choose_host(first, true, c, t),
         // CR 608.2d: "you may attach" is the pick, of none too.
         Effect::KeywordAct(a) => return super::attach::may(a, rest, c, t),
+        // CR 608.2d: "you may put a card ... onto the battlefield" lowered as `May([Pick(1), Put])`
+        // is one up-to-one pick list with `ENTER`, no yes or no before it.
+        Effect::Pick(x) => return may_pick_put(x, rest, c, t),
         // CR 608.2d: one card of the hand to a zone, then more steps: the pick
         // list is the question, and what follows runs only when a card moved.
         Effect::ChooseCards(x) if x.n == 1 && x.player == PlayerRef::You && !rest.is_empty() => {
+            reserve_for_rest(rest, t);
             let mut x = x.clone();
             x.upto = true;
             super::line(&Effect::ChooseCards(x), c, t)
@@ -396,28 +488,57 @@ fn try_may_pick(
             return Some(may_put_entered(first, rest, c, t));
         }
         Effect::Discard(x)
-            if !t.this_way.read()
-                && matches!(
-                    **x,
-                    Discard::Cards {
-                        players: PlayerSet::One(PlayerRef::You),
-                        count: Value::Fixed(1),
-                        random: false,
-                    }
-                ) =>
+            if matches!(
+                **x,
+                Discard::Cards {
+                    players: PlayerSet::One(PlayerRef::You),
+                    count: Value::Fixed(1),
+                    random: false,
+                }
+            ) =>
         {
-            if !c.adds.is_empty() {
+            if c.in_mana_ability() {
                 return Some(Err("engine:discard in a mana ability".into()));
             }
             may_discard_one(c, t)
         }
         Effect::ChoosePermanent(PlayerRef::You, set) if !rest.is_empty() => {
-            return Some(may_choose_permanent(set, rest, c, t));
+            return Some(may_choose_permanent(set, rest, None, c, t));
         }
         Effect::Discard(x) => super::discard::may(x, c, t)?,
         _ => return None,
     };
     Some(run.and_then(|()| may_pick_rest(rest, c, t)))
+}
+
+/// Folds `May([Pick(1), put])` into one up-to-one pick list with `ENTER` when `put` puts the
+/// picked card directly onto the battlefield under `You` or its owner (CR 608.2d).
+fn may_pick_put(
+    x: &gx_ir::effect::Pick,
+    rest: &[Effect],
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Option<Result<(), Refusal>> {
+    if rest.len() != 1
+        || x.by != PlayerRef::You
+        || x.up_to
+        || x.pile
+        || x.votes
+        || x.at_random
+        || x.each.is_some()
+        || !x.also.is_empty()
+        || x.rest.is_some()
+        || x.n != Some(Value::Fixed(1))
+    {
+        return None;
+    }
+    let mut up = x.clone();
+    up.up_to = true;
+    if !super::pick::put_of_kept(&up, &rest[0]) {
+        return None;
+    }
+    let pair = [Effect::Pick(Box::new(up)), rest[0].clone()];
+    Some(super::created::lines(&pair, c, t))
 }
 
 /// Drops members of set register `set` that are not currently on the
@@ -491,25 +612,31 @@ fn may_discard_one(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     t.lines.push(format!("CHOOSE_HAND r{set}, {f}, r{k}"));
     t.next = mark;
     t.lines.push(format!("MOVE_SET s{set}, #3, #4"));
+    super::results::record_discard(t, true);
     Ok(())
 }
 
 /// Compiles `May([ChoosePermanent(You, set), rest..])` as one up-to-one pick
 /// list over `set` (`min = 0, max = 1`); with no candidate or on `DONE`,
-/// `FOR_EACH_IN` skips `rest` (CR 608.2c, 608.2d).
+/// `FOR_EACH_IN` skips `rest` (CR 608.2c, 608.2d). `once` is the mark of "only once each turn",
+/// written when something was picked (CR 603.2h).
 fn may_choose_permanent(
     set: &gx_ir::filter::ObjSet,
     rest: &[Effect],
+    once: Option<u8>,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:choose one in a mana ability".into());
     }
     let reg = t.reg()?;
     t.lines.push(format!("LOAD r{reg}, #0"));
     let set_reg = super::attach::pick(set, &PlayerRef::You, (0, 1), c, t)?;
     let head = hole(t);
+    if let Some(idx) = once {
+        t.lines.push(format!("ONCE_MARK #{idx}"));
+    }
     t.picked.push(reg);
     let found_before = t.found_live;
     let step_mark = t.next;
@@ -523,27 +650,58 @@ fn may_choose_permanent(
     Ok(())
 }
 
-/// The steps after an optional pick run only when the pick moved an object (CR 608.2d): a
-/// lone reflexive trigger runs as itself, anything else behind a count of the moved set.
+/// The register with the number of objects the pick just written chose, counted before they move:
+/// whoever chose one did it, wherever another effect puts it (CR 118.11, 118.12).
+fn count_picked(t: &mut Text<'_>) -> Result<u8, Refusal> {
+    let moves = |l: &String| l.starts_with("MOVE_SET s");
+    let at = t.lines.iter().rposition(moves).ok_or("engine:flow")?;
+    let line = t.lines.get(at).ok_or("engine:flow")?.clone();
+    let set = line
+        .strip_prefix("MOVE_SET s")
+        .and_then(|l| l.split(',').next())
+        .ok_or("engine:flow")?;
+    // No line jumps over the move, and the move reads no register given out here.
+    let jumps = |l: &String| l.starts_with("JUMP") || l.starts_with("FOR_EACH");
+    if (t.lines.iter()).any(|l| jumps(l) && jump_past(l, at)) {
+        return Err("engine:flow".into());
+    }
+    let mut d = t.reg()?;
+    while line.split([' ', ',']).any(|w| w == format!("r{d}")) {
+        d = t.reg()?;
+    }
+    let late = must_arrive();
+    let count = format!("COUNT_SET r{d}, s{set}, #0");
+    let at = at + usize::from(late);
+    t.lines.insert(at, count);
+    super::results::line_added(at, t);
+    Ok(d)
+}
+
+/// Wrong compile (scenario mutant, CR 118.11): a card that does not arrive is no payment.
+fn must_arrive() -> bool {
+    crate::toggle::on("put-card-must-arrive")
+}
+
+/// Whether the jump or loop `l` goes past line `at`.
+fn jump_past(l: &str, at: usize) -> bool {
+    let to = l.rsplit('#').next().and_then(|n| n.parse::<usize>().ok());
+    to.is_none_or(|to| to > at)
+}
+
+/// The steps after an optional pick run only when the pick chose an object (CR 608.2d): a
+/// lone reflexive trigger runs as itself, anything else behind the count of what was picked.
 fn may_pick_rest(rest: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     if rest.is_empty() {
         return Ok(());
     }
-    if matches!(rest, [Effect::Reflexive { after: 0, .. }]) {
-        return super::line(&rest[0], c, t);
+    if let [e] = rest
+        && super::reflexive::trigger(e).is_some_and(|x| x.0 == 0)
+    {
+        super::reflexive::first_of_may(rest, c, t)?;
+        return super::line(e, c, t);
     }
-    let Some(set) = t.lines.iter().rev().find_map(|l| {
-        l.strip_prefix("MOVE_SET s")?
-            .split(',')
-            .next()?
-            .parse::<u8>()
-            .ok()
-    }) else {
-        return Err("engine:flow".into());
-    };
     let mark = t.next;
-    let d = t.reg()?;
-    t.lines.push(format!("COUNT_SET r{d}, s{set}, #0"));
+    let d = count_picked(t)?;
     let jump = hole(t);
     t.release(mark, c);
     let found_before = t.found_live;
@@ -551,18 +709,33 @@ fn may_pick_rest(rest: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<
     if t.this_way.read() {
         t.this_way.quiet = true;
     }
-    let step_mark = t.next;
-    let res: Result<(), Refusal> = (0..rest.len()).try_for_each(|i| {
-        super::reflexive::step(rest, i, c, t)?;
-        t.release(step_mark, c);
-        Ok(())
-    });
+    let res = super::created::lines(rest, c, t);
     t.this_way.quiet = was_quiet;
     res?;
     t.found_live |= found_before;
     let end = t.pc();
-    fill(t, jump, format!("JUMP_IF_NOT r{d}, #{end}"));
+    // Wrong compiles (scenario mutants, CR 118.12): the steps run always, or never.
+    let to = match (
+        crate::toggle::on("put-card-arm-always"),
+        crate::toggle::on("put-card-arm-never"),
+    ) {
+        (true, _) => format!("JUMP #{}", jump + 1),
+        (_, true) => format!("JUMP #{end}"),
+        _ => format!("JUMP_IF_NOT r{d}, #{end}"),
+    };
+    fill(t, jump, to);
     Ok(())
+}
+
+/// Reserves `s0` ahead of a pick whose moved set `rest` reads when a step of
+/// `rest` collects created objects into `s0` (CR 608.2c).
+fn reserve_for_rest(rest: &[Effect], t: &mut Text<'_>) {
+    if t.this_way.read()
+        && (0..rest.len()).any(|i| super::created::collects(rest, i))
+        && !super::sacrifice::names_set(t, 0)
+    {
+        t.lines.push("SET_OP s0, s0, #0".into());
+    }
 }
 
 /// Folds `Effect::May` wrapping a single payment (optionally followed by its
@@ -606,8 +779,9 @@ pub(super) fn mana_pick(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Resul
     let d = t.reg()?;
     let e = t.reg()?;
     t.lines.push(format!(
-        "CHOOSE_VALUE r{d}, #{}, ctx.controller",
-        gx_prog::op::OPTION_BASE + n
+        "CHOOSE_VALUE r{d}, #{}, {}",
+        gx_prog::op::OPTION_BASE + n,
+        t.mana_seat()
     ));
     let mut ends = Vec::new();
     for (i, &m) in colours.iter().enumerate() {
@@ -618,7 +792,7 @@ pub(super) fn mana_pick(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Resul
             t.lines.push(format!("EQ r{e}, r{d}, #{i}"));
             hole(t)
         });
-        t.lines.push(format!("ADD_MANA ctx.controller, k{k}"));
+        t.lines.push(format!("ADD_MANA {}, k{k}", t.mana_seat()));
         if let Some(at) = skip {
             ends.push(hole(t));
             let next = t.pc();
@@ -710,9 +884,10 @@ pub(super) fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
             t.lines.push(format!("{name} {d}, {x}, {y}"));
             d
         }
+        C::Prime(n) => prime::test(n, c, t)?,
         C::Is(o, f) => is_cond(*o, f, c, t)?,
         C::Not(x) => match &**x {
-            C::Is(o, f) if !matches!(o, ObjRef::Paid(_)) => {
+            C::Is(o, f) if !matches!(o, ObjRef::Paid(_)) && !asks_bearer(*o, f) => {
                 test(&C::Is(*o, Filter::Not(Box::new(f.clone()))), c, t)?
             }
             _ => {
@@ -753,12 +928,12 @@ pub(super) fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         C::GiftPromised => self_flag(prop::GIFT_PROMISED, t)?,
         // CR 603.4: the controller against the other seats.
         C::OpponentHasMore(m) => super::players::opponent_more(m, false, false, c, t)?,
+        C::Leads(p, m) => super::players::leads(p, m, c, t)?,
         C::HighestAmong(p, f) => super::players::highest(*p, f, c, t)?,
         // CR 726.2, 726.3, 702.179e, 608.2c: seat-valued designation checks.
-        C::Monarch(p) => seat_prop(p, prop::MONARCH, t)?,
-        C::CitysBlessing(p) => seat_prop(p, prop::CITYS_BLESSING, t)?,
-        C::EnduringStory(p) => seat_prop(p, prop::ENDURING_STORY, t)?,
+        C::Holds(d, p) => seat_prop(p, designation(*d), t)?,
         // CR 701.24a, 608.2c: whether the search before searched the library.
+        C::Can(e) => return may::act(e, c, t),
         C::LibrarySearched => super::library::library_searched(t)?,
         C::MaxSpeed(p) => seat_prop(p, prop::MAX_SPEED, t)?,
         C::AttacksEnchanted(p) => seat_prop(p, prop::ATTACKS_ENCHANTED, t)?,
@@ -770,28 +945,38 @@ pub(super) fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         // CR 102.1, 608.2h: each player is asked alone.
         C::SomePlayer(x) => super::players::who(x, false, c, t)?,
         // Seam M1-IR2 (M1L-22): no routine op reads the subject's counters yet.
-        C::SubjectHadCounters | C::SubjectCounters(..) | C::TributeNotPaid => cmps::not_built()?,
+        C::SubjectHadCounters
+        | C::SubjectCounters(..)
+        | C::TributeNotPaid
+        | C::DeclaredAttacker => cmps::not_built()?,
         // CR 603.2, 608.2h (seam M1Z-3): built by M1Z-13.
         C::EventSubjectIs(f) => super::m1z_13::event_subject_is(f, c, t)?,
         // CR 500.1, 603.4 (seam M1-combat): built by M1Z-8.
         C::DuringStep(st) => cmps::step_now(*st, t)?,
-        C::DuringCombat => cmps::not_built()?,
+        C::DuringCombat | C::FirstTurns(_) | C::SorceryTime(_) => cmps::not_built()?,
         C::During(p, whose) => cmps::period_now(*p, *whose, t)?,
         // CR 702.105a, 508.1, 603.4: the source's defending player, again as it resolves.
         C::DefenderHasMostLife => super::players::defender_most_life(t)?,
         // CR 102.1 (seam M1P): built by the history lane.
         C::ActivePlayerIs(p) => super::m1p::history::active(p, t)?,
+        C::SamePlayer(a, b) => super::m1p::history::same(a, b, t)?,
         // CR 102.2, 120.3a, 500.4: some opponent's tally of this turn.
         C::OpponentHistory(h, op, n) => super::m1p::history::opponent(*h, *op, n, c, t)?,
         // CR 122.1f, 102.2, 800.4a: some living opponent's seat counters.
         C::OpponentCounters(k, op, n) => super::counter::opponent_counters(*k, *op, n, c, t)?,
         // CR 102.2, 402.3, 800.4a: one living opponent's count of a filter.
         C::OpponentCount(f, op, n) => super::players::opponent_count(f, *op, n, c, t)?,
-        C::EchoDue | C::AltCostPaid | C::Renowned | C::SourceCast(_) => row::source_test(k, t)?,
-        // CR 603.2: a condition of the event, the row's alone.
-        C::SpellCastFrom(_) | C::SpellCastFromCaster(_) | C::DefenderCount(..) => {
-            return cmps::not_built();
+        C::EchoDue | C::AltCostPaid(_) | C::Renowned | C::SourceCast(_) | C::SourceCastByYou(_) => {
+            row::source_test(k, t)?
         }
+        // CR 603.2: a condition of the event, the row's alone.
+        C::SpellCastFrom(_)
+        | C::SpellCastFromCaster(_)
+        | C::DefenderCount(..)
+        | C::Caused(..)
+        | C::FirstStepDraw
+        | C::Crafting
+        | C::PlayerAttackedYou { .. } => return cmps::not_built(),
     })
 }
 
@@ -803,8 +988,22 @@ fn self_flag(code: u8, t: &mut Text<'_>) -> Result<String, Refusal> {
     Ok(format!("r{d}"))
 }
 
+/// The `GET` code that asks a seat for designation `d` (CR 726.2, 727.2): the property of the monarch
+/// reads any designation, its id in the high byte.
+fn designation(d: SeatDesignation) -> u16 {
+    u16::from(match d {
+        SeatDesignation::Monarch => prop::MONARCH,
+        SeatDesignation::Initiative => {
+            return u16::from(prop::MONARCH) | (d as u16) << 8;
+        }
+        SeatDesignation::CitysBlessing => prop::CITYS_BLESSING,
+        SeatDesignation::EnduringStory => prop::ENDURING_STORY,
+    })
+}
+
 /// Seat-valued `GET` property test (`prop::MONARCH`, `prop::MAX_SPEED`).
-fn seat_prop(p: &PlayerRef, code: u8, t: &mut Text<'_>) -> Result<String, Refusal> {
+fn seat_prop(p: &PlayerRef, code: impl Into<u16>, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let code = code.into();
     let seat = super::player(p, t)?;
     let d = t.reg()?;
     t.lines.push(format!("GET r{d}, {seat}, #{code}"));
@@ -826,10 +1025,29 @@ fn is_cond(o: ObjRef, f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     if matches!(o, ObjRef::Paid(_)) && !t.paid_cond.is_empty() {
         return paid_test(f, c, t);
     }
+    if let Some(r) = bearer_test(o, f, t)? {
+        return Ok(r);
+    }
     if let Some(r) = super::counters_on::answered(o, f, c, t)? {
         return Ok(r);
     }
+    // CR 702.185a: a target that was cast for its warp cost.
+    if matches!((o, f), (ObjRef::Target(_), Filter::Warped)) {
+        let o = info_obj(o, t)?;
+        return row::alt::of(&o, gx_ir::casting::AltCost::Warp, t);
+    }
     super::counter_test::guard(o, f, &t.lines, t.targets.len())?;
+    // Test-only wrong compile (CR 608.2c): the test of a revealed target is inverted.
+    let flipped;
+    let f = if crate::toggle::on("direct-reveal-inverts-filter") && matches!(o, ObjRef::Target(_)) {
+        flipped = Filter::Not(Box::new(f.clone()));
+        &flipped
+    } else {
+        f
+    };
+    if let Some(r) = revealed_card(o, f, t)? {
+        return Ok(r);
+    }
     let here = o == ObjRef::Source && asks_where(f);
     let now = super::targets::asks_zone(f);
     let f = match spell_filter(o, f, t) {
@@ -843,16 +1061,72 @@ fn is_cond(o: ObjRef, f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     let d = t.reg()?;
     t.lines.push(format!("TEST r{d}, {f}, {o}"));
     if here {
-        // CR 400.7, 603.4: "if it's on the battlefield" asks where the source is, not where it
-        // last was. `TEST` answers for a departed one as it last existed (CR 608.2h);
-        // `BASE_PT` does not: its register is dead, the jump is not taken and the answer is no.
-        let live = t.reg()?;
-        t.lines.push(format!("BASE_PT r{live}, {o}, #1"));
-        t.lines.push(format!("EQ r{live}, r{live}, r{live}"));
-        t.lines.push(format!("JUMP_IF r{live}, #{}", t.pc() + 2));
-        t.lines.push(format!("LOAD r{d}, #0"));
+        only_live(d, &o, t)?;
     }
     Ok(format!("r{d}"))
+}
+
+/// The test of the type of a face-down permanent an ability targets ("Reveal target face-down
+/// permanent. If it's a creature card", CR 701.20a, 708.2a): the permanent is a 2/2 creature
+/// whatever it is, so the question is about its printed card. `None` for any other test.
+fn revealed_card(o: ObjRef, f: &Filter, t: &mut Text<'_>) -> Result<Option<String>, Refusal> {
+    let (ObjRef::Target(i), Filter::Type(ty)) = (o, f) else {
+        return Ok(None);
+    };
+    let down = (t.targets.get(usize::from(i))).is_some_and(|x| x.filter == Filter::FaceDown);
+    // Test-only wrong compile: the test reads the permanent.
+    if !down || crate::toggle::on("revealed-card-test-reads-permanent") {
+        return Ok(None);
+    }
+    if *ty != gx_ir::filter::CardType::Creature {
+        return Err("engine:revealed card type".into());
+    }
+    let o = info_obj(o, t)?;
+    let d = t.reg()?;
+    let probe = gx_prog::op::face_can::pack_creature_card(d);
+    t.lines.push(format!("SET_FACE {o}, #0, #{probe}"));
+    Ok(Some(format!("r{d}")))
+}
+
+/// The test `r{d}` of the object `o` that asks where it is (CR 400.7, 603.4: "if it's on the
+/// battlefield") is no for one that left. `TEST` answers for a departed one as it last existed (CR
+/// 608.2h); `BASE_PT` does not: its register is dead, the jump is not taken and the answer is no.
+pub(super) fn only_live(d: u8, o: &str, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let live = t.reg()?;
+    t.lines.push(format!("BASE_PT r{live}, {o}, #1"));
+    t.lines.push(format!("EQ r{live}, r{live}, r{live}"));
+    t.lines.push(format!("JUMP_IF r{live}, #{}", t.pc() + 2));
+    t.lines.push(format!("LOAD r{d}, #0"));
+    Ok(())
+}
+
+/// Whether the test asks if the source is its controller's Ring-bearer, or if there is one at all
+/// (CR 701.54e).
+fn asks_bearer(o: ObjRef, f: &Filter) -> bool {
+    match o {
+        ObjRef::RingBearer => *f == Filter::Any,
+        ObjRef::Source => *f == Filter::SameObject(ObjRef::RingBearer),
+        _ => false,
+    }
+}
+
+/// The register that is 1 when the test of [`asks_bearer`] holds, else 0; `None` for any other test.
+/// No Ring-bearer leaves the register of the comparison dead, the jump is not taken and the answer is no.
+fn bearer_test(o: ObjRef, f: &Filter, t: &mut Text<'_>) -> Result<Option<String>, Refusal> {
+    if !asks_bearer(o, f) {
+        return Ok(None);
+    }
+    let bearer = super::guards::ring_bearer(t)?;
+    let (d, same) = (t.reg()?, t.reg()?);
+    let with = match o {
+        ObjRef::RingBearer => bearer.as_str(),
+        _ => "ctx.self",
+    };
+    t.lines.push(format!("LOAD r{d}, #1"));
+    t.lines.push(format!("EQ r{same}, {bearer}, {with}"));
+    t.lines.push(format!("JUMP_IF r{same}, #{}", t.pc() + 2));
+    t.lines.push(format!("LOAD r{d}, #0"));
+    Ok(Some(format!("r{d}")))
 }
 
 /// The filter `f` when it asks if the target `o`, a spell on the stack, was kicked (CR 702.33d).

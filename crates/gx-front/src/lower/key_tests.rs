@@ -3,12 +3,7 @@
 use super::*;
 
 #[test]
-fn creature_types_lower_but_custom_variants_refuse() {
-    assert!(lowered("CreatureType::Stub"));
-    assert!(lowered("SubType::Stub"));
-    assert!(!lowered("CreatureType::Custom"));
-    assert!(!lowered("SubType::Custom"));
-    assert!(!lowered("CounterName::Custom"));
+fn a_custom_subtype_refuses_by_name() {
     let custom = crate::json::parse(
         br#"{"kind":"Subtype","args":{"Custom":{"domain":"Creature","name":"Stub"}}}"#,
     )
@@ -137,4 +132,74 @@ fn a_sticker_sheet_refuses_by_its_layout() {
     let other = sheet_face("Normal");
     let kept = judge(&schema, &other).err().unwrap_or_default();
     assert!(!kept.contains(&shape("sticker sheet")), "{kept:?}");
+}
+
+/// What `text` lowers to as a printed ability.
+fn printed(text: &str) -> Result<Vec<Ability>, Refusal> {
+    let mut card = Card::default();
+    let a = crate::json::parse(text.as_bytes()).expect("json");
+    dedup::push_printed(&mut card, false, &a).map(|()| card.abilities)
+}
+
+/// The three words of a Planechase game alone do nothing (CR 701.31a, 901.1). Any other instruction that nothing
+/// reads refuses, alone, beside one of them and under a "you may"; so does a replacement of any other event.
+#[test]
+fn only_the_words_of_a_planechase_game_do_nothing() {
+    let you = r#"{"kind":"One","args":{"kind":"AbilityController"}}"#;
+    let act = |action: &str| {
+        format!(
+            r#"{{"kind":"Effect","args":{{"result":9,"operation":{{"kind":"Keyword","args":{{"actor":{you},"action":{action}}}}}}}}}"#
+        )
+    };
+    let tap = |steps: &str| {
+        printed(&format!(
+            r#"{{"kind":"Activated","args":{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{steps}]}},"cost":{{"parts":["TapSymbol"]}},"limits":{{"activators":null,"condition":null,"keyword":null,"modifiers":[],"once":false,"once_each_turn":false,"sorcery":false}},"origin":"Ordinary"}}}}"#
+        ))
+    };
+    let may = |steps: &str| {
+        format!(
+            r#"{{"kind":"Optional","args":{{"decider":{{"kind":"AbilityController"}},"body":{{"instructions":[{steps}]}}}}}}"#
+        )
+    };
+    let instead = |event: &str| {
+        printed(&format!(
+            r#"{{"kind":"Replacement","args":{{"active":"Battlefield","body":{{"instructions":[{}]}},"event":{{"Player":{{"event":{event},"players":{you}}}}}}}}}"#,
+            act(r#""Planeswalk""#)
+        ))
+    };
+    let words = [r#""Planeswalk""#, r#""ChaosEnsues""#, r#""RollPlanarDie""#];
+    for w in words {
+        for steps in [act(w), may(&act(w))] {
+            let got = tap(&steps).expect("a word that does nothing");
+            let [Ability::Activated { body, .. }] = &got[..] else {
+                panic!("{w}: {got:?}");
+            };
+            assert!(body.effects.is_empty(), "{w}: {body:?}");
+        }
+        assert_eq!(instead(w), Ok(Vec::new()), "{w}");
+    }
+    let refused = |steps: &str, what: &str| match tap(steps) {
+        Err(why) => assert!(why.starts_with("KeywordAction::"), "{what}: {why}"),
+        Ok(got) => panic!("{what}: {got:?}"),
+    };
+    for other in [
+        r#""Planeswalks""#,
+        r#""planeswalk""#,
+        r#""SetSchemeInMotion""#,
+        r#""Unheard""#,
+        r#""""#,
+        "null",
+        r#"{"Planeswalk":{}}"#,
+        r#"{"Unheard":{"times":null}}"#,
+    ] {
+        let steps = act(other);
+        refused(&steps, other);
+        refused(&may(&steps), &format!("may {other}"));
+        for w in words {
+            let both = format!("{},{steps}", act(w));
+            refused(&both, &format!("{w}, {other}"));
+            refused(&may(&both), &format!("may {w}, {other}"));
+        }
+        assert!(instead(other).is_err(), "instead of {other}");
+    }
 }

@@ -1,6 +1,6 @@
-//! A pump whose two amounts are the affected object's own current power and
-//! toughness lowers as `Change::Times` (CR 613.4c, 701.10a): the effect
-//! doubles each affected object's size, so one value for the whole effect
+//! "Double its power" and a pump by a multiple of the affected object's own size
+//! lower as `Change::Times` (CR 613.4c, 701.10a): the effect
+//! multiplies each affected object's size, so one value for the whole effect
 //! (`PumpExpr`, CR 611.2d) cannot carry it. Every other use of
 //! `ObjectRef::Affected` still refuses, and `filter::obj_ref` still refuses the
 //! reference itself. Invented shapes only.
@@ -47,29 +47,47 @@ fn changes(e: Result<Effect, String>) -> Result<Vec<Change>, String> {
     }
 }
 
-/// Both amounts read the affected object's own size: one doubling.
-#[test]
-fn both_sides_read_the_affected_object_and_double() {
-    let v = pump(&own("Power"), &own("Toughness"));
-    assert_eq!(changes(effect(&v)), Ok(vec![Change::Times { power: 2, toughness: 2 }]));
+/// The effect that doubles `stats` `times` times over the creatures you control.
+fn double(stats: &str, times: &str) -> Value {
+    let change = format!(r#"[{{"kind":"DoubleStats","args":{{"stats":"{stats}","times":{times}}}}}]"#);
+    let change = parse(change.as_bytes()).expect("sample JSON parses");
+    let Value::Obj(mut e) = pump("0", "0") else {
+        panic!("an effect is an object")
+    };
+    for (k, v) in &mut e {
+        if k == "changes" {
+            *v = change.clone();
+        }
+    }
+    Value::Obj(e)
 }
 
-/// "Double its power" (CR 701.10a) and "triple its power and toughness" (CR 701.11a).
+/// "Double its power", its toughness or both (CR 701.10a).
 #[test]
-fn one_side_doubles_and_twice_the_size_triples() {
-    let zero = r#"{"kind":"Constant","args":0}"#;
+fn a_size_doubles_on_the_sides_named() {
+    for (stats, power, toughness) in [("Power", 2, 1), ("Toughness", 1, 2), ("PowerAndToughness", 2, 2)] {
+        let e = effect(&double(stats, r#"{"kind":"Constant","args":1}"#));
+        assert_eq!(changes(e), Ok(vec![Change::Times { power, toughness }]));
+    }
+}
+
+/// "Triple its power and toughness" (CR 701.11a).
+#[test]
+fn twice_the_size_more_triples() {
     let twice = |p: &str| {
         let two = r#"{"kind":"Constant","args":2}"#;
         format!(r#"{{"kind":"Multiply","args":[{two},{}]}}"#, own(p))
     };
-    for (v, power, toughness) in [
-        (pump(&own("Power"), zero), 2, 1),
-        (pump(zero, &own("Toughness")), 1, 2),
-        (pump(&twice("Power"), &twice("Toughness")), 3, 3),
-    ] {
-        let want = Change::Times { power, toughness };
-        assert_eq!(changes(effect(&v)), Ok(vec![want]));
-    }
+    let v = pump(&twice("Power"), &twice("Toughness"));
+    let want = Change::Times { power: 3, toughness: 3 };
+    assert_eq!(changes(effect(&v)), Ok(vec![want]));
+}
+
+/// "Gets +X/+0, where X is its power" is not a doubling: X is 0 below zero (CR 107.1b).
+#[test]
+fn a_pump_by_the_size_itself_is_no_doubling() {
+    let v = pump(&own("Power"), r#"{"kind":"Constant","args":0}"#);
+    assert_eq!(effect(&v), Err("shape:pump of the affected object".to_string()));
 }
 
 /// A side that adds another number is not a doubling, and its reference has no other home.
@@ -118,9 +136,9 @@ fn the_reference_itself_still_refuses() {
     );
 }
 
-/// The census's kind gate acknowledges the reference, so a card that uses it
-/// reaches the lowering that reads it in the pump pairing.
+/// "Double its power X times" is no one factor: it refuses by name.
 #[test]
-fn the_kind_gate_acknowledges_the_reference() {
-    assert!(gx_front::lower::LOWERED.contains(&"ObjectRef::Affected"));
+fn a_size_doubled_a_number_of_times_refuses() {
+    let refused = Err("shape:a size doubled a number of times".to_owned());
+    assert_eq!(effect(&double("Power", r#"{"kind":"AnnouncedX"}"#)), refused);
 }

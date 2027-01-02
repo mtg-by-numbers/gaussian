@@ -1,0 +1,64 @@
+# Four seats. A real enchantment (888582df-4fe2-4d05-9b62-10c90aaa76f2) of p1 is used, then used again. p1 draws two for a real
+# sorcery (273b339c-964b-4a18-8eb5-ceb8abcdfd9e): each draw is a 2/2 green creature token instead, and no card is drawn. The next draw
+# of the turn, for a real instant (fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4), is a draw.
+scenario a-real-enchantment-makes-a-token-in-place-of-each-of-the-next-two-draws
+cites 614.11 111.4 614.6
+source cr-rule 614.11
+seats 4
+format commander
+tag replacement draw oracle multiplayer
+def "Card Wild" oracle 888582df-4fe2-4d05-9b62-10c90aaa76f2
+def "Card Two" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+def "Card One" oracle fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4
+
+[setup]
+card p1 battlefield "Card Wild" as @w
+card p1 hand "Card Two" as @t
+card p1 hand "Card One" as @o
+mana p1 {6}{U}{U}
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @w ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+tokens p1 2 creature
+count p1 hand 1
+events Draw 0
+
+[actions]
+p1 cast @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2 creature
+count p1 hand 1
+events Draw 1

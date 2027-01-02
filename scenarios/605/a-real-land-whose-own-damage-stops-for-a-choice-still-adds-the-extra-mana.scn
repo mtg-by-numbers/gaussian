@@ -1,0 +1,32 @@
+# The land's own damage asks which of two effects applies first; the Aura still adds its mana, at once.
+scenario a-real-land-whose-own-damage-stops-for-a-choice-still-adds-the-extra-mana
+cites 605.4a
+source cr-rule 605.4a
+seats 4
+format commander
+tag trigger mana oracle
+def "Green Growth" oracle 706ae742-1807-44b7-a4fa-f2e26f61519a
+def "Burning Reef" oracle 0fe16212-66c3-4e45-a641-7391e9b2e304
+def "Fire Lens" oracle 68715465-6cf9-4006-87e9-31f227fe9ed3
+def "Damp Orb" oracle e5fa232a-c8f2-4532-88bf-60d1223181b0
+
+[setup]
+card p2 battlefield "Burning Reef" as @r
+card p2 battlefield "Green Growth" attached @r
+card p2 battlefield "Fire Lens" as @x
+card p2 battlefield "Damp Orb" as @o
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 activate @r ability 1
+p2 choose @x
+
+[expect]
+life p2 39
+pool p2 2
+stack 0

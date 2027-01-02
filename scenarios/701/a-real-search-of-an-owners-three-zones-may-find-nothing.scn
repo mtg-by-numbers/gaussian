@@ -1,0 +1,51 @@
+# Four seats. A real spell (Oracle id 3bfa088c-9a47-4123-aee5-4de44e355bef) names a card in a graveyard and searches
+# its owner's graveyard, hand and library for any number of cards with that name: the public card is offered and may
+# be left as well as the hidden ones, and that player shuffles all the same (CR 701.23b, 701.24a).
+scenario a-real-search-of-an-owners-three-zones-may-find-nothing
+cites 701.23b 701.24a
+source cr-rule 701.23b
+seats 4
+format commander
+tag search library hidden oracle multiplayer
+def "Name Hunt" oracle 3bfa088c-9a47-4123-aee5-4de44e355bef
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Name Hunt" as @s
+card p3 graveyard "Moss Bear" as @g
+card p3 hand "Moss Bear" as @h
+card p3 library "Moss Bear" as @l
+card p3 library "Plain Field" as @lf
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {B}
+tape shuffle p3 2 1
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s mode 0 target @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @g
+offered choose @h
+offered choose @l
+offered choose done
+not-offered choose @lf
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 priority main1
+zone @g graveyard
+zone @h hand
+zone @l library
+events Shuffle 1

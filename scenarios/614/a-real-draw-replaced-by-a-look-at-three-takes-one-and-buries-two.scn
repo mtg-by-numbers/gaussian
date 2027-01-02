@@ -1,0 +1,46 @@
+# Four seats. A real creature (Oracle id e1bce9c3-300c-4a9d-abe0-a1f02d3a1105) has its controller look at
+# three cards in place of a draw, put one into their hand and the rest into their graveyard. No card is drawn
+# (CR 614.6, 614.11): it uses no stack, nobody gets priority before it is done, and p1 gets it in the draw step.
+scenario a-real-draw-replaced-by-a-look-at-three-takes-one-and-buries-two
+cites 614.11 614.6
+source cr-rule 614.11
+seats 4
+format commander
+tag replace draw decision oracle multiplayer
+def "Card A" oracle e1bce9c3-300c-4a9d-abe0-a1f02d3a1105
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 library "Filler Card" as @l1
+card p1 library "Filler Card" as @l2
+card p1 library "Filler Card" as @l3
+card p1 library "Filler Card" as @l4
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+count p1 hand 0
+events Draw 0
+
+[actions]
+p1 choose @l2
+
+[expect]
+zone @l2 hand
+zone @l1 graveyard
+zone @l3 graveyard
+library p1 @l4
+count p1 stack 0
+events Draw 0
+events Act 0
+decision p1 priority draw

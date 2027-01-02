@@ -1,0 +1,52 @@
+# Four seats (CR 400.7j, 608.2h): a real {3}{B} sorcery (Oracle id
+# db982577-1c75-4bc9-ab15-1888ea0be16d) sacrifices a creature as an additional cost and
+# destroys all creatures that share a creature type with the sacrificed creature (they
+# cannot be regenerated). p1 sacrifices a Goblin Warrior: p2's Goblin, p3's Warrior, and
+# p4's Goblin are destroyed, while p1's Elf, p2's Beast, and p4's Wizard survive.
+scenario a-real-spell-sacrifices-creature-and-destroys-sharing-creature-type
+cites 608.2h 400.7
+source cr-rule 608.2h
+seats 4
+format commander
+tag cast sacrifice destroy lki oracle multiplayer
+def "Kinship Purge" oracle db982577-1c75-4bc9-ab15-1888ea0be16d
+def "Dual Raider" oracle 50608184-90d3-43d2-a221-deb186c78323
+def "Lone Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Lone Goblin" oracle 56c5afdc-6777-45c7-8e2c-3cadecb95c5a
+def "Lone Beast" oracle 0056e07b-416b-487e-9e6c-3697db402dd4
+def "Lone Warrior" oracle 2ef2f417-2061-4796-974a-92f800ef05e4
+def "Lone Wizard" oracle 381fa2a9-69fc-4558-a0ac-fb99c6f8d77f
+def "Plain Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+turn p1 main1
+card p1 hand "Kinship Purge" as @purge
+card p1 battlefield "Dual Raider" as @sac
+card p1 battlefield "Lone Elf" as @p1_elf
+card p2 battlefield "Lone Goblin" as @p2_goblin
+card p2 battlefield "Lone Beast" as @p2_beast
+card p3 battlefield "Lone Warrior" as @p3_warrior
+card p4 battlefield "Lone Goblin" as @p4_goblin
+card p4 battlefield "Lone Wizard" as @p4_wizard
+card p1 library "Plain Field" x 5
+card p2 library "Plain Field" x 5
+card p3 library "Plain Field" x 5
+card p4 library "Plain Field" x 5
+mana p1 {2}{B}{B}
+
+[actions]
+p1 cast @purge
+p1 choose @sac
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @sac graveyard
+zone @p1_elf battlefield
+zone @p2_goblin graveyard
+zone @p2_beast battlefield
+zone @p3_warrior graveyard
+zone @p4_goblin graveyard
+zone @p4_wizard battlefield

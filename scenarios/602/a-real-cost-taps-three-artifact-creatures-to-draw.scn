@@ -1,0 +1,58 @@
+# A real artifact creature (Oracle id 4042ab14) taps three untapped artifact creatures its controller has,
+# itself and new ones too: they draw a card and lose 1 life. A creature that is no artifact, or one tapped
+# already, does not count.
+scenario a-real-cost-taps-three-artifact-creatures-to-draw
+cites 602.2b 118.3
+source cr-rule 602.2b
+seats 4
+format commander
+tag activate cost draw life oracle
+def "Stand-in Array" oracle 4042ab14-c579-4d82-a642-576b88508ec7
+def "Stand-in Walker" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Array" as @t
+card p1 hand "Stand-in Walker" as @new
+card p1 battlefield "Stand-in Walker" as @w
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Walker" as @old tapped
+card p2 battlefield "Stand-in Walker" as @o
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @t
+
+[actions]
+p1 cast @new
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @t 0
+
+[actions]
+p1 activate @t ability 0
+p1 choose @t
+p1 choose @w
+p1 choose @new
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+life p1 39
+tapped @t
+tapped @w
+tapped @new
+untapped @b
+not-offered activate @t

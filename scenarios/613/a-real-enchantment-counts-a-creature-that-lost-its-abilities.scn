@@ -1,0 +1,35 @@
+# Four seats. A real enchantment (Oracle id e6eff050) gives creatures with no abilities +2/+2. A 1/1 with a mana ability
+# that an Aura makes lose all abilities is 3/3 (CR 613.1f), and 1/1 again when the Aura moves to another.
+scenario a-real-enchantment-counts-a-creature-that-lost-its-abilities
+cites 613.1f
+source cr-rule 613.1f
+seats 4
+format commander
+tag layers oracle multiplayer
+engine-only "a static size is read from the state alone: a cast would only put the same objects where they are"
+def "Stand-in Glyphs" oracle e6eff050-f1f6-49ce-a92e-1d1e13e51084
+def "Stand-in Druid" oracle 069f6530-e65c-4d52-85f3-e0a2acd148c5
+def "Stand-in Hush" oracle 0c729806-3a23-491e-847f-23a394d27291
+
+[setup]
+card p1 battlefield "Stand-in Glyphs"
+card p2 battlefield "Stand-in Druid" as @d
+card p2 battlefield "Stand-in Druid" as @k
+card p1 battlefield "Stand-in Hush" attached @d as @h
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+stats @d 3 3
+stats @k 1 1
+
+[actions]
+p1 op ATTACH_TO @h @k
+
+[expect]
+stats @d 1 1
+stats @k 3 3

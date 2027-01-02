@@ -1,0 +1,62 @@
+# CR 603.3, 704.5a (ruling 2026-10-07): a real {4}{B}{B} 4/6 Rogue Noble
+# (Oracle id 31932df4-0be8-45c4-8b22-84119d9c20ba) prevents losing for 0 or
+# less life and triggers at p1's end step to lose 3 life, draw a card, and if
+# life is 0 or less create ten 1/1 Officer tokens. Starting at 2 life, the
+# trigger drops p1 to -1 life, draws a card, and creates ten tokens; p2 then
+# kills the creature and p1 immediately loses to SBA. Four seats.
+scenario real-std-end-step-drop-below-zero-creates-ten-tokens-31932df4-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger end-step life-loss zero-life tokens
+def "Stand-in Noble" oracle 31932df4-0be8-45c4-8b22-84119d9c20ba
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+life p1 2
+card p1 battlefield "Stand-in Noble" as @noble sick
+card p1 library "Stand-in Wood" as @draw
+card p1 library "Filler Card" x 8
+card p2 hand "Stand-in Doom" as @kill
+card p2 battlefield "Stand-in Swamp" as @s1
+card p2 battlefield "Stand-in Swamp" as @s2
+card p2 battlefield "Stand-in Swamp" as @s3
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 -1
+zone @draw hand
+tokens p1 10 creature
+
+[actions]
+p1 pass
+p2 activate @s1
+p2 activate @s2
+p2 activate @s3
+p2 cast @kill target @noble
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+lost p1

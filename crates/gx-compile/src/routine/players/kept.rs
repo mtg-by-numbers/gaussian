@@ -5,6 +5,7 @@
 //! |---|---|
 //! | the loop with an `Effect::KeepPlayer` | `SUB rM, rM, rM` before it |
 //! | `Effect::KeepPlayer(p)` | `GET rB, p, #SEAT_BIT`; `ADD rM, rM, rB` |
+//! | the same outside a loop, for a player who is no target | `SUB rM, rM, rM` before it, when the set is not there yet |
 //! | `Effect::KeepPlayer(Target(j))` for the places of a word of players, first in the body | [`word`] |
 //! | `Cond::Kept(p)` | [`bit_of`]: 1 when the bit of `p` is in `rM` |
 //!
@@ -60,6 +61,11 @@ pub(super) fn open(body: &[Effect], t: &mut Text<'_>) -> Result<(), Refusal> {
     if !body.iter().any(adds) {
         return Ok(());
     }
+    empty(t)
+}
+
+/// The body's one set of players, with nobody in it.
+fn empty(t: &mut Text<'_>) -> Result<(), Refusal> {
     if t.kept_players.is_some() || t.batched {
         return Err("engine:second set of players".into());
     }
@@ -101,14 +107,71 @@ pub(in crate::routine) fn word(list: &[Effect], t: &mut Text<'_>) -> Result<usiz
     Ok(places.len())
 }
 
-/// `Effect::KeepPlayer(p)`: adds the bit of `p`, which is not in the set yet.
-pub(in crate::routine) fn add(p: &PlayerRef, t: &mut Text<'_>) -> Result<(), Refusal> {
+/// `Effect::KeepPlayer(p)`: adds the bit of `p`, skipping departed seats (CR 800.4a) and
+/// duplicates. For `DefendingPlayerOf(EventSubject)` in a batch attack trigger, adds each
+/// distinct still-in-game defending player of the event group's attackers (CR 508.1b, 508.5).
+pub(in crate::routine) fn add(
+    p: &PlayerRef,
+    c: &mut super::super::Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if matches!(
+        p,
+        PlayerRef::DefendingPlayerOf(gx_ir::filter::ObjRef::EventSubject)
+    ) && t.trigger
+    {
+        if t.kept_players.is_none() {
+            empty(t)?;
+        }
+        let m = t.kept_players.ok_or("engine:word of players in a mode")?;
+        let mark = t.next;
+        crate::routine::evmember::each(c, t, |_, t, o| {
+            let seat = t.reg()?;
+            t.lines
+                .push(format!("GET r{seat}, {o}, #{}", prop::DEFENDING));
+            add_seat(m, &format!("r{seat}"), t)
+        })?;
+        t.release(mark, c);
+        return Ok(());
+    }
+    // One player kept by themselves, "each player other than that one": the set starts here.
+    if t.kept_players.is_none() && !matches!(p, PlayerRef::Target(_)) {
+        empty(t)?;
+    }
     let m = t.kept_players.ok_or("engine:word of players in a mode")?;
     let s = player(p, t)?;
+    add_seat(m, &s, t)
+}
+
+/// Adds `s`'s seat bit to mask `r{m}` if `s` is a live seat and not already in `r{m}`
+/// (CR 800.4a: a departed seat's dead `SEAT_BIT` must not poison `r{m}`).
+fn add_seat(m: u8, s: &str, t: &mut Text<'_>) -> Result<(), Refusal> {
     let b = t.reg()?;
     t.lines.push(format!("GET r{b}, {s}, #{}", prop::SEAT_BIT));
+    // Wrong compile (scenario mutant, CR 800.4a): adds dead SEAT_BIT straight into rM.
+    if crate::toggle::on("kept-dead-seat-poisons-mask") {
+        t.lines.push(format!("ADD r{m}, r{m}, r{b}"));
+        return Ok(());
+    }
+    let live = t.pc() + 2;
+    t.lines.push(format!("JUMP_IF r{b}, #{live}"));
+    let skip_dead = super::super::flow::hole(t);
+    let (q, odd) = (t.reg()?, t.reg()?);
+    t.lines.push(format!("DIV r{q}, r{m}, r{b}"));
+    t.lines.push(format!("DIV r{odd}, r{q}, #2"));
+    t.lines.push(format!("ADD r{odd}, r{odd}, r{odd}"));
+    t.lines.push(format!("NE r{odd}, r{q}, r{odd}"));
+    let skip_dup = super::super::flow::hole(t);
     t.lines.push(format!("ADD r{m}, r{m}, r{b}"));
+    let done = t.pc();
+    super::super::flow::fill(t, skip_dead, format!("JUMP #{done}"));
+    super::super::flow::fill(t, skip_dup, format!("JUMP_IF r{odd}, #{done}"));
     Ok(())
+}
+
+/// [`bit_of`] for a seat held in register `r{seat}` (used by `reveal_set::tops_kept`).
+pub(in crate::routine) fn bit_of_seat(mask: u8, seat: u8, t: &mut Text<'_>) -> Result<u8, Refusal> {
+    bit_of(mask, &format!("r{seat}"), t)
 }
 
 /// `Cond::Kept(p)`: the register with 1 when `p` is in the set, else 0.

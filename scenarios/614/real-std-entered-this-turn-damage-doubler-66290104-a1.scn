@@ -1,0 +1,46 @@
+# Four seats. CR 614.1a (ruling 2025-04-04): a real {1}{R}{W}{B} 4/5 flying
+# legendary Dragon (Oracle id 66290104-ac65-4eb5-bf00-89b944249e07) doubles
+# damage dealt by creatures its controller controls that entered this turn.
+# When a newly cast 4/4 haste creature attacks p2 while an older 2/2 attacks p3
+# on the same combat, the newcomer deals 8 doubled damage to p2 while the older
+# creature deals only 2 damage to p3.
+scenario real-std-entered-this-turn-damage-doubler-66290104-a1
+cites 614.1a
+source cr-rule 614.1a
+seats 4
+format commander
+tag oracle replacement damage-doubler entered-this-turn combat multiplayer
+def "Stand-in Dragon" oracle 66290104-ac65-4eb5-bf00-89b944249e07
+def "Stand-in Rebel" oracle 6557813b-4ee7-4881-a37c-10c8ea097360
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Dragon" as @drg
+card p1 battlefield "Stand-in Bear" as @old
+card p1 hand "Stand-in Rebel" as @new
+mana p1 {3}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @new
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @old p3
+p1 attack @new p2
+p1 pass-to p1 main2
+
+[expect]
+life p2 32
+life p3 38

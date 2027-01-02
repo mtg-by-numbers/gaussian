@@ -1,0 +1,75 @@
+# CR 602.2b, 113.7a: a real {U} 0/3 creature (Oracle id
+# 02de8fa3-ac8d-47e5-b137-d5a0b7d8e951) activates for {2}, {T} to search the
+# library for one of two specific named cards and put it into hand. Activated on
+# an opponent's turn and destroyed in response, the ability still resolves,
+# offers both named cards and done (not an unrelated artifact), and puts the
+# chosen card into p1's hand. Four seats.
+scenario real-std-search-named-pair-source-gone-02de8fa3-a0
+cites 602.1c
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle multiplayer activated search
+def "Stand-in Scout" oracle 02de8fa3-ac8d-47e5-b137-d5a0b7d8e951
+def "Stand-in Globe" oracle f6de5bd7-7704-4a0c-a27a-9e565e49f5e9
+def "Stand-in Drake" oracle 1654cab1-0697-4547-b1fe-2d0a61385199
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10
+card p1 battlefield "Stand-in Scout" as @scout
+card p1 library "Stand-in Globe" as @globe
+card p1 library "Stand-in Drake" as @drake
+card p1 library "Stand-in Ring" as @ring
+card p1 library "Filler Card" x 8
+card p2 hand "Stand-in Doom" as @kill
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}
+mana p2 {1}{B}{B}
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @scout ability 0
+
+[expect]
+tapped @scout
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 cast @kill target @scout
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @scout graveyard
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+offered choose @globe
+offered choose @drake
+not-offered choose @ring
+offered choose done
+
+[actions]
+p1 choose @drake
+
+[expect]
+zone @drake hand
+zone @globe library
+zone @ring library

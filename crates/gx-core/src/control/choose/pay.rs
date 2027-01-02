@@ -23,23 +23,29 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_view::derive::View;
 
-use super::{FILTER, Pick, SEAT, byte};
+use super::{DEST, FILTER, Pick, SEAT, byte, kind};
 use crate::control::{Ctx, FrameKind, FrameRef, GameStore, StepError, activate};
+use crate::exec::pay;
 use crate::legal::{Sink, arg_of, class, code};
 
 /// `filter` bit on a `PAY` ask: the cost includes a mana payment, so ready
 /// mana abilities may be activated while the ask is open (CR 605.3a).
 const MANA_ASK: u16 = 1;
+/// The routine's own ask in a mana ask's `filter`, for [`owed`].
+const ASK_SHIFT: u16 = 8;
 
 /// The kind's picks are answers (yes or no, as `kind::YES_NO`), not objects.
 pub(super) const ANSWERS: bool = true;
 
-/// Marks the `PAY` frame at `at` as asking for a mana payment (CR 605.3a).
+/// Marks the `PAY` frame at `at` as asking for a mana payment (CR 605.3a), and
+/// keeps `ask`, the `min` of the routine's own ask, above that mark.
 pub(crate) fn set_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
+    ask: u8,
 ) -> Result<(), StepError> {
-    cx.set(usize::from(at) + FILTER, 2, u64::from(MANA_ASK))
+    let filter = MANA_ASK | u16::from(ask) << ASK_SHIFT;
+    cx.set(usize::from(at) + FILTER, 2, u64::from(filter))
 }
 
 /// Whether `PAY` frame `f` asks for a mana payment and permits ready mana
@@ -55,7 +61,7 @@ pub(super) fn allows_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 
 /// Legal list of a `PAY` ask in canonical order: ready mana abilities
 /// (`class::MANA`) when the cost includes mana (CR 605.3a), then `CHOOSE | 0`
-/// (no) and `CHOOSE | 1` (yes).
+/// (no), but where the pool pays what is [`owed`], and `CHOOSE | 1` (yes).
 pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -68,10 +74,34 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             return Ok(());
         }
     }
-    if sink.push(code(class::CHOOSE, 0)) {
+    if owed(cx, f) || sink.push(code(class::CHOOSE, 0)) {
         sink.push(code(class::CHOOSE, 1));
     }
     Ok(())
+}
+
+/// Whether `x` is no answer to the ask `f` of kind `k`: 1 is yes and 0 is no, but where a payment is [`owed`].
+pub(super) fn no_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (f, k): (FrameRef, u8),
+    x: usize,
+) -> bool {
+    x > 1 || x == 0 && k == kind::PAY && owed(cx, f)
+}
+
+/// Whether "no" is no answer to ask `f` now ([`pay::owed`]).
+fn owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> bool {
+    let at = usize::from(f.at);
+    let ask = (cx.read(at + FILTER, 2) as u16 >> ASK_SHIFT) as u8;
+    let dest = cx.read(at + DEST, 2) as u16;
+    let seat = byte(cx.g, at + SEAT);
+    ask != 0
+        && cx
+            .frame(dest)
+            .is_some_and(|d| pay::owed(cx, (d, seat), ask))
 }
 
 /// Activates a ready mana ability during a mana `PAY` ask (CR 605.3a): pushes

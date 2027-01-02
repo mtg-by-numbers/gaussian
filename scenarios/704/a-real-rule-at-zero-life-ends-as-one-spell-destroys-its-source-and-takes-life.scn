@@ -1,0 +1,55 @@
+# p1 has 0 life and a creature with a rule that they don't lose the game for that (Oracle id 31932df4). A
+# spell of p2 destroys the creature, and then its controller loses 2 life: nobody checks in between
+# (CR 704.3), p1 is at -2 as the spell has resolved, and loses the game (CR 704.5a). p3 has the same rule,
+# loses no life, and stays at 0 until another spell destroys that creature too.
+scenario a-real-rule-at-zero-life-ends-as-one-spell-destroys-its-source-and-takes-life
+cites 704.5a 101.2
+source cr-rule 704.5a
+seats 4
+format commander
+tag sba life player keyword oracle multiplayer
+def "Stand-in Regent" oracle 31932df4-0be8-45c4-8b22-84119d9c20ba
+def "Stand-in Kill" oracle 8f968470-ce00-43a3-95f5-2e3fe987be19
+def "Stand-in Murder" oracle 861096be-dbb3-429e-820f-d82f6ed2aa24
+
+[setup]
+card p1 battlefield "Stand-in Regent" as @regent
+card p3 battlefield "Stand-in Regent" as @other
+card p2 hand "Stand-in Murder" as @murder
+life p1 0
+life p3 0
+card p2 hand "Stand-in Kill" as @kill
+mana p2 {5}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @murder target @regent
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+alive p1
+
+[actions]
+p1 pass
+
+[expect]
+lost p1
+alive p3
+life p3 0
+
+[actions]
+p2 cast @kill target @other
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+lost p3
+alive p4

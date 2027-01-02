@@ -1,0 +1,48 @@
+# 94806688-329d-429d-8126-2c9187e71f54 and the creature its cost names are sacrificed in one action.
+# c649d5ae, which hears one or more other creatures die, triggers once and gets one counter.
+scenario a-real-creature-and-the-one-its-cost-names-die-in-one-event
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format duel
+tag activate cost sacrifice trigger oracle multiplayer
+def "Stand-in Drake" oracle 94806688-329d-429d-8126-2c9187e71f54
+def "Stand-in Mate" oracle bfbc12ec-ecc0-4e23-a9d1-d13babd99a46
+def "Stand-in Citizen" oracle c649d5ae-2f38-4737-8123-8069a2ba0bde
+
+[setup]
+card p1 battlefield "Stand-in Drake" as @m
+card p1 battlefield "Stand-in Mate" as @n
+card p1 battlefield "Stand-in Citizen" as @w
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m ability 1
+
+[expect]
+offered choose @n
+not-offered choose @m
+not-offered choose @w
+zone @m battlefield
+
+[actions]
+p1 choose @n
+
+[expect]
+zone @m graveyard
+zone @n graveyard
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @w +1/+1 1

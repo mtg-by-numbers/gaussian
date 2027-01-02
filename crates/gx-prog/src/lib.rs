@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 pub mod again;
+pub mod cant_have;
 pub mod card;
 pub mod casting;
 pub mod cda;
@@ -23,6 +24,8 @@ pub mod enter;
 pub mod filter;
 pub mod flex_leg;
 pub mod format;
+pub mod keyword_set;
+pub mod mana_only;
 pub mod mana_rider;
 pub mod op;
 pub mod part;
@@ -33,5 +36,7 @@ pub mod side;
 pub mod spell;
 pub mod spell_legs;
 pub mod static_cond;
+pub mod sticker;
 pub mod subtype_kinds;
 pub mod table;
+pub mod touch;

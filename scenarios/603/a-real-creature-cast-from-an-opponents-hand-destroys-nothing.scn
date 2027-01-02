@@ -1,0 +1,50 @@
+# A player casts a card from an opponent's hand as an ability resolves. A card in a hand is its owner's (CR 402.1), so
+# "if you cast it from your hand" does not hold (CR 603.4): nothing triggers.
+scenario a-real-creature-cast-from-an-opponents-hand-destroys-nothing
+cites 603.4 402.1
+source cr-rule 603.4
+seats 4
+format commander
+tag oracle
+def "Mind Raider" oracle ce70f16c-ea45-4f1d-aafb-34a5d05d31e7
+def "Sun Lizard" oracle 3c2aec69-ffd9-4a34-888c-58adbbb99bb5
+
+[setup]
+card p1 battlefield "Mind Raider" as @k
+card p2 hand "Sun Lizard" as @a
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose yes
+p1 choose @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+controller @a p1
+zone @k battlefield
+stack 0

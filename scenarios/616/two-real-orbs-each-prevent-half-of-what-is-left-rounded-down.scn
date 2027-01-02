@@ -1,0 +1,60 @@
+# p1 sacrifices two of the Orb (397f53f7) and chooses the Spark both times. One prevents half of 3, rounded down: 1. The other prevents half
+# of the 2 that are left: 1. p1 is dealt 1 (CR 616.1, 616.1f).
+scenario two-real-orbs-each-prevent-half-of-what-is-left-rounded-down
+cites 616.1 609.7a
+source cr-rule 616.1
+seats 4
+format commander
+tag prevention damage oracle multiplayer
+def "Half Orb" oracle 397f53f7-f801-4442-a778-2f26ac246b62
+def "Hot Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+autopay
+card p1 battlefield "Half Orb" as @o1
+card p1 battlefield "Half Orb" as @o2
+card p2 hand "Hot Spark" as @s1
+card p2 battlefield "Red Land"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1 number 3
+priority p2
+
+[actions]
+p2 cast @s1 target p1
+p2 pass
+p3 pass
+p4 pass
+p1 activate @o1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @s1
+p2 pass
+p3 pass
+p4 pass
+p1 activate @o2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @s1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+life p1 39
+zone @o1 graveyard
+zone @o2 graveyard

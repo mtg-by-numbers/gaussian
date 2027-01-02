@@ -1,0 +1,50 @@
+# A real creature (Oracle id 7c3dcfea) gives the Slivers its controller has an ability for {2} that untaps
+# them; an opponent's Sliver has none.
+scenario a-real-sliver-lets-its-controllers-slivers-untap
+cites 613.1f 701.26b
+source cr-rule 613.1f
+seats 4
+format commander
+tag activate untap grant multiplayer oracle
+def "Stand-in Source" oracle 7c3dcfea-f42c-4515-9b7d-6e9d8cb4d7f9
+def "Stand-in Sliver" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+card p1 battlefield "Stand-in Sliver" as @s
+card p2 battlefield "Stand-in Sliver" as @o
+card p2 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Sliver" as @t tapped
+mana p1 {C}{C}
+mana p2 {C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @t 0
+
+[actions]
+p1 activate @t ability 0
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+untapped @t
+
+[actions]
+p1 pass
+
+[expect]
+not-offered activate @o

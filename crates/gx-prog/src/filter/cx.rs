@@ -2,8 +2,8 @@
 //! Its own file so `filter.rs` keeps room (under 750 lines).
 
 use super::{
-    FilterCx, MAX_TARGET_REFS, NO_CHOSEN_COLOUR, NO_DEFENDING, NO_EVENT_PLAYER, NO_PROTECTOR,
-    NO_TARGET_SEAT,
+    FilterCx, MAX_TARGET_REFS, NO_CHOSEN_COLOUR, NO_CHOSEN_PLAYER, NO_CHOSEN_QUALITY, NO_DEFENDING,
+    NO_EVENT_PLAYER, NO_PROTECTOR, NO_TARGET_SEAT,
 };
 
 impl FilterCx {
@@ -12,10 +12,15 @@ impl FilterCx {
     pub const EMPTY: Self = Self {
         controller: 0,
         source: 0,
+        origin: 0,
         attached: 0,
         source_card: 0,
         chosen_type: 0,
         chosen_colour: NO_CHOSEN_COLOUR,
+        chosen_card_type: NO_CHOSEN_QUALITY,
+        chosen_parity: NO_CHOSEN_QUALITY,
+        chosen_player: NO_CHOSEN_PLAYER,
+        chosen_name: 0,
         protector: NO_PROTECTOR,
         x: 0,
         x1: 0,
@@ -36,6 +41,7 @@ impl FilterCx {
         source_ref: super::host_ref::HostRef::EMPTY,
         common_colours: 0,
         proposed_spell: false,
+        target_battlefield: false,
     };
 }
 

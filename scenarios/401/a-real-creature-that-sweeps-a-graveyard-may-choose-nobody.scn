@@ -1,0 +1,42 @@
+# A creature enters and its controller chooses no player: every graveyard stays as it is (CR 401.4, 115.6).
+scenario a-real-creature-that-sweeps-a-graveyard-may-choose-nobody
+cites 401.4
+source cr-rule 401.4
+seats 4
+format commander
+tag move choice oracle multiplayer
+def "Yard Sweeper" oracle c85d824b-c190-4d04-ab99-918ad0e6516c
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Yard Sweeper" as @s
+card p2 graveyard "Bear" as @a
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}{G}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose done
+
+[actions]
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+zone @s battlefield

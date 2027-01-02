@@ -1,0 +1,73 @@
+# CR 701.60d: a suspected goat that hears another creature enter may suspect
+# that creature, and if it does it is no longer suspected.
+scenario a-suspected-goat-suspects-one-entering-creature-and-unsuspects-itself
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag designation trigger oracle
+def "Stand-in Goat" oracle d181310f-404b-4f26-8024-b7b537d1fd90
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Goat" as @goat
+card p1 hand "Stand-in Bear" as @ally
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {R}{1}{G}
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @goat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @goat battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+suspected @goat
+decision p1 priority
+
+[actions]
+p1 cast @ally
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ally battlefield
+suspected @goat
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @ally
+not-offered choose @goat
+
+[actions]
+p1 choose @ally
+
+[expect]
+suspected @ally
+not-suspected @goat
+decision p1 priority

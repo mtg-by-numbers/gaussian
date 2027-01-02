@@ -1,0 +1,59 @@
+# CR 602.1c (ruling 2026-08-21): a real {1}{R}{G}{G} 5/4 flying Sphinx (Oracle
+# id 172a8f58-c420-4497-b962-c5853f923667) activates for {6} to create a
+# Heartwood artifact token and then get +X/+0 until end of turn where X is the
+# number of artifacts its controller controls. Starting with one artifact, the
+# newly created Heartwood counts toward X immediately (+2/+0 -> 7/4) for combat
+# and can tap for {R} on the same turn. Four seats.
+scenario real-std-activate-heartwood-counts-toward-pump-172a8f58-a2
+cites 602.1c
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle multiplayer activated token artifact pump
+def "Stand-in Sphinx" oracle 172a8f58-c420-4497-b962-c5853f923667
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 battlefield "Stand-in Sphinx" as @sphinx
+card p1 battlefield "Stand-in Ring" as @ring
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {6}
+turn p1 begin-combat
+priority p1
+
+[expect]
+offered activate @sphinx 0
+
+[actions]
+p1 activate @sphinx ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @hw "Heartwood"
+power @sphinx 7
+toughness @sphinx 4
+offered activate @hw 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @sphinx p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 33

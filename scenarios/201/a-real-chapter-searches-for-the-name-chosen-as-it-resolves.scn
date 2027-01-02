@@ -1,0 +1,61 @@
+# Four seats. The second chapter of a real Saga (Oracle id 9b0b217d-cc9d-4187-89cb-f13160ed2983) has p1 choose a card name
+# as it resolves: the ability has chosen it and not the Saga. The cards of that name are found in p2's hand, graveyard and
+# library, four at the most, and the card of another name is not.
+scenario a-real-chapter-searches-for-the-name-chosen-as-it-resolves
+cites 201.2a
+source cr-rule 201.2a
+seats 4
+format commander
+tag names decision oracle saga
+def "Chapters" oracle 9b0b217d-cc9d-4187-89cb-f13160ed2983
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Chapters" as @t counter lore 1
+card p2 hand "Card B" as @h
+card p2 hand "Card B" as @h2
+card p2 hand "Card D" as @o
+card p2 graveyard "Card B" as @g
+card p2 graveyard "Card B" as @g2
+card p2 library "Card B" as @l
+card p1 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+tape shuffle p2 1
+turn p4 main1
+priority p4
+
+[actions]
+p4 pass-to p1 draw
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose "Card B"
+
+[expect]
+offered choose @h
+offered choose @g
+offered choose @l
+not-offered choose @o
+
+[actions]
+p1 choose @h
+p1 choose @h2
+p1 choose @g
+p1 choose @g2
+
+[expect]
+zone @h exile
+zone @h2 exile
+zone @g exile
+zone @g2 exile
+zone @l library
+zone @o hand
+decision p1 priority main1

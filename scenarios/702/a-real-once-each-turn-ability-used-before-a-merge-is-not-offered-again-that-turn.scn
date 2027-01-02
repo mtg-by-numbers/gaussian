@@ -1,0 +1,65 @@
+# 07ba4fb4-f95b-49ca-be6c-6cdda0f1f030 uses the ability it may use once each turn. A card is merged over it: it is the same
+# permanent, with the same ability from the card under the top (CR 702.140e), used already this turn (602.5b).
+scenario a-real-once-each-turn-ability-used-before-a-merge-is-not-offered-again-that-turn
+cites 702.140e 602.5b
+source cr-rule 702.140e
+seats 4
+format commander
+tag faces oracle
+def "Growing Homunculus" oracle 07ba4fb4-f95b-49ca-be6c-6cdda0f1f030
+def "Web Strider" oracle b2b76070-f103-4f83-ad21-119e6352f2cd
+def "Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Growing Homunculus" as @b
+card p1 battlefield "Wood" as @l
+card p1 battlefield "Wood" as @m
+card p1 hand "Web Strider" as @a
+mana p1 {W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{G}{G}{G}{G}{20}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @b 0
+
+[actions]
+p1 activate @b ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @a face 1 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @b 6 7
+has-keyword @b reach
+not-offered activate @b 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+p1 pass-to p1 upkeep
+p1 pass-to p1 main1
+p1 activate @l
+p1 activate @m
+
+[expect]
+offered activate @b 0

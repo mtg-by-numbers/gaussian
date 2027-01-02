@@ -1,0 +1,76 @@
+# A creature that has two ki counters at the beginning of the end step may flip, and its controller says yes. It keeps the
+# counters and its colour, and the lower half's own ability spends one of them (CR 710.1b, 710.1c). It is the only flip card
+# in the game.
+scenario a-real-ki-creature-flips-warder
+cites 710.1b
+source cr-rule 710.1b
+seats 4
+format commander
+tag faces oracle multiplayer
+def "Warder" oracle 7ceaddba-6301-45f8-86a1-ad4c6e6d3297
+def "Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Swell" oracle 120446cc-f55b-40db-915d-2669c1083e56
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Warder" as @warder counter ki 2
+card p1 battlefield "Bear" as @bear
+card p1 hand "Swell" as @m1
+card p1 hand "Swell" as @m2
+card p1 battlefield "Wood" x 4
+autopay
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+stats @warder 3 4
+colour @warder U
+mana-value @warder 3
+counter @warder ki 2
+
+[actions]
+p1 cast @m1 target @bear
+p1 activate @warder ability 0 target @m1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+zone @m1 graveyard
+counter @warder ki 1
+
+[actions]
+p1 cast @m2 target @bear
+p1 activate @warder ability 0 target @m2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @m2 stack
+pool p1 0
+counter @warder ki 0

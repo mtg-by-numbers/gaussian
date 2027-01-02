@@ -1,0 +1,49 @@
+# A creature for {6}{B}{B} with all its mana there: any number of creatures may be given up, none and more than bring the price down
+# too. What is left of the mana stays.
+scenario a-real-creature-may-be-paid-for-with-more-creatures-than-it-needs
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost oracle
+def "Stand-in Titan" oracle 4229140f-fa5b-4727-a16a-cbbd756d979e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+mana p1 {B}{B}{B}{B}{B}{B}{B}{B}
+card p1 hand "Stand-in Titan" as @s
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Bear" as @c
+card p1 battlefield "Stand-in Bear" as @d
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+
+[expect]
+decision p1 choose
+offered choose 0
+offered choose 1
+offered choose 2
+offered choose 3
+offered choose 4
+not-offered choose 5
+
+[actions]
+p1 choose 4
+p1 choose @a
+p1 choose @b
+p1 choose @c
+p1 choose @d
+
+[expect]
+zone @s stack
+zone @a graveyard
+zone @d graveyard
+pool p1 6

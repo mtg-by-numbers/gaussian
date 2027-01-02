@@ -1,0 +1,56 @@
+# Control for a-real-merged-permanent-whose-lower-card-gives-miracle-asks: 0b718d21 is mutated
+# under 61a41cf1, so the miracle giver is on top and asks to reveal the first sorcery drawn
+# (CR 702.140e, 702.94a).
+scenario a-real-merged-permanent-whose-top-card-gives-miracle-asks
+cites 702.94a
+source cr-rule 702.94a
+seats 4
+format commander
+tag cast grant mutate oracle multiplayer
+def "Old Teller" oracle 61a41cf1-60cc-45ba-aa98-493c14e87d9d
+def "Tide Lurker" oracle 0b718d21-6873-4613-ad15-660d30527fcd
+def "Stand-in Two" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tide Flat" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+card p1 battlefield "Old Teller" as @g
+card p1 hand "Tide Lurker" as @u
+card p1 hand "Plain Cub" as @h1
+mana p1 {1}{U}
+card p1 battlefield "Tide Flat" as @i
+card p1 battlefield "Tide Flat" as @j
+card p1 library "Stand-in Two" as @m
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @u face 1 target @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 pass-to p2 upkeep
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose @h1
+
+[expect]
+decision p1 choose
+zone @h1 graveyard
+zone @m hand
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p2 priority upkeep
+count p1 stack 1

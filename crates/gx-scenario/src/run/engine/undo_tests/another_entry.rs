@@ -1,7 +1,7 @@
 //! Undo, fork, save and load as a permanent enters that a text asking for "another" counts
 //! (CR 400.7, 603.6a): its own entry is told from the others' after each.
 
-use super::undone_and_forked;
+use super::{each_action_undone_and_forked, undone_and_forked};
 
 /// The creature is the only one that entered: a load that lost its mark would show it at 5, as if
 /// another had.
@@ -38,4 +38,24 @@ power @c 3
 #[test]
 fn an_entry_counted_for_another_is_undone_forked_and_saved() {
     undone_and_forked(GAME, 1);
+}
+
+/// What enters attacking is on the attack as it enters (CR 508.4, 611.3c): put from a hand (as a copy too), created and doubled,
+/// by ninjutsu, sneak and myriad.
+#[test]
+fn an_entry_onto_the_attack_is_undone_saved_and_loaded() {
+    for name in [
+        "611/a-real-creature-put-onto-the-attack-has-the-attackers-bonus-as-it-enters",
+        "611/a-real-copy-put-onto-the-attack-has-the-attackers-bonus-as-it-enters",
+        "611/real-tokens-made-attacking-have-the-attackers-bonus-as-they-enter",
+        "611/a-real-ninja-has-the-attackers-bonus-as-it-enters",
+        "611/a-real-sneaked-creature-has-the-attackers-bonus-as-it-enters",
+        "611/real-myriad-copies-have-the-attackers-bonus-as-they-enter",
+        "611/real-tokens-added-to-myriad-have-the-attackers-bonus-as-they-enter",
+        "508/a-real-creature-put-onto-the-attack-after-the-attacked-player-left-attacks-another",
+        "508/a-real-doubled-token-for-an-opponent-is-offered-their-planeswalker-alone",
+        "508/a-real-token-added-to-one-at-a-planeswalkers-player-may-attack-it-too",
+    ] {
+        each_action_undone_and_forked(name);
+    }
 }

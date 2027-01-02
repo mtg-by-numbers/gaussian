@@ -1,0 +1,86 @@
+# The first bear is the only one of its name and draws a card. The second shares its name with the first, and the cat with
+# a card in the graveyard of its controller; one in the graveyard of another player does not matter to the third.
+scenario a-real-enchantment-draws-only-for-a-creature-named-as-no-other
+cites 201.2a
+source cr-rule 201.2a
+seats 4
+format commander
+tag oracle multiplayer name draw trigger
+def "Watchful Plan" oracle 4f9e07ae-6341-4b46-9f77-f17ab659d266
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Plain Cat" oracle 014d00fc-434a-4b06-84b2-afd930677d61
+def "Lean Cat" oracle 24f2cf61-22db-4e34-898f-6baa2957d3ae
+
+[setup]
+card p1 battlefield "Watchful Plan"
+card p1 hand "Plain Bear" as @a
+card p1 hand "Plain Bear" as @b
+card p1 hand "Plain Cat" as @c
+card p1 graveyard "Plain Cat" as @g
+card p1 hand "Lean Cat" as @e
+card p2 graveyard "Lean Cat" as @o
+card p2 battlefield "Lean Cat" as @q
+mana p1 {4}{G}{G}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 4
+
+[actions]
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b battlefield
+stack 0
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c battlefield
+stack 0
+count p1 hand 2
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+count p1 hand 2

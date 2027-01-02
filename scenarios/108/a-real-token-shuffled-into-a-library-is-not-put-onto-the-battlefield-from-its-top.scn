@@ -1,0 +1,41 @@
+# 07a0cba9-8768-4fd9-a3d5-b0f83b4bf8e8 has the owner of a token shuffle it into their library, then reveal the top card and put it onto
+# the battlefield if it is a permanent card. The token lies on top, but it isn't a card (CR 108.2b): the card below it comes.
+scenario a-real-token-shuffled-into-a-library-is-not-put-onto-the-battlefield-from-its-top
+cites 108.2b
+source cr-rule 108.2b
+seats 4
+format commander
+tag oracle token
+def "Card B" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Small Raider" oracle 50608184-90d3-43d2-a221-deb186c78323
+def "Card A" oracle 07a0cba9-8768-4fd9-a3d5-b0f83b4bf8e8
+
+[setup]
+card p1 hand "Card A" as @s
+card p2 battlefield "Card B" as @t token
+card p2 library "Small Raider" as @c
+mana p1 {2}{R}
+tape shuffle p2 1 2
+card p1 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @c
+
+[expect]
+zone @c battlefield
+count p2 battlefield 1
+count p2 library 0

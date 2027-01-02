@@ -1,0 +1,116 @@
+# Oracle id 1ce7f356-1f9b-44dc-9b05-f7b1ecc5d755: activated twice in one turn, so two triggers in its next upkeep, each with a choice of
+# its own; the creature can't be blocked by a player with a land of either type until that turn ends.
+scenario a-real-delayed-trigger-gives-landwalk-of-the-land-type-chosen-as-it-resolves
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag oracle choice combat turn delayed
+def "Card A" oracle 1ce7f356-1f9b-44dc-9b05-f7b1ecc5d755
+def "Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p1 battlefield "Ox" as @ox
+card p2 battlefield "Marsh"
+card p2 battlefield "Ox" as @b2
+card p3 battlefield "Wood"
+card p3 battlefield "Ox" as @b3
+mana p1 {10}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 0
+p1 activate @s ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-keyword @s landwalk
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+stack 0
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack done
+p3 pass-to p4 upkeep
+p4 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 4
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s p2
+p1 attack @ox p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @b2 @s
+offered block @b2 @ox

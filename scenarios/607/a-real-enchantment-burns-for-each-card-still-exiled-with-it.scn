@@ -1,0 +1,82 @@
+# Four seats. A real enchantment (Oracle id d6861319-ae16-4e6c-af87-a264f667d694) exiles the top
+# card of its controller's library as a land enters under their control, and they may play it. At
+# their end step the cards still exiled with it go to the graveyard and each opponent takes that
+# much damage (CR 607.2a); a card played before is not counted, and with none left nothing
+# triggers (CR 603.4).
+scenario a-real-enchantment-burns-for-each-card-still-exiled-with-it
+cites 607.2a
+source cr-rule 607.2a
+seats 4
+format commander
+tag multiplayer oracle trigger
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card Shrine" oracle d6861319-ae16-4e6c-af87-a264f667d694
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Card Shrine" as @x
+card p1 hand "Stand-in Forest" as @f
+card p1 hand "Stand-in Island" as @g
+card p1 library "Moss Bear" as @a
+card p1 library "Hill Brute" as @b
+card p2 exile "Moss Bear" as @o
+mana p1 {W}{U}{B}{R}{G}{4}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @f battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+
+[actions]
+p1 cast @a as impulse
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+
+[actions]
+p1 op MOVE @g battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b exile
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b graveyard
+life p2 39
+life p3 39
+life p4 39
+life p1 40
+zone @a battlefield
+zone @o exile

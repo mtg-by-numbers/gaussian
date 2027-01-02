@@ -1,0 +1,103 @@
+# The warp that a real creature (Oracle id b5ae8016-92ed-4ae8-83a8-65068defc616) gives the cards of a hand is one
+# alternative cost beside the mana cost and beside a warp the card prints itself (CR 601.2b, 118.9a). A spell cast for
+# the mana cost stays; one cast for the given cost and countered goes to the graveyard and stays there; a permanent
+# exiled by warp is cast again on a later turn for its mana cost (702.185a).
+scenario a-real-given-warp-is-one-choice-beside-the-mana-cost-and-a-countered-spell-is-not-exiled-later
+cites 702.185a
+source cr-rule 702.185a
+seats 4
+format commander
+tag cast grant cost oracle multiplayer
+def "Pilot" oracle b5ae8016-92ed-4ae8-83a8-65068defc616
+def "Golem" oracle 24e48968-bfeb-4965-9e06-8b04397fcb53
+def "Minotaur" oracle 4cfd04b3-57bd-4860-8b47-57a0fd0a23fa
+def "Giant" oracle 1bd584d5-4e11-428c-b51e-462e4292b07f
+def "Deny" oracle 7d00fb28-ea6c-49a9-b4af-ffb38860a9a7
+
+[setup]
+autopay
+card p1 battlefield "Pilot" as @pilot
+card p1 hand "Golem" as @golem
+card p1 hand "Minotaur" as @mino
+card p1 hand "Giant" as @giant
+card p2 hand "Deny" as @deny
+mana p1 {C}{C}{R}{C}{C}{R}{R}{C}{C}{R}
+mana p2 {U}{U}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+# The given cost, and the spell is countered.
+[actions]
+p1 cast @golem
+
+[expect]
+decision p1 choose
+offered choose 0
+offered choose 2
+not-offered choose 1
+
+[actions]
+p1 choose 2
+p1 pass
+p2 cast @deny target @golem
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @golem graveyard
+pool p1 7
+
+# The mana cost of the red creature: it has no rider.
+[actions]
+p1 cast @mino
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mino battlefield
+pool p1 3
+
+# The printed warp of the other card and the given one are two costs.
+[actions]
+p1 cast @giant
+
+[expect]
+decision p1 choose
+offered choose 1
+offered choose 2
+not-offered choose 0
+
+[actions]
+p1 choose 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @giant battlefield
+pool p1 0
+
+[actions]
+p1 op TAP @pilot
+p1 op TAP @mino
+p1 op TAP @giant
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @giant exile
+zone @mino battlefield
+zone @golem graveyard

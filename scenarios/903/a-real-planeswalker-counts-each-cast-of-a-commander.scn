@@ -1,0 +1,60 @@
+# Four seats. A planeswalker enters with a loyalty counter for each time its controller has cast a commander from the
+# command zone. Its own cast from there is one of them, that of its partner another: two. Its last ability deals X damage to
+# each of up to three targets, for X counters; with none left it dies, and its owner puts it into the command zone.
+scenario a-real-planeswalker-counts-each-cast-of-a-commander
+cites 903.8
+source cr-rule 903.8
+seats 4
+format commander
+tag entry counters oracle
+def "Ember Sage" oracle b1fbfcf3-6921-4417-a58e-0f5e5d34a105
+def "Small Imp" oracle 584cee10-f18c-4633-95cc-f2e7a11841ac
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+commander p1 "Ember Sage" as @w
+commander p1 "Small Imp" as @imp
+card p2 battlefield "Plain Bear" as @bear
+mana p1 {2}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @imp
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w battlefield
+counter @w loyalty 2
+
+[actions]
+p1 activate @w ability 1 x 2 target @bear target p3
+p1 choose done
+
+[expect]
+zone @w graveyard
+offered mode 1
+
+[actions]
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w command
+zone @bear graveyard
+life p3 38

@@ -1,0 +1,70 @@
+# A real instant (Oracle id e16c5516) may be cast for its other cost, a blue creature returned to hand, only
+# after the commander dealt combat damage to a player in the turn: the target goes back to its owner and a
+# card is drawn.
+scenario a-real-spell-is-cast-for-a-returned-blue-creature
+cites 702.173a
+source cr-rule 702.173a
+seats 4
+format commander
+tag cast cost combat zone-change draw target oracle
+def "Stand-in Hound" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Stand-in Merfolk" oracle 4ed27607-21a8-4bc3-997e-6d2242313f6d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Source" oracle e16c5516-f73c-40c4-9ffa-39c6b2e92ab7
+
+[setup]
+commander p1 "Stand-in Hound" battlefield as @cmd
+card p1 battlefield "Stand-in Merfolk" as @f
+card p2 battlefield "Stand-in Bear" as @b tapped
+card p1 hand "Stand-in Source" as @x
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @x
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @cmd p2
+p1 attack done
+p1 pass-to p1 main2
+
+[expect]
+life p2 38
+offered cast @x
+
+[actions]
+p1 cast @x
+
+[expect]
+offered target @b
+
+[actions]
+p1 choose target @b
+
+[expect]
+offered choose @f
+
+[actions]
+p1 choose @f
+
+[expect]
+zone @f hand
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b hand
+count p1 hand 2

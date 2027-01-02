@@ -1,0 +1,57 @@
+# Three seats. An artifact (Oracle id 10e0b563-4dfc-4530-a010-0ba40bdf02ac) exiles each artifact and creature with mana value 2 or
+# less until it leaves. Its ability puts those cards into their owners' graveyards, makes a token for each and
+# sacrifices the artifact: the cards are no longer in exile, so none comes back (CR 607.2a, 608.2c).
+scenario a-real-artifact-buries-the-cards-it-exiled-and-makes-a-token-for-each
+cites 607.2a
+source cr-rule 607.2a
+seats 3
+format commander
+tag linked exile tokens oracle multiplayer
+def "Tin Cell" oracle 10e0b563-4dfc-4530-a010-0ba40bdf02ac
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tin Rock" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 hand "Tin Cell" as @cell
+card p1 battlefield "Moss Bear" as @a
+card p2 battlefield "Moss Bear" as @b
+card p2 battlefield "Hill Brute" as @big
+card p3 battlefield "Tin Rock" as @rock
+mana p1 {W}{W}{C}{W}{W}{C}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cell
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @a exile
+zone @b exile
+zone @big battlefield
+zone @rock exile
+
+[actions]
+p1 activate @cell
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @cell graveyard
+zone @a graveyard
+zone @b graveyard
+zone @rock graveyard
+zone @big battlefield
+count p1 battlefield 3
+count p2 graveyard 1
+count p3 graveyard 1

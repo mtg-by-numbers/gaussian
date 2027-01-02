@@ -1,0 +1,64 @@
+# Four seats. p1 controls a real creature (4ae972ea-d5d8-4064-9d91-5b2040d7dcbf). In p2's draw step p3 draws three cards for a spell (550c74d4-1fcb-406a-b02a-639a760a4380): it is not p3's
+# draw step, so each is heard.
+scenario a-real-creature-hears-every-draw-of-a-player-in-another-players-draw-step
+cites 700.1
+source cr-rule 700.1
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Leela" oracle 4ae972ea-d5d8-4064-9d91-5b2040d7dcbf
+def "Card Recall" oracle 550c74d4-1fcb-406a-b02a-639a760a4380
+def "Card Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Card Leela" as @w
+card p3 battlefield "Card Isle" as @h
+card p3 hand "Card Recall" as @s
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 draw
+p2 pass
+p3 activate @h
+p3 cast @s target p3
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p1 order 0
+p1 order 1
+
+[expect]
+stack 3
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+counter @w +1/+1 3

@@ -77,6 +77,12 @@ pub enum Capacity {
     ReplStaging,
     /// An op of a routine found the staging full (05): the op index is not kept.
     ExecStaging,
+    /// Every tag for an extra turn that a delayed trigger waits for is taken (04, CR 500.7, 603.7a).
+    TurnTags,
+    /// A number a player may choose is larger than the routine that asks can keep (CR 608.2d).
+    ChosenNumber,
+    /// Every sticker row is taken: more than eight stickers a player on objects at once (15, CR 123.3).
+    Stickers,
 }
 
 impl Capacity {
@@ -118,6 +124,9 @@ impl Capacity {
             Capacity::ManaRun => "mana-run",
             Capacity::ReplStaging => "repl-staging",
             Capacity::ExecStaging => "exec-staging",
+            Capacity::TurnTags => "turn-tags",
+            Capacity::ChosenNumber => "chosen-number",
+            Capacity::Stickers => "stickers",
         }
     }
 }

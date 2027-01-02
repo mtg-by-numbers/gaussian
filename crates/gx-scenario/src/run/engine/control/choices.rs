@@ -509,6 +509,13 @@ impl<G: Layout> Game<G> {
         Some(u32::from(slot) << 8 | word)
     }
 
+    /// Whether the open pick is of "one of each": it ends once each is there, which can be before its most
+    /// (CR 608.2d), and the engine says when.
+    fn one_of_each(&mut self, dec: &ctl::Decision) -> bool {
+        self.choose_byte(dec, true, core::mem::offset_of!(FrameChoose, ckind))
+            .is_some_and(|k| k & 0x0f == ctl::choose::kind::SET)
+    }
+
     /// Resolves one pick-list or ordered-list `Verb::Choose` action into the
     /// sequence of answers (and trailing `DONE` when the frame stays open)
     /// that completes that decision (CR 603.3b, 608.2d, 700.2, 701.22, 701.25).
@@ -573,6 +580,7 @@ impl<G: Layout> Game<G> {
         // list answers each slot in turn, then closes an "up to" stage that
         // is still open once the picks run out.
         let sequential = bounds.is_none() && dec.topic == ctl::Topic::Target;
+        let bounds = bounds.map(|(lo, hi, n)| (if self.one_of_each(&dec) { 0 } else { lo }, hi, n));
         let need_done = !sequential && check_list_count(bounds, items.len(), offered.len())?;
         let codes = self.resolve_unique_items(&dec, &offered, ordinals, items)?;
         let follow_bottom = ordered_library_follow(ordered, dec.topic, &codes);
@@ -585,7 +593,7 @@ impl<G: Layout> Game<G> {
             })
             .collect();
         if need_done {
-            out.push(Answer::done());
+            out.push(Answer::done_of_list());
         } else if sequential {
             // `word-list` leaves the next word of the same ability to the next
             // answer; the others leave the rest of its words unchosen.

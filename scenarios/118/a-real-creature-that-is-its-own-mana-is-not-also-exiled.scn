@@ -1,0 +1,29 @@
+# A real sorcery (Oracle id 784108b9-dc85-4344-8c71-d527c4f850c0) costs three mana and the exile of
+# a creature. Its player has two mana and one creature, which can be sacrificed for two more. It is
+# the mana or the creature exiled, not both: the spell is not castable.
+scenario a-real-creature-that-is-its-own-mana-is-not-also-exiled
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Evidence Stand-in" oracle 784108b9-dc85-4344-8c71-d527c4f850c0
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Burst Elemental" oracle 7779525d-080d-4669-bb65-af532bf0983e
+
+[setup]
+card p1 hand "Evidence Stand-in" as @spell
+card p1 battlefield "Burst Elemental" as @burst
+card p2 battlefield "Ash Bear" as @bear
+mana p1 {B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority
+offered activate @burst
+not-castable @spell

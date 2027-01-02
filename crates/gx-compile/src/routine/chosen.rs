@@ -55,7 +55,7 @@ pub(super) fn choose(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:chosen up to in a mana ability".into());
     }
     if t.batched {
@@ -188,6 +188,7 @@ pub(super) fn move_to(
     }
     let (zone, cause) = dest::set_zone(d)?;
     choose(x, false, c, t)?;
+    let cause = u16::from(cause) | t.this_way.lki_flag();
     t.lines.push(format!("MOVE_SET s0, #{zone}, #{cause}"));
     // Test-only wrong compile: the moved set is emptied, so a count reads none.
     if crate::toggle::on("chosen-move-count-dropped") {

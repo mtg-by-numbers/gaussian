@@ -1,0 +1,43 @@
+# A creature of player 2 with a -1/-1 counter dies, and player 1 may return it under their own control (Oracle id
+# 536f7c92-2f1e-49e7-98de-47382a9488f1): it is still there, so the player is asked, says yes and has it (CR
+# 608.2d).
+scenario an-opponents-dead-creature-still-there-is-asked-about-and-returned
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag oracle trigger multiplayer
+def "It" oracle 536f7c92-2f1e-49e7-98de-47382a9488f1
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "It" as @it0
+card p2 battlefield "Bear" as @it counter -1/-1 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @it
+
+[expect]
+new-object @it
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @it battlefield
+controller @it p1

@@ -65,11 +65,11 @@ impl Rules {
         plan.uses[..uses.len()].copy_from_slice(uses);
         plan.m = uses.len() as u8;
         let (play, mut s, mut to) = (t.play(), t.state, t.clone());
-        let (ask, mut lates) = (t.ask(&play), replay::used(*first, &s));
+        let ask = t.ask(&play);
         for (i, m) in steps.iter().enumerate() {
             let r = &t.seat.row[usize::from(m.row)];
             replay::units(&ask, &plan, i, &mut s)?;
-            let can = t.seat.can(r, &s) || replay::late((&ask, *first), r, &s, &steps[..i], &mut lates);
+            let can = t.seat.can(r, &s) || replay::late((&ask, *first), r, &s, &steps[..i]);
             if !can || m.picks & !t.seat.can_pick(r, &s) != 0 {
                 return Err(format!("step {i} can't be made"));
             }

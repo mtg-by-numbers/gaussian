@@ -1,0 +1,54 @@
+# 044d2788-6daa-4849-a813-1f577eef9295 exiles up to three cards from graveyards as it enters and
+# then adds one mana of a colour of those cards (CR 607.2a): white or blue with
+# 0c107664-a9fc-4684-8a1b-fa750401a6dd and a green card exiled, or green, not the red of a card
+# that something else exiled. With none of them left in exile it adds none (rulings of
+# 2023-11-10).
+scenario a-real-offering-adds-a-colour-of-the-cards-it-exiled
+cites 105.2 607.2a
+source cr-rule 105.2
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Offering" oracle 044d2788-6daa-4849-a813-1f577eef9295
+def "Stand-in Healer" oracle 0c107664-a9fc-4684-8a1b-fa750401a6dd
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Sprite" oracle 08e6c786-d553-4c23-9137-cfad84146739
+def "Stand-in Ox" oracle 19b4cf0b-e1e4-4e50-80bc-673bc6ef8bb8
+def "Stand-in Dart" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Stand-in Offering" as @o
+card p1 graveyard "Stand-in Healer" as @h
+card p3 graveyard "Stand-in Bear" as @b
+card p2 exile "Stand-in Dart" as @x
+card p1 hand "Stand-in Sprite" as @u
+card p1 hand "Stand-in Ox" as @w
+card p1 hand "Stand-in Dart" as @r
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @o
+p1 choose @h
+p1 choose @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h exile
+zone @b exile
+not-offered cast @u
+
+[actions]
+p1 op UNTAP @o
+
+[expect]
+offered cast @u
+offered cast @w
+not-offered cast @r

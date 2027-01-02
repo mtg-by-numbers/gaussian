@@ -130,6 +130,68 @@ fn the_layout_takes_one_more_byte_from_the_padding() {
     );
 }
 
+/// A program whose one routine row says that its player can't lose the game.
+struct Given;
+
+impl gx_view::ce::part::Program for Given {
+    fn face(&self, _: u16, _: u8) -> gx_view::ce::part::Face {
+        gx_view::ce::part::Face::default()
+    }
+    fn statics(&self, _: u16, _: u8) -> &[gx_view::ce::part::Static] {
+        &[]
+    }
+    fn part(&self, _: u16, _: u8) -> Option<gx_view::ce::part::Part> {
+        None
+    }
+    fn has_repl_routines(&self) -> bool {
+        true
+    }
+    fn repl_routine_at(&self, _: u16, _: u16) -> Option<repl_index::ReplDef> {
+        Some(repl_index::ReplDef {
+            kind: EventKind::SeatLeaves,
+            zq: 0,
+            qualifier: qual::LOST,
+            class: class::CANT,
+            flags: 0,
+            routine: routine::code(routine::DROP, 0),
+            affected: filter::YOU,
+            source: filter::ANY,
+        })
+    }
+}
+
+/// CR 101.2, 611.2a: "you can't lose the game this turn" of an effect names its player alone, with and
+/// without a permanent that says the same.
+#[test]
+fn the_row_an_effect_made_names_its_player() {
+    gx_alloc::alone!();
+    #[cfg(debug_assertions)]
+    let _guard = FORM_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    for seat in 0..n4::N as u8 {
+        let mut g = Box::new(St::EMPTY);
+        g.set_rng(&Xoshiro256::from_seed(7));
+        let mut d = Box::new(Dv::ZERO);
+        let mut w = Box::new(Sc::ZERO);
+        g.shields[0] = gx_state::store::d07_replacement::Shield {
+            recipient: u32::from(seat),
+            source: 0,
+            remaining: u16::MAX,
+            source_filter: 0,
+            rider: 1,
+            bits_controller: 0,
+            flags: gx_state::event::emit::shield_flag::BODY,
+        };
+        g.shields_free[0] &= !1;
+        let given = |g: &St, d: &mut Dv, w: &mut Sc| {
+            let i = repl_index::pull(g, d, &Given, w).expect("pull");
+            i.cant_lose()
+        };
+        assert_eq!(given(&g, &mut d, &mut w), 1 << seat);
+        create(&mut g, &mut d, 1, stub::SELF_CANT_LOSE, 2);
+        assert_eq!(given(&g, &mut d, &mut w), 1 << seat | 1 << 2);
+    }
+}
+
 /// CR 104.3a, 07 "Incremental behaviour": the full, slots and shields forms
 /// write the same mask, and the incremental region equals a rebuild.
 #[test]

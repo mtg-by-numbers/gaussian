@@ -75,7 +75,9 @@ fn at_one_row(idx: &ReplIndex<'_>, i: usize) -> bool {
     let e = idx.entry(i);
     let mode = routine::arg(e.routine) & routine::TOKEN_MASK;
     routine::each_faces(e.routine).is_some()
-        || (mode != 0 && (mode != routine::TOKEN_SWAP || e.flags() & flags::OPTIONAL != 0))
+        || (mode != 0
+            && mode != routine::TOKEN_UNDER_YOU
+            && (mode != routine::TOKEN_SWAP || e.flags() & flags::OPTIONAL != 0))
 }
 
 /// The slot of the token creation row `ev` makes: no two rows of a batch make one in the same slot.

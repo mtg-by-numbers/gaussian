@@ -1,0 +1,79 @@
+# What a real creature (Oracle id 2452be47-cc23-47f7-a3a1-fec900bb0119) took returns when it phases out: an effect that lasts for as long as it
+# remains on the battlefield can no longer see it, and it does not begin again when it phases in (CR 702.26f).
+scenario a-real-thief-that-phases-out-gives-everything-back-for-good
+cites 702.26f 611.2b
+source cr-rule 702.26f
+seats 4
+format commander
+tag layers multiplayer oracle phasing
+def "Thief" oracle 2452be47-cc23-47f7-a3a1-fec900bb0119
+def "Winged Lookout" oracle 0594f19c-c4c2-4812-8f4d-5630fc24c47a
+def "Ripple" oracle 504d5c29-7c37-4c31-8549-2a49eeef74c8
+
+[setup]
+card p2 battlefield "Winged Lookout" as @scout
+card p1 hand "Thief" as @thief
+card p3 hand "Ripple" as @ripple
+mana p1 {U}{U}{U}
+mana p3 {U}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @thief
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 choose target @scout
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+subtype @scout Treasure
+not-type @scout creature
+
+[actions]
+p1 pass
+p2 pass
+p3 cast @ripple target @thief
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ripple graveyard
+has-type @scout creature
+not-subtype @scout Treasure
+has-keyword @scout flying
+
+# It phases in before its controller's next untap (CR 702.26a), and takes nothing again.
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 upkeep
+
+[expect]
+zone @thief battlefield
+has-keyword @thief flying
+has-type @scout creature
+not-subtype @scout Treasure
+has-keyword @scout flying

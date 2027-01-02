@@ -54,6 +54,8 @@ fn matching_if_branch_mana_choices_split_and_compile() {
     assert_eq!(split.len(), 5);
 
     let card = Card {
+        lights: 0,
+        stickers: None,
         types: vec![CardType::Creature],
         supertypes: Vec::new(),
         subtypes: vec!["Druid".into()],

@@ -1,0 +1,78 @@
+# Another creature is p1's Ring-bearer (Oracle id 8dcd7e2b): the token is exiled at the next end step, a token in
+# exile being gone.
+scenario a-real-horror-exiles-its-token-when-another-creature-is-the-ring-bearer
+cites 701.54a
+source cr-rule 701.54a
+seats 4
+format commander
+tag creature trigger designation token copy combat oracle multiplayer
+def "Stand-in Raider" oracle 0e353a41-b523-4c22-9bda-d10460ba99c7
+def "Mid Beast" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Stand-in Wraith" oracle 48a62778-7c11-486f-a0e1-020c283a7ef9
+def "Stand-in Horror" oracle 8dcd7e2b-75a9-476a-a0a0-798613e8dad6
+
+[setup]
+card p1 hand "Stand-in Raider" as @t
+card p1 hand "Stand-in Raider" as @u
+card p1 battlefield "Stand-in Horror" as @s
+card p1 graveyard "Mid Beast" as @c
+card p1 battlefield "Stand-in Wraith" as @o
+await-copy @k @c
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @t battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s p2
+p1 attack done
+p1 choose target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36
+life p3 37
+count p1 battlefield 4
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 3

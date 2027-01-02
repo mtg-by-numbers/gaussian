@@ -795,3 +795,74 @@ fn loyalty_abilities_of_a_set_of_cards_share_one_use_of_the_permanent() {
     }
     assert_eq!(offers(&mut w, d, one), [true; 3], "two counters pay for -2");
 }
+
+/// How many rows of the table of link rows are free.
+fn free_links(w: &W) -> usize {
+    let used = gx_core::marks::used_rows(&w.g.links_free, w.g.links.len()).count();
+    w.g.links.len() - used
+}
+
+#[test]
+fn seventeen_givers_of_one_counted_ability_count_apart() {
+    // CR 602.5b, 602.5c: each of seventeen equal given abilities has its own three uses.
+    let (mut w, mut d) = W::setup();
+    let s = d.seat;
+    let holder = w.put_bf(HOLDER, s);
+    for _ in 0..3 {
+        w.put_bf(BASIC_LAND, s);
+    }
+    for _ in 0..17 {
+        w.put_bf(GIVER_MAX_LANDS, s);
+    }
+    let before = free_links(&w);
+    for used in 1..=3 {
+        for k in 0..17 {
+            assert!(w.offered(d, holder, k), "use {used} of ability {k}");
+            d = w.activate_and_resolve(d, holder, k);
+        }
+    }
+    assert_eq!(w.life(s), 20 + 51);
+    assert!((0..17).all(|k| !w.offered(d, holder, k)));
+    // Three uses are two bits: two rows for each ability.
+    assert_eq!(before - free_links(&w), 34);
+    println!(
+        "free link rows: {before} before, {} at the peak",
+        free_links(&w)
+    );
+    let d = w.advance_to_next_turn_priority(d, s);
+    assert_eq!(free_links(&w), before, "the turn frees them");
+    assert!((0..17).all(|k| w.offered(d, holder, k)));
+}
+
+#[test]
+fn a_counted_ability_with_no_room_for_its_count_is_not_offered() {
+    // CR 602.5b: the table of link rows is shared, so it can be full; the ability is refused before it is offered.
+    let (mut w, mut d) = W::setup();
+    let s = d.seat;
+    let holder = w.put_bf(HOLDER, s);
+    for _ in 0..5 {
+        w.put_bf(BASIC_LAND, s);
+    }
+    w.put_bf(GIVER_MAX_LANDS, s);
+    let fill = |w: &mut W, to: usize| {
+        for v in 0..free_links(w).saturating_sub(to) {
+            let ev = Event::new(K::LinkSet, 0)
+                .with_a(holder.to_u32())
+                .with_b(0x10 | (v as u32) << 16)
+                .with_cause(gx_state::event::emit::LINK_BY_VALUE);
+            w.with(|cx| cx.emit_with(&ev, &[]).unwrap());
+        }
+        assert_eq!(free_links(w), to);
+    };
+    fill(&mut w, 3);
+    assert!(w.offered(d, holder, 0));
+    d = w.activate_and_resolve(d, holder, 0);
+    assert_eq!((w.life(s), free_links(&w)), (21, 2));
+    // Two are free: the second use needs none more, as it gives one back.
+    assert!(w.offered(d, holder, 0));
+    d = w.activate_and_resolve(d, holder, 0);
+    assert_eq!((w.life(s), free_links(&w)), (22, 2));
+    d = w.activate_and_resolve(d, holder, 0);
+    assert_eq!((w.life(s), free_links(&w)), (23, 1));
+    assert!(!w.offered(d, holder, 0), "no room is known to be left");
+}

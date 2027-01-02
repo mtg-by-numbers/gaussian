@@ -19,25 +19,21 @@ use super::replace::{
 };
 use super::replace_body::step;
 use super::replace_then::{Much, much};
-use super::{Refusal, args, filter, kind, shape};
+use super::{Refusal, any_node, args, field, filter, kind, shape};
 use crate::json::Value;
-use gx_ir::ability::{Ability, Repl};
+use gx_ir::ability::{Ability, DrawnInstead, Repl, Replaced};
 use gx_ir::continuous::Duration;
 use gx_ir::effect::{Effect, Recipient};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::shield::{
-    BodyAct, BodyOn, CreatedShield, DamageClass, MadeChange, MadeEvent, MadePrinted,
+    BodyAct, BodyOn, CreatedShield, DamageClass, DamageHow, MadeChange, MadeEvent, MadePrinted,
     MadeReplacement, MadeTo, NextSource, NextThen, NextTime, PreventToObject, RedirectTo,
-    RiderThen,
+    RiderThen, ShieldText,
 };
 use gx_ir::value::Value as Num;
 
 /// A result id from here up is one no instruction reads.
 const UNUSED: u64 = 0x8000_0000;
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// The operation `k` of arguments `a`, a `CreateReplacement` no older lane lowers.
 pub(super) fn effect(k: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
@@ -62,6 +58,40 @@ pub(super) fn effect(k: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
             .or(other)
             .or_else(|| read(a)),
     }
+}
+
+/// A rule about the game that a resolving spell or ability makes for the turn (CR 611.2a): damage
+/// can't be prevented (CR 615.12). Every other one refuses as it did.
+pub(super) fn game_effect(a: &Value) -> Result<Effect, Refusal> {
+    let term = args(field(a, "effect"));
+    let form = field(term, "form").str();
+    let none = kind(field(a, "effect")) == Some("Term")
+        && field(term, "operands")
+            .arr()
+            .is_some_and(<[Value]>::is_empty);
+    let family = field(term, "family").str();
+    if (family, form) != (Some("GameEffect"), Some("DamageCantBePrevented")) || !none {
+        return Err("Operation::GameEffect".into());
+    }
+    super::statics::check_keys(a, &["effect", "until"])?;
+    let until = until(field(a, "until")).ok_or_else(|| shape("game effect duration"))?;
+    Ok(Effect::MakeReplacement(Box::new(MadeReplacement {
+        event: MadeEvent::Damage {
+            kind: DamageClass::Any,
+            sources: Filter::Any,
+            to: MadeTo::Described {
+                objects: Some(Filter::Any),
+                players: Some(PlayerSet::All),
+            },
+        },
+        change: MadeChange::Edit(DamageHow::CantBePrevented),
+        until,
+        once: false,
+        amount: None,
+        whole: false,
+        chosen: None,
+        then: None,
+    })))
 }
 
 /// "The next time target creature (this creature) would deal damage this turn, ..." or all the
@@ -166,13 +196,25 @@ pub(super) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
     if ins[at + 2..].iter().any(|i| reads(i, r)) {
         return None;
     }
-    let (to, change) = next_time(a, &["Any"])?;
+    let next = next_time(a, &["Any"]);
     // Wrong lowering (scenario mutant `PreventSourceDropsFilter`): any source is offered
     // (CR 615.9).
     let sources = if crate::toggle::on("prevent-source-drops-filter") {
         Ok(Filter::Any)
     } else {
         filter::filter(of)
+    };
+    let Some((to, change)) = next else {
+        let made = made_of_chosen(a)?;
+        return Some((
+            2,
+            sources.map(|of| {
+                Effect::MakeReplacement(Box::new(MadeReplacement {
+                    chosen: Some(of),
+                    ..made
+                }))
+            }),
+        ));
     };
     Some((
         2,
@@ -189,6 +231,28 @@ pub(super) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
             ),
         }),
     ))
+}
+
+/// The effect of the arguments `a` ([`about`]) on damage of the source that was just chosen, where
+/// [`next_time`] has no name for it: read as one on any source, which is then that one (CR 609.7a).
+fn made_of_chosen(a: &Value) -> Option<MadeReplacement> {
+    let any = Value::Obj(vec![("kind".into(), Value::Str("Any".into()))]);
+    let within = |v: &Value, k: &str, x: Value| {
+        let kv = v.obj()?.iter();
+        let kv = kv.map(|(n, w)| (n.clone(), if n == k { x.clone() } else { w.clone() }));
+        Some(Value::Obj(kv.collect()))
+    };
+    let event = field(a, "event");
+    let of_any = within(event.get("Damage")?, "sources", any)?;
+    let copy = within(a, "event", within(event, "Damage", of_any)?)?;
+    let since = crate::fields::mark();
+    let mut x = made_of(&copy, field(&copy, "event"), true)?;
+    crate::fields::read_rewritten(since, a, &copy);
+    // The source its controller chooses is one.
+    x.whole = false;
+    let MadeEvent::Damage { sources, .. } = &mut x.event;
+    *sources = Filter::SameObject(ObjRef::Picked(u8::MAX));
+    Some(x)
 }
 
 /// The arguments of the `CreateReplacement` `i` about damage of the source that result `r` holds.
@@ -226,16 +290,11 @@ fn chosen_source(i: &Value) -> Option<(u64, &Value)> {
 
 /// Whether `v` reads the result `r` of a choice.
 fn reads(v: &Value, r: u64) -> bool {
-    let is = match kind(v) {
+    any_node(v, &|v| match kind(v) {
         Some("Result") => field(args(v), "result").uint() == Some(r),
         Some("Selected") => args(v).uint() == Some(r),
         _ => false,
-    };
-    is || match v {
-        Value::Arr(xs) => xs.iter().any(|x| reads(x, r)),
-        Value::Obj(kv) => kv.iter().any(|(_, x)| reads(x, r)),
-        _ => false,
-    }
+    })
 }
 
 /// The recipients of arguments `a` that are "each creature and each player" (CR 615.11).
@@ -251,9 +310,10 @@ pub(super) fn effects(a: &Value) -> Option<Vec<Effect>> {
     let event = field(a, "event");
     // Damage two of them name would meet two effects, which only leaves the same when each
     // prevents all of it (CR 616.1f).
-    let all = |e: &Value| {
-        made(a, e).filter(|x| x.change == MadeChange::Prevent(None) && x.amount.is_none())
+    let whole = |x: &MadeReplacement| {
+        x.change == MadeChange::Prevent(None) && x.amount.is_none() && x.then.is_none()
     };
+    let all = |e: &Value| made(a, e).filter(|x| whole(x) && splits(x));
     if let Some(alts) = event.get("Either").and_then(Value::arr) {
         let mut parts = alts.iter().map(all).collect::<Option<Vec<_>>>()?;
         // Whom it is dealt to first: the order of the rows.
@@ -267,7 +327,7 @@ pub(super) fn effects(a: &Value) -> Option<Vec<Effect>> {
         return Some(parts.into_iter().map(effect_of).collect());
     }
     let both = each_kind(a)?;
-    let x = made(a, event)?;
+    let x = made(a, event).filter(|x| splits(x) && x.then.is_none())?;
     let players = match field(both, "players") {
         // A union of one set is that set.
         p if kind(p) == Some("Union") => match args(p).arr() {
@@ -358,6 +418,9 @@ fn in_parts(x: &MadeReplacement) -> Option<Vec<MadeReplacement>> {
 /// kind from any source to what the effect names is a plain row with no definition, and a
 /// prevention of all damage this turn has an effect of its own.
 fn effect_of(x: MadeReplacement) -> Effect {
+    if x.then.is_some() {
+        return Effect::MakeReplacement(Box::new(x));
+    }
     plain(&x)
         .or_else(|| prevented(&x))
         .unwrap_or_else(|| Effect::MakeReplacement(Box::new(x)))
@@ -516,6 +579,9 @@ fn die_exile(a: &Value) -> Option<Effect> {
     {
         return None;
     }
+    if let Some(those) = super::results::heard_set(field(z, "objects")) {
+        return those.ok().map(Effect::DieExileThisTurn);
+    }
     Some(match filter::filter(field(z, "objects")).ok()? {
         Filter::SameObject(o) => Effect::DieExileThisTurn(ObjSet::One(o)),
         // Wrong lowering (scenario mutant `DieExileMatchingDropsFilter`): every permanent.
@@ -582,29 +648,96 @@ fn read(a: &Value) -> Option<Result<Effect, Refusal>> {
     (live && prevents_all(change(one)?)).then(|| Err(shape("prevention result")))
 }
 
+/// Whether `x` may be made as several effects: one that a use ends only for one named source, since another
+/// may deal damage at the same time that one of them would still meet (CR 615.8).
+fn splits(x: &MadeReplacement) -> bool {
+    let MadeEvent::Damage { sources, .. } = &x.event;
+    !x.once || matches!(sources, Filter::SameObject(_))
+}
+
 /// The record of the `CreateReplacement` arguments `a` with `event` as its event, `None`
 /// for a part no reader has.
 fn made(a: &Value, event: &Value) -> Option<MadeReplacement> {
-    let (once, amount) = limit(field(a, "limit"))?;
+    made_of(a, event, false)
+}
+
+/// [`made`], of the damage of `one_source` when that is set: "the next time" is then one event with one text
+/// (CR 615.8).
+fn made_of(a: &Value, event: &Value, one_source: bool) -> Option<MadeReplacement> {
+    let (once, mut amount) = limit(field(a, "limit"))?;
     let each = field(a, "limit").get("DamageToEach").is_some();
-    let mut event = event.get("Damage").and_then(|d| damage(d, each))?;
-    let change = body(field(a, "body"), &event)?;
+    let d = event.get("Damage")?;
+    // "Damage would be dealt to it" is all of one time; "a source would deal damage" is that source's.
+    let mut event = damage(d, each)?;
+    let MadeEvent::Damage { sources, .. } = &event;
+    let one = matches!(sources, Filter::SameObject(_));
+    let whole = field(d, "grouping").str() == Some("Recipient") && !one;
+    // The counters of a prevention as a permanent has it count all the damage of one time, not the next so much.
+    let some = |c: &MadeChange| {
+        let put = Some(RiderThen::PutCounters);
+        amount.is_some() && *c == MadeChange::Prevent(put)
+    };
+    // CR 107.3a, 614.1a: "that much damage plus X", the X of the ability.
+    let more = plus_x(field(a, "body")).filter(|_| !once && amount.is_none());
+    let (change, then) = match body(field(a, "body"), &event).filter(|c| !some(c)) {
+        _ if more.is_some() => {
+            amount = more;
+            (MadeChange::More, None)
+        }
+        Some(change) => (change, None),
+        None if once && !one_source => return None,
+        None => {
+            let (change, then) = text(field(a, "body"), one_source)?;
+            (change, Some(Box::new(then)))
+        }
+    };
     if let MadeChange::Redirect(RedirectTo::Target(i)) = change {
         // Damage already dealt to where it goes is not replaced, so "other than it" is said.
         let MadeEvent::Damage { to, .. } = &mut event;
         drop_other(to, &Filter::SameObject(ObjRef::Target(i)));
     }
-    let made = MadeReplacement {
+    Some(MadeReplacement {
         change,
         event,
         until: until(field(a, "duration"))?,
         once,
+        whole: whole && once,
         amount,
+        chosen: None,
+        then,
+    })
+}
+
+/// The X of a body `b` that has only "it deals that much damage plus X instead" (CR 107.3a, 614.1a).
+fn plus_x(b: &Value) -> Option<Num> {
+    let [one] = field(b, "instructions").arr()? else {
+        return None;
     };
-    // "The next time" serves one source (CR 615.8), so the effect must name it: several that
-    // pass a filter may deal damage at once.
-    let MadeEvent::Damage { sources, .. } = &made.event;
-    (!made.once || matches!(sources, Filter::SameObject(_))).then_some(made)
+    let [much, more] = args(change(one)?.get("SetAmount")?).arr()? else {
+        return None;
+    };
+    let result = field(args(one), "result").int()?;
+    let is_sum = kind(change(one)?.get("SetAmount")?) == Some("Add") && result >= UNUSED as i64;
+    (is_sum && kind(much) == Some("EventAmount") && kind(more) == Some("AnnouncedX"))
+        .then_some(Num::X)
+}
+
+/// The text that the body `b` has after a prevention of all of the damage (CR 615.5), or, for damage of
+/// `one_source`, beside damage that is dealt as it is (CR 614.1a), with what happens to the damage. The next
+/// damage of one time is read by the reader of a permanent's own words ([`printed`]).
+fn text(b: &Value, one_source: bool) -> Option<(MadeChange, ShieldText)> {
+    use super::replace_body::beside_damage;
+    let ins = field(b, "instructions").arr()?;
+    let (first, rest) = ins.split_first()?;
+    let Some(change) = change(first) else {
+        let then = one_source.then(|| beside_damage(ins, (Much::There, None), true))??;
+        // All of it is dealt, so that nothing else is done to it.
+        return Some((MadeChange::Edit(DamageHow::Times(1)), then));
+    };
+    (!rest.is_empty() && prevents_all(change)).then_some(())?;
+    let result = field(args(first), "result").int();
+    let then = beside_damage(rest, (Much::Prevented, result), one_source)?;
+    Some((MadeChange::Prevent(None), then))
 }
 
 /// Takes "other than `it`" out of the objects `to` describes.
@@ -738,6 +871,13 @@ fn own(f: Filter) -> Filter {
 
 /// One object or player the effect names, or whatever passes as the damage would be dealt.
 fn recipients(r: &Value) -> Option<MadeTo> {
+    // "Those permanents": the ones an earlier effect of the text was for (CR 608.2c, 611.2c).
+    if let Some(of) = r.get("Objects").filter(|f| kind(f) == Some("InSet"))
+        && kind(args(of)) == Some("Affected")
+        && let Ok(set @ ObjSet::Affected(_)) = filter::set(args(of))
+    {
+        return Some(MadeTo::Named(Recipient::Objects(set)));
+    }
     if let Some(t) = r.get("Target") {
         return Some(MadeTo::Named(Recipient::Target(
             filter::target_index(t).ok()?,
@@ -771,7 +911,7 @@ fn body(b: &Value, event: &MadeEvent) -> Option<MadeChange> {
     }
     let then = match rest {
         [] => None,
-        [last] => Some(follow(
+        [last] if kind(last) == Some("Effect") => Some(follow(
             field(args(last), "operation"),
             result(first)?,
             event,
@@ -788,17 +928,34 @@ fn printed(a: &Value) -> Option<Effect> {
     let (once, amount) = limit(field(a, "limit"))?;
     let until = until(field(a, "duration"))?;
     let body = field(a, "body");
-    let unread = |i| field(args(i), "result").uint().is_some_and(|n| n >= UNUSED);
-    if amount.is_some() || !field(body, "instructions").arr()?.iter().all(unread) {
+    // What an instruction that is no effect holds has no result outside it.
+    let unread = |i: &Value| {
+        kind(i) != Some("Effect") || field(args(i), "result").uint().is_some_and(|n| n >= UNUSED)
+    };
+    if amount.is_some() {
         return None;
     }
     let (event, on) = named_player(field(a, "event"));
+    // What happens each time for one object is a [`MadeReplacement`], or has no reading.
+    let (event, it) = if once {
+        named_object(event)
+    } else {
+        (event, None)
+    };
+    let whole =
+        (event.get("Damage")).is_some_and(|d| field(d, "grouping").str() == Some("Recipient"));
     let x = Value::Obj(vec![
         ("active".into(), Value::Str("Battlefield".into())),
         ("event".into(), event),
         ("body".into(), body.clone()),
     ]);
-    let read = super::replace::ability(&x).or_else(|| {
+    // "If damage is prevented this way" of the next damage of one source: one text for all of it.
+    let text = it
+        .is_some()
+        .then(|| super::replace_body::followed(field(field(&x, "event"), "Damage"), &x, true))
+        .flatten()
+        .map(|b| Ok(Ability::Replacement(Repl::DamageBody(Box::new(b)))));
+    let read = text.or_else(|| super::replace::ability(&x)).or_else(|| {
         super::lanes::ability(&Value::Obj(vec![
             ("kind".into(), Value::Str("Replacement".into())),
             ("args".into(), x.clone()),
@@ -807,16 +964,115 @@ fn printed(a: &Value) -> Option<Effect> {
     let Ability::Replacement(repl) = read?.ok()? else {
         return None;
     };
-    // "The next time" is one event: cards are drawn one at a time (CR 121.2).
-    if once && !matches!(repl, Repl::DrawInstead { .. }) {
+    let mut repl = super::replace_draw::made(repl, &x);
+    // The tokens that follow damage are a permanent's own, or a text makes them.
+    if let Repl::DamageBody(b) = &mut repl
+        && b.steps.iter().any(|s| matches!(s.act, BodyAct::Tokens(_)))
+    {
+        **b = super::replace_body::followed(field(field(&x, "event"), "Damage"), &x, false)?;
+    }
+    // A result something else reads has no place in the row, but in the text of a routine, which has its
+    // own, and in what follows damage, which reads how much was prevented.
+    let ins = field(body, "instructions").arr()?;
+    let own = match &repl {
+        Repl::DrawInstead { instead, .. } => matches!(instead, DrawnInstead::Run(_)),
+        Repl::DamageBody(b) => !b.steps.is_empty() && ins.last().is_some_and(unread),
+        Repl::TextInstead(..) => true,
+        Repl::MovedThen { then, .. } => then.iter().all(|s| matches!(s.act, BodyAct::Run(_))),
+        _ => false,
+    };
+    if !own && !ins.iter().all(unread) {
+        return None;
+    }
+    // What an effect makes has no permanent for the counters, and its player is not asked.
+    if let Repl::DrawInstead {
+        instead, optional, ..
+    } = &repl
+        && (*optional || super::replace_draw::on_source(instead))
+    {
+        return None;
+    }
+    // The permanent of a step is what made the effect, not the object it names.
+    if it.is_some() && !matches!(&repl, Repl::DamageBody(b) if b.steps.iter().all(names_no_source))
+    {
+        return None;
+    }
+    // "The next time" is one event: cards are drawn one at a time (CR 121.2), a player loses once,
+    // and simultaneous entries share one batch (CR 614.1c).
+    let one = matches!(
+        &repl,
+        Repl::DrawInstead { .. } | Repl::TextInstead(Replaced::YourLoss, _) | Repl::Entering(_)
+    );
+    if once && !one && it.is_none() {
         return None;
     }
     Some(Effect::MakePrinted(Box::new(MadePrinted {
         repl,
         on,
+        it,
         until,
         once,
+        whole: once && whole,
     })))
+}
+
+/// Whether step `s` is about nothing of the permanent that a printed replacement belongs to.
+fn names_no_source(s: &gx_ir::shield::BodyStep) -> bool {
+    matches!(
+        s.act,
+        BodyAct::Run(_)
+            | BodyAct::Destroy
+            | BodyAct::DealerDraws
+            | BodyAct::Mill(BodyOn::You | BodyOn::Affected)
+    )
+}
+
+/// The damage event `event`, and the one target it is dealt to or by, which is then written as the source of a
+/// printed replacement; an event that names its source as well is as it was.
+fn named_object(event: Value) -> (Value, Option<ObjRef>) {
+    let Some(d) = event.get("Damage") else {
+        return (event, None);
+    };
+    let target = |f: &Value| {
+        let it =
+            (kind(f) == Some("SameObject") && kind(args(f)) == Some("Target")).then(|| args(f));
+        it.and_then(|o| filter::obj_ref(o).ok())
+    };
+    let (to, by) = (
+        field(d, "recipients").get("Objects").and_then(target),
+        target(field(d, "sources")),
+    );
+    let (key, it) = match (to, by) {
+        (Some(o), None) => ("recipients", o),
+        (None, Some(o)) => ("sources", o),
+        _ => return (event, None),
+    };
+    if names_source(d) {
+        return (event, None);
+    }
+    let node = |k: &str, a: Value| {
+        Value::Obj(vec![
+            ("kind".into(), Value::Str(k.into())),
+            ("args".into(), a),
+        ])
+    };
+    let source = Value::Obj(vec![("kind".into(), Value::Str("Source".into()))]);
+    let this = node("SameObject", source);
+    let this = match key {
+        "recipients" => Value::Obj(vec![("Objects".into(), this)]),
+        _ => this,
+    };
+    let d = d.obj().unwrap_or(&[]).iter().map(|(k, v)| {
+        let v = if k == key { &this } else { v };
+        (k.clone(), v.clone())
+    });
+    let event = Value::Obj(vec![("Damage".into(), Value::Obj(d.collect()))]);
+    (event, Some(it))
+}
+
+/// Whether `v` names the source of the effect anywhere.
+fn names_source(v: &Value) -> bool {
+    any_node(v, &|v| kind(v) == Some("Source"))
 }
 
 /// `event`, and the player other than its controller whom the effect names for it: that player's
@@ -878,7 +1134,9 @@ fn redirect(r: &Value) -> Option<RedirectTo> {
         return None;
     }
     let to = field(r, "recipients");
-    if let Some(to) = redirect_to(to).filter(|to| *to != RedirectTo::AttachedHost) {
+    if let Some(to) = redirect_to(to)
+        .filter(|to| !matches!(to, RedirectTo::AttachedHost | RedirectTo::HostController))
+    {
         return Some(to);
     }
     match kind(to)? {
@@ -915,8 +1173,9 @@ fn follow(op: &Value, prevented: u64, event: &MadeEvent) -> Option<RiderThen> {
             let [p] = field(a, "placements").arr()? else {
                 return None;
             };
-            let on = field(p, "recipients")
-                .get("args")
+            let on = Some(field(p, "recipients"))
+                .filter(|on| kind(on) == Some("Objects"))
+                .map(args)
                 .filter(|s| kind(s) == Some("One"))?;
             let on = Recipient::Objects(ObjSet::One(filter::obj_ref(args(on)).ok()?));
             // The count is of all the damage dealt to it at one time (CR 615.5), so a shield

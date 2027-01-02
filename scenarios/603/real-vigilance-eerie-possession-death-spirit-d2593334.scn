@@ -1,0 +1,97 @@
+# CR 603.3: a real {2}{U} 3/2 Vigilance creature (Oracle id
+# d2593334-ce0b-43e1-97ad-b00950bfae2b) has Eerie (putting a possession counter
+# on itself whenever an enchantment enters under its controller's control or
+# they fully unlock a Room) and creates an X/X blue flying Spirit token on
+# death where X is the number of counters on it. Tests an enchantment entry
+# (1 counter), a Room entry plus unlocking its second door (2 then 3 counters),
+# vigilance attacking untapped, and dying to create a 3/3 blue flying Spirit.
+scenario real-vigilance-eerie-possession-death-spirit-d2593334
+cites 603.3
+source cr-rule 603.3
+seats 2
+format duel
+tag oracle vigilance eerie room counter death token flying
+def "Stand-in Vessel" oracle d2593334-ce0b-43e1-97ad-b00950bfae2b
+def "Stand-in Charm" oracle 0c2841bb-038c-4fbf-8360-bc0a1522b58d
+def "Stand-in Room" oracle d5f31713-d380-42ba-8052-4b8d9beb3958
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Vessel" as @ves
+card p1 battlefield "Stand-in Peak" as @r1
+card p1 hand "Stand-in Charm" as @ench
+card p1 hand "Stand-in Room" as @room
+card p1 hand "Stand-in Bolt" as @bolt
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {G}{1}{R}{3}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+# 1. Plain enchantment enters -> 1 possession counter.
+p1 cast @ench
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @ench battlefield
+counter @ves possession 1
+
+[actions]
+# 2. Room left door cast (enchantment enters -> 2nd counter, left door unlock trigger resolves).
+p1 cast @room face 1 as half
+p1 pass
+p2 pass
+p1 choose ordered-ordinals 1 2
+p1 choose target @foe
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @room battlefield
+counter @ves possession 2
+
+[actions]
+# 3. Unlock right door -> Room fully unlocked -> Eerie adds 3rd possession counter.
+p1 play @room unlock-right
+p1 pass
+p2 pass
+
+[expect]
+counter @ves possession 3
+
+[actions]
+# 4. Vigilance: attacks without tapping, then dies to @bolt creating a 3/3 blue flying Spirit.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @ves p2
+
+[expect]
+attacking @ves
+untapped @ves
+
+[actions]
+p1 activate @r1
+p1 cast @bolt target @ves
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @ves graveyard
+tokens p1 1
+token @spirit "Spirit"
+power @spirit 3
+toughness @spirit 3
+colour @spirit U
+has-keyword @spirit flying

@@ -1,0 +1,38 @@
+# Four seats. p1 controls a real creature (Oracle id 8f5aed57-d0f3-4fa8-826c-0d94fa143f08)
+# and a 2/2 creature carrying two +1/+1 counters (power 4 on the battlefield, 2 in hand).
+# At p1's end step, p1 returns the 2/2 to hand: the trigger reads its last-known power
+# on the battlefield (4, not 2, CR 608.2h) and puts 4 +1/+1 counters on the source.
+scenario a-real-end-step-return-puts-power-counters-from-last-known-info
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger counters oracle multiplayer
+def "Returning Stag" oracle 8f5aed57-d0f3-4fa8-826c-0d94fa143f08
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Returning Stag" as @stag
+card p1 battlefield "Plain Cub" as @buff counter +1/+1 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# End step trigger resolves: p1 returns @buff (last-known power 4).
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @buff
+
+[expect]
+zone @buff hand
+counter @stag +1/+1 4

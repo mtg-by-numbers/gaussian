@@ -1,0 +1,43 @@
+# CR 702.12b (ruling 2020-01-24): a real {2}{W} 5/5 Legendary Enchantment
+# Creature God (Oracle id 63e596a2-9126-4af6-8782-c38687d664ad) has
+# indestructible. With devotion to white at 5 it is a creature; a destroy
+# spell from an opponent resolves without destroying it.
+scenario real-precon-god-indestructible-63e596a2-a0
+cites 702.12b
+source cr-rule 702.12b
+seats 4
+format commander
+tag oracle keyword indestructible multiplayer
+def "Stand-in God" oracle 63e596a2-9126-4af6-8782-c38687d664ad
+def "Stand-in Bird" oracle 0b3b2fb1-d5fe-4d14-985a-85f13cd60d9c
+def "Stand-in Soldier" oracle b3b9a87d-cb95-435c-90b6-037406cab32e
+def "Stand-in Murder" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Stand-in God" as @god
+card p1 battlefield "Stand-in Bird" as @dev3
+card p1 battlefield "Stand-in Soldier" as @dev1
+card p2 hand "Stand-in Murder" as @murder
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p2 {1}{B}{B}
+turn p2 main1
+priority p2
+
+[expect]
+has-type @god creature
+has-keyword @god indestructible
+
+[actions]
+p2 cast @murder target @god
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @murder graveyard
+zone @god battlefield
+has-keyword @god indestructible

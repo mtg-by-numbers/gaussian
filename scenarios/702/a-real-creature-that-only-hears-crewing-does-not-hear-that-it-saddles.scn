@@ -1,0 +1,37 @@
+# Four seats. A creature (5e7e1b23-ac4b-4f95-9388-feb099d6779f) saddles a Mount: that is not crewing, and nothing triggers.
+scenario a-real-creature-that-only-hears-crewing-does-not-hear-that-it-saddles
+cites 702.171c
+source cr-rule 702.171c
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Mount" oracle 290fe09e-04ab-48d1-a60e-db47ea8c4d00
+def "Card Speed" oracle 5e7e1b23-ac4b-4f95-9388-feb099d6779f
+
+[setup]
+card p1 battlefield "Card Speed" as @c
+card p1 battlefield "Card Mount" as @x
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x
+p1 choose @c
+
+[expect]
+stack 1
+tapped @c
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+not-keyword @x haste

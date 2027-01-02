@@ -1,0 +1,62 @@
+# CR 702.34a: the owner may cast this card from their graveyard for its flashback cost, and it is exiled when it leaves
+# the stack. The same card in another player's graveyard gives the player with priority no such cast.
+scenario a-real-flashback-card-is-cast-from-its-owners-graveyard-only-a5ca7bd9
+cites 702.34a
+source cr-rule 702.34a
+seats 2
+format duel
+tag keyword flashback graveyard oracle
+def "Card A" oracle a5ca7bd9-0964-405f-adb9-7c27153595e6
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card D" oracle 17dbbca3-ac1c-4d4e-9618-3e66ac3ccd24
+def "Card E" oracle cc187110-1148-4090-bbb8-e205694a39f5
+def "Card F" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 graveyard "Card A" as @a
+card p2 graveyard "Card A" as @theirs
+card p1 battlefield "Card B" as @own
+card p1 battlefield "Card B" as @own2
+card p1 battlefield "Card B" as @own3
+card p2 battlefield "Card B" as @foe
+card p1 battlefield "Card D" as @art
+card p2 battlefield "Card D" as @foeart
+card p1 battlefield "Card C" as @land
+card p2 battlefield "Card C" as @foeland
+card p1 graveyard "Card B" as @dead
+card p1 graveyard "Card F" as @deadbolt
+card p2 graveyard "Card B" as @foedead
+card p1 hand "Card C" as @inhand
+card p1 hand "Card F" as @bolt2
+mana p1 {W}{W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}{G}{C}{C}{C}{C}{C}{C}
+card p2 hand "Card E" as @no
+mana p2 {U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bolt2 target @foe
+
+[expect]
+offered cast @a as flashback
+not-offered cast @theirs as flashback
+
+[actions]
+p1 cast @a as flashback target @bolt2
+
+[expect]
+zone @a stack
+
+[actions]
+p1 pass
+p2 cast @no target @a
+p2 pass
+p1 pass
+
+[expect]
+zone @a exile
+zone @no graveyard
+zone @theirs graveyard

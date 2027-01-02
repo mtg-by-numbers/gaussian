@@ -1,0 +1,76 @@
+# CR 702.37e, 107.3: a face-down creature with morph {X}{B}{B} (Oracle id
+# c99e4768-192c-49bf-8f51-c204a2248326) turned face up by an opponent's effect
+# without paying its morph cost reads X=0. A second copy turned face up with
+# priority while a spell is on the stack, paying X=2, triggers with X=2 and
+# gives all creatures -2/-2 (2004-10-04 ruling). Four seats.
+scenario a-real-morph-x-trigger-reads-the-x-paid
+cites 702.37e
+source cr-rule 702.37e
+seats 4
+format commander
+tag oracle multiplayer morph face-down special
+def "Stand-in Insect" oracle c99e4768-192c-49bf-8f51-c204a2248326
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Opener" oracle 1fcec3b2-47ba-4c56-9ce1-a4807e8ad262
+def "Stand-in Ping" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield "Stand-in Insect" as @m1 face-down
+card p1 battlefield "Stand-in Insect" as @m2 face-down
+card p2 battlefield "Stand-in Bear" as @b1
+card p3 battlefield "Stand-in Giant" as @g1
+card p2 hand "Stand-in Ping" as @ping
+card p2 hand "Stand-in Opener" as @open
+mana p1 {2}{B}{B}
+mana p2 {R}{1}{R}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p2 main1
+priority p2
+
+[actions]
+# p2 turns @m2 face up via an effect without paying: X is 0, so @b1 (2/2) survives.
+p2 cast @open target @m2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+face-up @m2
+zone @b1 battlefield
+stats @b1 2 2
+stats @m2 4 3
+
+[actions]
+# p2 casts an instant; p1 gets priority with a spell on the stack and turns @m1 up for X=2.
+p2 cast @ping target p1
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+playable @m1 up
+
+[actions]
+p1 play @m1 up
+p1 choose 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-up @m1
+zone @b1 graveyard
+zone @g1 battlefield
+stats @g1 1 1
+stats @m1 2 1
+stats @m2 2 1

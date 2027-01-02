@@ -1,0 +1,77 @@
+# The creature of Oracle id c92c7744 counts the different planeswalker types among the planeswalkers its controller
+# controls (CR 205.3j): p1 has one with two types, one with none, and two of one type, which makes three, so p1
+# proliferates three times. The one of p2 is not counted. p1 picks nothing each time; another creature (cf4a3b1a)
+# hears each time.
+scenario a-real-creature-proliferates-once-for-each-planeswalker-type-of-its-controller
+cites 701.34a
+source cr-rule 701.34a
+seats 4
+format commander
+tag counters planeswalker oracle multiplayer
+def "Stand-in Weaver" oracle c92c7744-0c92-4a36-9ada-4ffca812009e
+def "Stand-in Listener" oracle cf4a3b1a-4b87-473e-be1f-3aa3da45c28e
+def "Two Type Walker" oracle 4ecde8d1-e4ec-4bd9-8a80-49885b032557
+def "No Type Walker" oracle 4c2196e5-6ed7-4cd2-b8e7-f01aff236569
+def "Fourth Walker" oracle 51eae7ff-fed9-4afe-8053-7690379449dd
+def "Fifth Walker" oracle 7340dbcb-4b26-4038-be8c-a89e76294221
+def "Stand-in Walker" oracle 146eb8c8-93d5-4dd5-af7a-46d5acd4a89d
+
+[setup]
+card p1 battlefield "Stand-in Weaver" as @t
+card p1 battlefield "Stand-in Listener" as @d
+card p1 battlefield "Two Type Walker" as @a counter loyalty 4
+card p1 battlefield "No Type Walker" as @b counter loyalty 4
+card p1 battlefield "Fourth Walker" as @c counter loyalty 4
+card p1 battlefield "Fifth Walker" as @e counter loyalty 4
+card p2 battlefield "Stand-in Walker" as @o counter loyalty 4
+mana p1 {W}{U}{B}{R}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 order 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+life p1 46
+life p2 34

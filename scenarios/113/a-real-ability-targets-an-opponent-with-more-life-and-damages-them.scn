@@ -1,0 +1,38 @@
+# 8cf12b01: p2 has more life than p1, p3 as much, so p2 is a target and p3 and p1 are not.
+scenario a-real-ability-targets-an-opponent-with-more-life-and-damages-them
+cites 113.3b
+source cr-rule 113.3b
+seats 4
+format commander
+tag control players oracle multiplayer
+def "Card A" oracle 8cf12b01-7c0a-488f-9527-404a545c70c4
+
+[setup]
+card p1 battlefield "Card A" as @e
+mana p1 {R}
+life p2 41
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @e
+
+[expect]
+not-offered choose p3
+not-offered choose p1
+not-offered choose p4
+
+[actions]
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+life p3 40

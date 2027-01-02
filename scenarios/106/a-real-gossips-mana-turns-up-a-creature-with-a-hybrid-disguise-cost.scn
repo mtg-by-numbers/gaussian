@@ -1,0 +1,43 @@
+# The {R}{G} of 19dc29a7-8ccc-4e54-829b-86cc102b082d pays one symbol of a disguise cost of
+# {R/W}{R/W}, and free {W} pays the other. Turning a permanent face up is a special action,
+# whatever symbols its cost has (CR 106.6, 107.4e, 116.2b).
+scenario a-real-gossips-mana-turns-up-a-creature-with-a-hybrid-disguise-cost
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana face-down oracle
+def "Stand-in Gossip" oracle 19dc29a7-8ccc-4e54-829b-86cc102b082d
+def "Stand-in Walker" oracle 10d24900-cd40-4c98-bb1e-b9e66113f703
+
+[setup]
+mana p1 {W}{W}
+card p1 battlefield "Stand-in Gossip" as @g
+card p1 battlefield "Stand-in Walker" as @down face-down
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @g
+
+[expect]
+pool p1 4
+playable @down up
+
+[actions]
+p1 play @down up
+
+[expect]
+offered mode 0
+offered mode 1
+
+[actions]
+p1 choose 0
+p1 choose 1
+
+[expect]
+face-up @down

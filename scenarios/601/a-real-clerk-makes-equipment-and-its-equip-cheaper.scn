@@ -1,0 +1,47 @@
+# CR 601.2f, 118.7a: an Equipment spell for {3} costs p1 {2}, and its equip for {3} costs {2} too. An artifact creature
+# spell that is an Equipment is one as well; a creature spell that is none is no cheaper.
+scenario a-real-clerk-makes-equipment-and-its-equip-cheaper
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag costs activate attach oracle multiplayer
+def "Blade Clerk" oracle c022b5df-1d85-44c0-94a1-d01b345b845b
+def "Slay Plate" oracle 05004b4a-2e2c-4a88-a994-8576684fb64a
+def "Live Blades" oracle f6314e50-a610-4fff-8f60-803d23460ff0
+def "Deep Ninja" oracle 1f3c2b00-0000-4ae1-9650-9553accac52e
+
+[setup]
+card p1 battlefield "Blade Clerk" as @h
+card p1 hand "Slay Plate" as @plate
+card p1 hand "Live Blades" as @blades
+card p1 hand "Deep Ninja" as @n
+mana p1 {R}{C}{C}{C}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+castable @plate
+castable @blades
+not-castable @n
+
+[actions]
+p1 cast @plate
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @plate ability 0
+p1 choose target @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @plate @h
+pool p1 0

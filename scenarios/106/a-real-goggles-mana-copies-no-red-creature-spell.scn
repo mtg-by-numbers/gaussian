@@ -1,0 +1,27 @@
+# {R} of f76bcbfe-483f-4e63-8425-76feca1abf3e is spent on a red creature spell, which is no
+# instant or sorcery spell: no trigger is made (CR 106.6).
+scenario a-real-goggles-mana-copies-no-red-creature-spell
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Goggles" oracle f76bcbfe-483f-4e63-8425-76feca1abf3e
+def "Stand-in Raider" oracle 30997b43-fc13-41d3-8064-1ccc2cb6fd2b
+
+[setup]
+card p1 battlefield "Stand-in Goggles" as @g
+card p1 hand "Stand-in Raider" as @s
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @g
+p1 cast @s
+
+[expect]
+stack 1

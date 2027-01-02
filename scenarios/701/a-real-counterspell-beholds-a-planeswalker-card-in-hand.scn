@@ -1,0 +1,64 @@
+# A spell whose additional cost is to behold a planeswalker type or pay {1} (CR 701.4a, 601.2b). With {U}{U} and nothing
+# else its caster can only behold: a card of the type in hand is offered, no other card. It is shown to every player and
+# stays in hand, and the spell counters its target. Its last effect makes a planeswalker token with one loyalty counter.
+scenario a-real-counterspell-beholds-a-planeswalker-card-in-hand
+cites 701.4a
+source cr-rule 701.4a
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Mind Bar" oracle fc3353e9-fe24-4ca7-bff8-9da767f2903a
+def "Thinker" oracle 2274c7ae-5a40-4fd4-a4ac-6f56b23034e4
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Mind Bar" as @c
+card p1 hand "Thinker" as @j
+card p1 hand "Bear" as @h
+card p2 battlefield "Thinker" as @foe counter loyalty 4
+card p2 hand "Bear" as @s
+mana p1 {U}{U}
+mana p2 {1}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @s
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered cast @c
+
+[actions]
+p1 cast @c target @s
+
+[expect]
+decision p1 choose
+offered choose @j
+not-offered choose @h
+not-offered choose @foe
+
+[actions]
+p1 choose @j
+
+[expect]
+zone @c stack
+zone @j hand
+known-to @j p2
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s graveyard
+tokens p1 1 planeswalker

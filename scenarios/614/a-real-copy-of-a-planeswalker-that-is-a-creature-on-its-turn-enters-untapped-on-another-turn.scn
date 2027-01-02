@@ -1,0 +1,30 @@
+# It copies a planeswalker that is a creature during its controller's turn only. On another player's turn the copy
+# enters as no creature and untapped (CR 614.12, 707.2).
+scenario a-real-copy-of-a-planeswalker-that-is-a-creature-on-its-turn-enters-untapped-on-another-turn
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag copy entry oracle multiplayer
+def "Entry Watcher" oracle 13be47e4-9da2-4f9e-baf0-db96f7777ccb
+def "Walker" oracle 813c19f5-3580-488d-9eee-c7a563def532
+def "Copier" oracle d4ec0df9-a4a3-48cf-a0aa-b1aea5c49142
+
+[setup]
+card p2 battlefield "Entry Watcher" as @w
+card p1 battlefield "Walker" as @a counter loyalty 4
+card p1 hand "Copier" as @x
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p1 op MOVE @x battlefield
+p1 choose @a
+
+[expect]
+untapped @x
+not-type @x creature

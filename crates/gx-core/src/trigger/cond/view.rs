@@ -6,7 +6,7 @@ use super::{
 };
 use gx_prog::filter::FilterCx;
 use gx_prog::spell::{Cond, cond};
-use gx_state::event::EmitStore;
+use gx_state::event::{EmitStore, Event};
 use gx_view::derive::{Program, Source, View};
 
 pub(crate) fn holds_view<G: EmitStore + Source + ?Sized>(
@@ -20,15 +20,36 @@ pub(crate) fn holds_view<G: EmitStore + Source + ?Sized>(
     holds_view_for(g, v, prog, c, ctl, source, None)
 }
 
-pub(crate) fn holds_view_for<G: EmitStore + Source + ?Sized>(
+/// Whether what causes `ev` now is what the [`cond::CAUSED`] row `c` names, for `ctl` and the object
+/// `source` (CR 614.17).
+pub(crate) fn caused_view<G: EmitStore + ?Sized>(
+    (g, v, prog): (&mut G, &View<'_>, &dyn Program),
+    c: &Cond,
+    (ctl, source): (u8, u32),
+    ev: &Event,
+) -> bool {
+    let cx = context(g, c, ctl, source);
+    super::caused::holds((g, v, prog), c, (&cx, ctl), ev)
+}
+
+/// The number that `c` compares, for `you` and the object `source`: how many different values the
+/// objects its filter names have (CR 402.2, 613.11). Any other condition compares none a rule asks for.
+pub(crate) fn number_view<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     v: &View<'_>,
     prog: &dyn Program,
     c: &Cond,
-    ctl: u8,
-    source: u32,
-    actor: Option<u8>,
-) -> bool {
+    (you, source): (u8, u32),
+) -> i32 {
+    let cx = context(g, c, you, source);
+    distinct::property(c.kind).map_or(0, |p| {
+        distinct::number(g, (v, prog), &c.filter, &cx, p) as i32
+    })
+}
+
+/// How the filter of `c` reads the game: `ctl` is "you" and `source` the object with the condition.
+#[inline]
+fn context<G: EmitStore + ?Sized>(g: &mut G, c: &Cond, ctl: u8, source: u32) -> FilterCx {
     let att = c.filter.reads_attached() || c.kind == cond::ATTACHED;
     let attached = if att {
         super::super::attached_of(g.regions().slots, source)
@@ -41,11 +62,30 @@ pub(crate) fn holds_view_for<G: EmitStore + Source + ?Sized>(
         attached,
         protector: crate::chosen::protector_cx(g, &c.filter, source),
         mark: crate::target::mark_of(g, &c.filter, source),
+        origin: crate::filter_cx::asked_by(g, &c.filter, (0, source)),
         ..FilterCx::default()
     };
     if c.filter.reads_chosen() {
         crate::chosen::fill_cx(g, &mut cx);
     }
+    // CR 506.2, 508.5: whom the source attacks, or whose planeswalker or battle.
+    if c.filter.reads_defending() {
+        cx.defending = crate::control::combat::defended::defending_of_source(g, source);
+    }
+    cx
+}
+
+pub(crate) fn holds_view_for<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    v: &View<'_>,
+    prog: &dyn Program,
+    c: &Cond,
+    ctl: u8,
+    source: u32,
+    actor: Option<u8>,
+) -> bool {
+    let cx = context(g, c, ctl, source);
+    let attached = cx.attached;
     debug_assert!(
         cond::OUTSIDE_TRIGGER.contains(&c.kind),
         "condition kind {} outside a trigger",
@@ -67,12 +107,17 @@ pub(crate) fn holds_view_for<G: EmitStore + Source + ?Sized>(
         cond::LOWEST_LIFE => some_player::lowest_life(g, c),
         cond::OPPONENTS => compare(opponents(g, ctl), c.cmp, c.value),
         cond::MONARCH => monarch_row(g, c, ctl),
+        // CR 607.2m: "as long as" of one of two words, for a rule of its controller.
+        cond::CHOSEN_WORD => super::chosen_word(g, source, c.value),
         cond::CITYS_BLESSING => blessed_row(g, ctl),
         cond::RENOWNED => renowned_row(g, source, c),
         cond::DURING_COMBAT => super::during_combat(g),
         cond::STEP => super::step_row(g, c, ctl),
+        cond::FIRST_TURNS => super::first_turns(g, c, ctl),
         cond::PARTY_SIZE => super::own_total(g, v, prog, c, ctl),
-        cond::DISTINCT_COLOURS => distinct::holds(g, v, prog, c, &cx),
+        cond::DISTINCT_COLOURS | cond::DISTINCT_POWERS | cond::DISTINCT_TYPES => {
+            distinct::holds(g, v, prog, c, &cx)
+        }
         cond::ACTIVE => {
             let seat = if c.value & 2 != 0 { actor } else { Some(ctl) };
             seat.is_some_and(|s| (g.regions().turn_plan.active == s) == (c.value & 1 != 0))
@@ -81,13 +126,16 @@ pub(crate) fn holds_view_for<G: EmitStore + Source + ?Sized>(
             gx_prog::spell::tally::assert_read(prog.tally_reads(), id);
             some_player::turn_history(g, prog, c, (ctl, source), actor, id)
         }),
+        // CR 508.1, 611.3a: "as long as you attacked this turn", or didn't (value 0).
+        cond::ATTACKED_THIS_TURN => super::attacked_this_turn(g, ctl) == (c.value != 0),
         cond::MAX_SPEED => max_speed_holds(g, v, c, ctl, None),
         cond::OPP_MORE_LIFE
         | cond::OPP_MORE_COUNT
         | cond::HIGHEST_OF
         | cond::OPP_COUNT
         | cond::DEFENDER_MOST_LIFE
-        | cond::DEFENDER_COUNT => compare::holds(g, v, prog, c, &cx, ctl),
+        | cond::DEFENDER_COUNT
+        | cond::DEFENDER_COUNTERS => compare::holds(g, v, prog, c, &cx, (ctl, None)),
         // A kind of `cond::OUTSIDE_TRIGGER` without an arm would read as "the
         // condition is not met".
         _ => {

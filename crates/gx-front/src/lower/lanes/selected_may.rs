@@ -17,39 +17,14 @@
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::ability as lower_ability;
-use crate::lower::{args, empty, kind};
+use crate::lower::{args, effect_op, empty, field, kind, node, obj, replace_members};
 use gx_ir::ability::Ability;
-
-/// The parser kinds this lane lowers everywhere: none (the chain only).
-pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     ..Hooks::NONE
 };
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
-
-fn obj(members: Vec<(&str, Value)>) -> Value {
-    Value::Obj(members.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
-}
-
-fn node(k: &str, a: Value) -> Value {
-    obj(vec![("kind", Value::Str(k.into())), ("args", a)])
-}
-
-/// `(result, operation kind, operation arguments)` of an `Effect` instruction.
-fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {
-    if kind(inst) != Some("Effect") {
-        return None;
-    }
-    let a = args(inst);
-    let op = field(a, "operation");
-    Some((a.get("result").and_then(Value::int), kind(op)?, args(op)))
-}
 
 /// The result a `Search` of up to one card writes, if `inst` is one.
 fn search_of_one(inst: &Value) -> Option<i64> {
@@ -119,32 +94,13 @@ fn matched(inst: &Value, ones: &[i64]) -> Option<Value> {
 /// searches of at most one card in the lists around it. `None` when nothing
 /// matched.
 fn walk(v: &Value, ones: &[i64]) -> Option<Value> {
-    match v {
-        Value::Obj(m) => {
-            let mut out: Option<Vec<(String, Value)>> = None;
-            for (i, (k, x)) in m.iter().enumerate() {
-                let new = if k == "instructions" {
-                    x.arr().and_then(|ins| list(ins, ones))
-                } else {
-                    walk(x, ones)
-                };
-                if let Some(new) = new {
-                    out.get_or_insert_with(|| m.clone())[i].1 = new;
-                }
-            }
-            out.map(Value::Obj)
+    replace_members(v, &mut |k, x| {
+        if k == "instructions" {
+            x.arr().and_then(|ins| list(ins, ones))
+        } else {
+            walk(x, ones)
         }
-        Value::Arr(xs) => {
-            let mut out: Option<Vec<Value>> = None;
-            for (i, x) in xs.iter().enumerate() {
-                if let Some(new) = walk(x, ones) {
-                    out.get_or_insert_with(|| xs.clone())[i] = new;
-                }
-            }
-            out.map(Value::Arr)
-        }
-        _ => None,
-    }
+    })
 }
 
 /// An instruction list with its chains rewritten.

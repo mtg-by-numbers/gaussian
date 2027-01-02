@@ -1,0 +1,58 @@
+# A real sorcery (Oracle id fdfac093-a5c0-47b4-9052-e0af517d83cf) with X = 9 returns nine target artifact cards, all of them 4/4 creatures as they
+# enter (CR 611.2e, 601.2c). The tenth stays in the graveyard. Four seats.
+scenario a-real-sorcery-returns-nine-cards-that-are-four-four-creatures
+cites 611.2e 601.2c
+source cr-rule 611.2e
+seats 4
+format commander
+tag battlefield layers target x oracle multiplayer
+def "Card A" oracle fdfac093-a5c0-47b4-9052-e0af517d83cf
+def "Plain Trinket" oracle 02acf8b2-6108-4496-9803-7199ca7e199a
+
+[setup]
+card p1 hand "Card A" as @spell
+mana p1 {9}{W}{U}
+card p1 graveyard "Plain Trinket" as @c1
+card p1 graveyard "Plain Trinket" as @c2
+card p1 graveyard "Plain Trinket" as @c3
+card p1 graveyard "Plain Trinket" as @c4
+card p1 graveyard "Plain Trinket" as @c5
+card p1 graveyard "Plain Trinket" as @c6
+card p1 graveyard "Plain Trinket" as @c7
+card p1 graveyard "Plain Trinket" as @c8
+card p1 graveyard "Plain Trinket" as @c9
+card p1 graveyard "Plain Trinket" as @c10
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell x 9
+p1 choose target @c1
+p1 choose target @c2
+p1 choose target @c3
+p1 choose target @c4
+p1 choose target @c5
+p1 choose target @c6
+p1 choose target @c7
+p1 choose target @c8
+p1 choose target @c9
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @c1 battlefield
+power @c1 4
+zone @c8 battlefield
+power @c8 4
+zone @c9 battlefield
+power @c9 4
+toughness @c9 4
+zone @c10 graveyard
+count p1 battlefield 9

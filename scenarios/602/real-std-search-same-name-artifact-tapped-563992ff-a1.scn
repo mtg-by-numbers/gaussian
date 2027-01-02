@@ -1,0 +1,59 @@
+# Four seats. CR 602.1c: a real {W} 1/1 Robot Soldier artifact creature (Oracle
+# id 563992ff-6fdf-45a0-afc2-7c73c2ec6f74) gets +1/+0 while its controller
+# controls another artifact and pays {2}{W} to search the library for another
+# copy of the same card name, put it onto the battlefield tapped, and shuffle.
+# Activated on p2's turn, only the matching copy in library is offered (not a
+# different creature), it enters tapped, and both copies grow to 2/1.
+scenario real-std-search-same-name-artifact-tapped-563992ff-a1
+cites 602.1c
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle activated search same-name opponent-turn multiplayer
+def "Stand-in Infantry" oracle 563992ff-6fdf-45a0-afc2-7c73c2ec6f74
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7
+card p1 battlefield "Stand-in Infantry" as @inf1
+card p1 battlefield "Stand-in Meadow" as @w1
+card p1 battlefield "Stand-in Meadow" as @w2
+card p1 battlefield "Stand-in Meadow" as @w3
+card p1 library "Stand-in Infantry" as @inf2
+card p1 library "Stand-in Bear" as @other
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[expect]
+power @inf1 1
+toughness @inf1 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @inf1 ability 0 pay @w1 pay @w2 pay @w3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @inf2
+not-offered choose @other
+offered choose done
+
+[actions]
+p1 choose @inf2
+
+[expect]
+zone @inf2 battlefield
+tapped @inf2
+power @inf1 2
+power @inf2 2

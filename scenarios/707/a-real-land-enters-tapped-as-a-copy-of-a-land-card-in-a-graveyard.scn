@@ -1,0 +1,38 @@
+# A land may enter tapped as a copy of a land card in a graveyard, with one type more. What that card asks as it enters is asked too,
+# and the life it takes does not untap the copy (CR 707.5, 614.12, 614.1d).
+scenario a-real-land-enters-tapped-as-a-copy-of-a-land-card-in-a-graveyard
+cites 707.5
+source cr-rule 707.5
+seats 4
+format commander
+tag copy entry oracle multiplayer
+def "Hollow" oracle 2ef88214-f46d-473e-a55b-795a647e2f03
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Life Land" oracle 16052b52-ade1-406f-a06b-ce7ea607fb63
+
+[setup]
+card p2 graveyard "Life Land" as @land
+card p1 graveyard "Bear" as @bear
+card p1 hand "Hollow" as @e
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @e
+
+[expect]
+offered choose @land
+not-offered choose @bear
+
+[actions]
+p1 choose @land
+p1 choose 0
+
+[expect]
+zone @e battlefield
+tapped @e
+subtype @e Cave

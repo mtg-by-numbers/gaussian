@@ -1,0 +1,57 @@
+# CR 101.4, 614.6, 701.20a (#8187). The ability of the creature with Oracle id 9b55fb72 has three opponents put revealed
+# cards into their graveyards, 110, 70 and 70, more together than one staged batch takes. They are one event. One card of the
+# first opponent, with Oracle id 1b09d0cf, is shuffled into the library instead: it is asked about once and stays there while
+# the cards of the last opponent go.
+scenario a-real-card-shuffled-back-from-a-large-reveal-is-not-put-away-again
+cites 701.20b
+source cr-rule 701.20b
+seats 4
+format commander
+tag graveyard library oracle multiplayer replacement
+def "Card A" oracle 9b55fb72-237d-4935-b645-8ebc6eb4140e
+def "Card D" oracle 1b09d0cf-403c-4a15-aeee-602a1bdaf0c1
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 hand "Stand-in Bear" as @spell
+card p2 graveyard "Stand-in Forest"
+card p2 library "Stand-in Bear" as @f2
+card p2 library "Card D" as @d
+card p2 library "Stand-in Bear" x 107
+card p2 library "Stand-in Forest" as @l2
+card p2 library "Stand-in Forest" x 3
+card p3 library "Stand-in Bear" as @f3
+card p3 library "Stand-in Bear" x 68
+card p3 library "Stand-in Forest" as @l3
+card p3 library "Stand-in Forest" x 3
+card p4 library "Stand-in Bear" as @f4
+card p4 library "Stand-in Bear" x 68
+card p4 library "Stand-in Forest" as @l4
+card p4 library "Stand-in Forest" x 3
+mana p1 {1}{G}
+tape shuffle p2 1 2 3 4
+tape shuffle p2 1 2 3 4
+tape shuffle p2 1 2 3 4
+tape shuffle p2 1 2 3 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+same-move-batch @f2 @l2 @f3 @l3 @f4 @l4
+count p2 graveyard 110
+count p3 graveyard 70
+count p4 graveyard 70
+count p2 library 4
+count p3 library 3
+count p4 library 3
+events ZoneMove 250
+events Shuffle 1

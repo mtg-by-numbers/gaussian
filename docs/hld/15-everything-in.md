@@ -100,7 +100,7 @@ to 95 stay free for ordinary growth; 96 to 127 are held for the deferred groups.
 
 | # | Kind | Payload (a, b, c, cause, flags) | Write-set | Group | CR |
 |---:|---|---|---|---|---|
-| 96 | `StickerPut` | a obj, c sticker record | `STICKERS` | Stickers | 123.3, 123.3d |
+| 96 | `StickerPut` | seat the owner, a obj, b place, c sheet and number | `STICKERS`, `TIMESTAMP` | Stickers | 123.3, 123.3d |
 | 97 | `StickerRemove` | c sticker record | `STICKERS` | Stickers | 123.5 |
 | 98 | `OwnerChange` | a obj, seat | `OWNER`, `CHARS_BASE` | Ante | 407.4, 800.4n |
 | 99 | `SeatSetup` | seat, c team, range, hand and life modifiers | `TEAM` | Teams, Vanguard, Range | 805.2, 809.3a, 902.4, 902.5 |
@@ -203,11 +203,11 @@ group below; a group claims its block only by amending this page.
 
 | Opcodes | Group | Landing plan |
 |---|---|---|
-| 0xC0 to 0xC7 | Stickers and tickets | [Stickers and tickets](#stickers-and-tickets-31-ids) |
+| 0xC0 to 0xC7 | free: stickers have 0xE0 to 0xE2 | [Stickers and tickets](#stickers-and-tickets-31-ids) |
 | 0xC8 to 0xCF | Ante | [Ante](#ante-6-ids) |
 | 0xD0 to 0xD7 | Subgames | [Subgames](#subgames-and-their-restarts-18-ids) |
 | 0xD8 to 0xDF | Planechase | [Planechase](#planechase-40-ids) |
-| 0xE0 to 0xE7 | Archenemy | [Archenemy](#archenemy-27-ids) |
+| 0xE3 to 0xE7 | Archenemy | [Archenemy](#archenemy-27-ids) |
 | 0xE8 to 0xEF | Attractions and Contraptions | [Attractions and Contraptions](#attractions-and-contraptions-9-ids) |
 | 0xF0 to 0xF7 | Conspiracy and hidden agenda | [Conspiracy](#conspiracy-and-hidden-agenda-24-ids) |
 | 0xF8 to 0xFF | Grand Melee, teams, unassigned | [Grand Melee](#grand-melee-21-ids) |
@@ -416,18 +416,47 @@ Each table is one group's whole plan. "Proves" scenarios cite their CR ids.
 | Needs | What |
 |---|---|
 | CR ids | 123 to 123.9, 400.7m, 103.2d, 107.17, 107.17a |
-| Event kinds | `StickerPut` (96), `StickerRemove` (97); tickets are `AddCounters` on a seat with counter id `TICKET` |
+| Event kinds | `StickerPut` (96), `StickerRemove` (97); tickets are `AddCounters` on a seat with counter id `TICKETS` (5) |
 | Facets | `STICKERS`; `chars` reads it as layer 3, 6 and 7 inputs that are not copiable values (123.1) |
-| Zones | none: sheets are outside-the-game slots (103.2d) |
+| Zones | none: the sheets of a player lie face up in the command zone, as emblems do (103.2d, 123.2c) |
 | Frames | none |
-| Seat fields | none (tickets use the counter pool) |
+| Seat fields | none (tickets are a this-game fact of the seat, as energy past its byte) |
 | Store pools | the sticker pool, 16-byte records |
 | IR constructs | "put a sticker", ticket costs (123.3c), "sticker" counts (123.6d, 123.6e) |
-| Program tables | the sticker table (sheets and stickers); the carry table row for 400.7m |
+| Program tables | `Program::sticker_sheet`, `name_words` and `name_of` (`gx_prog::sticker`) |
 | Scenarios | a sticker stays across a public-to-public move (400.7m, 123.5); not on an object you do not own (123.3b); a ticket cost paid once (123.3d) |
 | Why no record changes | a reserved pool, reserved kinds and facet; `chars` gains an input, not a field |
 
 </details>
+
+Stickers are in (123.1 to 123.9 but 123.5c). A sheet is a card id of the program with ten stickers, numbered 0 to 9:
+three words, three of art, two abilities, two sizes. As the game starts the first three sheets of a player's shuffled
+cards go to the command zone, face up; the others leave the game for every seat (123.2a). Three or fewer sheets are the
+limited game's (123.2b); a deck with more must have ten different ones.
+
+A sticker on an object is one row of the pool: the object, the sheet, the sticker's number, the place of its word and
+its timestamp. `gx_state::event::emit::sticker` keeps the rows with the object as it moves between public zones (400.7m)
+and frees them as it goes to a hidden one (123.5); the status bit `STICKERED` of the slot says whether the object has one.
+`gx_view::ce::sticker` gives each row the entries of its static ability: layer 3 for a word, 6 for an ability and
+7b for a size (123.6 to 123.8), stamped with the later of its own timestamp and the object's (613.7k). They are not
+copied (123.1).
+
+A name made by stickers has no id in the program unless a card has those very words. It is then a number from
+`0xF0000000` on, which no card name reaches: how many words it has and 23 bits of a hash, with 32 more bits beside it.
+One walk that finds the same number with two different values beside it stops the game, so no two names are taken for
+one. A name that was noted earlier and is compared later is compared by its number alone.
+
+A put is also heard as the acts `STICKERED` and, by its kind, `NAME_STICKERED`, `ART_STICKERED` or `ABILITY_STICKERED`
+(`act_kind` 43 to 46), staged after it by `PUT_STICKER` when an ability of the program asks: the seat is the object's
+owner, who puts every sticker (123.3b), and the act's number is the kind. `COUNT_STICKERS` counts what is printed on the
+stickers: name stickers on an object, those of so many letters, a letter in them (123.6d), the different vowels of the one
+that the same body put (123.6e), and the powers and toughnesses on what a player controls (123.8a). A static counts its
+source's in the counters form of a count (`gx_prog::count::stickers_arg`). An object that leaves keeps what it had for
+such an ability in the LKI spill's kind 16 (608.2h).
+
+**Known limits.** When a melded permanent leaves, the first of its cards keeps the stickers; its owner should choose
+(123.5c). The pool holds eight stickers a seat (32 at four seats, whoever put them); the next one stops the game with a
+counted capacity stall.
 
 #### Attractions and Contraptions (9 ids)
 
@@ -449,6 +478,12 @@ Each table is one group's whole plan. "Proves" scenarios cite their CR ids.
 | Why no record changes | reserved zone blocks and appended codes |
 
 </details>
+
+Attractions are in (718, 701.51, 701.52, 702.159); Contraptions are not. One printing of each card: the
+numbers lit up are those of the printing the card data names, though CR 718.1 lets others have other
+numbers. All of it reads the lights in one place (`gx_view::attraction::lights`). A copy of an Attraction
+has the lights of the card it copies (702.159a, 707.2); only a card with the back itself goes to the
+junkyard (718.6), so a token or an ordinary card that copies one goes to the graveyard.
 
 #### Ante (6 ids)
 

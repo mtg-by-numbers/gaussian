@@ -11,7 +11,7 @@ use gx_front::ir::effect::Effect;
 use gx_front::ir::filter::{PlayerRef, PlayerSet};
 use gx_front::ir::value::Value as Num;
 use gx_front::json::{Value, parse};
-use gx_front::lower::{ability, discard, families};
+use gx_front::lower::{ability};
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -30,17 +30,6 @@ fn lowered(v: &Value) -> Discard {
         Ok(Effect::Discard(d)) => *d,
         other => panic!("not a discard effect: {other:?}"),
     }
-}
-
-#[test]
-fn discard_registers_its_kinds() {
-    assert!(discard::KINDS.contains(&"Operation::Discard"));
-    let f = families::ALL
-        .iter()
-        .find(|f| f.name == "discard")
-        .expect("the family is registered");
-    assert!(f.kinds.contains(&"Operation::Discard"));
-    assert_eq!(f.version, discard::VERSION);
 }
 
 /// CR 701.9a: "you discard two cards".

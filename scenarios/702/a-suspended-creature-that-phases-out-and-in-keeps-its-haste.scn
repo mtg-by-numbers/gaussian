@@ -1,0 +1,48 @@
+# Four seats. A creature cast by suspend phases out and in again. That is no loss of control (CR 702.26d), so it
+# still has the haste it has "until you lose control of" it (CR 702.62a).
+scenario a-suspended-creature-that-phases-out-and-in-keeps-its-haste
+cites 702.26d 702.62a
+source cr-rule 702.26d
+seats 4
+format commander
+tag keyword suspend oracle
+def "Stand-in AE" oracle a1472a2d-e6f7-4d65-8bb2-4ecfae2d2764
+
+[setup]
+card p1 exile "Stand-in AE" as @knight counter time 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @knight haste
+
+[actions]
+p1 op PHASE_OUT @knight
+# Nothing can attack while it is phased out, so p1 is asked for no attackers on the way.
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+zone @knight battlefield
+controller @knight p1
+has-keyword @knight haste

@@ -1,0 +1,41 @@
+scenario a-real-champion-stays-dead-when-the-creature-chosen-for-it-left-first
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag trigger delayed oracle
+def "Last Champion" oracle fa726aac-f4ae-4e34-ac08-36c1f50215f3
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Snap Back" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+
+[setup]
+card p1 battlefield "Last Champion" as @l
+card p2 battlefield "Bear" as @x
+card p2 battlefield "Bear" as @y
+card p2 hand "Snap Back" as @z
+mana p2 {U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @l
+p1 choose @x
+p1 pass
+p2 cast @z target @x
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 graveyard 1
+count p1 exile 0
+stack 0

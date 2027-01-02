@@ -1,0 +1,91 @@
+# To unattach an Equipment moves it away from the creature and it stays on the battlefield (CR 701.3d).
+# A creature with two of the same real Equipment (Oracle id 9ebd9ceb-05a4-4387-b63e-4c62ead2b98b) attached to it
+# unattaches the second as the cost of its ability (CR 201.5a), and still has the ability from the first.
+# Two others (Oracle ids d5f72164-441e-4e04-8b2b-0d6ab618d22e, f2649e48-4252-43f3-bd1e-c4c6fcb0aa3a) tap a creature, and
+# deal damage as that Equipment and go to its owner's hand. Four seats.
+scenario a-real-given-ability-unattaches-the-equipment-that-gave-it-and-no-other
+cites 201.5a 602.2b
+source cr-rule 201.5a
+seats 4
+format commander
+tag grant activate cost oracle attach multiplayer
+def "Stand-in Pike" oracle 9ebd9ceb-05a4-4387-b63e-4c62ead2b98b
+def "Stand-in Net" oracle d5f72164-441e-4e04-8b2b-0d6ab618d22e
+def "Stand-in Hoop" oracle f2649e48-4252-43f3-bd1e-c4c6fcb0aa3a
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Sloth" oracle 1c385880-3eea-45c8-8e89-330ad8ad92b1
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Pike" as @one attached @bear
+card p1 battlefield "Stand-in Pike" as @two attached @bear
+card p1 battlefield "Stand-in Giant" as @giant
+card p1 battlefield "Stand-in Net" as @net attached @giant
+card p1 battlefield "Stand-in Sloth" as @sloth
+card p1 battlefield "Stand-in Hoop" as @hoop attached @sloth
+card p2 battlefield "Stand-in Giant" as @foe
+card p2 battlefield "Stand-in Giant" as @foe2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @bear 6
+
+[actions]
+p1 activate @bear ability 1 target @foe
+
+[expect]
+offered choose @two
+
+[actions]
+p1 choose @two
+
+[expect]
+unattached @two
+zone @two battlefield
+attached @one @bear
+power @bear 4
+tapped @bear
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @giant ability 0 target @foe2
+p1 choose @net
+
+[expect]
+zone @foe graveyard
+unattached @net
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @sloth ability 0 target p2
+p1 choose @hoop
+
+[expect]
+tapped @foe2
+unattached @hoop
+zone @hoop battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hoop hand
+life p2 39
+life p1 40
+attached @one @bear

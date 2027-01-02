@@ -66,9 +66,14 @@ pub const PAY_UNLESS: u8 = SOURCE | PLAIN;
 /// optional sacrifice payment with no consequence on declining (`pay_object`, CR 608.2d).
 pub const PAY_MAY: u8 = HAND | SOURCE;
 
+/// All three mode bits (`HAND | SOURCE | PLAIN`), a kind only like them: a
+/// damage-recipient choice over one seat (`owner` carried in `reg`) and their
+/// matching battlefield permanents (CR 608.2d).
+pub const RECIPIENT: u8 = HAND | SOURCE | PLAIN;
+
 /// Third tail byte: the mixed frame is a source-of-damage choice
 /// ([`begin_source`], CR 120.7, 609.7a).
-pub(super) const SOURCE_FLAG: u8 = 1;
+pub(super) const SOURCE_FLAG: u8 = gx_state::event::emit::choose_pick::SOURCE_FLAG;
 
 /// Third tail byte: the mixed frame poses seats only (`CHOOSE_SEAT`,
 /// [`begin_seats`], CR 608.2d, 102.3, 800.4a).
@@ -88,6 +93,10 @@ pub(crate) const PAY_UNLESS_FLAG: u8 = 5;
 /// Third tail byte: fixed-object optional sacrifice payment with no consequence
 /// on declining (CR 608.2d).
 pub(crate) const PAY_MAY_FLAG: u8 = 6;
+
+/// Third tail byte: damage-recipient choice over one seat and their matching
+/// battlefield permanents (CR 608.2d).
+pub(super) const RECIPIENT_FLAG: u8 = 7;
 
 /// The most seats a mask byte holds.
 const SEATS: usize = 8;
@@ -178,6 +187,8 @@ pub(super) struct Refs<'a> {
     pub prog: &'a dyn gx_view::derive::Program,
     /// Seats in the game.
     pub n: usize,
+    /// The seats that have left it.
+    pub left: u8,
 }
 
 impl<'a> Refs<'a> {
@@ -200,6 +211,7 @@ impl<'a> Refs<'a> {
             lki_free: r.lki_free,
             prog,
             n: r.n,
+            left: zone::left_seats(&r.header.seat_fields),
         }
     }
 }
@@ -387,7 +399,9 @@ impl Named {
 pub(super) fn names<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = Named> + 'a {
     let on = !gx_state::mutant::on("source-pick-ignores-stack-refs");
     let n = r.n;
-    let stack = r.slots.iter().filter(move |a| a.zone == zone::stack(n));
+    // CR 800.4a: a spell or ability that only finishes its text is no object on the stack.
+    let stacked = move |a: &Slot| a.zone == zone::stack(n) && !zone::ceased(a, n, r.left);
+    let stack = r.slots.iter().filter(move |a| stacked(a));
     let src = stack.clone().map(|a| a.stack_source).filter(|&raw| {
         // Engine point (CR 609.7a): wrong, a card still where its ability was activated, such as in a
         // graveyard, is not offered.
@@ -408,7 +422,7 @@ pub(super) fn names<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = Named> + 'a {
     let groups = !gx_state::mutant::on("source-pick-ignores-a-stack-group");
     let on_stack = r.slots.iter().enumerate();
     let group = on_stack.flat_map(move |(si, a)| {
-        let (first, k) = (groups && a.zone == zone::stack(n))
+        let (first, k) = (groups && stacked(a))
             .then(|| gx_state::event::emit::ability_group(r.slots, r.choices, si))
             .flatten()
             .and_then(|(at, _)| gx_state::event::stack_word::run(at))
@@ -419,7 +433,7 @@ pub(super) fn names<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = Named> + 'a {
     let followed = r
         .slots
         .iter()
-        .filter(move |a| groups && a.zone == zone::stack(n))
+        .filter(move |a| groups && stacked(a))
         .filter_map(|a| followed(r, a));
     let shields = r.shields.iter().enumerate().filter_map(|(k, sh)| {
         let once = sh.flags & gx_state::event::emit::shield_flag::ONCE != 0;
@@ -428,7 +442,16 @@ pub(super) fn names<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = Named> + 'a {
             gx_view::repl_index::filter::SHIELD_SOURCE
                 | gx_view::repl_index::filter::SHIELD_SOURCE_ANY
         );
-        (once && named && used(r.shields_free, k)).then_some(sh.source)
+        if !once || !used(r.shields_free, k) {
+            return None;
+        }
+        // CR 609.7a: a body row has its maker as its source and keeps the chosen one beside it.
+        let named = named.then_some(sh.source);
+        // Engine point: wrong, it is not offered.
+        if gx_state::mutant::on("source-pick-forgets-a-made-replacement") {
+            return named;
+        }
+        named.or_else(|| gx_view::repl_index::body_source(r.prog, sh))
     });
     let waits = |k: usize| {
         let d = r.delayed.get(k).filter(|_| used(r.delayed_free, k))?;
@@ -509,24 +532,136 @@ pub(crate) fn begin_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     cx.set(t + 2, 1, u64::from(SOURCE_FLAG))
 }
 
-/// Reads anew what may be chosen at the source-of-damage choice `f`, nothing at any other: a player who
-/// left took objects along, and what those named is a choice no more (CR 609.7a, 800.4a). Another slot
-/// may stand for a token that is gone then ([`super::departed`]), so the marks go with it.
-pub(super) fn again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Reads anew what may be chosen at the object choice `f` after a player has left the game
+/// (CR 609.7a, 800.4a): the card a departed player's permanent had exiled can come back in the
+/// same step (CR 610.3), and what a departed object named is a choice no more. Picks already made
+/// stay made while their object is still a candidate. Another slot may stand for a token that is
+/// gone ([`super::departed`]), so the marks go with it. A pick among the objects of a set register
+/// reads them from the ops that filled it ([`super::set::again`]). Payments ([`is_pay`]),
+/// seats-only choices ([`is_seats_only`]), a pile and a choice of a card to cast keep their list as
+/// it was before the departure.
+pub(in crate::control) fn again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: crate::control::FrameRef,
 ) -> Result<(), StepError> {
+    use super::kind;
     let at = usize::from(f.at);
-    // Engine point (CR 609.7a, 800.4a): wrong, what was a choice before a player left stays one.
-    if !is_source(cx.g, at) || gx_state::mutant::on("source-pick-is-read-once") {
+    let ck = byte(cx.g, at + super::CKIND);
+    // A pick within a set keeps its list in the frame's register: the ops that filled it say it again.
+    if ck & 0x0f == kind::SET && ck & super::set::BOOL_REG == 0 {
+        return super::set::again(cx, f.at);
+    }
+    if ck & 0x0f != kind::OBJECT || is_pay(cx.g, at) || is_seats_only(cx.g, at) {
         return Ok(());
     }
-    let seat = byte(cx.g, at + super::SEAT);
+    // Engine point (CR 800.4a, 610.3): wrong, a list of objects built before a player left is not built again.
+    if gx_state::mutant::on("choice-list-not-built-again") {
+        return Ok(());
+    }
+    // Engine point (CR 609.7a, 800.4a): wrong, what was a choice before a player left stays one.
+    if is_source(cx.g, at) && gx_state::mutant::on("source-pick-is-read-once") {
+        return Ok(());
+    }
     let dest = cx.read(at + super::DEST, 2) as u16;
     // With no text left to go on there is nothing the pick could do.
-    match crate::exec::choice::posed_source(cx, dest) {
-        Some((filter, src, ctl, x)) => begin_source(cx, f.at, seat, &filter, (src, x), ctl),
-        None => Ok(()),
+    let Some((op, filter, src, ctl, x, raw)) = crate::exec::choice::posed_choice(cx, dest) else {
+        return Ok(());
+    };
+    let parent = cx.frame(dest).ok_or(StepError::BadFrame(dest))?;
+    let last = parent.pc.wrapping_sub(1);
+    let pc = parent.pc;
+    let regs = crate::control::resolve::load_regs(cx, usize::from(dest));
+    let seat = byte(cx.g, at + super::SEAT);
+    let reg = byte(cx.g, at + super::REG);
+    let r = Repose {
+        parent,
+        frame: f.at,
+        last,
+        pc,
+        regs: &regs,
+        op,
+        kind: ck,
+        seat,
+        reg,
+        raw,
+        filter: &filter,
+        src: (src, x),
+        ctl,
+    };
+    repose(cx, &r)
+}
+
+/// What an open choice carries into [`repose`]: the parent frame's stop, the frame to fill, the
+/// instruction and its operand word, and the filter's source seat and controller.
+struct Repose<'a> {
+    parent: crate::control::FrameRef,
+    frame: u16,
+    last: u16,
+    pc: u16,
+    regs: &'a crate::exec::Regs,
+    op: gx_prog::op::Opcode,
+    kind: u8,
+    seat: u8,
+    reg: u8,
+    raw: u32,
+    filter: &'a gx_prog::filter::Filter,
+    src: (u32, i16),
+    ctl: u8,
+}
+
+/// The list of an open choice built again along the one path that posed it (CR 608.2d, 610.3,
+/// 800.4a): its instruction, frame bytes and operand word decide which list and its bounds.
+fn repose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    r: &Repose<'_>,
+) -> Result<(), StepError> {
+    use crate::control::choose::kind;
+    use crate::exec::choice::{Pose, hand_bounds, mixed_bounds, mixed_flag, mixed_owner_mode};
+    use gx_prog::op::{Opcode, choose_objs};
+    let (bounds, flag, owner, reg) = match r.op {
+        Opcode::ChooseObjs => {
+            let (_, _, _, mode, owner) = choose_objs::unpack(r.raw);
+            let Some(flag) = mixed_flag(mode) else {
+                return Ok(());
+            };
+            let owner = mixed_owner_mode(mode).then_some(owner);
+            (
+                mixed_bounds(r.raw),
+                kind::OBJECT | super::MIXED | flag,
+                owner,
+                r.reg,
+            )
+        }
+        Opcode::ChooseObj => (crate::exec::choice::obj_bounds(r.raw), r.kind, None, r.reg),
+        Opcode::ChooseHand => {
+            let (min, max, mode) = hand_bounds(r.raw);
+            if r.kind & (kind::HAND_ZONE | kind::GRAVE_ZONE) == kind::SET_ZONE
+                || !matches!(
+                    mode,
+                    gx_prog::op::choose_hand::HAND | gx_prog::op::choose_hand::GRAVE
+                )
+            {
+                return Ok(());
+            }
+            ((min, max), r.kind, None, r.reg)
+        }
+        _ => return Ok(()),
+    };
+    let pose = Pose {
+        kind: flag,
+        seat: r.seat,
+        reg,
+        bounds,
+        filter: r.filter,
+        src: r.src,
+        ctl: r.ctl,
+        owner,
+        again: true,
+    };
+    if r.op == Opcode::ChooseObjs {
+        crate::exec::choice::pose_mixed(cx, r.parent, r.frame, (r.last, r.pc), r.regs, &pose)
+    } else {
+        crate::exec::choice::pose_object(cx, r.parent, r.frame, (r.last, r.pc), r.regs, &pose)
     }
 }
 
@@ -543,6 +678,28 @@ pub(crate) fn begin_seats<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     let t = tail(cx.g, usize::from(at));
     cx.set(t, 1, u64::from(mask))?;
     cx.set(t + 2, 1, u64::from(SEATS_ONLY))
+}
+
+/// Marks the candidates of a damage-recipient mixed frame `at` (`CHOOSE_OBJS`
+/// with `choose_objs::RECIPIENT`, CR 608.2d): `owner` (if still in the game) in
+/// tail byte 0 and the battlefield permanents controlled by `owner` passing `f`
+/// in the object bitset, posing one pick list.
+pub(crate) fn begin_recipient<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    owner: u8,
+    f: &pf::Filter,
+    src: (u32, i16),
+) -> Result<(), StepError> {
+    // Engine point (CR 608.2d): wrong, only the player is offered and never their planeswalkers.
+    if !gx_state::mutant::on("recipient-choice-player-only") {
+        super::object::begin(cx, at, owner, f, src, owner, 0)?;
+    }
+    let live = cx.live_mask();
+    let mask = if has(live, owner) { 1u8 << owner } else { 0 };
+    let t = tail(cx.g, usize::from(at));
+    cx.set(t, 1, u64::from(mask))?;
+    cx.set(t + 2, 1, u64::from(RECIPIENT_FLAG))
 }
 
 /// Marks the candidates of the hand-choice mixed frame `at`: the cards in
@@ -629,12 +786,14 @@ pub(super) fn seat_left<G: EmitStore>(g: &mut G, at: usize) -> bool {
     is(g, at) && seats_open(g, at) != 0
 }
 
-/// Number of candidate seats not yet picked in the mixed frame at `at`.
-pub(super) fn open_seats<G: EmitStore>(g: &mut G, at: usize) -> usize {
+/// Number of candidate seats of the mixed frame at `at` still in the game, picked or not.
+pub(super) fn cand_seats<G: EmitStore>(g: &mut G, at: usize) -> usize {
     if !is(g, at) {
         return 0;
     }
-    seats_open(g, at).count_ones() as usize
+    let t = tail(g, at);
+    let cands = byte(g, t);
+    staying(g, cands).count_ones() as usize
 }
 
 /// Lists `CHOOSE | seat` for every open seat of a mixed frame, ascending;
@@ -717,5 +876,7 @@ pub(super) fn deliver_seats<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
 ) -> Result<(), StepError> {
     let t = tail(cx.g, at);
     let picked = byte(cx.g, t + 1) & cx.live_mask();
-    crate::control::resolve::put_reg(cx, dest, reg, u32::from(picked))
+    let seat = byte(cx.g, at + super::SEAT);
+    let val = super::option::known_to(cx, at as u16, u32::from(picked), seat);
+    crate::control::resolve::put_reg(cx, dest, reg, val)
 }

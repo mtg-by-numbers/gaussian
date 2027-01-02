@@ -2,11 +2,14 @@
 //! "A live removal of abilities walks what the entries reach").
 
 use super::{Seeded, ce, ce_scope, derive};
+use crate::ce::part::Program;
+use crate::chars::scope::{off_field, widens_off_field};
 use crate::derive::Facts;
+use gx_prog::side;
 
 /// Adds every slot a live entry can reach to R ([`super::Reach::Reached`]): the
-/// battlefield segment, since a filtered scope passes only battlefield
-/// objects (CR 611.3a, `scope::Cx::scope_ok`); every entry's source, whose
+/// battlefield segment, and the other zones that a static's filter names: a
+/// filtered scope passes no other object (CR 611.3a, `scope::Cx::scope_ok`); every entry's source, whose
 /// self-only and characteristic-defining parts reach it in any zone (CR
 /// 604.3, 113.6) and whose walked abilities decide whether its statics are
 /// present at each layer (613.6); the object that source is attached to
@@ -15,7 +18,7 @@ use crate::derive::Facts;
 /// is not dirty keeps the entry a walk of every slot would give it.
 #[cold]
 pub(super) fn reached(
-    facts: &Facts<'_>,
+    (facts, prog): (&Facts<'_>, &dyn Program),
     (orders, ents): (&[u8], &[u8]),
     (hi, stride): (usize, usize),
     set: &mut [u32],
@@ -35,6 +38,9 @@ pub(super) fn reached(
     for &si in gx_state::zone::segment(facts.order, facts.zones, facts.index, field) {
         put(set, usize::from(si));
     }
+    // No entry widens the walk in a program with no static that names such a zone.
+    let zones = prog.side_flags() & side::flag(side::ZONE_SCOPE) != 0;
+    let mut off = 0;
     for i in 0..ce::count_raw(orders) {
         let (scope, _) = ce::scope_flags_at(ents, i);
         let src = ce::src_at(ents, i) as u16 as usize;
@@ -52,6 +58,15 @@ pub(super) fn reached(
             && let Some(o) = facts.resolve(scope)
         {
             put(set, o);
+        } else {
+            off |= if zones {
+                widens_off_field(prog, ents, i)
+            } else {
+                0
+            };
         }
+    }
+    if off != 0 {
+        off_field(facts, off).for_each(|o| put(set, o));
     }
 }

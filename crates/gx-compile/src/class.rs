@@ -41,7 +41,8 @@ pub struct ClassBar {
 /// Per-ability Class level gates and level-up bar tags for one compiled face
 /// (CR 717.2a, 717.3).
 ///
-/// Row-aligned with `Row::statics`, `Row::triggers`, `Row::abilities` and `Row::player_rules`,
+/// Row-aligned with `Row::statics`, `Row::triggers`, `Row::abilities`, `Row::player_rules`, `Row::repl`
+/// and `Row::cost_mods`,
 /// matching `Program::static_min_level`, `Program::trigger_min_level` and
 /// `Program::ability_level_req`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -56,6 +57,10 @@ pub struct ClassRows {
     pub ability_req: Vec<(u8, u8)>,
     /// Minimum Class level (`1..=3`) for each entry of `Row::player_rules`.
     pub rule_min: Vec<u8>,
+    /// Minimum Class level (`1..=3`) for each entry of `Row::repl`.
+    pub repl_min: Vec<u8>,
+    /// Minimum Class level (`1..=3`) for each entry of `Row::cost_mods`.
+    pub cost_min: Vec<u8>,
 }
 
 /// The Class level (`1..=MAX_LEVELS`) owning `Card::abilities[idx]`.
@@ -109,10 +114,10 @@ fn validate(bars: &[ClassBar], ability_count: usize) -> Result<(), Refusal> {
 }
 
 /// Whether `ab` compiles solely into the level-gated tables
-/// (`Row::{statics, triggers, abilities}`) and touches no face-wide field.
+/// (`Row::{statics, triggers, abilities, repl}`) and touches no face-wide field.
 ///
 /// Any ability that writes to face-wide fields (`Row::{keywords, colours, mech,
-/// enter, cost_mods, casting, ops, proto, ascend}`, or hand-scoped abilities)
+/// enter, casting, ops, proto, ascend}`, or hand-scoped abilities)
 /// cannot be gated by [`ClassRows`] and must be refused at Class level 2+.
 pub(crate) fn level_gated_ok(ab: &Ability) -> bool {
     match ab {
@@ -123,7 +128,7 @@ pub(crate) fn level_gated_ok(ab: &Ability) -> bool {
             );
             !(gives && s.changes.is_empty())
         }
-        Ability::Triggered { .. } | Ability::Activated { .. } => true,
+        Ability::Triggered { .. } | Ability::Activated { .. } | Ability::Replacement(_) => true,
         Ability::Keyword(_)
         | Ability::Spell(_)
         | Ability::Enter(_)
@@ -131,35 +136,33 @@ pub(crate) fn level_gated_ok(ab: &Ability) -> bool {
         | Ability::Scoped(_)
         | Ability::Casting(_)
         | Ability::Prototype { .. }
-        | Ability::CantBeCountered
+        | Ability::CantBeCountered(_)
         | Ability::Anchored { .. }
         | Ability::ColourIndicator(_)
         | Ability::CounterBand(_)
         | Ability::EntersPrepared
         | Ability::CanBeCommander
         | Ability::DeckCopies(_)
-        | Ability::TriggersAgain(_)
-        | Ability::Replacement(_) => false,
+        | Ability::TriggersAgain(_) => false,
     }
 }
 
 /// How much `r` holds in the tables that work for the whole face, whatever its Class level or whether
-/// its Case is solved: rules about a skipped step, replacements, cost changes, combat checks, extra triggers, castings,
+/// its Case is solved: rules about a skipped step, combat checks, extra triggers, castings,
 /// riders, protections, copy exceptions, entry grants and keywords.
 ///
 /// [`level_gated_ok`] reads the ability; this reads what it became. An ability of level 2 or higher, or a
 /// solved one, that adds to them would work too early (CR 717.2a, 720.3c).
-pub(crate) fn face_wide(r: &Row) -> (u64, [usize; 10]) {
+pub(crate) fn face_wide(r: &Row) -> (u64, [usize; 8]) {
     let tables = [
         // The index of skipped steps does not hear a new level.
         (r.player_rules.iter())
             .filter(|p| p.what() == gx_prog::player_rule::kind::SKIP_STEP)
             .count(),
-        r.repl.len(),
-        r.cost_mods.mods.len(),
         r.combat.len(),
         r.again.len(),
-        r.casting.records.len(),
+        // A cost for other spells is read through the rule that names it, which has the level (CR 118.9).
+        r.casting.records.iter().filter(|c| !c.given()).count(),
         r.riders.len(),
         r.protection_filters.len(),
         r.copy_excepts.len(),
@@ -179,7 +182,9 @@ pub(crate) fn face_wide(r: &Row) -> (u64, [usize; 10]) {
 pub fn compile_class(c: &Card, bars: &[ClassBar], st: &Subtypes) -> Result<Row, Refusal> {
     validate(bars, c.abilities.len())?;
     for (idx, ab) in c.abilities.iter().enumerate() {
-        if level_of(idx, bars) >= 2 && !level_gated_ok(ab) {
+        // CR 717.2a: a cost change has its level (`ClassRows::cost_min`).
+        let ok = level_gated_ok(ab) || matches!(ab, Ability::CostMod(_));
+        if level_of(idx, bars) >= 2 && !ok {
             return Err("engine:class level-gated ability".into());
         }
         // CR 717.2a: "becomes level N" sits in level N's own list.
@@ -211,6 +216,8 @@ pub fn compile_class(c: &Card, bars: &[ClassBar], st: &Subtypes) -> Result<Row, 
             class.ability_req.push((lvl, 0));
         }
         class.rule_min.resize(r.player_rules.len(), lvl);
+        class.repl_min.resize(r.repl.len(), lvl);
+        class.cost_min.resize(r.cost_mods.mods.len(), lvl);
     })?;
     if gated_ascend || escaped {
         return Err("engine:class level-gated ability".into());
@@ -228,6 +235,7 @@ pub fn compile_class(c: &Card, bars: &[ClassBar], st: &Subtypes) -> Result<Row, 
             ops: ret.clone(),
             regs: 1,
             sorcery: true,
+            sort: gx_prog::spell::ability_sort::CLASS_LEVEL,
             ..AbilityRow::default()
         };
         // CR 717.2a: a level ability is the Class's own, whatever it gives others.

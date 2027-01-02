@@ -47,11 +47,11 @@ use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::zone::ZoneClass;
 
 mod build;
-pub(crate) use build::refresh;
+pub(crate) use build::{OWED, refresh};
+pub use build::{body_resolves, body_source, body_text, may_hear, shield_prevents};
 #[cfg(debug_assertions)]
 #[doc(hidden)]
 pub use build::{form_counts, reset_form_counts};
-pub use build::{may_hear, shield_prevents};
 
 mod bits;
 mod cant;
@@ -62,6 +62,8 @@ pub mod commander;
 mod counters;
 mod defs;
 pub mod everywhere;
+pub mod given;
+pub mod junkyard;
 pub mod permanent;
 pub mod rebound;
 mod same;
@@ -73,7 +75,7 @@ pub use commander::{COMMANDER_ZQ, commander_def, commander_here};
 pub use commander::{commander_draw_def, commander_drawable};
 pub use counters::defs_of as counter_defs;
 pub use counters::{finality_def, shield_damage_def, shield_destroy_def};
-pub use defs::defs;
+pub use defs::{active_defs, defs};
 pub use gx_prog::repl::{class, drawn, filter, flags, less, program, reflex, routine};
 pub use unearth::{unearth_def, unearth_here};
 
@@ -164,6 +166,9 @@ pub mod qual {
         let causes = match q {
             DISCARDED => 1 << Cause::Discard as u32,
             RESOLVED => 1 << Cause::Resolve as u32,
+            MILLED => 1 << Cause::Mill as u32,
+            SACRIFICED => 1 << Cause::Sacrifice as u32,
+            EXILED => 1 << Cause::Exile as u32,
             _ => *CAUSES.get(usize::from(q.checked_sub(1)?))?,
         };
         let (from, to) = (ALL, ALL);
@@ -291,7 +296,7 @@ impl ReplIndex<'_> {
     }
     /// Whether some live `class::CANT` entry watches `kind` (CR 614.17c): O(1)
     /// byte test for the four cost-event kinds (`Tap`, `ZoneMove`, `AddCounters`,
-    /// `RemoveCounters`), falling back to `self.kinds()` for any other kind.
+    /// `RemoveCounters`) and `DamageDealt`, falling back to `self.kinds()` for any other kind.
     pub fn has_cant(&self, kind: EventKind) -> bool {
         let bit = cant_bit(kind);
         if bit == 0 {
@@ -396,6 +401,7 @@ pub fn numbering_in_order<G: Source + ?Sized, D: Buffer + ?Sized>(
     let (v, f, live) = (d.view(), g.facts(), idx.live());
     let copies = crate::chars::copies(v.ce_orders);
     let grants = yard_grant::collect(prog, &f, (v.chars, copies));
+    let given = given::Given::of(prog, (v.chars, v.chars_spill), f.n);
     let (n, mut i, mut prev, mut prev_sh) = (count(&live) as usize, 0, None::<u16>, None::<u16>);
     if !(0..n).all(|j| has(&live, j)) {
         return false;
@@ -409,14 +415,15 @@ pub fn numbering_in_order<G: Source + ?Sized, D: Buffer + ?Sized>(
             .filter(|s| s.incarnation == r.incarnation && prev.is_none_or(|p| r.slot > p))
             .and_then(|s| {
                 let si = usize::from(r.slot);
-                let own = build::piled_defs(prog, (copies, f.piles), s, v.chars, si);
+                let own = build::piled_defs(prog, (copies, f.patches), s, v.chars, si);
                 let vis = build::visible(prog, &f, v.chars, si, s) && skip_step::enabled(prog);
                 let skips = vis
-                    .then(|| skip_step::piled_defs(prog, (copies, f.piles), s, v.chars, si))
+                    .then(|| skip_step::piled_defs(prog, (copies, f.patches), s, v.chars, si))
                     .into_iter()
                     .flatten();
                 let g = yard_grant::def_for(&grants, v.chars, si, s);
-                same::slot_step(own, skips, g, s, &idx, (n, i), src)
+                let given = given::defs(given, s, si);
+                same::slot_step(own, skips, g.into_iter().chain(given), s, &idx, (n, i), src)
             });
         let Some(step) = step else { return false };
         (i, prev) = (i + step, Some(r.slot));
@@ -436,6 +443,7 @@ const fn cant_bit(kind: EventKind) -> u8 {
         EventKind::ZoneMove => 1 << 1,
         EventKind::AddCounters => 1 << 2,
         EventKind::RemoveCounters => 1 << 3,
+        EventKind::DamageDealt => 1 << 4,
         _ => 0,
     }
 }
@@ -519,6 +527,27 @@ pub fn entry_of(def: &ReplDef, source: u32, shield: u16) -> ReplEntry {
     e.set_class(chance::build_class(def));
     e.set_flags(everywhere::entry_flags(def));
     e
+}
+
+/// Entry `e` as one of component `nth` of its source, 0 for the top (CR 702.140e): [`face_of`] reads it.
+#[inline]
+pub fn of_component(e: ReplEntry, nth: u8) -> ReplEntry {
+    ReplEntry { reserve: nth, ..e }
+}
+
+/// The card and face that entry `e`, sourced by the permanent `slot` in `si`, is of: a copy's is the
+/// copied face (CR 707.2), a merged permanent's the component the entry names (CR 702.140e).
+pub fn face_of(
+    prog: &dyn Program,
+    (copies, patches): (bool, &[gx_state::store::d11_copy_faces::Patch]),
+    (slot, ch, si): (
+        &gx_state::store::d01_store_identity_zones::Slot,
+        &[u8],
+        usize,
+    ),
+    e: &ReplEntry,
+) -> Option<(u16, u8)> {
+    crate::chars::ability_faces(prog, (copies, patches), slot, ch, si).nth(e.reserve.into())
 }
 
 /// The event kind prevention shields and damage replacements listen on: the

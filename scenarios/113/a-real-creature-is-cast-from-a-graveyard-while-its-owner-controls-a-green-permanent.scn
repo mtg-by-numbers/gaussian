@@ -1,0 +1,47 @@
+# Four seats. A real creature card (Oracle id 002e767c-0b30-4ad1-a924-88da400a4cff, {2}{U}) may be cast from its owner's graveyard as
+# long as they control a black or green permanent (CR 601.3). An opponent's green creature doesn't count,
+# p1's own does. It is cast, and the green creature dies in response: the spell goes on, as the permission
+# was needed only to begin (CR 601.2a). Countered or dead, it lies in the graveyard and can't be cast.
+scenario a-real-creature-is-cast-from-a-graveyard-while-its-owner-controls-a-green-permanent
+cites 113.6
+source cr-rule 113.6
+seats 4
+format commander
+tag cast graveyard oracle multiplayer
+def "Night Walker" oracle 002e767c-0b30-4ad1-a924-88da400a4cff
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Toll Stone" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+
+[setup]
+card p1 battlefield "Toll Stone" as @stone
+card p1 graveyard "Night Walker" as @walker
+card p1 graveyard "Night Walker" as @second
+card p2 battlefield "Moss Bear" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {U}{U}{U}{U}{U}{U}{U}{U}
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-yard @walker
+
+[actions]
+p1 op EXCHANGE_CONTROL @theirs @stone
+
+[expect]
+castable-yard @walker
+
+[actions]
+p1 cast @walker as yard
+p1 op DESTROY @theirs
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @walker battlefield
+not-castable-yard @second

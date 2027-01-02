@@ -66,7 +66,10 @@ fn object_trigger_event_subject_and_leaves_if() {
     let p_ev = format!(
         r#"{{"Damage":{{"grouping":"SourceRecipient","kind":"Any","source_kind":"Any","sources":{{"kind":"Any"}},"subject":"Source","recipients":{{"Players":{YOU}}}}}}}"#
     );
-    assert!(lower(&trig(&p_ev, "null", "", &lose)).is_err());
+    // CR 113.7a, 608.2h: a source of any sort is one object of the event, a spell that is gone too.
+    assert!(
+        matches!(lower(&trig(&p_ev, "null", "", &lose)).unwrap(), Ability::Triggered { body, .. } if matches!(body.effects.as_slice(), [Effect::LoseLife(PlayerSet::One(PlayerRef::ControllerOf(ObjRef::EventSubject)), _)]))
+    );
 
     let atk_ev = format!(r#"{{"Object":{{"event":"Attacks","objects":{ATT}}}}}"#);
     let tgt = r#"{"slot":0,"chooser":null,"constraints":[],"distribute":null,"count":{"Exactly":{"kind":"Constant","args":1}},"filter":{"kind":"Any"},"kind":"DamageRecipient","players":null}"#;
@@ -128,10 +131,11 @@ fn sacrifice_plain_delayed_end_and_self_leaves_query() {
     );
 }
 
-/// A made trigger may follow a target as the source of damage, never as the object that is dealt
-/// it: the engine compares the followed object with the source (CR 603.7c, 510.2).
+/// A made trigger may follow a target as the source of damage, or as the object that is dealt it, and says which
+/// (CR 603.7c, 510.2, 120.3).
 #[test]
-fn a_made_trigger_never_follows_the_damaged_object() {
+fn a_made_trigger_follows_the_source_or_the_damaged_object() {
+    use gx_front::ir::ability::Followed;
     let target = r#"{"kind":"SameObject","args":{"kind":"Target","args":{"index":0,"slot":0}}}"#;
     let made = |sources: &str, recipients: &str, subject: &str| {
         let ev = format!(
@@ -143,14 +147,19 @@ fn a_made_trigger_never_follows_the_damaged_object() {
         let op = format!(
             r#"{{"kind":"CreateTrigger","args":{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{body}]}},"duration":"EndOfTurn","event":{ev},"intervening_if":null,"once":false}}}}"#
         );
-        lower(&act(&eff(&op))).map(|_| ())
+        match lower(&act(&eff(&op))).unwrap() {
+            Ability::Activated { body, .. } => match &body.effects[..] {
+                [Effect::DelayedTrigger(d)] => d.subject,
+                x => panic!("{x:?}"),
+            },
+            x => panic!("{x:?}"),
+        }
     };
     let any = r#"{"kind":"Any"}"#;
     let (all, hit) = (r#"{"Players":{"kind":"All"}}"#, format!(r#"{{"Objects":{target}}}"#));
-    assert_eq!(made(target, all, "Source"), Ok(()));
+    assert_eq!(made(target, all, "Source"), Some(Followed::Target(0)));
     for subject in ["Source", "Recipient"] {
-        let r = made(any, &hit, subject).expect_err("it follows the damaged object");
-        assert!(r.contains("delayed trigger event target"), "{r}");
+        assert_eq!(made(any, &hit, subject), Some(Followed::Damaged(0)));
     }
 }
 
@@ -184,7 +193,7 @@ fn a_made_trigger_reads_the_target_it_follows_or_holds_it() {
         ))
     };
     let d = made(&dies, &lose(0)).expect("the event's object");
-    assert_eq!((d.subject, d.hold), (Some(0), None));
+    assert_eq!((d.subject, d.hold), (Some(gx_ir::ability::Followed::Target(0)), None));
     // Its controller as it died (CR 603.10a), which the pending trigger carries.
     assert!(matches!(
         d.body.effects.as_slice(),

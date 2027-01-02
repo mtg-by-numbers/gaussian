@@ -1,0 +1,44 @@
+# Four seats. (Oracle id 2e00ccc9-6d5f-4de3-bbec-48b49d363244) The copy of a creature spell enters as a token.
+scenario a-real-copy-of-a-creature-spell-is-a-token-and-not-copied-again
+cites 707.10 608.3f
+source cr-rule 608.3f
+seats 4
+format commander
+tag token oracle multiplayer
+def "Echo Hopper" oracle 2e00ccc9-6d5f-4de3-bbec-48b49d363244
+def "Tin Walker" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Echo Spell" oracle ece44a82-dcf0-4439-bdd9-a09c99a6f159
+
+[setup]
+card p1 battlefield "Echo Hopper" as @w
+card p1 hand "Tin Walker" as @c
+card p1 hand "Echo Spell" as @e
+mana p1 {W}{W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 cast @e
+p1 choose target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c battlefield
+count p1 stack 0
+tokens p1 1

@@ -10,6 +10,7 @@
 //! else (a static filter, a target, a count outside a loop) keeps its
 //! `engine:bound player ...` refusal.
 
+use crate::filter::Refusal;
 use gx_ir::arith::Expr;
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::value::Value;
@@ -25,7 +26,11 @@ pub(super) fn filter(f: &Filter, k: u8, to: Relation) -> Filter {
         Filter::AnyOf(v) => Filter::AnyOf(v.iter().map(|x| filter(x, k, to)).collect()),
         Filter::Not(x) => Filter::Not(Box::new(filter(x, k, to))),
         Filter::Controller(x) => Filter::Controller(rel(x)),
+        // CR 608.2c: what this player's chosen object shares a type with.
+        Filter::SharesWithSet(p, s) => Filter::SharesWithSet(*p, Box::new(within(s, k, to))),
+        Filter::SharesWithOther(p, s) => Filter::SharesWithOther(*p, Box::new(within(s, k, to))),
         Filter::Owner(x) => Filter::Owner(rel(x)),
+        Filter::AttackingPlayer(x) => Filter::AttackingPlayer(rel(x)),
         // CR 608.2d: "the greatest power among creatures that player controls".
         Filter::Compare(p, c, Value::Expr(e)) => match &**e {
             Expr::Most(q, s) => Filter::Compare(
@@ -58,6 +63,10 @@ pub(super) fn within(s: &ObjSet, k: u8, to: Relation) -> ObjSet {
             filter: filter(f, k, to),
         },
         ObjSet::MovedBefore(i, f) => ObjSet::MovedBefore(*i, Box::new(filter(f, k, to))),
+        ObjSet::MovedWhere(i, f) => ObjSet::MovedWhere(*i, Box::new(filter(f, k, to))),
+        ObjSet::Without(all, those) => {
+            ObjSet::Without(Box::new(within(all, k, to)), Box::new(within(those, k, to)))
+        }
         ObjSet::Union(v) => ObjSet::Union(v.iter().map(|x| within(x, k, to)).collect()),
         other => other.clone(),
     }
@@ -74,33 +83,41 @@ pub(super) fn to(r: u8) -> Relation {
     }
 }
 
-/// Takes the clauses "player `k` owns it" out of the conjunction `f`: whether there was one.
-fn take_owner(f: &mut Filter, k: u8) -> bool {
+/// Takes every `clause` out of the conjunction `f`: whether there was one.
+fn take(f: &mut Filter, clause: &Filter) -> bool {
+    if f == clause {
+        *f = Filter::Any;
+        return true;
+    }
     match f {
-        Filter::Owner(Relation::Bound(b)) if *b == k => {
-            *f = Filter::Any;
-            true
-        }
-        Filter::AllOf(v) => {
-            let mut had = false;
-            for x in v {
-                had |= take_owner(x, k);
-            }
-            had
-        }
+        Filter::AllOf(v) => v.iter_mut().fold(false, |had, x| take(x, clause) | had),
         _ => false,
     }
 }
 
-/// Whether `f` still asks if player `k` owns an object, in a "not" or an "or": no guard asks that,
-/// so the set keeps its `engine:bound player relation`.
-fn owner_left(f: &Filter, k: u8) -> bool {
-    match f {
-        Filter::Owner(Relation::Bound(b)) => *b == k,
-        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(|x| owner_left(x, k)),
-        Filter::Not(x) => owner_left(x, k),
-        _ => false,
+/// Whether `f` still asks `clause`, in a "not" or an "or": no guard asks that, so the set keeps
+/// its `engine:bound player relation`.
+fn left(f: &Filter, clause: &Filter) -> bool {
+    f == clause
+        || match f {
+            Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(|x| left(x, clause)),
+            Filter::Not(x) => left(x, clause),
+            _ => false,
+        }
+}
+
+/// `f` for a pick player `k` of the loop makes among the permanents they control, their seat in
+/// register `r`: the pick offers no others, so the clause "they control" is said by it (CR 701.21a).
+/// A clause on that player that is left has no reading: a filter's atom reads the ability's
+/// targets and not a register.
+pub(super) fn own_pick(f: &Filter, k: u8, r: u8) -> Result<Filter, Refusal> {
+    let mut f = f.clone();
+    let seat = Relation::Bound(k);
+    take(&mut f, &Filter::Controller(seat));
+    if left(&f, &Filter::Controller(seat)) || left(&f, &Filter::Owner(seat)) {
+        return Err("engine:bound player relation".into());
     }
+    Ok(filter(&f, k, to(r)))
 }
 
 /// `s` with the loop's player `k` read from seat register `r`.
@@ -123,8 +140,9 @@ pub(super) fn set(s: &ObjSet, k: u8, r: u8) -> ObjSet {
         } => {
             let mut f = f.clone();
             // CR 108.3: "a commander they own": the owner guard, for no filter reads a register.
-            let own = players.is_none() && take_owner(&mut f, k);
-            if owner_left(&f, k) {
+            let owner = Filter::Owner(Relation::Bound(k));
+            let own = players.is_none() && take(&mut f, &owner);
+            if left(&f, &owner) {
                 return s.clone();
             }
             let own = own.then_some(PlayerSet::One(PlayerRef::Bound(k)));
@@ -137,6 +155,9 @@ pub(super) fn set(s: &ObjSet, k: u8, r: u8) -> ObjSet {
         ObjSet::MovedBefore(i, f) => ObjSet::MovedBefore(*i, Box::new(filter(f, k, to(r)))),
         // CR 108.3, 608.2c: "the cards they discarded this way" are those they own.
         ObjSet::MovedWhere(i, f) => ObjSet::MovedWhere(*i, Box::new(filter(f, k, to(r)))),
+        ObjSet::Without(all, those) => {
+            ObjSet::Without(Box::new(set(all, k, r)), Box::new(set(those, k, r)))
+        }
         ObjSet::Union(v) => ObjSet::Union(v.iter().map(|x| set(x, k, r)).collect()),
         other => other.clone(),
     }

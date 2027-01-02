@@ -1,0 +1,101 @@
+# CR 301.5, 702.6a: a real {U} Clue Equipment (Oracle id
+# 2f7b46c1-3d82-4fd9-9882-589315cab47b) has Equip {2} (sorcery-only) and grants
+# equipped creature +1/+1 and an attack surveil 2 trigger. Not offered on p2's
+# turn; on p1's main phase re-equipping from one creature to another moves the
+# +1/+1 buff and the newly equipped creature attacks to trigger surveil 2.
+# Four seats.
+scenario real-std-clue-equip-moves-buff-and-sorcery-only-2f7b46c1-a2
+cites 702.6a
+source cr-rule 702.6a
+seats 4
+format commander
+tag oracle multiplayer equip sorcery-only surveil
+def "Stand-in Gear" oracle 2f7b46c1-3d82-4fd9-9882-589315cab47b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear1 tapped
+card p1 battlefield "Stand-in Bear" as @bear2
+card p1 battlefield "Stand-in Gear" as @eq attached @bear1
+card p1 battlefield "Stand-in Wood" as @w1
+card p1 battlefield "Stand-in Wood" as @w2
+card p1 library "Stand-in Wood" as @top1
+card p1 library "Stand-in Plain" as @top2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @eq 1
+power @bear1 3
+toughness @bear1 3
+power @bear2 2
+toughness @bear2 2
+
+[actions]
+p1 pass
+p2 pass-to p1 main1
+
+[expect]
+offered activate @eq 1
+
+[actions]
+p1 activate @w1
+p1 activate @w2
+p1 activate @eq ability 1
+
+[expect]
+decision p1 choose
+offered choose @bear2
+
+[actions]
+p1 choose @bear2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @eq @bear2
+power @bear1 2
+toughness @bear1 2
+power @bear2 3
+toughness @bear2 3
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear2 p2
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @top2
+p1 choose done
+
+[expect]
+zone @top2 graveyard
+zone @top1 hand

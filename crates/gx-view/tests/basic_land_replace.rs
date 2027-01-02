@@ -49,7 +49,7 @@ impl Program for Prog {
         }
         f
     }
-    fn subtypes(&self, card: u16, _: u8) -> [u16; 4] { [if card == 2 { 5 } else { 0 }, 0, 0, 0] }
+    fn subtypes(&self, card: u16, _: u8) -> gx_prog::filter::Subtypes { [if card == 2 { 5 } else { 0 }, 0, 0, 0, 0, 0] }
     fn subtype_types(&self, id: u16) -> u16 { if (1..=DESERT).contains(&id) { LAND } else { 0 } }
     fn basic_land_subtypes(&self) -> [u16; 5] { BASICS }
     fn statics(&self, card: u16, _: u8) -> &[Static] {

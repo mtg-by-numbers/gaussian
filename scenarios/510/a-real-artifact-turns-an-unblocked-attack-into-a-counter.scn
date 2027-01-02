@@ -1,0 +1,57 @@
+# A real artifact (Oracle id 3106ba15) watches the target creature this turn: as it attacks and is not blocked, it
+# assigns no combat damage and the artifact gets a counter. The other attacker deals its own.
+scenario a-real-artifact-turns-an-unblocked-attack-into-a-counter
+cites 510.1a 122.6
+source cr-rule 510.1a
+seats 4
+format commander
+tag counters oracle multiplayer
+def "Odd Die" oracle 3106ba15-08d7-474c-a384-6848b713ba8d
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Odd Die" as @x
+card p1 battlefield "Ash Bear" as @b
+card p1 battlefield "Ash Bear" as @c
+card p2 battlefield "Ash Bear" as @d
+mana p1 {4}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x ability 0 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b p2
+p1 attack @c p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @x cube 1
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 40
+life p3 38
+life p1 40

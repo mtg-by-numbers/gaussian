@@ -1,0 +1,50 @@
+# 5783facf: p1 owns the card, p2 controls it when it dies. It goes to p1's graveyard
+# (CR 400.3). p2's dies trigger permits casting from "your graveyard", p2's graveyard
+# (CR 109.5, 716.3); p1 has no permission, p2 may not cast p1's card.
+scenario a-real-adventure-knight-in-anothers-graveyard-is-not-castable
+cites 716.1 109.4
+source cr-rule 716.1
+seats 4
+format commander
+tag oracle faces cast graveyard trigger multiplayer owner
+def "Stand-in Rider" oracle 5783facf-d26e-4aae-a753-b9dc553361c1
+def "Black Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Green Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Rider" as @knight controller p2
+card p1 battlefield "Black Swamp" x 3
+card p1 battlefield "Green Forest" x 3
+card p2 battlefield "Black Swamp" x 3
+card p2 battlefield "Green Forest" x 3
+card p1 library "Filler Card" x 40
+card p2 library "Filler Card" x 40
+card p3 library "Filler Card" x 40
+card p4 library "Filler Card" x 40
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @knight
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @knight graveyard
+controller @knight p1
+not-castable-face @knight 1 inset
+not-castable-face @knight 0
+not-castable-impulse @knight
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+decision p2 priority main1
+zone @knight graveyard
+not-castable-face @knight 1 inset
+not-castable-face @knight 0
+not-castable-impulse @knight

@@ -20,17 +20,20 @@ use gx_core::control::{
 };
 use gx_core::legal::{Sink, class, code};
 use gx_prog::casting::Casting;
-use gx_prog::filter::{SUBTYPE_CELLS, Subtypes};
+use gx_prog::filter::{
+    Atom, Clause, Filter, MAX_WORDS, SUBTYPE_CELLS, Subtypes, atom, cmp, needs, patch, sig,
+};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{FlexPip, Pips, Spell, Timing};
+use gx_prog::side::{self, CastExtra};
+use gx_prog::spell::{CountRead, FlexPip, Pips, Spell, Timing};
 use gx_state::event::{Event, EventKind as K, mana};
 use gx_state::journal::Undo;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::ce::part::{Face, Part, Program, Static, zone_bit};
 use gx_view::chars::kw;
 
 type St = n4::Store;
@@ -63,31 +66,73 @@ const ONE: Pips = [0, 0, 0, 0, 0, 0, 0, 1];
 /// (`cast::origin::YARD`).
 const YARD: u8 = 9;
 
+/// "A permanent with subtype `sub` that you control".
+const fn controls(sub: u16) -> Filter {
+    let mut filter = Filter {
+        atoms_n: 1,
+        n: 1,
+        needs: needs::SUBTYPES,
+        ..Filter::ANY
+    };
+    let board = (zone_bit::BATTLEFIELD as u128) << sig::ZONE;
+    filter.clauses[0] = Clause {
+        mask: board,
+        want: board,
+        patch: patch::CTRL_EQ,
+    };
+    filter.atoms[0] = Atom {
+        kind: atom::SUBTYPE,
+        cmp: cmp::EQ,
+        value: sub as i16,
+        clauses: 1,
+    };
+    filter
+}
+
 struct Guide {
-    ret: [Op; 2],
+    /// The routine, and behind its end how many Zombies and how many Soldiers "you" control: the numbers
+    /// beside the records, which hold while they are not 0 (CR 601.3).
+    ops: [Op; 4],
+    words: [u32; 2 * MAX_WORDS],
+    held: [CastExtra; 2],
     yard: [Casting; 1],
     dual_yard: [Casting; 2],
 }
 
 impl Guide {
     fn new() -> Self {
-        let mut ret = [Op::ZERO; 2];
-        assemble("RET", &mut ret).unwrap();
+        let mut words = [0; 2 * MAX_WORDS];
+        let at = controls(ZOMBIE_TYPE).encode(&mut words);
+        controls(SOLDIER_TYPE).encode(&mut words[at..]);
+        let mut ops = [Op::ZERO; 4];
+        let text = format!("RET\nCOUNT r1, #0\nCOUNT r2, #{at}\nRET");
+        assemble(&text, &mut ops).unwrap();
+        let held = [1, 2].map(|k| CastExtra {
+            number: Some(CountRead {
+                from: k,
+                to: k + 1,
+                reg: k as u8,
+                ..Default::default()
+            }),
+            parts: [None; side::CAST_PARTS],
+        });
         Self {
-            ret,
+            ops,
+            words,
+            held,
             yard: [Casting {
-                // CR 601.3, 113.6: the card's own cost, held while its
-                // controller controls a permanent with subtype 7.
-                yard_subtype: ZOMBIE_TYPE + 1,
+                // CR 601.3, 113.6: the card's own cost, held while the
+                // number beside the record is not 0.
+                yard_own: true,
                 ..Default::default()
             }],
             dual_yard: [
                 Casting {
-                    yard_subtype: ZOMBIE_TYPE + 1,
+                    yard_own: true,
                     ..Default::default()
                 },
                 Casting {
-                    yard_subtype: SOLDIER_TYPE + 1,
+                    yard_own: true,
                     ..Default::default()
                 },
             ],
@@ -98,8 +143,9 @@ impl Guide {
         Spell {
             cost: ONE,
             timing: Timing::Sorcery,
-            ops: &self.ret,
-            regs: 1,
+            ops: &self.ops,
+            consts: &self.words,
+            regs: 3,
             routine: SHAMBLER_ROUTINE,
             ..Spell::EMPTY
         }
@@ -109,8 +155,9 @@ impl Guide {
         Spell {
             cost: [0; 8],
             timing: Timing::Sorcery,
-            ops: &self.ret,
-            regs: 1,
+            ops: &self.ops,
+            consts: &self.words,
+            regs: 3,
             routine: HYBRID_ROUTINE,
             ..Spell::EMPTY
         }
@@ -120,8 +167,9 @@ impl Guide {
         Spell {
             cost: ONE,
             timing: Timing::Sorcery,
-            ops: &self.ret,
-            regs: 1,
+            ops: &self.ops,
+            consts: &self.words,
+            regs: 3,
             routine: DUAL_ROUTINE,
             ..Spell::EMPTY
         }
@@ -146,8 +194,8 @@ impl Program for Guide {
     }
     fn subtypes(&self, card: u16, _: u8) -> Subtypes {
         match card {
-            ZOMBIE => [ZOMBIE_TYPE, 0, 0, 0],
-            SOLDIER => [SOLDIER_TYPE, 0, 0, 0],
+            ZOMBIE => [ZOMBIE_TYPE, 0, 0, 0, 0, 0],
+            SOLDIER => [SOLDIER_TYPE, 0, 0, 0, 0, 0],
             _ => [0; SUBTYPE_CELLS],
         }
     }
@@ -182,6 +230,13 @@ impl Program for Guide {
             DUAL_SHAMBLER => &self.dual_yard,
             _ => &[],
         }
+    }
+    fn side_flags(&self) -> u32 {
+        side::flag(side::CAST_EXTRA)
+    }
+    fn cast_extra(&self, card: u16, _: u8, record: u8) -> Option<&CastExtra> {
+        matches!(card, SHAMBLER | HYBRID_SHAMBLER | DUAL_SHAMBLER)
+            .then(|| self.held.get(usize::from(record)))?
     }
     fn has_flex_pips(&self) -> bool {
         true

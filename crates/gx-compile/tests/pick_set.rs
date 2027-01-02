@@ -7,7 +7,9 @@ use gx_compile::filter::Subtypes;
 use gx_compile::routine::{assemble_text, compile};
 use gx_ir::change::Change;
 use gx_ir::continuous::{Continuous, Duration};
-use gx_ir::effect::{Body, Destination, Effect, KEPT, Pick, PickRule, Players, Recipient, Target, TargetKind};
+use gx_ir::effect::{
+    Body, Destination, Effect, KEPT, Pick, PickRule, Players, Recipient, Share, Target, TargetKind,
+};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Prop, Zone};
 use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::Value;
@@ -29,10 +31,15 @@ fn body(n: i32, at_random: bool, rest: Option<u8>) -> Body {
             n: Some(Value::Fixed(n)),
             up_to: false,
             also: Vec::new(),
+            share: gx_ir::effect::Share::Apart,
+            whole: None,
             at_random,
             rule: None,
             keep: KEPT,
             rest,
+            each: None,
+            pile: false,
+            votes: false,
         })),
         Effect::Move(ObjSet::Moved(KEPT), Destination::Hand),
     ];
@@ -186,4 +193,40 @@ fn the_rule_of_a_pick_is_an_operand_of_it() {
     assert!(with(total(Value::Fixed(4)), false).is_err());
     assert!(with(PickRule::DifferentNames, false).is_err());
     assert_eq!(rule::unpack(rule::pack(rule::TOTAL_POWER, -3)), (rule::TOTAL_POWER, -3));
+}
+
+/// CR 101.4, 608.2c: a pick each player makes keeps everybody's picks in one set, and what nobody
+/// picked in another; it may pick from several sets.
+#[test]
+fn a_pick_by_each_player_joins_the_picks() {
+    let mut b = body(1, false, Some(KEPT + 64));
+    let Some(Effect::Pick(x)) = b.effects.first_mut() else {
+        panic!("a pick first");
+    };
+    x.each = Some((Seats::All, 0));
+    let got = ops(&b);
+    for line in ["SET_OP s0, s2, #2", "SET_OP s1, s0, #3"] {
+        assert!(got.contains(&op(line)), "{line} in {got:?}");
+    }
+    let Some(Effect::Pick(x)) = b.effects.first_mut() else {
+        panic!("a pick first");
+    };
+    x.also = vec![x.from.clone()];
+    x.rest = None;
+    b.effects.truncate(2);
+    // What is picked is offered no more, unless it may be chosen for each kind it is of.
+    let gone = op("SET_OP s2, s1, #3");
+    assert!(ops(&b).contains(&gone), "{:?}", ops(&b));
+    let Some(Effect::Pick(x)) = b.effects.first_mut() else {
+        panic!("a pick first");
+    };
+    x.share = Share::Again;
+    assert!(!ops(&b).contains(&gone), "{:?}", ops(&b));
+    let Some(Effect::Pick(x)) = b.effects.first_mut() else {
+        panic!("a pick first");
+    };
+    x.share = Share::Most;
+    x.also = vec![x.from.clone(), x.from.clone()];
+    let got = compile(&b, &Subtypes::default());
+    assert_eq!(got.expect_err("three kinds"), "engine:pick of the most of several kinds");
 }

@@ -11,7 +11,7 @@ use gx_front::ir::effect::{Effect, Recipient};
 use gx_front::ir::rule::Rule;
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability::{effect as lower_op, effects, effects_of};
-use gx_front::lower::{self};
+use gx_front::lower;
 use gx_front::ogram::{self, Release};
 
 const YOU: &str = r#"{"kind":"AbilityController"}"#;
@@ -223,7 +223,7 @@ fn real_cards_with_a_set_goad_lower() {
 use gx_front::ir::filter::{ObjSet, Zone};
 
 // A static "is goaded" (CR 701.15b): a rule of a static, the controller of its
-// source the goader; in an effect or for another goader it keeps its refusal.
+// source the goader; the same in an effect; for another goader it keeps its refusal.
 
 const GOADED_BY: &str = r#"{"kind":"Rule","args":{"GoadedBy":{"kind":"AbilityController"}}}"#;
 
@@ -242,10 +242,19 @@ fn a_static_is_goaded_by_the_controller_lowers_to_the_goad_rule() {
     );
 }
 
-/// "Is goaded for the rest of the game" in an effect keeps the refusal by name.
+/// "Is goaded for the rest of the game" in an effect is the goad rule for as long as the effect lasts, its
+/// controller the goader; another goader keeps the refusal by name (CR 611.2a, 701.15b).
 #[test]
-fn an_effect_that_makes_a_creature_goaded_keeps_its_refusal() {
+fn an_effect_that_makes_a_creature_goaded_is_the_goad_rule_with_its_duration() {
+    use gx_front::ir::continuous::Duration;
     let a = pair_effect(&[GOADED_BY.to_owned()], r#""Indefinite""#);
+    let Ok(Effect::Continuous(x)) = lower_effect("CreateContinuousEffect", &a) else {
+        panic!("lowers");
+    };
+    assert_eq!(x.duration, Duration::Indefinite);
+    assert_eq!(x.changes, [Change::Rule(Box::new(Rule::Goad))]);
+    let other = GOADED_BY.replace("AbilityController", "TargetPlayer");
+    let a = pair_effect(&[other], r#""Indefinite""#);
     assert_eq!(
         lower_effect("CreateContinuousEffect", &a),
         Err("RuleChange::GoadedBy".to_owned())

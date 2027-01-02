@@ -1,0 +1,50 @@
+# A red instant is made colourless while it is on the stack. It was colourless when it last was there, so its delayed
+# ability deals damage of a colourless source: nothing is added for a red one (CR 608.2h, 603.7d).
+scenario a-red-spell-made-colourless-on-the-stack-deals-its-delayed-damage-as-a-colourless-source
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag delayed damage source lki oracle
+def "Card R" oracle 8c3495bf-02e7-4ad9-949d-92eb3d2b662a
+def "Card S" oracle 902b82fd-bb18-4833-b427-af8c9751f870
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card W" oracle 52d4dc8a-2799-4b4e-9c20-f14bb75c2279
+
+[setup]
+card p1 battlefield "Card R" as @q
+card p1 hand "Card S" as @b
+card p1 hand "Card W" as @d
+card p2 battlefield "Card B" as @k
+mana p1 {R}{R}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b target @k
+p1 cast @d target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @k graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37

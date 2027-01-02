@@ -1,0 +1,45 @@
+# CR 601.2a, 601.2f, 604.3: the smoke is as big as the instants in the graveyard of p1. With four of them it is 4/4, but 3/3 once the one that is cast from there is on
+# the stack: it takes nothing off, and the {1} that the orb of p3 adds is to be paid. With a fifth instant there it is.
+scenario a-real-caller-counts-no-creature-that-shrinks-as-the-spell-leaves-the-graveyard
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag static continuous cast cost count power graveyard flashback oracle multiplayer
+def "War Caller" oracle fadf984c-c224-432a-87b9-b34f929b8409
+def "Proud Smoke" oracle 44036bb5-f300-40bd-9180-6b246315d886
+def "Slow Orb" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+def "Second Thought" oracle fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4
+
+[setup]
+autopay
+card p1 battlefield "War Caller"
+card p1 battlefield "Proud Smoke" as @m
+card p3 battlefield "Slow Orb"
+card p1 graveyard "Second Thought" x 3
+card p1 graveyard "Second Thought" as @s
+card p1 hand "Second Thought" as @more
+mana p1 {U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+power @m 4
+not-offered cast @s as flashback
+
+[actions]
+p1 op MOVE @more graveyard
+
+[expect]
+power @m 5
+offered cast @s as flashback
+
+[actions]
+p1 cast @s as flashback
+
+[expect]
+zone @s stack

@@ -15,8 +15,8 @@
 //! own lowering and refusal.
 //!
 //! "Is goaded" as a static, a filter that asks whether a creature is goaded,
-//! and a goader that is not the ability's controller keep their kind
-//! refusals (none of those kinds is in [`KINDS`]).
+//! and a goader that is not the ability's controller refuse
+//! by name.
 //!
 //! `Keyword`'s sibling `KeywordEach` of `Goad` (an object set, "goad each creature
 //! your opponents control") lowers the same way over [`Recipient::Objects`]
@@ -27,6 +27,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+use crate::lower::field as at;
 use super::super::effects::{check_effect, on, read_as, recipient};
 use super::super::filter::{obj_ref, set};
 use super::super::{Refusal, args, kind, shape};
@@ -38,20 +39,11 @@ use gx_ir::effect::{Effect, Recipient};
 use gx_ir::filter::{ObjSet, Zone};
 use gx_ir::rule::Rule;
 
-/// The parser kinds this lane lowers (the one action; the pair's kinds are in
-/// the rule family's list).
-pub const KINDS: &[&str] = &["KeywordAction::Goad", "ObjectKeywordAction::Goad"];
-
 /// This lane's hooks: the keyword action and the written-out pair.
 pub const HOOKS: Hooks = Hooks {
     effect: Some(effect),
     ..Hooks::NONE
 };
-
-/// The member `k` of `v`, null when absent.
-fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// Whether `v` is "you": `AbilityController` with no argument.
 fn you(v: &Value) -> bool {
@@ -104,7 +96,7 @@ fn keyword(a: &Value) -> Answer<Effect> {
 
 /// `Operation::KeywordEach` of `Goad` (CR 701.15a): the objects of the set are
 /// goaded until your next turn, by the ability's controller. A multi-target
-/// union (`m1_t4`) lowers to one goad per target arm. The caller is
+/// union (`total_word`) lowers to one goad per target arm. The caller is
 /// `keyword_act::keyword_each`.
 pub(crate) fn each(a: &Value) -> Result<Vec<Effect>, Refusal> {
     let x = at(at(a, "action"), "Goad");
@@ -127,7 +119,10 @@ pub(crate) fn each(a: &Value) -> Result<Vec<Effect>, Refusal> {
         } if crate::toggle::on("set-goad-holds-later-creatures") => {
             Ok(vec![goaded(Recipient::Live(s))])
         }
+        // CR 601.2c: the picks of a word of any number, goaded together.
         ObjSet::One(_)
+        | ObjSet::RunWord
+        | ObjSet::MovedWhere(..)
         | ObjSet::Zone {
             zone: Zone::Battlefield,
             ..

@@ -3,7 +3,7 @@
 //!
 //! - `RESELECT creature, only` offers the ability's controller, or the creature's own when
 //!   `only` holds [`ITS_CONTROLLER`] (a creature put onto the battlefield attacking under
-//!   another player, CR 508.4), the defenders of
+//!   another player, CR 508.4), of the player it attacks when `only` holds [`ITS_PLAYER`], the defenders of
 //!   `control::combat::reselect` (an `OPTION` choice: `CHOOSE | i` is the
 //!   `i`-th defender of that list) and stages one `ReselectAttack` row for the
 //!   one picked. The creature stays attacking and is not considered to have
@@ -13,7 +13,7 @@
 //!   the new one from then on: one `Designate` for each. A creature that is not an attacking creature now (gone, phased out
 //!   or removed from combat), no defender, or a pick of the defender it already
 //!   attacks changes nothing (CR 608.2b). A single defender is taken without a
-//!   choice (CR 101.3).
+//!   choice (CR 101.3), unless `only` holds [`MAY`] and the creature attacks nothing any more.
 //! - The pick lands in register [`ANSWER`], the last: the op saves what the
 //!   register held across the suspension (`iter` and the low bits of `aux`) and
 //!   puts it back when it resumes, so a routine's own register is untouched.
@@ -44,8 +44,49 @@ const WAS_DEAD: u32 = 1 << 30;
 const HIGH: u32 = 0xFFFF;
 /// Bit of the second operand: the creature's controller chooses, not the ability's.
 const ITS_CONTROLLER: u32 = 1 << 8;
+/// Bit of the second operand: the one seat offered is the player the creature attacks now, or who controls the
+/// planeswalker it attacks (CR 508.4). A token a replacement added has its player by that alone (614.1a).
+const ITS_PLAYER: u32 = 1 << 9;
+/// Bit of the second operand: they may leave a creature that attacks nothing any more as it is (CR 506.4c, 508.7),
+/// the answer past the defenders. One that attacks something is left by choosing what it attacks.
+const MAY: u32 = 1 << 10;
+
+/// The one seat `RESELECT`'s second operand `only` offers the attacker `o`; `None`: every defender.
+fn one_seat<G: EmitStore + ?Sized>(g: &mut G, o: u32, only: u32) -> Option<u8> {
+    // Engine point (CR 508.4, 614.1a): wrong, every opponent is offered to a token made for one of them.
+    if only & ITS_PLAYER != 0 && !gx_state::mutant::on("token-made-for-an-opponent-attacks-any") {
+        return Some(defended::defending_of_source(g, o));
+    }
+    (only & 0xFF).checked_sub(1).map(|s| s as u8)
+}
+
+/// Whether the attacker's current target `now` is still a valid attacked defender (CR 506.4c, 800.4a).
+fn still_attacked<G: EmitStore + ?Sized>(g: &mut G, now: u32) -> bool {
+    if now < SEAT_LIMIT {
+        !super::super::each::left(g, now as u8)
+    } else {
+        defended::is_attacked(&g.regions(), now)
+    }
+}
 
 impl Exec<'_> {
+    /// Restores [`ANSWER`] after returning from a defender choice and returns the chosen option.
+    fn take_reselect_pick(&mut self) -> Option<u32> {
+        if self.aux & ASKED == 0 {
+            return None;
+        }
+        let pick = self.regs.r.get(usize::from(ANSWER)).copied().unwrap_or(0);
+        let saved = (self.aux & HIGH) << 16 | u32::from(self.iter);
+        let dead = self.aux & WAS_DEAD != 0;
+        if let Some(r) = self.regs.r.get_mut(usize::from(ANSWER)) {
+            *r = saved;
+        }
+        self.regs.dead = (self.regs.dead & !(1 << ANSWER)) | (u8::from(dead) << ANSWER);
+        self.aux &= !(ASKED | WAS_DEAD | HIGH);
+        self.iter = 0;
+        Some(pick)
+    }
+
     /// `RESELECT creature` (CR 508.7, 802.2).
     pub(super) fn reselect_step<G: EmitStore + Source>(
         &mut self,
@@ -58,22 +99,7 @@ impl Exec<'_> {
     {
         let (op, pc) = (at.ins.op, at.pc);
         let [a, b, _] = at.ins.args;
-        // Back from the choice: take the pick out of the register, put the
-        // routine's own value back.
-        let pick = if self.aux & ASKED != 0 {
-            let pick = self.regs.r.get(usize::from(ANSWER)).copied().unwrap_or(0);
-            let saved = (self.aux & HIGH) << 16 | u32::from(self.iter);
-            let dead = self.aux & WAS_DEAD != 0;
-            if let Some(r) = self.regs.r.get_mut(usize::from(ANSWER)) {
-                *r = saved;
-            }
-            self.regs.dead = (self.regs.dead & !(1 << ANSWER)) | (u8::from(dead) << ANSWER);
-            self.aux &= !(ASKED | WAS_DEAD | HIGH);
-            self.iter = 0;
-            Some(pick)
-        } else {
-            None
-        };
+        let pick = self.take_reselect_pick();
         let Some(o) = self.val(at.routine, a, pc, op)? else {
             return Ok(());
         };
@@ -81,8 +107,7 @@ impl Exec<'_> {
         let Some(only) = self.val(at.routine, b, pc, op)? else {
             return Ok(());
         };
-        let its = only & ITS_CONTROLLER != 0;
-        let only = (only & 0xFF).checked_sub(1).map(|s| s as u8);
+        let (its, may) = (only & ITS_CONTROLLER != 0, only & MAY != 0);
         let Some(si) = live(g, o) else { return Ok(()) };
         let Some(now) = reselect::target_of(g, o) else {
             return Ok(());
@@ -105,24 +130,25 @@ impl Exec<'_> {
         {
             return Ok(());
         }
+        let only = one_seat(g, o, only);
         let active = g.regions().turn_plan.active;
         let (total, _) = reselect::defenders(g, &*d, active, usize::MAX, only);
+        let still = still_attacked(g, now);
+        // Engine point (CR 508.7): wrong, it has to attack something again.
+        let leave = may && !still && !gx_state::mutant::on("reselect-is-not-optional");
         let index = match pick {
             Some(i) => i as usize,
-            None if total == 1 => 0,
             None if total == 0 => return Ok(()),
+            None if total == 1 && !leave => 0,
             None => {
                 let its =
                     (its.then(|| g.regions().slots.get(si).map(|s| s.controller()))).flatten();
-                return self.ask_defender(g, total, its, pc);
+                return self.ask_defender(g, total + usize::from(leave), its, pc);
             }
         };
         let Some(def) = reselect::defenders(g, &*d, active, index, only).1 else {
             return Ok(());
         };
-        // Choosing the defender it attacks already changes nothing; a planeswalker that changed
-        // hands is attacked no more (CR 506.4c), so choosing it again is an attack on it anew.
-        let still = now < SEAT_LIMIT || defended::is_attacked(&g.regions(), now);
         if def.target == now && still {
             return Ok(());
         }

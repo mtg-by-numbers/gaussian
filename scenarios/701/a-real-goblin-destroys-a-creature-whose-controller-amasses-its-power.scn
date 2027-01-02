@@ -1,0 +1,54 @@
+# Four seats. A real Goblin (Oracle id a8b018a7-0350-4ee0-9582-8d391018bdee) enters and destroys a creature of p2
+# with power 4. Its controller, not the player of the ability, creates the 0/0 black Goblin Army and puts four
+# +1/+1 counters on it (CR 701.47a, 608.2h). p1 did not control that creature, so p1 draws nothing.
+scenario a-real-goblin-destroys-a-creature-whose-controller-amasses-its-power
+cites 701.47a
+source cr-rule 701.47a
+seats 4
+format commander
+tag keyword trigger token counters target oracle multiplayer
+def "Ruin Goblin" oracle a8b018a7-0350-4ee0-9582-8d391018bdee
+def "Tall Beast" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+
+[setup]
+card p1 hand "Ruin Goblin" as @r
+card p2 battlefield "Tall Beast" as @a
+await @army "0/0 Goblin"
+mana p1 {2}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered target @a
+not-offered target @r
+
+[actions]
+p1 choose target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+tokens p1 0 creature
+tokens p2 1 creature
+controller @army p2
+stats @army 4 4
+subtype @army Army
+subtype @army Goblin
+count p1 hand 0
+count p1 battlefield 1
+decision p1 priority main1

@@ -1,0 +1,88 @@
+# CR 603.3, 603.3d: a real {1}{B} 2/2 legendary creature (Oracle id
+# e3a665f9-6e51-4e0d-923b-e9552d5978a4) lets its controller optionally
+# sacrifice another creature or artifact on entry to draw a card and create a
+# Treasure token, and makes target opponent lose 1 life whenever its controller
+# sacrifices a token. Tests accepting and declining the entry sacrifice, that a
+# nontoken sacrifice does not drain, and that sacrificing the Treasure drains 1.
+scenario real-etb-may-sac-treasure-and-sac-token-drain-e3a665f9
+cites 603.3 603.3d
+source cr-rule 603.3
+seats 2
+format duel
+tag oracle trigger sacrifice token treasure drain
+def "Stand-in Pair" oracle e3a665f9-6e51-4e0d-923b-e9552d5978a4
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Pair" as @h1
+card p1 hand "Stand-in Pair" as @h2
+card p1 battlefield "Stand-in Bear" as @other1
+card p1 battlefield "Stand-in Bear" as @other2
+card p1 library "Stand-in Bear" as @drawn
+card p1 library "Stand-in Bear" as @kept
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {1}{B}{1}{B}
+turn p1 main1
+priority p1
+
+[actions]
+# Cast @h1 and accept sacrificing @other1 (not @h1 itself): draws @drawn and creates Treasure.
+p1 cast @h1
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @h1 battlefield
+decision p1 choose
+offered choose @other1
+not-offered choose @h1
+
+[actions]
+p1 choose @other1
+
+[expect]
+zone @other1 graveyard
+zone @drawn hand
+tokens p1 1
+token @treas "Treasure"
+life p2 20
+
+[actions]
+# Sacrifice the Treasure token for mana: triggers token-sacrifice drain for 1 on p2.
+p1 activate @treas ability 0
+p1 choose target p2
+p1 pass
+p2 pass
+
+[expect]
+stale @treas
+tokens p1 0
+pool p1 3
+life p2 19
+
+[actions]
+# Cast second copy @h2 (legend rule keeps @h2), then decline the entry sacrifice with @other2 available.
+p1 cast @h2
+p1 pass
+p2 pass
+p1 choose @h2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @other2
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+zone @h1 graveyard
+zone @h2 battlefield
+zone @other2 battlefield
+zone @kept library
+tokens p1 0

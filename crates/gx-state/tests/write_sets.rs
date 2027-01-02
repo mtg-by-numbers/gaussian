@@ -16,7 +16,7 @@ gx_alloc::install!();
 use gx_state::event::emit::{
     COLLECT_NONE, NO_BODY, NO_LKI, RECORD_WORDS, RESOLVE_KIND, RESOLVE_OBJ, SHIELD_WORDS,
     TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, delayed_to_bytes, frame_bytes, frame_set,
-    mana, pending_to_bytes, record_to_words, set_tail, shield_to_words,
+    mana, pending_to_bytes, record_to_words, set_tail, shield_add, shield_flag, shield_to_words,
 };
 use gx_state::event::facet;
 use gx_state::event::verify::{StoreFacets, damaged_of};
@@ -274,6 +274,11 @@ fn extra(k: K, g: &mut St, d: &mut Dv, objs: &[u32; 8], w: &mut [u16; 64]) -> Op
                 add
             }
         }
+        K::GameOver => {
+            let down = Event::new(K::TurnFaceDown, 1).with_a(objs[0]);
+            pre(g, d, down, &[]);
+            Event::new(K::GameOver, 1).with_b(1)
+        }
         K::Tally => Event::new(K::Tally, 1)
             .with_seat(0)
             .with_c(gx_state::event::tally::FIRST as u32 | 1 << 8),
@@ -361,9 +366,27 @@ fn extra(k: K, g: &mut St, d: &mut Dv, objs: &[u32; 8], w: &mut [u16; 64]) -> Op
             g.seats[0].flags |= gx_state::zone::DREW_EMPTY;
             Event::new(K::SbaChecked, 1).with_a(1)
         }
-        K::ShieldEnd => {
-            g.shields_free[0] &= !1;
-            g.shields[0].remaining = 5;
+        // The row an object made takes that object's last-known row as it leaves, and its end
+        // gives it back (CR 608.2h, 615.5).
+        K::ShieldAdd | K::ShieldEnd => {
+            let made = Shield {
+                recipient: 1,
+                source: objs[0],
+                remaining: 5,
+                flags: shield_flag::BODY,
+                ..Shield::ZERO
+            };
+            assert!(shield_to_words(&made, w));
+            let add = Event::new(K::ShieldAdd, 1).with_c(0);
+            pre(g, d, add, &w[..SHIELD_WORDS]);
+            w[..TRIG_LKI_WORDS].fill(7);
+            w[0] = objs[0] as u16;
+            w[1] = (objs[0] >> 16) as u16;
+            let keep = add.with_cause(shield_add::SOURCE);
+            if k == K::ShieldAdd {
+                return Some(keep);
+            }
+            pre(g, d, keep, &w[..TRIG_LKI_WORDS]);
             Event::new(K::ShieldEnd, 1).with_c(0)
         }
         K::DelayedEnd => {
@@ -496,7 +519,6 @@ const UNREACHED: &[(K, &[&str])] = &[
     (
         K::ZoneMove,
         &[
-            "LKI",
             "CONTROL_SINCE",
             "ATTACH",
             "PILE",
@@ -505,6 +527,7 @@ const UNREACHED: &[(K, &[&str])] = &[
             "CE",
             "SHIELDS",
             "PENDING",
+            "STICKERS",
             "SEAT_MARKS",
         ],
     ),
@@ -529,6 +552,7 @@ const UNREACHED: &[(K, &[&str])] = &[
             "COMBAT",
             "CE",
             "SEAT_STATUS",
+            "STICKERS",
             "SEAT_MARKS",
         ],
     ),
@@ -554,6 +578,7 @@ const UNREACHED: &[(K, &[&str])] = &[
             "COMBAT",
             "CE",
             "PENDING",
+            "STICKERS",
             "SEAT_MARKS",
         ],
     ),
@@ -616,7 +641,7 @@ fn every_fold_writes_only_its_write_set() {
                     &w[..RECORD_WORDS]
                 } else if k == K::TriggerPend {
                     &w[..TRIG_RECORD_WORDS + TRIG_LKI_WORDS + 3]
-                } else if matches!(k, K::GroupLki | K::SourceLki) {
+                } else if matches!(k, K::GroupLki | K::SourceLki | K::ShieldAdd) {
                     &w[..TRIG_LKI_WORDS]
                 } else {
                     p

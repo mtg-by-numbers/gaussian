@@ -5,7 +5,7 @@
 //! Each compiled `gx_compile::statics::StaticRow` is one [`Static`] whose
 //! routine id is [`BASE`]` + n` for the n-th static of the whole book, in card
 //! order then printed order (above the spell routines, which are card ids, and
-//! below the mana abilities at `0x2800`; up to 8,192 statics), and each of its
+//! below the activated abilities at `0x1C00`; up to 5,120 statics), and each of its
 //! part rows one [`Part`]: a pump at layer 7c (CR 613.4c), a keyword grant
 //! at layer 6 (CR 613.1f), a control change at layer 2 (CR 613.1b), the
 //! scope mapped onto `ce::part::Filter` field by field.
@@ -56,7 +56,7 @@ const _: () = assert!(gx_compile::statics::cond::NOT == static_cond::NOT);
 /// book, above the spell rows (card ids) and below the mana abilities.
 pub const BASE: u16 = 0x0800;
 /// The first routine id past the statics' (the mana abilities').
-pub const END: u16 = 0x2800;
+pub const END: u16 = 0x1C00;
 
 /// The statics of every card, by card id - 1.
 #[derive(Default)]
@@ -90,6 +90,8 @@ pub struct Statics {
     /// Some static's count or condition may read a hand or the stack
     /// (`Program::has_hand_stack_reads`).
     hand_stack: bool,
+    /// Some static gives split second (`Program::gives_split_second`).
+    split_second: bool,
     /// The gate filters of `CONTROLS_AT_LEAST` counts that test one, by
     /// routine (`Program::static_cond_filter`, CR 611.3a).
     gates: Vec<(u16, gx_prog::filter::Filter)>,
@@ -101,6 +103,8 @@ pub struct Statics {
     costs: Vec<(u16, Vec<gx_prog::costmod::CostMod>)>,
     /// The way to cast the grantee each given static that has one gives, by routine (CR 702.34a).
     ways: Vec<(u16, gx_prog::casting::Casting)>,
+    /// The words of the given statics that have any, by routine (CR 113.10).
+    words: Vec<(u16, u16)>,
     /// Every part of every static, in routine order.
     parts: Vec<Part>,
     /// Index into `parts` of each static's first part, one entry per static
@@ -109,7 +113,7 @@ pub struct Statics {
 }
 
 /// The `gx-view` part of one compiled part row of a static of the card of `g`.
-fn part_of(r: &PartRow, g: Grants) -> Part {
+fn part_of(r: &PartRow, g: Grants, static_cda: bool) -> Part {
     let (layer, op, arg, p, t) = layer_op::of(r.op, g);
     Part {
         ext: r.ext,
@@ -119,26 +123,38 @@ fn part_of(r: &PartRow, g: Grants) -> Part {
         p,
         t,
         from_regs: false,
-        cda: layer_op::is_cda(r.op),
+        cda: static_cda || layer_op::is_cda(r.op),
         filter: layer_op::filter(r.scope),
     }
 }
 
 /// The zones the printed static `s` functions in: every zone for a characteristic-defining
 /// ability (CR 604.3), its owner's graveyard alone for one that says so (CR 113.6b, 604.2),
-/// else the battlefield.
+/// the stack alone for one that gives its own card flash (CR 113.6e: it grants an ability that changes how
+/// that card can be cast), else the battlefield.
 fn zones(s: &StaticRow) -> u8 {
     if s.parts.iter().any(|p| layer_op::is_cda(p.op)) {
         zone_bit::ALL
     } else if s.yard {
         zone_bit::GRAVEYARD
+    } else if own_flash(&s.parts) && !gx_compile::toggle::on("own-flash-not-on-the-stack") {
+        zone_bit::STACK
     } else {
         0
     }
 }
 
+/// Whether all that the parts `ps` of a static do is to give the card itself flash (CR 702.8a).
+fn own_flash(ps: &[PartRow]) -> bool {
+    let flash = gx_view::chars::kw::FLASH;
+    let gives = |p: &PartRow| {
+        p.scope.self_only && matches!(p.op, gx_compile::statics::Op::AddKeywords(k) if k == flash)
+    };
+    !ps.is_empty() && ps.iter().all(gives)
+}
+
 /// The row of `routine` in a table sorted by routine id.
-fn row<T>(table: &[(u16, T)], routine: u16) -> Option<&T> {
+pub(super) fn row<T>(table: &[(u16, T)], routine: u16) -> Option<&T> {
     let at = table.binary_search_by_key(&routine, |r| r.0).ok()?;
     table.get(at).map(|r| &r.1)
 }
@@ -186,12 +202,17 @@ impl Statics {
             .parts
             .iter()
             .any(|p| reads(p.op, p.arg, static_cond::NONE));
+        x.split_second = x
+            .parts
+            .iter()
+            .any(|p| p.op == Op::AddKeywords && p.arg & gx_view::chars::kw::SPLIT_SECOND != 0);
         Ok(x)
     }
 
     /// Adds static `s` as `routine`, the next id: every table stays sorted by it (D-M2).
     fn push(&mut self, routine: u16, s: &StaticRow, g: Grants) -> Result<(), String> {
-        self.parts.extend(s.parts.iter().map(|p| part_of(p, g)));
+        self.parts
+            .extend(s.parts.iter().map(|p| part_of(p, g, s.cda)));
         self.first
             .push(u32::try_from(self.parts.len()).map_err(|e| e.to_string())?);
         self.conds.push((s.cond, s.arg));
@@ -210,6 +231,9 @@ impl Statics {
         if let Some(c) = s.casting {
             self.ways.push((routine, c));
         }
+        if s.words != 0 {
+            self.words.push((routine, s.words));
+        }
         self.conds_any |= s.cond != static_cond::NONE;
         self.dynamic_any |=
             s.cond != static_cond::UNLESS_OTHER_POWER && s.cond >= static_cond::DYNAMIC;
@@ -217,6 +241,15 @@ impl Statics {
         self.gives |= gx_view::ce::designations_given(s.cond, s.arg.0);
         self.hand_stack |= reads(Op::AddTypes, 0, s.cond);
         Ok(())
+    }
+
+    /// The statics of `row`, the `card`th of the book from 0, each with its routine.
+    pub(super) fn of_row<'r>(
+        &self,
+        card: usize,
+        row: &'r Row,
+    ) -> impl Iterator<Item = (u16, &'r StaticRow)> + use<'r> {
+        (self.base.get(card).copied().unwrap_or(END)..).zip(&row.statics)
     }
 
     /// Where the abilities card id `card` gives have their routines (CR 113.10).
@@ -241,7 +274,9 @@ impl Statics {
             cond_filter: row(&self.gates, routine),
             player_rules: row(&self.rules, routine).map_or(&[], Vec::as_slice),
             casting: row(&self.ways, routine),
+            words: row(&self.words, routine).copied().unwrap_or(0),
             cost_mods: row(&self.costs, routine).map_or(&[], Vec::as_slice),
+            repl: &[],
         })
     }
 
@@ -251,19 +286,35 @@ impl Statics {
         !self.rules.is_empty() || self.any_given_costs() || self.any_way()
     }
 
-    /// Whether some given static bars casting (CR 101.2, 611.2a).
+    /// Whether some given static says that something can't be done (`gx_prog::player_rule::bans`;
+    /// CR 101.2, 611.2a).
     pub fn any_given_ban(&self) -> bool {
         self.rules
             .iter()
             .any(|(_, r)| gx_prog::player_rule::bans(r))
     }
 
-    /// Whether some given static says that a player can't play lands (CR 101.2, 305.2).
-    pub fn any_given_land_ban(&self) -> bool {
-        let ban = |r: &gx_prog::player_rule::PlayerRule| {
-            r.what() == gx_prog::player_rule::kind::CANT_PLAY_LANDS
+    /// Whether some given static says that a player can't play lands (CR 101.2, 305.2), search libraries (CR 701.23a)
+    /// or become the monarch (CR 726.2), or that the legend rule doesn't apply to some permanents (CR 704.5j).
+    pub fn any_given_wide_rule(&self) -> bool {
+        use gx_prog::player_rule::{PlayerRule, kind};
+        let wide = |r: &PlayerRule| {
+            matches!(
+                r.what(),
+                kind::CANT_PLAY_LANDS
+                    | kind::NO_LEGEND_RULE
+                    | kind::CANT_SEARCH
+                    | kind::CANT_BECOME_MONARCH
+            )
         };
-        self.rules.iter().any(|(_, r)| r.iter().any(ban))
+        self.rules.iter().any(|(_, r)| r.iter().any(wide))
+    }
+
+    /// Whether some given static names a cost that a player pays rather than a mana cost (CR 118.9).
+    pub fn any_given_spell_cost(&self) -> bool {
+        (self.rules.iter()).any(|(_, r)| gx_prog::player_rule::gives_cost(r))
+            // A way to cast with a written cost is such a cost too (CR 118.9).
+            || (self.ways.iter()).any(|(_, c)| c.given() && !c.added())
     }
 
     /// Whether some given static changes what spells cost (CR 601.2f, 611.2a).
@@ -274,6 +325,11 @@ impl Statics {
     /// Whether some given static is a way to cast its card.
     pub fn any_way(&self) -> bool {
         !self.ways.is_empty()
+    }
+
+    /// The abilities given that have a casting record, in the order of their routines, and those records.
+    pub fn ways(&self) -> impl Iterator<Item = (u16, &gx_prog::casting::Casting)> {
+        self.ways.iter().map(|(r, c)| (*r, c))
     }
 
     /// The condition code and argument of static `i` of card id `card`.
@@ -328,6 +384,11 @@ impl Statics {
     /// (`Program::has_hand_stack_reads`, CR 604.3, 611.3a).
     pub fn any_hand_stack(&self) -> bool {
         self.hand_stack
+    }
+
+    /// Whether some static gives split second (`Program::gives_split_second`, CR 702.61a).
+    pub fn split_second(&self) -> bool {
+        self.split_second
     }
 
     /// Whether some static carries a condition (`Program::has_static_conds`).

@@ -22,6 +22,7 @@ fn kicked_only_faces_compile_with_marked_targets_last() {
     let st = Subtypes::default();
     let (mut found, mut compiled, mut after_always) = (0usize, 0usize, 0usize);
     for l in cards.iter() {
+        st.next_judged();
         let has = l.card.abilities.iter().any(|a| match a {
             Ability::Spell(b) => b
                 .targets

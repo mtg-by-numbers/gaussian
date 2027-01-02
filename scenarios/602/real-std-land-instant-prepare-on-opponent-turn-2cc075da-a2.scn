@@ -1,0 +1,73 @@
+# CR 602.1c, 723.3a (ruling 2026-08-21): a real land (Oracle id
+# 2cc075da-f79b-4050-84eb-2c1b9a30260c) activates for {4}, {T} at instant speed
+# to make target creature become prepared (while its {2} ability is sorcery-
+# only). On p2's turn the sorcery ability is not offered while the {4} ability
+# is, making a preparation creature prepared and leaving a non-prepare creature
+# unprepared. Four seats.
+scenario real-std-land-instant-prepare-on-opponent-turn-2cc075da-a2
+cites 602.1c
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle multiplayer activated prepare land
+def "Stand-in Land" oracle 2cc075da-f79b-4050-84eb-2c1b9a30260c
+def "Stand-in Troll" oracle 10389ff7-2ea4-4413-90cc-0e3ca268c64d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Land" as @land1
+card p1 battlefield "Stand-in Land" as @land2
+card p1 battlefield "Stand-in Troll" as @troll
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Forest" as @for
+card p1 battlefield "Stand-in Island" as @isl
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {8}
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @land1 1
+offered activate @land1 2
+not-prepared @troll
+not-prepared @bear
+
+[actions]
+p1 activate @land1 ability 2 target @troll
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+prepared @troll
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @land2 ability 2 target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-prepared @bear
+
+[actions]
+p2 pass-to p1 main1
+
+[expect]
+prepared @troll
+castable-as @troll prepared

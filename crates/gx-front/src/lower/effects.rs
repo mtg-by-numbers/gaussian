@@ -11,9 +11,9 @@
 //! Its changes are power and toughness by fixed numbers or X (layer 7c,
 //! CR 613.4c, 611.2d), grants of the keywords `gx-ir` has (layer 6,
 //! CR 613.1f) and "the ability's controller gains control" (layer 2,
-//! CR 613.1b). A pump whose two amounts are the affected object's own power
-//! and toughness, a multiple of them or 0, doubles or triples it (`Change::Times`,
-//! CR 613.4c, 701.10a, 701.11a): the walk
+//! CR 613.1b). "Double" its power or toughness, and a pump whose two amounts are
+//! a multiple of the affected object's own or 0, is `Change::Times`
+//! (CR 613.4c, 701.10a, 701.11a): the walk
 //! reads each object's value, so no single number carries it. Everything else
 //! refuses by its kind name: another duration
 //! (`Duration::*`), a live evaluation of any other set
@@ -32,41 +32,17 @@
 
 use super::filter::{number, set};
 use super::lanes::m1_thisway::with;
-use super::{Refusal, args, kind, shape};
+use super::{Refusal, any_node, args, kind, shape};
 use crate::json::Value;
+use gx_ir::arith::Expr;
 use gx_ir::change::{Amount, Change};
 use gx_ir::continuous::{Continuous, Duration};
 use gx_ir::effect::{Effect, Recipient};
-use gx_ir::filter::{ObjRef, ObjSet, Prop};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Prop};
 use gx_ir::flow::Cond;
 use gx_ir::keyword::Keyword;
 use gx_ir::rule::Rule;
 use gx_ir::value::{Cmp, Value as Num};
-
-/// The parser kinds this module has a case for (joined to `LOWERED`).
-pub const KINDS: [&str; 16] = [
-    "Operation::CreateContinuousEffect",
-    // [`spell_change`].
-    "Operation::ChangeSpell",
-    "SpellSubject::One",
-    // `mech::kw3::cast_grant`: with cascade or storm.
-    "SpellSubject::Next",
-    "Change::Continuing",
-    "Duration::EndOfTurn",
-    "Duration::Indefinite",
-    "Duration::EndOfCombat",
-    // `UntilNextTurn` of the ability's controller (CR 611.2a, 500.1); of another
-    // player it stays refused.
-    "Duration::UntilNextTurn",
-    "Duration::UntilCast",
-    // `super::untap_next` (CR 502.3).
-    "Duration::DuringControllersNextUntapStep",
-    "Duration::DuringNextUntapStep",
-    "EffectEvaluation::Snapshot",
-    "EffectEvaluation::LiveObjects",
-    "Change::SetController",
-    "Expr::AnnouncedX",
-];
 
 /// The name of a unit variant (`"EndOfTurn"`) or of a one-key object.
 fn tag(v: &Value) -> &str {
@@ -94,24 +70,16 @@ fn amount(v: &Value) -> Result<Amount, Refusal> {
 /// `ObjectProperty` whose object is the affected object. `ObjectSet::Affected`
 /// and `PlayerRef::Affected` share the name and are not this reference.
 fn mentions_affected(v: &Value) -> bool {
-    let object = args(v).get("object").unwrap_or(&Value::Null);
-    if kind(v) == Some("ObjectProperty") && kind(object) == Some("Affected") {
-        return true;
-    }
-    match v {
-        Value::Arr(items) => items.iter().any(mentions_affected),
-        Value::Obj(entries) => entries.iter().any(|(_, x)| mentions_affected(x)),
-        _ => false,
-    }
+    any_node(v, &|v| {
+        let object = args(v).get("object").unwrap_or(&Value::Null);
+        kind(v) == Some("ObjectProperty") && kind(object) == Some("Affected")
+    })
 }
 
 /// How many times its `property` the affected object has once a pump by `v` is added: 1 for a
-/// pump by 0, 2 by that property itself (CR 701.10a), `n` + 1 by `n` times it (CR 701.11a).
+/// pump by 0, `n` + 1 by `n` times it (CR 701.11a).
 fn times(v: &Value, property: Prop) -> Option<u8> {
     let own = |v: &Value| super::arith::own_property(v) == Some(property);
-    if own(v) {
-        return Some(2);
-    }
     let fixed = |v: &Value| {
         (kind(v) == Some("Constant"))
             .then(|| args(v).int())
@@ -127,11 +95,11 @@ fn times(v: &Value, property: Prop) -> Option<u8> {
     (kind(v) == Some("Multiply") && own(of)).then(|| n.checked_add(1))?
 }
 
-/// A `Pump` of the affected object by its own power and toughness (CR 613.4c,
-/// 701.10a, 701.11a): `Change::Times` when each side is its own amount or 0, a
+/// A `Pump` of the affected object by a multiple of its own power and toughness (CR 613.4c,
+/// 701.11a): `Change::Times` when each side is a multiple of its own amount or 0, a
 /// shape refusal when either side names `Affected` some other way, and `None`
-/// when neither does. "Gets +X/+0, where X is its power" names the object another way: X
-/// is 0 for a negative power (CR 107.1b), which "double its power" doubles.
+/// when neither does. Its amount itself is not [`doubled`]'s: that X is 0 for a negative
+/// power (CR 107.1b).
 ///
 /// `filter::obj_ref` still refuses `Affected` and must keep refusing it: the
 /// reference means "the object this effect affects" only here, where the walk
@@ -152,10 +120,27 @@ pub(super) fn pump_of_affected(
     )
 }
 
+/// "Double its power", its toughness or both, once (CR 701.10a to 701.10c): what is below zero goes
+/// further down.
+fn doubled(a: &Value) -> Result<Change, Refusal> {
+    let times = a.get("times").unwrap_or(&Value::Null);
+    if kind(times) != Some("Constant") || args(times).int() != Some(1) {
+        return Err(shape("a size doubled a number of times"));
+    }
+    let (power, toughness) = match a.get("stats").and_then(Value::str) {
+        Some("Power") => (2, 1),
+        Some("Toughness") => (1, 2),
+        Some("PowerAndToughness") => (2, 2),
+        other => return Err(format!("DoubledStats::{}", other.unwrap_or("?"))),
+    };
+    Ok(Change::Times { power, toughness })
+}
+
 /// One `Change`.
 fn change(c: &Value) -> Result<Change, Refusal> {
     let a = args(c);
     match kind(c) {
+        Some("DoubleStats") => doubled(a),
         Some("Pump") => {
             let p = a.get("power").unwrap_or(&Value::Null);
             let t = a.get("toughness").unwrap_or(&Value::Null);
@@ -171,29 +156,23 @@ fn change(c: &Value) -> Result<Change, Refusal> {
                 })
             }
         }
-        // CR 702.16a: protection from colours; another quality refuses in the compile.
-        Some("GrantKeyword") if kind(super::ability::keyword_node(a)) == Some("Protection") => {
-            super::mech::protection(args(super::ability::keyword_node(a))).map(Change::GrantKeyword)
-        }
-        // CR 702.14a, 613.1f: granted landwalk (basic and non-basic variants).
-        Some("GrantKeyword") if kind(super::ability::keyword_node(a)) == Some("Landwalk") => {
-            super::mech::landwalk(args(super::ability::keyword_node(a))).map(Change::GrantKeyword)
-        }
         Some("GrantKeyword") => {
-            let n = kind(super::ability::keyword_node(a)).unwrap_or("?");
+            let k = super::ability::keyword_node(a);
+            if let Some(k) = super::mech::with_quality(k) {
+                return k.map(Change::GrantKeyword);
+            }
+            let n = kind(k).unwrap_or("?");
             let k = Keyword::of(n).ok_or_else(|| format!("Keyword::{n}"))?;
             super::statics::grantable(k).map(Change::GrantKeyword)
         }
         Some("GrantAbility") => super::grant::change(a),
         // Layer 6 (CR 613.1f): loses a keyword.
         Some("LosesAbility") => super::statics::lose::change(a),
+        Some("GainAbilitiesOf") => super::statics::gain_of(a),
         Some("SetController") => match kind(a) {
             Some("AbilityController") => Ok(Change::Control),
             other => Err(format!("PlayerRef::{}", other.unwrap_or("?"))),
         },
-        // CR 701.15b: "is goaded" is a static's (the goader is the source's controller
-        // now); an effect's goad is the keyword action's `Rule::Goad` with its duration.
-        Some("Rule") if a.get("GoadedBy").is_some() => Err("RuleChange::GoadedBy".to_owned()),
         // A resolved effect's "becomes the colour of your choice" is rewritten
         // by `super::chosen`; without a choice before it, keep the refusal.
         Some("ChosenColor") => Err("Change::ChosenColor".to_owned()),
@@ -238,8 +217,10 @@ fn fixed(o: &Value) -> bool {
                 | "Target"
                 | "AttachedTo"
                 | "AttachedToCurrentOrLastKnown"
+                | "BlockPair"
                 | "EventSubject"
                 | "Result"
+                | "SourceOf"
         )
     )
 }
@@ -254,7 +235,8 @@ pub(super) fn each_named(objs: &Value) -> Option<Vec<&Value>> {
         .and_then(Value::str);
     let f = zone
         .get("filter")
-        .filter(|_| kind(objs) == Some("Zone") && shared == Some("Battlefield"))?;
+        .filter(|_| kind(objs) == Some("Zone") && shared == Some("Battlefield"))
+        .filter(|_| zone.get("kind").and_then(Value::str) == Some("Permanent"))?;
     let xs = args(f)
         .arr()
         .filter(|xs| kind(f) == Some("AnyOf") && !xs.is_empty())?;
@@ -262,22 +244,17 @@ pub(super) fn each_named(objs: &Value) -> Option<Vec<&Value>> {
     xs.iter().map(one).collect()
 }
 
-/// Whether `objs` are permanents "dealt damage this way", by an earlier instruction of the same body.
-fn damaged_this_way(objs: &Value) -> bool {
-    let is = |f: &Value| kind(f) == Some("DamagedBy") && args(f).int().is_some();
-    let f = args(objs).get("filter").unwrap_or(&Value::Null);
-    is(f) || kind(f) == Some("AllOf") && args(f).arr().is_some_and(|xs| xs.iter().any(is))
-}
-
 /// One `ObjectSet` of designated objects, or a non-empty union of them.
 fn designated(objs: &Value) -> bool {
     match kind(objs) {
         // A single fixed object determined as the effect resolves (CR 608.2c, 608.2h, 611.2c).
         Some("One") => fixed(args(objs)),
-        // Those an earlier instruction dealt damage to are fixed as well (CR 608.2c).
-        Some("Zone") => each_named(objs).is_some() || damaged_this_way(objs),
-        // The objects an earlier instruction made are fixed too (CR 608.2c, 611.2c).
-        Some("Targets" | "Created") => args(objs).int().is_some(),
+        // Those an earlier instruction moved or dealt damage to are fixed as well (CR 608.2c).
+        Some("Zone") => each_named(objs).is_some() || super::results::marked(objs),
+        // The objects an earlier instruction made or selected are fixed too (CR 608.2c, 611.2c).
+        Some(
+            "Targets" | "Created" | "Selected" | "Unselected" | super::lanes::pick_set::KEPT_SET,
+        ) => args(objs).int().is_some(),
         // A resolved `Transition` or `Affected` names the specific objects an earlier
         // instruction acted on, not a live zone query (CR 611.2c).
         Some("Transition" | "Affected") => objs.get(super::lanes::m1_thisway::EFFECT).is_some(),
@@ -309,7 +286,11 @@ pub(crate) fn evaluation(a: &Value) -> Result<(), Refusal> {
         Some("Snapshot") => Ok(()),
         Some("LiveObjects") if live_designated(a.get("affected").unwrap_or(&Value::Null)) => Ok(()),
         Some("LiveObjects") if live_rules(a) => Ok(()),
-        _ => Err(format!("EffectEvaluation::{}", tag(e))),
+        _ => Err(match a.get("affected").and_then(|on| on.get("Players")) {
+            // No set of objects: a rule about a player that no reader took.
+            Some(_) => shape("rule about a player"),
+            None => format!("EffectEvaluation::{}", tag(e)),
+        }),
     }
 }
 
@@ -352,6 +333,46 @@ pub(crate) fn your_next_turn(d: &Value) -> bool {
         && d.get("UntilNextTurn").is_some_and(|p| {
             kind(p) == Some("AbilityController") && p.get("args").is_none_or(Value::is_null)
         })
+}
+
+/// Whether `d` is "until the end of your next turn" (CR 611.2a, 514.2).
+pub(crate) fn end_of_your_next_turn(d: &Value) -> bool {
+    d.obj().is_some_and(|o| o.len() == 1)
+        && d.get("UntilEndOfNextTurn").is_some_and(|p| {
+            kind(p) == Some("AbilityController") && p.get("args").is_none_or(Value::is_null)
+        })
+}
+
+/// Whether `d` is "until the next end step", any player's (CR 611.2a, 513.1).
+fn next_end_step(d: &Value) -> bool {
+    d.obj().is_some_and(|o| o.len() == 1)
+        && d.get("UntilNext").is_some_and(|n| {
+            n.obj().is_some_and(|o| o.len() == 2)
+                && n.get("players").and_then(kind) == Some("All")
+                && n.get("point").and_then(Value::str) == Some("EndStepBegins")
+        })
+}
+
+/// Whether `d` is "until the next combat phase of its controller ends", of the one target of the effect (CR
+/// 611.2a, 511.3).
+fn its_next_combat(d: &Value) -> bool {
+    let of = |n: &Value| {
+        let one = n.get("players").unwrap_or(&Value::Null);
+        let object = args(args(one));
+        let target = n.obj().is_some_and(|o| o.len() == 2)
+            && kind(one) == Some("One")
+            && kind(args(one)) == Some("ControllerOf")
+            && kind(object) == Some("Target");
+        target && n.get("point").and_then(Value::str) == Some("CombatEnds")
+    };
+    d.obj().is_some_and(|o| o.len() == 1) && d.get("UntilNext").is_some_and(of)
+}
+
+/// The player whose next turn `d`, "during that player's next turn", is (CR 611.2a, 500.7).
+pub(crate) fn next_turn_of(d: &Value) -> Option<gx_ir::filter::PlayerRef> {
+    let p = d.get("DuringNextTurn")?;
+    let one = d.obj().is_some_and(|o| o.len() == 1);
+    one.then(|| super::filter::player_ref(p).ok()).flatten()
 }
 
 /// Whether `d` is `WhileOnBattlefield(Source)`: "for as long as this stays on
@@ -420,15 +441,37 @@ pub(crate) fn while_counter(a: &Value) -> Option<&Value> {
         .then(|| fa.get("kind"))?
 }
 
-/// Credits the `WhileMatches` object of `a` that [`while_counter`] found equal
-/// to the target `affected` names: what lowering `affected` read since `since`
+/// Whether `a`'s duration is `WhileMatches { object, filter: Tapped }` where `object` is the
+/// one object `a` affects: "for as long as it remains tapped" (CR 611.2b).
+pub(crate) fn while_affected_tapped(a: &Value) -> bool {
+    let Some(w) = a.get("duration").and_then(|d| d.get("WhileMatches")) else {
+        return false;
+    };
+    let (Some(o), Some(f)) = (w.get("object"), w.get("filter")) else {
+        return false;
+    };
+    let Some(one) = a.get("affected").and_then(|x| x.get("Objects")) else {
+        return false;
+    };
+    let same = match kind(o) {
+        Some("Affected") => o.obj().is_some_and(|p| p.len() == 1),
+        _ => kind(one) == Some("One") && Some(o) == one.get("args"),
+    };
+    w.obj().is_some_and(|p| p.len() == 2)
+        && same
+        && kind(f) == Some("Tapped")
+        && f.obj().is_some_and(|p| p.len() == 1)
+}
+
+/// Credits the `WhileMatches` object of `a` that [`while_counter`] or [`while_affected_tapped`]
+/// found equal to the target `affected` names: what lowering `affected` read since `since`
 /// is that object, read (#3536).
 fn read_counter_object(a: &Value, since: crate::fields::Mark) {
     let one = a.get("affected").and_then(|x| x.get("Objects"));
     let w = a.get("duration").and_then(|d| d.get("WhileMatches"));
     if let (Some(one), Some(o)) = (one, w.and_then(|w| w.get("object")))
         && kind(o) != Some("Affected")
-        && while_counter(a).is_some()
+        && (while_counter(a).is_some() || while_affected_tapped(a))
     {
         crate::fields::read_rewritten(since, o, args(one));
     }
@@ -460,7 +503,7 @@ fn leaves_duration(d: &Value) -> Option<Duration> {
 /// The "for as long as" durations of the source (CR 611.2b): it stays on the
 /// battlefield, its ability's controller controls it, or it remains tapped.
 /// Wrong lowerings sit behind toggles for the scenarios' wrong engines.
-fn while_duration(d: &Value) -> Option<Duration> {
+pub(super) fn while_duration(d: &Value) -> Option<Duration> {
     let on = crate::toggle::on;
     if while_source(d) {
         return Some(match () {
@@ -479,14 +522,32 @@ fn while_duration(d: &Value) -> Option<Duration> {
             _ => Duration::WhileYouControlSource,
         });
     }
-    if while_source_tapped(d) {
-        return Some(match () {
-            _ if on("while-source-never-ends") => Duration::Indefinite,
-            _ if on("while-tapped-ends-with-turn") => Duration::EndOfTurn,
-            _ => Duration::WhileSourceTapped,
-        });
+    while_tapped(d)
+}
+
+/// The durations that end as the source untaps (CR 611.2b): alone, or with its control.
+fn while_tapped(d: &Value) -> Option<Duration> {
+    let on = crate::toggle::on;
+    let alone = while_source_tapped(d);
+    if !alone && !while_controlled_and_tapped(d) {
+        return None;
     }
-    None
+    Some(match () {
+        _ if on("while-source-never-ends") => Duration::Indefinite,
+        _ if on("while-tapped-ends-with-turn") => Duration::EndOfTurn,
+        _ if alone => Duration::WhileSourceTapped,
+        _ => Duration::WhileYouControlTappedSource,
+    })
+}
+
+/// Whether `d` is "for as long as you control this and it remains tapped", which ends with either
+/// (CR 611.2b).
+fn while_controlled_and_tapped(d: &Value) -> bool {
+    let Some([a, b]) = d.get("Either").and_then(Value::arr) else {
+        return false;
+    };
+    while_you_control_source(a) && while_source_tapped(b)
+        || while_source_tapped(a) && while_you_control_source(b)
 }
 
 /// A `ChangeSpell` of one spell, written as the continuous effect it makes: with no stated end
@@ -520,10 +581,16 @@ pub(crate) fn spell_change(a: &Value) -> Option<Value> {
 
 /// The effect of a `ChangeSpell` ([`spell_change`]).
 pub(crate) fn spell_effect(a: &Value) -> Result<Effect, Refusal> {
+    if let Some(e) = super::costred::next_spell(a) {
+        return e;
+    }
     if let Some(e) = super::mech::kw3::cast_grant::next_spell(a) {
         return e;
     }
     if let Some(e) = super::counter::spell_enters_with(a) {
+        return e;
+    }
+    if let Some(e) = super::effect_on::resolves::rebound(a) {
         return e;
     }
     let since = crate::fields::mark();
@@ -564,6 +631,14 @@ pub(super) fn clock(d: &Value) -> Option<Duration> {
             Some(Duration::EndOfTurn)
         }
         Some("EndOfCombat") => Some(Duration::EndOfCombat),
+        _ if end_of_your_next_turn(d) => Some(Duration::EndOfYourNextTurn),
+        // Wrong lowering: it lasts through this turn's cleanup.
+        _ if next_end_step(d) && crate::toggle::on("until-next-end-step-is-this-turn") => {
+            Some(Duration::EndOfTurn)
+        }
+        _ if next_end_step(d) => Some(Duration::UntilNextEndStep),
+        _ if its_next_combat(d) => Some(Duration::EndOfItsNextCombat),
+        _ if let Some(p) = next_turn_of(d) => Some(Duration::DuringNextTurnOf(p)),
         _ => your_next_turn(d).then_some(Duration::UntilYourNextTurn),
     }
 }
@@ -579,6 +654,8 @@ pub(crate) fn check_effect(a: &Value) -> Result<Duration, Refusal> {
         // CR 611.2a, 400.7j: "until this card is cast from exile".
         _ if d.get("UntilCast").and_then(kind) == Some("Source") => Duration::UntilSourceCast,
         _ if while_counter(a).is_some() => counter_duration(a)?,
+        _ if while_affected_tapped(a) => Duration::WhileAffectedTapped,
+        _ if d.get("UntilPaid").is_some() => until_paid(a, d.get("UntilPaid").unwrap_or(d))?,
         _ => while_duration(d)
             .or_else(|| leaves_duration(d))
             .ok_or_else(|| format!("Duration::{}", tag(d)))?,
@@ -588,6 +665,62 @@ pub(crate) fn check_effect(a: &Value) -> Result<Duration, Refusal> {
         return Err(shape("effect source"));
     }
     Ok(dur)
+}
+
+/// "You may pay `cost` to end this effect" (CR 116.2c, 611.2a), of an effect `a` by which its source loses the
+/// ability that makes it: the cost, of mana alone, and the one who may pay, the ability's controller.
+fn until_paid(a: &Value, paid: &Value) -> Result<Duration, Refusal> {
+    let bad = || shape("effect until paid");
+    super::statics::check_keys(paid, &["cost", "player"])?;
+    let who = paid.get("player").and_then(kind) == Some("AbilityController");
+    let gone = a.get("changes").and_then(Value::arr).unwrap_or(&[]);
+    if !who || !gone.iter().any(loses_this) {
+        return Err(bad());
+    }
+    let Some([part]) = paid.get("cost").and_then(|c| c.get("parts")?.arr()) else {
+        return Err(bad());
+    };
+    let mana = part.get("Mana").ok_or_else(bad)?;
+    Ok(Duration::UntilPaid(super::ability::costs::mana_cost(mana)?))
+}
+
+/// Whether the change `c` is "loses this ability" (CR 613.1f), which [`Duration::UntilPaid`] says.
+fn loses_this(c: &Value) -> bool {
+    let t = args(args(c));
+    kind(c) == Some("LosesAbility")
+        && kind(args(c)) == Some("Term")
+        && t.get("family").and_then(Value::str) == Some("CheckHasable")
+        && t.get("form").and_then(Value::str) == Some("ThisAbility")
+        && (t.get("operands").and_then(Value::arr)).is_some_and(<[Value]>::is_empty)
+}
+
+/// The changes of the effect `a`, but for the loss of the ability that `duration` says ([`until_paid`]).
+fn changes_of(a: &Value, duration: Duration) -> Result<Vec<Change>, Refusal> {
+    let paid = matches!(duration, Duration::UntilPaid(_));
+    let changes = (a.get("changes").and_then(Value::arr).unwrap_or(&[]).iter())
+        .filter(|c| !(paid && loses_this(c)))
+        .map(|c| super::grant::expand(c, change))
+        .collect::<Result<Vec<_>, _>>()?
+        .concat();
+    if changes.is_empty() {
+        return Err(shape("effect with no change"));
+    }
+    // CR 613.4b: a base power and a base toughness that are worked out apart are one size, set at once.
+    if let [
+        Change::SetBasePtExpr {
+            power: power @ Some(_),
+            toughness: None,
+        },
+        Change::SetBasePtExpr {
+            power: None,
+            toughness: toughness @ Some(_),
+        },
+    ] = &changes[..]
+    {
+        let (power, toughness) = (power.clone(), toughness.clone());
+        return Ok(vec![Change::SetBasePtExpr { power, toughness }]);
+    }
+    Ok(changes)
 }
 
 /// The effect that gives `changes` to `on` for `duration`: a continuous one, but "can't be regenerated
@@ -608,6 +741,51 @@ fn made(duration: Duration, changes: Vec<Change>, on: Recipient) -> Effect {
         changes,
         on,
     })
+}
+
+/// An effect that gives protection from each of the colours of one object (CR 702.16a): what else it
+/// does, then for each colour the object has as the effect begins protection from that colour (CR
+/// 611.2c, 608.2h). `None` for any other effect.
+pub(super) fn protection_from_colours(a: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    use super::mech::{ColoursOf, each_colour, node};
+    let changes = a.get("changes")?.arr()?;
+    let at = changes.iter().position(|c| each_colour(c).is_some())?;
+    let (ColoursOf::One(object), each) = each_colour(changes.get(at)?)? else {
+        return None;
+    };
+    let giving = |changes: Vec<Value>| -> Result<Vec<Effect>, Refusal> {
+        let since = crate::fields::mark();
+        let whole = super::anyof::with(a, "changes", &Value::Arr(changes));
+        let made = effects_of(&whole)?;
+        crate::fields::read_rewritten(since, a, &whole);
+        Ok(made)
+    };
+    Some((|| {
+        let mut rest = changes.to_vec();
+        rest.remove(at);
+        let mut out = if rest.is_empty() {
+            Vec::new()
+        } else {
+            giving(rest)?
+        };
+        for (test, change) in each {
+            // Wrong lowering (scenario mutant): from every colour, whatever the object has.
+            if crate::toggle::on("protection-from-colours-it-lacks") {
+                out.extend(giving(vec![change])?);
+                continue;
+            }
+            let test = Value::Obj(vec![
+                ("filter".into(), test),
+                ("object".into(), object.clone()),
+            ]);
+            out.push(Effect::If {
+                cond: super::flow::condition(&node("ObjectMatches", test))?,
+                then: giving(vec![change])?,
+                otherwise: Vec::new(),
+            });
+        }
+        Ok(out)
+    })())
 }
 
 /// The arguments of one `CreateContinuousEffect`, expanding an
@@ -632,17 +810,7 @@ pub fn effects_of(a: &Value) -> Result<Vec<Effect>, Refusal> {
         None => super::filter::set_list(objs, &mut sets)?,
     }
     read_counter_object(a, since);
-    let changes = a
-        .get("changes")
-        .and_then(Value::arr)
-        .unwrap_or(&[])
-        .iter()
-        .map(|c| super::grant::expand(c, change))
-        .collect::<Result<Vec<_>, _>>()?
-        .concat();
-    if changes.is_empty() {
-        return Err(shape("effect with no change"));
-    }
+    let changes = changes_of(a, duration)?;
     Ok(sets
         .into_iter()
         .map(|s| {
@@ -650,6 +818,37 @@ pub fn effects_of(a: &Value) -> Result<Vec<Effect>, Refusal> {
             made(duration, changes.clone(), on)
         })
         .collect())
+}
+
+/// `e`, or where it gives protection from the colour its source chose (CR 607.2d, 702.16a) one effect
+/// for each colour, made if it is the chosen one: the colour is fixed as the effect begins (CR 611.2c,
+/// 608.2h), and none is given by a source that chose none.
+pub(super) fn of_chosen_colour(e: Effect) -> Vec<Effect> {
+    let chosen = |c: &Change| matches!(c, Change::GrantKeyword(Keyword::ProtectionFrom(q)) if **q == Filter::ChosenColour);
+    let Effect::Continuous(x) = &e else {
+        return vec![e];
+    };
+    if !x.changes.iter().any(chosen) {
+        return vec![e];
+    }
+    let of = |n: u8| {
+        let mut x = x.clone();
+        for c in x.changes.iter_mut().filter(|c| chosen(c)) {
+            *c = Change::GrantKeyword(Keyword::Protection(1 << n));
+        }
+        // Wrong lowering (scenario mutant): white is the chosen colour.
+        let is = if crate::toggle::on("source-colour-is-white") {
+            Num::Fixed(0)
+        } else {
+            Num::Expr(Box::new(Expr::ChosenColour))
+        };
+        Effect::If {
+            cond: Cond::Compare(is, Cmp::Eq, Num::Fixed(n.into())),
+            then: vec![Effect::Continuous(x)],
+            otherwise: Vec::new(),
+        }
+    };
+    (0..5).map(of).collect()
 }
 
 /// A control change with no end of the source or of one target permanent, to a target player,
@@ -664,17 +863,32 @@ fn player_gains_one(a: &Value) -> Option<Result<Effect, Refusal>> {
     let ok = kind(ch) == Some("SetController")
         && match kind(args(ch)) {
             Some("Target") => true,
-            Some("EventSubject") => super::atkdef::reads_attacking_player(),
+            // CR 603.2: the player the event is about, whoever controls the source by then.
+            Some("EventSubject") => true,
+            // CR 608.2h: who controls the object, or last controlled it.
+            Some("ControllerOf") => true,
+            // CR 506.2: the active player of the combat phase.
+            Some("AttackingPlayer") => true,
             _ => false,
         }
         && a.get("duration").and_then(Value::str) == Some("Indefinite")
         && a.get("evaluation").and_then(Value::str) == Some("Snapshot")
         && kind(a.get("source")?) == Some("Source")
         && kind(one) == Some("One")
-        && matches!(kind(args(one)), Some("Source" | "Target"));
+        // "Bound": each of a word's picks in turn (`xrun::of_given`).
+        && matches!(kind(args(one)), Some("Source" | "Target" | "EventSubject" | "Bound"));
     ok.then(|| {
+        let to = super::filter::player_ref(args(ch))?;
+        // Scoped wrong compile (CR 613.1b): the ability's controller gains control instead.
+        let to = if kind(args(ch)) == Some("ControllerOf")
+            && crate::toggle::on("that-controller-gains-is-you")
+        {
+            PlayerRef::You
+        } else {
+            to
+        };
         Ok(Effect::GainControlThen(
-            super::filter::player_ref(args(ch))?,
+            to,
             super::filter::obj_ref(args(one))?,
             Vec::new(),
         ))
@@ -684,7 +898,7 @@ fn player_gains_one(a: &Value) -> Option<Result<Effect, Refusal>> {
 /// A player chosen as the ability resolves gains control of the source or of a target, for good
 /// (CR 608.2d, 613.1b, 611.2a): `GainControlThen` to that player (`players::chosen` binds them).
 /// `None` for any other effect.
-fn chosen_gains(a: &Value) -> Option<Result<Effect, Refusal>> {
+pub(super) fn chosen_gains(a: &Value) -> Option<Result<Effect, Refusal>> {
     crate::fields::attempt(|| {
         let [ch] = a.get("changes")?.arr()? else {
             return None;
@@ -759,7 +973,13 @@ pub(super) fn repeated(a: &Value) -> Result<Effect, Refusal> {
 
 /// The arguments of one `CreateContinuousEffect`.
 pub fn effect(a: &Value) -> Result<Effect, Refusal> {
+    if let Some(r) = super::each_object::by_its_defender(a) {
+        return r;
+    }
     if let Some(r) = chosen_gains(a) {
+        return r;
+    }
+    if let Some(r) = super::players::chosen::most_gains(a) {
         return r;
     }
     if let Some(r) = player_gains_one(a) {
@@ -769,16 +989,9 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     let since = crate::fields::mark();
     let on = read_as(a, on(a.get("affected").unwrap_or(&Value::Null))?);
     read_counter_object(a, since);
-    let changes = a
-        .get("changes")
-        .and_then(Value::arr)
-        .unwrap_or(&[])
-        .iter()
-        .map(|c| super::grant::expand(c, change))
-        .collect::<Result<Vec<_>, _>>()?
-        .concat();
-    if changes.is_empty() {
-        return Err(shape("effect with no change"));
+    let changes = changes_of(a, duration)?;
+    if super::cda::adds_for_becomes(&changes) {
+        return Err(shape("named artifact with its other types"));
     }
     // A wrong lowering for a scenario's wrong engine: "may attack although it
     // has defender" lasts as long as the game does, not until end of turn.

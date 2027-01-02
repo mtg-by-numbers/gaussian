@@ -1,0 +1,48 @@
+# Four seats. A real enchantment (Oracle id 1e1d8c64-4cea-4c2c-8933-be19d13bf07c) with
+# cumulative upkeep {2} starts with two age counters while permanents can't be sacrificed
+# (CR 702.24a, 101.2). On upkeep it gets a third age counter and p1 cannot pay {6}: it stays
+# on the battlefield (can't be sacrificed), yet its declined-upkeep trigger STILL fires and
+# deals 2*3 - 2 = 4 damage to p2.
+scenario a-real-enchantment-declined-cumulative-upkeep-still-triggers-when-cant-be-sacrificed
+cites 702.24a 101.2
+source cr-rule 702.24a
+seats 4
+format commander
+tag keyword trigger damage cumulative replace oracle multiplayer
+def "Stand-in Heart" oracle 1e1d8c64-4cea-4c2c-8933-be19d13bf07c
+
+[setup]
+card p1 battlefield "Stand-in Heart" as @h counter age 2
+card p2 battlefield "Stub Cant Sacrifice" as @guard
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h battlefield
+counter @h age 3
+life p2 36
+decision p1 priority upkeep

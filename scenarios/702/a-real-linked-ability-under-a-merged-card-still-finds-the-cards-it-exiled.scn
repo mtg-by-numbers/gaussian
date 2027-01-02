@@ -1,0 +1,79 @@
+# 46ce3698-e4e6-44e9-8b99-2b12a703e91e exiles a card from a graveyard, then a card is merged over it. Its two linked abilities are
+# now the merged permanent's (CR 702.140e): it exiles three more cards, and the four together give it its bonus (607.2a).
+scenario a-real-linked-ability-under-a-merged-card-still-finds-the-cards-it-exiled
+cites 702.140e 607.2a
+source cr-rule 702.140e
+seats 4
+format commander
+tag faces oracle
+def "Grave Racer" oracle 46ce3698-e4e6-44e9-8b99-2b12a703e91e
+def "Web Strider" oracle b2b76070-f103-4f83-ad21-119e6352f2cd
+def "Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Strike Spell" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Moss Boar" oracle 2bdd82e7-cbbf-4f12-bcb7-b276df021351
+def "Back Cloak" oracle 00cb93a8-5d33-4c6a-9e2a-4b3560f76f3f
+
+[setup]
+card p1 battlefield "Grave Racer" as @b
+card p1 hand "Web Strider" as @a
+card p2 graveyard "Field" as @w
+card p2 graveyard "Strike Spell" as @x
+card p3 graveyard "Moss Boar" as @y
+card p3 graveyard "Back Cloak" as @z
+mana p1 {W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{G}{G}{G}{G}{20}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @b ability 0 target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @a face 1 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @b 4 5
+has-keyword @b reach
+not-keyword @b trample
+offered activate @b
+
+[actions]
+p1 activate @b ability 0 target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @b ability 0 target @y
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @b 4 5
+
+[actions]
+p1 activate @b ability 0 target @z
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w exile
+stats @b 8 9
+has-keyword @b trample

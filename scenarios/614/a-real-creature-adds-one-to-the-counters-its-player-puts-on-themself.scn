@@ -1,0 +1,68 @@
+# The creature of Oracle id c066f921 of p1 adds one to each kind of counter p1 puts on a creature or planeswalker
+# of p1 or on p1 (CR 614.1a, 122.6a): the first ability of the planeswalker of Oracle id 298a7e1a puts two, an
+# instant two, and p1 gets three energy. A counter of p1 on p2's creature is one, one of p2 on p1's creature is
+# one, and the poison counter p2's infect (Oracle id 22446354) gives p1 is one.
+scenario a-real-creature-adds-one-to-the-counters-its-player-puts-on-themself
+cites 614.1a 122.6a
+source cr-rule 614.1a
+seats 2
+format duel
+tag replace counters poison energy loyalty oracle
+def "Stand-in Adder" oracle c066f921-e349-45d1-8ec3-0955d10bbf19
+def "Stand-in Walker" oracle 298a7e1a-b254-442e-bc1d-2a3e5296d849
+def "Stand-in Thrower" oracle 22446354-e5c3-4f19-9731-79a4562639d1
+def "Stand-in Insight" oracle 4262a726-d1da-4bdc-ab14-73212aa83f9c
+def "Stand-in Growth" oracle 650bf82e-7f83-470c-bf4a-34281bfe9341
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Adder"
+card p1 battlefield "Stand-in Walker" as @walker counter loyalty 3
+card p1 battlefield "Stand-in Bear" as @own
+card p1 battlefield "Stand-in Bear" as @own2
+card p2 battlefield "Stand-in Bear" as @other
+card p2 battlefield "Stand-in Thrower" as @theirs
+card p1 hand "Stand-in Insight" as @i
+card p1 hand "Stand-in Growth" as @g1
+card p1 hand "Stand-in Growth" as @g2
+card p2 hand "Stand-in Growth" as @g3
+mana p1 {U}{G}{G}
+mana p2 {R}{R}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @walker ability 0
+
+[expect]
+counter @walker loyalty 5
+
+[actions]
+p1 pass
+p2 pass
+p1 cast @i
+p1 pass
+p2 pass
+p1 cast @g1 target @own
+p1 pass
+p2 pass
+p1 cast @g2 target @other
+p1 pass
+p2 pass
+p1 pass
+p2 activate @theirs ability 0 target p1
+p2 pass
+p1 pass
+p1 pass
+p2 cast @g3 target @own2
+p2 pass
+p1 pass
+
+[expect]
+energy p1 3
+counter @own +1/+1 2
+counter @other +1/+1 1
+counter @own2 +1/+1 1
+poison p1 1

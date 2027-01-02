@@ -1,0 +1,84 @@
+# CR 602.1c, 302.6 (ruling 2025-02-07): a real {2}{B}{R} Vehicle (Oracle id
+# 0ca1f76d-ae77-490a-8b32-d30ad33afc2d) taps to give target creature you control
+# with power 2 or less lifelink and unblockable this turn. As a noncreature
+# Vehicle it can tap the turn it entered; a 3/3 is not offered as a target;
+# pumping the 2/2 target to 5/5 after resolution keeps both lifelink and
+# unblockable per ruling 2025-02-07. Four seats.
+scenario real-std-vehicle-unblockable-persists-after-pump-0ca1f76d-a0
+cites 602.1c
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle multiplayer activated vehicle unblockable lifelink
+def "Stand-in Vehicle" oracle 0ca1f76d-ae77-490a-8b32-d30ad33afc2d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Centaur" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Stand-in Vehicle" as @veh sick
+card p1 battlefield "Stand-in Bear" as @small
+card p1 battlefield "Stand-in Centaur" as @big
+card p1 hand "Stand-in Growth" as @pump
+card p2 battlefield "Stand-in Bear" as @blk
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {G}
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @veh 0
+
+[actions]
+p1 activate @veh ability 0
+
+[expect]
+decision p1 choose
+offered choose @small
+not-offered choose @big
+not-offered choose @blk
+
+[actions]
+p1 choose @small
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @small lifelink
+
+[actions]
+p1 cast @pump target @small
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @small 5
+toughness @small 5
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @small p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 35
+life p1 45

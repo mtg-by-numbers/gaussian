@@ -1,0 +1,106 @@
+# CR 702.154c, 506.1: four seats; an attacker (32620b26) that enlists a 4/5 gets +4/+0, gains double strike
+# and draws a card when its trigger resolves after enlist; a companion attacker that did not enlist gains neither;
+# in a second combat phase of the same turn, attacking without enlisting does not trigger again.
+scenario a-real-enlist-soldier-gives-double-strike-and-draws-in-its-first-combat-only
+cites 702.154c 506.1
+source cr-rule 702.154c
+seats 4
+format commander
+tag combat trigger keyword oracle multiplayer
+def "Banner Soldier" oracle 32620b26-10b9-47a7-bfa7-ca590ab5fa50
+def "Triple Beast" oracle 0ee14128-3bec-4b65-8ee4-619337d4ed45
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Again" oracle dc1c0e8c-d0c1-445c-968f-7dec91e5d5fc
+def "Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Banner Soldier" as @sol
+card p1 battlefield "Triple Beast" as @beast
+card p1 battlefield "Moss Bear" as @bear
+card p1 battlefield "Moss Bear" as @spare
+card p1 hand "Again" as @again
+card p1 battlefield "Peak" as @m1
+card p1 battlefield "Peak" as @m2
+card p1 battlefield "Peak" as @m3
+card p1 battlefield "Peak" as @m4
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @sol p2
+p1 attack @bear p3
+p1 attack done
+p1 choose @beast
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 1
+
+[expect]
+tapped @beast
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+power @sol 5
+has-keyword @sol double-strike
+not-keyword @bear double-strike
+count p1 hand 2
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 30
+life p3 38
+
+[actions]
+p1 cast @again pay @m1 pay @m2 pay @m3 pay @m4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @sol p4
+p1 attack done
+p1 choose 0
+
+[expect]
+decision p1 priority
+stack 0
+count p1 hand 1
+
+[actions]
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p4 30
+count p1 hand 1

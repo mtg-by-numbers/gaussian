@@ -1,0 +1,62 @@
+# Four seats. A real creature (Oracle id b39d98c3-0173-4d7c-83d0-f80db82fc9ba) is sacrificed to
+# exile a card and one more for each spell cast this turn: two here. One effect gives two
+# permissions for them (CR 611.2a): to play lands, and to cast spells without paying their mana
+# costs (CR 118.9). The land is no spell, and the spell can't be cast for its own cost.
+scenario a-real-effect-of-two-permissions-gives-land-plays-and-free-casts
+cites 611.1 601.2f
+source cr-rule 611.1
+seats 4
+format commander
+tag oracle activate exile cast land duration multiplayer
+def "Stand-in Storm" oracle b39d98c3-0173-4d7c-83d0-f80db82fc9ba
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Quick Aid" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+
+[setup]
+card p1 battlefield "Stand-in Storm" as @storm
+card p1 hand "Quick Aid" as @aid
+card p1 library "Green Grove" as @land
+card p1 library "Moss Bear" as @bear
+card p1 library "Moss Bear" as @third
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+mana p1 {1}{W}{U}{G}{G}
+tape shuffle p1 1 2 3 4 5 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @aid
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @storm ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @storm graveyard
+zone @land exile
+zone @bear exile
+zone @third library
+playable @land
+castable-as @bear plotted
+not-castable-impulse @bear
+
+[actions]
+p1 play @land
+p1 cast @bear as plotted
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @land battlefield
+zone @bear battlefield

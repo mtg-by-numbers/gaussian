@@ -153,13 +153,13 @@ fn deck_line(r: &Real) -> String {
         .map(|&(c, n)| format!("[{:?},{n}]", r.names[usize::from(c) - 1]))
         .collect();
     format!(
-        "{{\"t\":\"deck\",\"v\":1,\"main\":[{}],\"commanders\":[]}}",
+        "{{\"t\":\"deck\",\"v\":2,\"main\":[{}],\"commanders\":[]}}",
         main.join(",")
     )
 }
 
 const CREATE: &str =
-    r#"{"t":"create","v":1,"format":2,"seats":["human","fixed","fixed","fixed"],"autopay":false}"#;
+    r#"{"t":"create","v":2,"format":2,"seats":["human","fixed","fixed","fixed"],"autopay":false}"#;
 
 /// The message the test sends for client kind `k`: the encoders' own for
 /// `hello`, `answer` and the bare kinds, a fixed one for `create`/`deck`.

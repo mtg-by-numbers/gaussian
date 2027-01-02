@@ -365,7 +365,7 @@ fn a_captured_move_set_holds_each_members_image_until_the_frame_pops() {
     let (b, ch) = pile_choice(&mut w, sep);
     for (s, o) in b.iter().enumerate() {
         assert_eq!(w.zone(*o), zone::exile(4));
-        let l = gx_core::act::moved_lki(&mut *w.g, 0, o.slot).expect("an image of each member");
+        let l = gx_core::act::moved_lki(&mut *w.g, (0, false), o.slot).expect("an image of each member");
         assert_eq!((l.old, l.controller(), l.from, l.to), (o.to_u32(), s as u8, zone::battlefield(4), zone::exile(4)));
     }
     assert_ne!(free_words(&mut w), before, "rows and pool entries are held");

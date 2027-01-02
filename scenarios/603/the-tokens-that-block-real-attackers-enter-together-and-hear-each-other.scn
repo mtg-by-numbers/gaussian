@@ -1,0 +1,50 @@
+scenario the-tokens-that-block-real-attackers-enter-together-and-hear-each-other
+cites 603.6
+source cr-rule 603.6
+seats 2
+format duel
+tag token copy blocking combat trigger oracle
+def "Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Echo Guard" oracle 1f0883f8-89c9-4620-9837-72a2909e0599
+def "Soul Hearer" oracle 045a9d3d-c20d-427f-a77b-0bffc6f55526
+
+[setup]
+card p1 battlefield "Soul Hearer" as @a
+card p1 battlefield "Soul Hearer" as @b
+card p2 hand "Echo Guard" as @m
+card p2 battlefield "Isle" as @i0
+card p2 battlefield "Isle" as @i1
+card p2 battlefield "Isle" as @i2
+card p2 battlefield "Isle" as @i3
+card p2 battlefield "Isle" as @i4
+card p2 battlefield "Isle" as @i5
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 pass
+p2 pass
+p1 pass
+p2 activate @i0
+p2 activate @i1
+p2 activate @i2
+p2 activate @i3
+p2 activate @i4
+p2 activate @i5
+p2 cast @m
+p2 pass
+p1 pass
+p1 order 0
+p1 order 1
+p1 order 3
+p2 order 2
+
+[expect]
+tokens p2 2 creature
+stack 6

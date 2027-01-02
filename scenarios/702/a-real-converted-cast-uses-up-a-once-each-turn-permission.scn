@@ -1,0 +1,53 @@
+# A permanent lets its controller cast one artifact spell from their graveyard in each of their turns.
+# A milled card with More Than Meets the Eye may be cast converted for its alternative cost by that
+# permission; the converted cast spends the turn's one use, so the other artifact card is not castable.
+scenario a-real-converted-cast-uses-up-a-once-each-turn-permission
+cites 702.162a 601.3
+source cr-rule 702.162a
+seats 4
+format commander
+tag keyword graveyard cast oracle
+def "Artifact Teacher" oracle 75348d55-99cd-4dab-97be-1f818c43a69d
+def "Card E" oracle cc18e782-a965-404f-96f1-348f3ed799fd
+def "Plain Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Plain Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Artifact Teacher" as @ed
+card p1 graveyard "Card E" as @e
+card p1 graveyard "Plain Ring" as @r
+autopay
+card p1 battlefield "Plain Land" x 2
+card p1 battlefield "White Field" x 3
+card p1 battlefield "Blue Isle" x 1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 upkeep
+priority p1
+
+[expect]
+not-castable-as @e converted
+not-castable-as @r grave-limited
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+castable-as @e converted
+castable-as @r grave-limited
+
+[actions]
+p1 cast @e as converted
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @e battlefield
+back-face-up @e
+not-castable-as @r grave-limited

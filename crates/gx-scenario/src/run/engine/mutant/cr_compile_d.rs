@@ -28,6 +28,8 @@ group! {
     /// "[This card] can be your commander" is read as no ability: the deck
     /// check refuses a planeswalker commander that has it (wrong, CR 903.3a).
     CanBeCommanderDropped,
+    /// Every creature card is legendary to the deck check, so any may lead a deck (wrong, CR 903.3).
+    EveryCreatureLeads,
     /// A real card's own "any number" or "up to N" copies text is read as no
     /// ability: the deck check holds it to the row's limit (wrong, CR 113.6n).
     DeckCopiesDropped,
@@ -57,6 +59,12 @@ group! {
     /// "The number of +1/+1 counters on that creature" counts its -1/-1
     /// counters instead (wrong, CR 122.1).
     CountersOnReadsOtherKind,
+    /// "If that creature has a counter on it" finds none on the creature of the event once it left or phased out
+    /// (wrong, CR 608.2h).
+    GoneMemberHasNoCounters,
+    /// "If it has an odd number of counters on it" answers no once the source has left (wrong,
+    /// CR 608.2h).
+    GoneSourceParityReadsNo,
     /// "If it was dealt damage this turn" of an exiled target is tested after
     /// the move, where its history is gone (wrong, CR 608.2h, 400.7).
     HistoryTestAfterMove,
@@ -68,6 +76,13 @@ group! {
     /// "If this (a creature an opponent controls) would die, exile it
     /// instead" applies to every permanent that dies (wrong, CR 614.1a).
     DiesInsteadAnyObject,
+    /// A permanent that goes to its owner's hand instead of dying is exiled (wrong, CR 614.1a).
+    DiesToHandExiled,
+    /// Tokens created under any player's control are multiplied for one player only (wrong, CR 614.1a).
+    AnyTokensTimesIsYours,
+    /// A token creation's rider is left out of the compiled routine: the
+    /// creation repeats once and adds no token (wrong, CR 614.1a, 111.1).
+    InsteadTokenRiderOmitted,
     /// "You gain twice that much life instead" gains that much plus two
     /// (wrong, CR 614.1a, 119.3).
     GainLifeTimesAdds,
@@ -78,6 +93,9 @@ group! {
     /// attacking" only puts it: it enters tapped and never attacks (wrong,
     /// CR 508.4).
     PutAttackingNotAttacking,
+    /// It attacks only what the source of the trigger attacked, so nobody once that player has left
+    /// (wrong, CR 508.4).
+    PutAttackingOnlyAtTheSources,
     /// A face with dethrone compiles without its trigger, so the creature
     /// never grows (wrong, CR 702.105a).
     DethroneNotCompiled,
@@ -201,6 +219,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-planeswalker-that-can-be-your-commander-leads-a-deck"],
     ),
     (
+        M::EveryCreatureLeads,
+        &["903.3"],
+        &["a-real-creature-that-is-not-legendary-cannot-lead-a-commander-deck"],
+    ),
+    (
         M::DeckCopiesDropped,
         &["113.6n"],
         &["a-real-card-sets-its-own-copy-limit-for-the-deck"],
@@ -223,7 +246,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::SacrificeThisSkipped,
         &["701.21a"],
-        &["a-real-card-sacrifices-itself-at-the-end-step"],
+        &[
+            "a-real-card-sacrifices-itself-at-the-end-step",
+            "a-real-lands-last-counter-pays-and-the-land-is-sacrificed",
+            "a-real-land-of-any-colour-is-sacrificed-with-its-last-counter",
+        ],
     ),
     (
         M::TokenTappedOnFace,
@@ -257,6 +284,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-spell-reads-the-counters-on-its-target"],
     ),
     (
+        M::GoneMemberHasNoCounters,
+        &["608.2h"],
+        &[
+            "a-real-creature-that-died-is-known-with-the-counter-it-had-when-it-dealt-damage",
+            "a-real-creature-that-phased-out-is-known-with-the-counter-it-had-when-it-dealt-damage",
+        ],
+    ),
+    (
+        M::GoneSourceParityReadsNo,
+        &["608.2h"],
+        &[
+            "a-departed-god-with-one-counter-still-draws-two-07e15387",
+            "a-departed-god-counts-both-kinds-together-07e15387",
+        ],
+    ),
+    (
         M::HistoryTestAfterMove,
         &["608.2h"],
         &["an-exiled-target-was-dealt-damage-this-turn-by-last-known-information"],
@@ -265,6 +308,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::RemoveCountersAdds,
         &["601.2c"],
         &["a-real-ability-removes-a-counter-from-its-target"],
+    ),
+    (
+        M::AnyTokensTimesIsYours,
+        &["614.1a"],
+        &["a-real-enchantment-doubles-the-tokens-and-counters-of-every-player"],
+    ),
+    (
+        M::InsteadTokenRiderOmitted,
+        &["614.1a"],
+        &["a-real-rider-chosen-before-a-doubler-makes-two-auras-and-two-foods"],
+    ),
+    (
+        M::DiesToHandExiled,
+        &["614.6"],
+        &["a-real-enchanted-creature-that-would-die-returns-to-its-owners-hand"],
     ),
     (
         M::DiesInsteadAnyObject,
@@ -293,9 +351,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::PutAttackingOnlyAtTheSources,
+        &["508.4"],
+        &[
+            "a-real-creature-put-onto-the-attack-after-the-attacked-player-left-attacks-another",
+            "a-real-creature-put-onto-the-attack-attacks-the-one-player-who-is-left",
+        ],
+    ),
+    (
         M::DethroneNotCompiled,
         &["702.105a"],
-        &["dethrone-grows-an-attacker-of-the-player-with-the-most-life"],
+        &[
+            "dethrone-grows-an-attacker-of-the-player-with-the-most-life",
+            "a-real-creature-gives-dethrone-beside-the-dethrone-a-creature-has",
+        ],
     ),
     (
         M::FoldResultRegisterReused,
@@ -402,7 +471,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::HeldMovedEmpty,
         &["603.7c"],
-        &["a-real-gift-blink-returns-with-a-counter-at-the-next-end-step"],
+        &[
+            "a-real-gift-blink-returns-with-a-counter-at-the-next-end-step",
+            "a-real-creature-put-from-a-shown-hand-is-sacrificed-at-the-end-step",
+            "a-real-creature-card-exiled-from-the-library-is-returned-to-hand-at-the-end-step",
+            "a-real-creature-card-exiled-with-a-permanent-is-sacrificed-at-the-end-step-and-exiled",
+            "a-real-pair-of-creatures-put-attacking-waits-for-two-returns-at-end-of-combat",
+            "a-real-coin-flip-exiles-a-permanent-that-returns-at-the-end-step",
+            "a-real-pair-of-creatures-from-the-library-waits-for-two-end-step-returns",
+            "a-real-pair-of-exiled-creatures-put-back-waits-for-two-end-step-sacrifices",
+            "a-real-creature-put-attacking-from-the-top-cards-returns-to-hand-at-end-of-combat",
+            "a-real-pair-of-face-down-cards-comes-to-hand-at-your-end-step",
+            "a-real-pair-of-target-cards-of-one-graveyard-is-sacrificed-at-the-end-step",
+            "a-real-reanimation-of-x-cards-is-undone-at-the-end-step-for-those-still-there",
+        ],
     ),
     (
         M::HeldSearchPutEmpty,
@@ -435,6 +517,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-front::lower::lanes::m1p_loyalty",
     ),
     (M::CanBeCommanderDropped, "gx-compile::layout::identity"),
+    (M::EveryCreatureLeads, "gx-compile::layout::identity"),
     (M::DeckCopiesDropped, "gx-compile::layout::identity"),
     (
         M::AdditionalCombatDropped,
@@ -454,13 +537,30 @@ pub const HOMES: &[(M, &str)] = &[
         M::CountersOnReadsOtherKind,
         "gx-compile::routine::counters_on",
     ),
+    (
+        M::GoneMemberHasNoCounters,
+        "gx-compile::routine::counter_test",
+    ),
+    (
+        M::GoneSourceParityReadsNo,
+        "gx-compile::routine::counter_test",
+    ),
     (M::HistoryTestAfterMove, "gx-compile::routine::counters_on"),
     (M::RemoveCountersAdds, "gx-compile::routine::counter"),
     (M::DiesInsteadAnyObject, "gx-compile::routine::m1p_zonerepl"),
+    (M::DiesToHandExiled, "gx-compile::routine::m1p_zonerepl"),
+    (M::AnyTokensTimesIsYours, "gx-compile::replace"),
+    // The row of 614.1a names the compiled "instead" routine; this wrong
+    // compile leaves the rider's mode out of that routine in gx-compile::routine.
+    (M::InsteadTokenRiderOmitted, "gx-compile::routine"),
     (M::GainLifeTimesAdds, "gx-front::lower::replace"),
     (M::DrawnOpOmitted, "gx-compile::routine"),
     (
         M::PutAttackingNotAttacking,
+        "gx-compile::routine::m1p_combat",
+    ),
+    (
+        M::PutAttackingOnlyAtTheSources,
         "gx-compile::routine::m1p_combat",
     ),
     (M::DethroneNotCompiled, "gx-compile::mech::dethrone"),
@@ -515,6 +615,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::LoyaltyMinusAdds => "loyalty-minus-adds",
         M::PrintedLoyaltyIsOne => "printed-loyalty-is-one",
         M::CanBeCommanderDropped => "can-be-commander-dropped",
+        M::EveryCreatureLeads => "creature-kind-is-legendary",
         M::DeckCopiesDropped => "deck-copies-dropped",
         M::TakeInitiativeMakesMonarch => "take-initiative-makes-monarch",
         M::AdditionalCombatDropped => "additional-combat-dropped",
@@ -526,12 +627,18 @@ pub const fn toggle(m: M) -> &'static str {
         M::AttachInstrToSource => "attach-to-source",
         M::CountersDoubledByOne => "counters-doubled-by-one",
         M::CountersOnReadsOtherKind => "counters-on-reads-other-kind",
+        M::GoneMemberHasNoCounters => "gone-member-has-no-counters",
+        M::GoneSourceParityReadsNo => "gone-source-parity-reads-no",
         M::HistoryTestAfterMove => "history-test-after-move",
         M::RemoveCountersAdds => "remove-counters-adds",
         M::DiesInsteadAnyObject => "dies-instead-any-object",
+        M::DiesToHandExiled => "dies-to-hand-exiled",
+        M::AnyTokensTimesIsYours => "any-tokens-times-is-yours",
+        M::InsteadTokenRiderOmitted => "instead-token-rider-omitted",
         M::GainLifeTimesAdds => "gain-life-times-adds",
         M::DrawnOpOmitted => "drawn-op-omitted",
         M::PutAttackingNotAttacking => "put-attacking-not-attacking",
+        M::PutAttackingOnlyAtTheSources => "put-attacking-only-what-the-source-attacked",
         M::DethroneNotCompiled => "dethrone-not-compiled",
         M::FoldResultRegisterReused => "fold-result-register-reused",
         M::DistinctSetIgnoresWhose => "distinct-set-ignores-whose",

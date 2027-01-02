@@ -58,26 +58,34 @@ pub(super) fn mana_spent_holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         } else {
             source
         };
+        if id & q::BY_ITSELF != 0 && !crate::mana::spent::produced_by(g, source, id as u8) {
+            return false;
+        }
         let n = crate::mana::spent::read(g, None, obj, id as u8);
-        let vs = id & (q::VS_POWER | q::VS_TOUGHNESS);
-        let rhs = if vs == 0 {
-            i32::from(c.value)
-        } else {
+        let vs = match id & (q::VS_POWER | q::VS_TOUGHNESS | q::VS_MANA_VALUE) {
+            0 => None,
             // CR 702.191a, 208.3: the source's current power or toughness; a
             // gone source or a noncreature has none, and the test fails.
-            let prop = if vs == q::VS_POWER {
-                atom::POWER
-            } else {
-                atom::TOUGHNESS
-            };
+            q::VS_POWER => Some((atom::POWER, source)),
+            q::VS_TOUGHNESS => Some((atom::TOUGHNESS, source)),
+            // CR 202.3e: the spell's own, on the stack, with the X announced.
+            // Engine point (wrong): the value of the ability's source.
+            _ if gx_state::mutant::on("mana-spent-against-the-sources-value") => {
+                Some((atom::MANA_VALUE, source))
+            }
+            _ => Some((atom::MANA_VALUE, obj)),
+        };
+        let rhs = if let Some((prop, of)) = vs {
             let v = d.view();
-            let Some(m) = super::super::slot_of(g, source)
+            let Some(m) = super::super::slot_of(g, of)
                 .and_then(|si| chars::get(&v, si))
                 .and_then(|e| count::prop_if_any(&e, prop))
             else {
                 return false;
             };
             m
+        } else {
+            i32::from(c.value)
         };
         compare_counts(n.min(i32::MAX as u32) as i32, c.cmp, rhs)
     })

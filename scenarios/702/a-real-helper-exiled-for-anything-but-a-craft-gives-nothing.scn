@@ -1,0 +1,53 @@
+# Four seats. Real artifact creatures (Oracle id 12fa17b2-158e-4d53-897f-81111f912b00) are exiled for the cost of
+# an ability of a real land (Oracle id 043192d8-6077-46c3-b43f-b7caf6762869) that is no craft (CR 702.167a), and
+# by an effect while a craft ability is on the stack and no longer being activated (CR 602.2): neither gives a
+# life or a card.
+scenario a-real-helper-exiled-for-anything-but-a-craft-gives-nothing
+cites 702.167a
+source cr-rule 702.167a
+seats 4
+format commander
+tag keyword activate cost trigger oracle multiplayer
+def "Tin Helper" oracle 12fa17b2-158e-4d53-897f-81111f912b00
+def "Hollow Landmark" oracle 2420828e-b886-42d3-81ba-8ee81b6e1eb8
+def "Hoard Pit" oracle 043192d8-6077-46c3-b43f-b7caf6762869
+
+[setup]
+card p1 battlefield "Tin Helper" as @g
+card p1 battlefield "Tin Helper" as @h
+card p1 battlefield "Tin Helper" as @i
+card p1 battlefield "Hoard Pit" as @l
+card p1 battlefield "Hollow Landmark" as @craft
+mana p1 {2}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @l ability 0
+p1 choose @g
+
+[expect]
+zone @g exile
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @craft ability 0
+p1 choose @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op MOVE @i exile
+
+[expect]
+zone @i exile
+count p1 stack 1
+life p1 41

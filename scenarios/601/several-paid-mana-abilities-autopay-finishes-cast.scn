@@ -1,0 +1,35 @@
+# Automatic payment finishes a cast that needs several mana abilities that cost mana.
+scenario several-paid-mana-abilities-autopay-finishes-cast
+cites 601.2g 605.3a
+source cr-rule 601.2g
+seats 4
+format commander
+tag payment oracle multiplayer
+def "Test Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Sig B" oracle 7d881c57-0bd9-4c57-aa4a-b10808b86143
+def "Filter Land" oracle e6415ffb-8b7a-41c3-bedf-0d4112b7b795
+def "Filter Art" oracle eb228a6c-bceb-45c3-a258-3f209682e1c6
+def "Test Coffers" oracle 7358e164-5704-4e78-9b21-6a9bf2a968ce
+def "Test Specter" oracle 759af941-f6a3-4726-91f2-9b1e4e55ea71
+
+[setup]
+card p1 battlefield "Test Fen"
+card p1 battlefield "Sig B"
+card p1 battlefield "Filter Land"
+card p1 battlefield "Filter Art"
+card p1 battlefield "Test Coffers"
+card p1 hand "Test Specter" as @sp
+autopay
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sp
+
+[expect]
+zone @sp stack
+decision p1 priority main1

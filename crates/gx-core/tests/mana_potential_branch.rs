@@ -133,6 +133,8 @@ fn mana_card(cond: Option<Cond>) -> Row {
         add(1)
     };
     let card = Card {
+        lights: 0,
+        stickers: None,
         types: vec![CardType::Land],
         supertypes: Vec::new(),
         subtypes: Vec::new(),
@@ -156,6 +158,8 @@ fn mana_card(cond: Option<Cond>) -> Row {
 
 fn creature(power: i16) -> Row {
     let card = Card {
+        lights: 0,
+        stickers: None,
         types: vec![CardType::Creature],
         supertypes: Vec::new(),
         subtypes: vec!["Druid".into()],
@@ -311,7 +315,7 @@ impl Program for Book {
     fn subtypes(&self, card: u16, _: u8) -> [u16; SUBTYPE_CELLS] {
         self.asked.set(self.asked.get() + 1);
         match card {
-            HUGE | TINY => [DRUID, 0, 0, 0],
+            HUGE | TINY => [DRUID, 0, 0, 0, 0, 0],
             _ => [0; SUBTYPE_CELLS],
         }
     }

@@ -1,0 +1,45 @@
+# Four seats. A real Hydra (Oracle id 13bf8103-3db3-4ee6-a6bb-441aabfd9e41) without counters has the next creature
+# endure 0: nothing is asked, no counter is put and no token is made (CR 701.63b). A creature of an opponent does
+# not have it trigger.
+scenario a-real-warden-without-counters-has-a-creature-endure-nothing
+cites 701.63b
+source cr-rule 701.63b
+seats 4
+format commander
+tag keyword trigger token oracle multiplayer
+def "Grove Warden" oracle 13bf8103-3db3-4ee6-a6bb-441aabfd9e41
+def "Small Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+
+[setup]
+card p1 battlefield "Grove Warden" as @w
+card p1 hand "Small Elf" as @e
+mana p1 {G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+count p1 stack 0
+counter @e +1/+1 0
+tokens p1 0 creature
+count p1 battlefield 2

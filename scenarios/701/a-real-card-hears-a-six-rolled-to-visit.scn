@@ -1,0 +1,45 @@
+# A 6 is rolled to visit: the card in the graveyard hears it and returns, tapped as its own text says. The other
+# player's does not hear it.
+scenario a-real-card-hears-a-six-rolled-to-visit
+cites 701.52a
+source cr-rule 701.52a
+seats 4
+format commander
+tag attraction oracle multiplayer
+def "Stand-in Imp" oracle 7bf6f13a-3c90-4bda-bc84-e026828bf4d1
+def "Stand-in Ride" oracle 2155f3d8-c876-42bc-b546-a476425a4133
+
+[setup]
+card p1 battlefield "Stand-in Ride" as @a
+card p1 graveyard "Stand-in Imp" as @i
+card p2 graveyard "Stand-in Imp" as @j
+tape die 6 6
+turn p1 upkeep
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 pass-to p1 draw
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @i battlefield
+tapped @i
+zone @j graveyard
+count p1 hand 2

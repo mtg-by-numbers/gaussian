@@ -1,0 +1,26 @@
+# da77cf1b in a game of two: p2 controls more lands than p1, so it deals 2 damage to p2 in p2's upkeep.
+scenario a-real-enchantment-damages-the-player-with-more-lands-of-two
+cites 603.2b
+source cr-rule 603.2b
+seats 2
+format commander
+tag control players oracle multiplayer
+def "Card A" oracle da77cf1b-eaeb-4a60-aa16-a1217ce8b550
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @e
+card p2 battlefield "Card B" as @g
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+turn p1 end
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass
+p1 pass
+
+[expect]
+life p2 38
+life p1 40

@@ -1,0 +1,59 @@
+# A real creature (Oracle id ce291948) taps itself and another untapped artifact or creature for one mana of
+# any color; without a second one it cannot. A creature that came this turn may be the second.
+scenario a-real-creature-taps-with-another-for-any-colour
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag mana activate cost tap color oracle
+def "Stand-in Source" oracle ce291948-125d-493d-8770-8b3aac515f9b
+def "Stand-in Walker" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Goblin" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+card p1 battlefield "Stand-in Walker" as @w sick
+card p1 battlefield "Blue Isle" as @l
+card p2 battlefield "Stand-in Source" as @o
+card p1 hand "Stand-in Goblin" as @g
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @x 0
+
+[actions]
+p1 activate @x ability 3
+
+[expect]
+offered choose @w
+not-offered choose @l
+
+[actions]
+p1 choose @w
+
+[expect]
+tapped @x
+tapped @w
+pool p1 1
+
+[actions]
+p1 cast @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g battlefield
+
+[actions]
+p1 pass
+
+[expect]
+not-offered activate @o

@@ -269,10 +269,24 @@ fn the_sweep_finds_the_resolve_frame_kind() {
 #[test]
 fn the_seat_blob_redacts_choose_frames_by_the_kind_tables() {
     use gx_core::control::choose::{kind, pick_shape};
-    use gx_state::event::emit::{CHOOSE_KIND, GAME_KIND, TURN_KIND, choose_pick};
-    assert_eq!(GAME_KIND, gx_core::control::FrameKind::Game as u8);
-    assert_eq!(TURN_KIND, gx_core::control::FrameKind::Turn as u8);
+    use gx_core::control::FrameKind;
+    use gx_state::event::emit::{
+        ACTIVATE_KIND, CAST_KIND, CHOOSE_KIND, GAME_KIND, PRIORITY_KIND, REPLACE_KIND, STEP_KIND, TURN_KIND,
+        choose_pick, frame,
+    };
+    assert_eq!(GAME_KIND, FrameKind::Game as u8);
+    assert_eq!(TURN_KIND, FrameKind::Turn as u8);
+    assert_eq!(STEP_KIND, FrameKind::Step as u8);
+    assert_eq!(PRIORITY_KIND, FrameKind::Priority as u8);
+    assert_eq!(CAST_KIND, FrameKind::Cast as u8);
+    assert_eq!(ACTIVATE_KIND, FrameKind::Activate as u8);
+    // The card of a cast is the first word after its header.
+    let obj = core::mem::offset_of!(gx_state::store::d05_cast_resolve::CastFrame, obj);
+    assert_eq!(obj, frame::HEADER);
+    assert_eq!(REPLACE_KIND, gx_core::control::FrameKind::Replace as u8);
     assert_eq!(choose_pick::DRAWN_KIND, kind::MIRACLE);
+    assert_eq!(choose_pick::OPENING_PC, gx_core::control::game::pc::OPENING);
+    assert_eq!(choose_pick::TURNS_PC, gx_core::control::game::pc::PLAYING);
     assert_eq!(CHOOSE_KIND, gx_core::control::FrameKind::Choose as u8);
     // `PILE` is past the nibble: a frame of it is redacted as its host kind.
     assert_eq!(kind::host(kind::PILE), kind::SET);
@@ -365,6 +379,46 @@ RET";
     let p = decision(w.apply(&d, 1));
     let _ = resolve_all(&mut w, p);
     assert_eq!(w.life(caster), life - 3, "union of 2, then only b is left");
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// `SET_OP` code 0x80 (CR 111.3, 707.2): the members whose card is the one the nearest creation before the op names;
+/// with no creation before it, none of them, never all.
+#[test]
+fn the_tokens_made_are_those_of_the_creation_before_the_op() {
+    let text = "\
+LOAD r1, k0
+SET_ADD s0, r1, #0
+LOAD r2, k1
+SET_ADD s0, r2, #0
+SET_OP s1, s0, #128
+COUNT_SET r3, s1, #0
+LOSE_LIFE ctx.controller, r3
+CREATE_TOKEN r5, #1, ctx.controller
+CREATE_TOKEN r5, #2, ctx.controller
+SET_OP s1, s0, #128
+COUNT_SET r3, s1, #0
+LOSE_LIFE ctx.controller, r3
+IN_SET r4, s1, r2
+LOSE_LIFE ctx.controller, r4
+RET";
+    let mut book = Book::new(text, &[]);
+    book.regs = 0x28;
+    let mut w = World::new(book);
+    let armed = gx_alloc::check::arm();
+    let a = put_card(&mut w, 300, 1, 0);
+    let b = put_card(&mut w, 301, 2, 0);
+    w.book.consts = [a.to_u32(), b.to_u32(), 0, 0];
+    let d = w.until_cast();
+    let caster = d.seat as usize;
+    let life = w.life(caster);
+    let p = decision(w.apply(&d, 1));
+    let _ = resolve_all(&mut w, p);
+    assert_eq!(
+        w.life(caster),
+        life - 2,
+        "none before a creation, then b alone"
+    );
     assert_eq!(armed.disarm(), 0);
 }
 
@@ -682,15 +736,22 @@ RET";
 /// forgets them, not only the register that was moved.
 #[test]
 fn random_bottom_sweeps_every_register_holding_the_cards() {
-    let text = "\
+    // The bit that keeps a member found in a public zone says nothing of a library.
+    for cause in [0, gx_prog::op::FOUND_IN_PUBLIC] {
+        random_bottom_sweeps(cause);
+    }
+}
+
+fn random_bottom_sweeps(cause: u16) {
+    let text = &format!("\
 TAKE_TOP s0, ctx.controller, #3
 TAKE_TOP s1, ctx.controller, #3
-MOVE_SET s1, #1024, #0
+MOVE_SET s1, #1024, #{cause}
 COUNT_SET r2, s0, #0
 LOSE_LIFE ctx.controller, r2
 COUNT_SET r3, s1, #0
 LOSE_LIFE ctx.controller, r3
-RET";
+RET");
     let mut book = Book::new(text, &[]);
     book.regs = 0x28;
     let mut w = World::new(book);
@@ -711,5 +772,15 @@ fn the_seat_view_reads_the_apnap_bit() {
         gx_view::seat_view::APNAP,
         gx_core::control::choose::APNAP,
         "the seat view's APNAP bit"
+    );
+    assert_eq!(
+        gx_view::seat_view::OPTION_KIND,
+        gx_core::control::choose::kind::OPTION,
+        "the kind of a vote for a word"
+    );
+    assert_eq!(
+        gx_view::seat_view::MAY_KIND,
+        gx_core::control::choose::kind::FLOW,
+        "the kind of a \"you may\""
     );
 }

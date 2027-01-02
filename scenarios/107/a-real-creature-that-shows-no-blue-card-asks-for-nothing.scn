@@ -1,0 +1,58 @@
+# 196cacb0-a26a-4540-9143-57867a638085 with no blue card in the hand: X can only be 0. No card is shown, the
+# creature is sacrificed, and the spell's controller, who has no mana left, pays nothing and keeps the
+# spell.
+scenario a-real-creature-that-shows-no-blue-card-asks-for-nothing
+cites 107.3
+source cr-rule 107.3
+seats 4
+format duel
+tag activate x cost oracle multiplayer
+def "Stand-in Seer" oracle 196cacb0-a26a-4540-9143-57867a638085
+def "Stand-in Red" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Seer" as @m
+card p1 hand "Stand-in Red" as @c
+card p2 hand "Stand-in Bear" as @s
+mana p1 {C}{C}
+mana p2 {C}{G}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @s
+p2 pass
+p3 pass
+p4 pass
+p1 activate @m ability 0
+
+[expect]
+offered amount 0
+not-offered amount 1
+
+[actions]
+p1 choose 0
+p1 choose target @s
+
+[expect]
+zone @m graveyard
+events Reveal 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose 1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @s battlefield
