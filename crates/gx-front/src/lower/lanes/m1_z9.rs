@@ -21,7 +21,7 @@
 //!
 //! A `CostObjects` read anywhere else keeps its refusal.
 
-use crate::lower::field;
+use crate::lower::{field, replace_nodes};
 use super::super::filter::cost_objects;
 use super::super::{args, kind, shape};
 use super::m1_thisway::lowered_trigger_copy;
@@ -134,18 +134,16 @@ fn bound_count(i: &Value, result: &Value) -> Option<u8> {
 
 /// Replaces every [`is_tapped_count`] in `v` with `BoundValue(bind)`, counting hits.
 fn swap_tapped_count(v: &Value, result: &Value, bind: u8, hits: &mut usize) -> Value {
-    if is_tapped_count(v, result) {
-        *hits += 1;
-        return Value::Obj(vec![
-            ("kind".into(), Value::Str("BoundValue".into())),
-            ("args".into(), Value::Int(i64::from(bind))),
-        ]);
-    }
-    match v {
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| swap_tapped_count(x, result, bind, hits)).collect()),
-        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), swap_tapped_count(x, result, bind, hits))).collect()),
-        _ => v.clone(),
-    }
+    replace_nodes(v, &mut |v| {
+        if is_tapped_count(v, result) {
+            *hits += 1;
+            return Some(Value::Obj(vec![
+                ("kind".into(), Value::Str("BoundValue".into())),
+                ("args".into(), Value::Int(i64::from(bind))),
+            ]));
+        }
+        None
+    })
 }
 
 /// First register `0..=255` not named by any `BoundValue` or `BindValue` in `v`.

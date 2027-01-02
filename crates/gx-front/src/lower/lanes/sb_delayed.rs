@@ -29,7 +29,7 @@ use super::m1p_delayed::{FOLLOWED, HELD_PLAYER, credited, made_ref, swap_outer};
 use super::{Answer, Hooks, held_ref};
 use crate::json::Value;
 use crate::lower::modal::shift;
-use crate::lower::{Refusal, args, field as at, kind, node, shape};
+use crate::lower::{Refusal, args, field as at, kind, node, replace_nodes, shape};
 use gx_ir::ability::{Ability, DelayedTrigger, Followed};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjSet, PlayerRef};
@@ -61,49 +61,57 @@ fn named_in(v: &Value) -> usize {
 /// that object's event alone, so they are one (CR 603.7c). Another slot or index is another target
 /// and stays, for the caller to refuse.
 pub(super) fn followed(v: &Value, i: u8) -> Value {
-    let it = kind(v) == Some("Target") && crate::lower::filter::target_index(args(v)) == Ok(i);
-    // CR 115.1b: a word of "up to one target" is that one object.
-    if kind(v) == Some("Targets") && args(v).int() == Some(i64::from(i)) {
-        let slot = Value::Obj(vec![
-            ("index".to_owned(), Value::Int(0)),
-            ("slot".to_owned(), Value::Int(i64::from(i))),
-        ]);
-        return node("One", followed(&node("Target", slot), i));
-    }
-    match v {
-        // Wrong engine (scenario mutant): what the body names is the source.
-        _ if it && crate::toggle::on("followed-target-is-the-source") => {
-            Value::Obj(vec![("kind".to_owned(), Value::Str("Source".to_owned()))])
+    replace_nodes(v, &mut |v| {
+        let it = kind(v) == Some("Target") && crate::lower::filter::target_index(args(v)) == Ok(i);
+        // CR 115.1b: a word of "up to one target" is that one object.
+        if kind(v) == Some("Targets") && args(v).int() == Some(i64::from(i)) {
+            let slot = Value::Obj(vec![
+                ("index".to_owned(), Value::Int(0)),
+                ("slot".to_owned(), Value::Int(i64::from(i))),
+            ]);
+            return Some(node("One", followed(&node("Target", slot), i)));
         }
-        _ if it => Value::Obj(vec![("kind".to_owned(), Value::Str("EventSubject".to_owned()))]),
-        Value::Obj(kv) => {
-            Value::Obj(kv.iter().map(|(k, x)| (k.clone(), followed(x, i))).collect())
+        match v {
+            // Wrong engine (scenario mutant): what the body names is the source.
+            _ if it && crate::toggle::on("followed-target-is-the-source") => Some(Value::Obj(
+                vec![("kind".to_owned(), Value::Str("Source".to_owned()))],
+            )),
+            _ if it => Some(Value::Obj(vec![(
+                "kind".to_owned(),
+                Value::Str("EventSubject".to_owned()),
+            )])),
+            _ => None,
         }
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| followed(x, i)).collect()),
-        other => other.clone(),
-    }
+    })
 }
 
 /// `v` with what a move of its own (`own`) made of the followed target `i` read as the set that move made: the
 /// trigger moved its event's object, and has no target (CR 400.7, 603.7c, 608.2c).
 fn moved_here(v: &Value, i: u8, own: &[i64]) -> Value {
-    let it = args(v);
-    if kind(v) == Some("One")
-        && held_ref::reads_own(it, own)
-        && let Some((_, r)) = super::m1_l19::became(it).filter(|b| b.0 == i)
-    {
-        // Wrong lowering (scenario mutant): what comes back is the source.
-        if crate::toggle::on("moved-followed-object-is-the-source") {
-            return node("One", Value::Obj(vec![("kind".to_owned(), Value::Str("Source".to_owned()))]));
+    replace_nodes(v, &mut |v| {
+        let it = args(v);
+        if kind(v) == Some("One")
+            && held_ref::reads_own(it, own)
+            && let Some((_, r)) = super::m1_l19::became(it).filter(|b| b.0 == i)
+        {
+            // Wrong lowering (scenario mutant): what comes back is the source.
+            if crate::toggle::on("moved-followed-object-is-the-source") {
+                return Some(node(
+                    "One",
+                    Value::Obj(vec![("kind".to_owned(), Value::Str("Source".to_owned()))]),
+                ));
+            }
+            let of = [
+                ("phase", Value::Str("After".to_owned())),
+                ("result", r.clone()),
+            ];
+            return Some(node(
+                "Transition",
+                Value::Obj(of.map(|(k, x)| (k.to_owned(), x)).to_vec()),
+            ));
         }
-        let of = [("phase", Value::Str("After".to_owned())), ("result", r.clone())];
-        return node("Transition", Value::Obj(of.map(|(k, x)| (k.to_owned(), x)).to_vec()));
-    }
-    match v {
-        Value::Obj(kv) => Value::Obj(kv.iter().map(|(k, x)| (k.clone(), moved_here(x, i, own))).collect()),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| moved_here(x, i, own)).collect()),
-        other => other.clone(),
-    }
+        None
+    })
 }
 
 /// `v` with member `k` of its object replaced by `x`.

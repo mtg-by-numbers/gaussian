@@ -27,7 +27,7 @@ use crate::json::Value;
 use crate::lower::filter::cost_objects;
 use crate::lower::results;
 use crate::lower::thisway_lki::BEFORE;
-use crate::lower::{args, field, kind, node, obj};
+use crate::lower::{args, field, kind, node, obj, replace_nodes};
 use gx_ir::ability::Ability;
 
 /// This lane's hooks: the rewrite.
@@ -229,8 +229,8 @@ fn rewrite_sacrifice(
 /// `v` with "if you did" of the mandatory payment `r` as "if a permanent was
 /// sacrificed that way": the instruction it became does what it can (CR 609.3).
 fn made(v: &Value, r: i64, idx: Option<i64>) -> Value {
-    match v {
-        Value::Obj(_) if kind(v) == Some("PaymentChosen") && args(v).int() == Some(r) => {
+    replace_nodes(v, &mut |v| {
+        (kind(v) == Some("PaymentChosen") && args(v).int() == Some(r)).then(|| {
             let zero = node("Constant", Value::Int(0));
             let more = obj(vec![
                 ("comparison", Value::Str("Greater".into())),
@@ -249,11 +249,8 @@ fn made(v: &Value, r: i64, idx: Option<i64>) -> Value {
                 "Compare",
                 obj(vec![("left", count), ("test", node("Compare", more))]),
             )
-        }
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| made(x, r, idx)).collect()),
-        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), made(x, r, idx))).collect()),
-        _ => v.clone(),
-    }
+        })
+    })
 }
 
 /// The result id of `inst` when it is a single-object sacrifice, optional single-card

@@ -8,7 +8,7 @@
 //! Design: [15-everything-in.md](../../../../docs/hld/15-everything-in.md), the Stickers row.
 
 use super::statics::check_keys;
-use super::{Refusal, args, kind, shape};
+use super::{Refusal, args, kind, replace_nodes, shape};
 use crate::census::Schema;
 use crate::json::Value;
 use crate::ogram::FaceRec;
@@ -338,15 +338,13 @@ pub(super) fn put_by(ins: &[Value], j: usize, r: i64) -> bool {
 
 /// `v` with the vowels of "that sticker" as [`VOWELS`] of the one that result `r` put.
 pub(super) fn named(v: &Value, r: i64) -> Value {
-    if vowels(v) {
-        crate::fields::read(v);
-        return node(VOWELS, Value::Int(r));
-    }
-    match v {
-        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), named(x, r))).collect()),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| named(x, r)).collect()),
-        _ => v.clone(),
-    }
+    replace_nodes(v, &mut |v| {
+        if vowels(v) {
+            crate::fields::read(v);
+            return Some(node(VOWELS, Value::Int(r)));
+        }
+        None
+    })
 }
 
 /// Whether `v` reads the vowels of the sticker that result `r` put, also as what the trigger that waits for the put

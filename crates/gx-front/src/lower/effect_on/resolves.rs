@@ -18,6 +18,7 @@ use super::super::{Refusal, ability, args, counter, evsubj, filter, kind, null, 
 use super::{field, gain, node};
 use crate::fields;
 use crate::json::Value;
+use crate::lower::replace_nodes;
 use gx_ir::ability::{Repl, ResolvesTo};
 use gx_ir::continuous::Duration;
 use gx_ir::effect::{Body, Effect, ExiledGain};
@@ -138,19 +139,13 @@ fn program(p: &Value) -> Result<Vec<BodyStep>, Refusal> {
 
 /// `v` with each `from` in it written as `to`.
 fn named(v: &Value, from: &Value, to: &Value) -> Value {
-    match v {
+    replace_nodes(v, &mut |v| {
         // Equal in every member, so it names what this very exile moved.
-        v if v == from => {
+        (v == from).then(|| {
             fields::consume(v, "CR 400.7: the card this exile made, compared whole");
             to.clone()
-        }
-        Value::Obj(m) => {
-            let each = |(k, v): &(String, Value)| (k.clone(), named(v, from, to));
-            Value::Obj(m.iter().map(each).collect())
-        }
-        Value::Arr(all) => Value::Arr(all.iter().map(|v| named(v, from, to)).collect()),
-        v => v.clone(),
-    }
+        })
+    })
 }
 
 /// The replacement of where the one spell `spell` goes as it resolves.

@@ -31,7 +31,7 @@ use crate::lower::lanes::shown_set::one_found;
 use crate::lower::library::look_read::MOVE;
 use crate::lower::players::dealt::at_least_one;
 use crate::lower::results::ARMS;
-use crate::lower::{Refusal, args, kind, node, null, shape};
+use crate::lower::{Refusal, args, kind, node, null, replace_nodes, shape};
 use gx_ir::effect::{Effect, KEPT};
 use gx_ir::filter::ObjRef;
 
@@ -655,16 +655,5 @@ pub(in crate::lower) fn object(v: &Value) -> Result<ObjRef, Refusal> {
 
 /// `v` with the node `of`, the very one, replaced by `new`.
 fn replace(v: &Value, of: &Value, new: &Value) -> Value {
-    if std::ptr::eq(v, of) {
-        return new.clone();
-    }
-    match v {
-        Value::Obj(m) => Value::Obj(
-            m.iter()
-                .map(|(k, x)| (k.clone(), replace(x, of, new)))
-                .collect(),
-        ),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| replace(x, of, new)).collect()),
-        _ => v.clone(),
-    }
+    replace_nodes(v, &mut |v| std::ptr::eq(v, of).then(|| new.clone()))
 }

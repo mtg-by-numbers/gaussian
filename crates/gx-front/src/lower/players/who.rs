@@ -26,7 +26,7 @@
 
 use super::super::filter::{comparison, number, relation_of, set};
 use crate::json::Value;
-use crate::lower::{Refusal, args, field, kind, shape};
+use crate::lower::{Refusal, args, field, kind, replace_nodes, shape};
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::effect::Counter;
@@ -37,17 +37,14 @@ use gx_ir::value::{Cmp, Value as Num};
 
 /// `v` with every player bound by loop `b` read as the ability's controller.
 pub(in crate::lower) fn unbound(v: &Value, b: i64) -> Value {
-    if kind(v) == Some("Bound") && args(v).int() == Some(b) {
-        return Value::Obj(vec![(
-            "kind".to_owned(),
-            Value::Str("AbilityController".to_owned()),
-        )]);
-    }
-    match v {
-        Value::Arr(a) => Value::Arr(a.iter().map(|x| unbound(x, b)).collect()),
-        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), unbound(x, b))).collect()),
-        other => other.clone(),
-    }
+    replace_nodes(v, &mut |v| {
+        (kind(v) == Some("Bound") && args(v).int() == Some(b)).then(|| {
+            Value::Obj(vec![(
+                "kind".to_owned(),
+                Value::Str("AbilityController".to_owned()),
+            )])
+        })
+    })
 }
 
 /// Whether the instructions `steps` discard cards, which are the same before and after (CR 701.9a).
@@ -432,15 +429,7 @@ fn same_measure(a: &Measure, b: &Measure) -> bool {
 
 /// `v` with `new` in place of each `old` (a copy of the text, for a form that is read another way).
 pub(in crate::lower) fn renamed(v: &Value, old: &Value, new: &Value) -> Value {
-    match v {
-        _ if v == old => new.clone(),
-        Value::Arr(a) => Value::Arr(a.iter().map(|x| renamed(x, old, new)).collect()),
-        Value::Obj(m) => {
-            let of = m.iter().map(|(k, x)| (k.clone(), renamed(x, old, new)));
-            Value::Obj(of.collect())
-        }
-        x => x.clone(),
-    }
+    replace_nodes(v, &mut |v| (v == old).then(|| new.clone()))
 }
 
 /// The measure the release calls `of`: a player's life, their cards in hand or what they control.

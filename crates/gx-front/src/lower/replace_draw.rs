@@ -6,7 +6,7 @@
 //! Design: [07-replacement.md](../../../../docs/hld/07-replacement.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::replace::change;
-use super::{args, field, filter, kind, replace_body};
+use super::{args, field, filter, kind, replace_body, replace_nodes};
 use crate::json::Value;
 use crate::lower::replace_body::constant;
 use gx_ir::ability::{Ability, DrawnInstead, Repl, Replaced};
@@ -125,20 +125,13 @@ pub(super) fn whole(event: &Value, x: &Value) -> Option<Repl> {
 
 /// `v` with the controller of the ability named as the controller of its permanent.
 fn through_it(v: &Value) -> Value {
-    match v {
-        Value::Obj(_) if kind(v) == Some("AbilityController") => {
+    replace_nodes(v, &mut |v| {
+        (kind(v) == Some("AbilityController")).then(|| {
             let named = |k: &str| ("kind".to_owned(), Value::Str(k.into()));
             let source = Value::Obj(vec![named("Source")]);
             Value::Obj(vec![named("ControllerOf"), ("args".into(), source)])
-        }
-        Value::Arr(all) => Value::Arr(all.iter().map(through_it).collect()),
-        Value::Obj(all) => Value::Obj(
-            all.iter()
-                .map(|(k, v)| (k.clone(), through_it(v)))
-                .collect(),
-        ),
-        other => other.clone(),
-    }
+        })
+    })
 }
 
 /// Your loss of the game with the rest of its body in its place, always the text of an ability of yours
@@ -195,15 +188,10 @@ pub(super) fn of_object(event: &Value, x: &Value) -> Option<Repl> {
 /// `v` with the object of the event named as what an ability has beside its event's objects, for no event
 /// happens that has it.
 fn it_named(v: &Value) -> Value {
-    match v {
-        Value::Str(s) if s == "EventSubject" => Value::Str("EventStackObject".into()),
-        Value::Arr(all) => Value::Arr(all.iter().map(it_named).collect()),
-        Value::Obj(all) => {
-            let one = |(k, v): &(String, Value)| (k.clone(), it_named(v));
-            Value::Obj(all.iter().map(one).collect())
-        }
-        other => other.clone(),
-    }
+    replace_nodes(v, &mut |v| match v {
+        Value::Str(s) if s == "EventSubject" => Some(Value::Str("EventStackObject".into())),
+        _ => None,
+    })
 }
 
 /// `r`, read from `x`, as an effect makes it for a draw to come: a token in the draw's place is the text of an

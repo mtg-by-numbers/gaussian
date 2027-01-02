@@ -227,6 +227,24 @@ pub(crate) fn obj(members: Vec<(&str, Value)>) -> Value {
     )
 }
 
+/// `v` with every node `f` answers for replaced by its answer, the outermost first: what `f`
+/// puts in is not walked again, and a node it leaves is copied with its members walked. It
+/// records no read of its own.
+pub(crate) fn replace_nodes(v: &Value, f: &mut dyn FnMut(&Value) -> Option<Value>) -> Value {
+    if let Some(new) = f(v) {
+        return new;
+    }
+    match v {
+        Value::Obj(m) => Value::Obj(
+            m.iter()
+                .map(|(k, x)| (k.clone(), replace_nodes(x, f)))
+                .collect(),
+        ),
+        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| replace_nodes(x, f)).collect()),
+        _ => v.clone(),
+    }
+}
+
 /// A `{"kind": k, "args": a}` node of raw card data, in that order.
 pub(crate) fn node(k: &str, a: Value) -> Value {
     Value::Obj(vec![

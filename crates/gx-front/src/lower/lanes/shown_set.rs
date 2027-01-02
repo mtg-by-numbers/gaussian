@@ -48,7 +48,7 @@ use crate::json::Value;
 use crate::lower::results;
 use crate::lower::filter::{filter, number, player_ref, player_set, set as lower_set};
 use crate::lower::library::{look, look_read};
-use crate::lower::{Refusal, args, field, holds, kind, node, null, shape};
+use crate::lower::{Refusal, args, field, holds, kind, node, null, replace_nodes, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{Filter, ObjSet, Zone};
@@ -591,14 +591,7 @@ fn take(list: &mut Vec<Value>, j: usize, at: i64) -> Option<usize> {
 
 /// `v` with every subtree equal to `from` replaced by `to`.
 fn swap_val(v: &Value, from: &Value, to: &Value) -> Value {
-    if v == from {
-        return to.clone();
-    }
-    match v {
-        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), swap_val(x, from, to))).collect()),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| swap_val(x, from, to)).collect()),
-        _ => v.clone(),
-    }
+    replace_nodes(v, &mut |v| (v == from).then(|| to.clone()))
 }
 
 /// A `ChooseValue(Player)` instruction for the controller to pick one player from `players`.

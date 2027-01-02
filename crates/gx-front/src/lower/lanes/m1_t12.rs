@@ -34,7 +34,7 @@ use crate::json::Value;
 use crate::lower::ability::{announcement, body};
 use crate::lower::modal::{shift, shift_ann};
 use crate::lower::results;
-use crate::lower::{Refusal, args, kind, node, shape};
+use crate::lower::{Refusal, args, kind, node, replace_nodes, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Body, Carries, Effect, TargetCount, TargetRead};
 use gx_ir::flow::Cond;
@@ -170,14 +170,15 @@ fn on_excess(inst: &Value) -> Option<[Value; 2]> {
 
 /// `v` with each "that amount of excess damage" the number its trigger is put with ([`CARRIED`], CR 603.12).
 fn that_much(v: &Value, r: i64) -> Value {
-    if kind(v) == Some("Game") && args(v).str() == Some("ExcessDamageThisWay") {
-        return with(&node("Performed", Value::Int(r)), EFFECT, Value::Int(CARRIED));
-    }
-    match v {
-        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), that_much(x, r))).collect()),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| that_much(x, r)).collect()),
-        _ => v.clone(),
-    }
+    replace_nodes(v, &mut |v| {
+        (kind(v) == Some("Game") && args(v).str() == Some("ExcessDamageThisWay")).then(|| {
+            with(
+                &node("Performed", Value::Int(r)),
+                EFFECT,
+                Value::Int(CARRIED),
+            )
+        })
+    })
 }
 
 /// The `ReflexiveTrigger` operation `op` as one that is put wherever its text is reached and `only`

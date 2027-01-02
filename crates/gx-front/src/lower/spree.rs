@@ -15,7 +15,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md) "Modes and their targets"; module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Refusal, args, kind, null, shape};
+use super::{Refusal, args, kind, null, replace_nodes, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Body, Effect};
@@ -39,18 +39,16 @@ fn branch(spell: &Value) -> Result<Option<Value>, Refusal> {
 
 /// `v` with every `Matching` around a `Transition` replaced by the `Transition`.
 fn unfiltered(v: &Value) -> Value {
-    match v {
-        Value::Obj(_) if kind(v) == Some("Matching") => {
+    replace_nodes(v, &mut |v| {
+        (kind(v) == Some("Matching")).then(|| {
             let t = args(v).get("objects").unwrap_or(&Value::Null);
             if kind(t) == Some("Transition") {
-                return t.clone();
+                t.clone()
+            } else {
+                v.clone()
             }
-            v.clone()
-        }
-        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), unfiltered(x))).collect()),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(unfiltered).collect()),
-        _ => v.clone(),
-    }
+        })
+    })
 }
 
 /// The additional cost of mode `o`: plain mana (CR 702.172a, 702.183a).
