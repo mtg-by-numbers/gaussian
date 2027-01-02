@@ -1,0 +1,38 @@
+# Review board (gx-rev45b). Oracle id fa43077b ("During your turn, as long as he has
+# one or more loyalty counters on him, he's a 3/4 Ninja creature and has hexproof").
+# What applies to a permanent as it enters is decided with the static abilities of
+# the permanent itself and the counters it enters with (CR 614.12, 306.5b). An
+# opponent has "Creatures your opponents control enter tapped" (4bba3663) and his
+# controller "Other creatures you control enter with an additional +1/+1 counter on
+# them" (4fca09ac).
+scenario rev45b-fa43077b-on-his-turn-he-enters-as-a-creature
+cites 614.12 306.5b
+source cr-rule 614.12
+seats 4
+format commander
+tag static entry turn loyalty oracle multiplayer
+def "Stand-in fa43077b" oracle fa43077b-5d8b-4fb1-8dda-2a9185e6715e
+def "Stand-in Warden" oracle 4bba3663-7f3c-4589-88aa-cf0bfe36b171
+def "Stand-in Bard" oracle 4fca09ac-8134-43d9-a84b-686db5e2bf69
+
+[setup]
+card p1 hand "Stand-in fa43077b" as @w
+card p2 battlefield "Stand-in Warden" as @warden
+card p1 battlefield "Stand-in Bard" as @bard
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @w battlefield
+
+[expect]
+zone @w battlefield
+counter @w loyalty 4
+has-type @w creature
+tapped @w
+counter @w +1/+1 1
+stats @w 4 5

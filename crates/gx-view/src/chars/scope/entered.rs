@@ -147,6 +147,8 @@ pub fn holds(
     if code == static_cond::COMPOUND {
         let c = prog.static_cond_tree(card, face, idx)?;
         let met = super::compound::compound_entering(&now, &e, ctl, &c)?;
+        // Wrong: the compound condition answers the opposite.
+        let met = met != gx_state::mutant::on("entering-compound-condition-inverted");
         return Some(met != negated);
     }
     let ask = Ask {
