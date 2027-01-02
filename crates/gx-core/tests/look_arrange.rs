@@ -46,6 +46,15 @@ const SHUF: u16 = 436;
 /// Filler: a creature.
 const FILLER: u16 = 435;
 
+const PILE: u16 = 437;
+const PILE_R: u16 = 35;
+/// The same after a coin flip whose row is still staged as the first card is drawn.
+const FLIPPED: u16 = 438;
+const FLIPPED_R: u16 = 36;
+/// The top four cards, taken in a random order, each to the graveyard.
+const PILE_OPS: &str = "TAKE_TOP s1, ctx.controller, #4\nBATCH_OPEN\nFOR_EACH_IN r0, #32769, #5\nMOVE r0, #3, #0\nJUMP #2\nBATCH_CLOSE\nRET";
+const FLIPPED_OPS: &str = "TAKE_TOP s1, ctx.controller, #4\nBATCH_OPEN\nFLIP r1, ctx.controller\n\
+    FOR_EACH_IN r0, #32769, #6\nMOVE r0, #3, #0\nJUMP #3\nBATCH_CLOSE\nRET";
 const PEEK_R: u16 = 31;
 const DIG_R: u16 = 32;
 const HUNT_R: u16 = 33;
@@ -71,6 +80,8 @@ const SHUF_OPS: &str = "LOAD r0, #1\nSEARCH r0, #0, ctx.controller\nSHUFFLE ctx.
 
 struct Book {
     shuf: Vec<Instr>,
+    pile: Vec<Instr>,
+    flipped: Vec<Instr>,
     peek: Vec<Instr>,
     dig: Vec<Instr>,
     hunt: Vec<Instr>,
@@ -107,6 +118,8 @@ impl Book {
             dig: ops(DIG_OPS),
             hunt: ops(HUNT_OPS),
             shuf: ops(SHUF_OPS),
+            pile: ops(PILE_OPS),
+            flipped: ops(FLIPPED_OPS),
             consts,
         }
     }
@@ -144,6 +157,8 @@ impl Program for Book {
             DIG => Some(self.spell(&self.dig, DIG_R)),
             HUNT => Some(self.spell(&self.hunt, HUNT_R)),
             SHUF => Some(self.spell(&self.shuf, SHUF_R)),
+            PILE => Some(self.spell(&self.pile, PILE_R)),
+            FLIPPED => Some(self.spell(&self.flipped, FLIPPED_R)),
             _ => None,
         }
     }
@@ -153,6 +168,8 @@ impl Program for Book {
             DIG_R => Some(self.spell(&self.dig, DIG_R)),
             HUNT_R => Some(self.spell(&self.hunt, HUNT_R)),
             SHUF_R => Some(self.spell(&self.shuf, SHUF_R)),
+            PILE_R => Some(self.spell(&self.pile, PILE_R)),
+            FLIPPED_R => Some(self.spell(&self.flipped, FLIPPED_R)),
             _ => None,
         }
     }
@@ -516,5 +533,75 @@ fn a_look_at_an_empty_library_does_nothing() {
     assert_eq!(end.kind, DecisionKind::Priority, "no choice is posed");
     for k in [K::LookAt, K::Chance, K::LibraryOrder, K::Reveal] {
         assert_eq!(w.logged(at, k), 0, "{k:?}");
+    }
+}
+
+/// The places (0 to 3 from the top) of the four cards of the pile in the order they reached the
+/// graveyard, the generator after it, and the chance rows written.
+fn pile_order(w: &mut W, me: u8, slots: &[u16], o: Outcome) -> (Vec<usize>, [u8; 32], usize) {
+    let at = w.log.1;
+    let q = to_choice_or_end(w, o);
+    assert_eq!(q.kind, DecisionKind::Priority);
+    let yard: Vec<u16> = {
+        let r = w.g.regions();
+        zone::segment(r.order, r.zones, r.index, zone::graveyard(usize::from(me))).to_vec()
+    };
+    let order: Vec<usize> = yard
+        .iter()
+        .filter_map(|s| slots.iter().position(|x| x == s))
+        .collect();
+    (order, w.g.header.rng, w.logged(at, K::Chance))
+}
+
+/// CR 701.24a: in a game that draws from the store's own generator (`StoreRng`), one seed gives one
+/// order, the seeds give every order, and a copy of the game made before the draw draws the same.
+#[test]
+fn a_random_take_draws_from_the_games_own_generator() {
+    let mut seen = std::collections::BTreeMap::new();
+    for seed in 0..150u64 {
+        let play = |fork: bool| {
+            let (mut w, d0) = W::new(seed);
+            let (me, slots, o) = cast(&mut w, d0, PILE, &[FILLER; 6]);
+            let before = w.g.header.rng;
+            let d = decision(o);
+            if fork {
+                // The copy has the store and what is derived from it, a log and a scratch of its own.
+                let mut c = W {
+                    g: w.g.clone(),
+                    d: w.d.clone(),
+                    x: Box::new(Scratch::ZERO),
+                    log: Log(Box::new([Event::ZERO; 16384]), 0),
+                    next: w.next,
+                };
+                let a = pile_order(&mut c, me, &slots, Outcome::Decision(d));
+                let b = pile_order(&mut w, me, &slots, Outcome::Decision(d));
+                assert_eq!(a, b, "seed {seed}: the copy draws as the game does");
+                return a;
+            }
+            let r = pile_order(&mut w, me, &slots, Outcome::Decision(d));
+            assert_ne!(r.1, before, "seed {seed}: the draws moved the store's generator");
+            r
+        };
+        let a = play(false);
+        assert_eq!(a.0.len(), 4, "seed {seed}: {a:?}");
+        assert_eq!(a.2, 3, "seed {seed}: one row a card but the last");
+        assert_eq!(a, play(false), "seed {seed}: one seed, one order");
+        if seed < 20 {
+            play(true);
+        }
+        *seen.entry(a.0).or_insert(0u32) += 1;
+    }
+    assert_eq!(seen.len(), 24, "every order of the four comes up");
+}
+
+/// A draw staged ahead of the pile's draws folds before them: the draws of the pile then wait with it, or the fold
+/// would take them first and refuse their values.
+#[test]
+fn a_random_take_behind_a_staged_draw_keeps_the_generators_order() {
+    for seed in 0..20u64 {
+        let (mut w, d0) = W::new(seed);
+        let (me, slots, o) = cast(&mut w, d0, FLIPPED, &[FILLER; 6]);
+        let (order, _, rows) = pile_order(&mut w, me, &slots, o);
+        assert_eq!((order.len(), rows), (4, 4), "seed {seed}: the flip and three draws");
     }
 }

@@ -30,7 +30,7 @@ use gx_server::record::{self, FileSink, Happened, Header, Pins};
 use gx_server::session::{Answer, Dv, N, Session, Setup, St};
 use gx_server::view::{Defs, For, Numbers, PUBLIC, write_event, write_view};
 use gx_server::wire::{self, Ask};
-use gx_state::event::{Event, EventKind as K, emit};
+use gx_state::event::{Event, EventKind as K, Purpose, SourceFlag, emit};
 use gx_state::journal::NoJournal;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 
@@ -2163,4 +2163,32 @@ fn a_stolen_card_does_not_tell_its_slot_by_the_rows_of_its_owners_triggers() {
     let (one, two) = (told(TUCK), told(TUCK_BOT));
     assert_eq!(one.len(), 2, "{one:?}");
     assert_eq!(one, two);
+}
+
+/// CR 401.4, 701.24a, 608.2d: a public pick is told to every seat and to who watches; of a draw that orders hidden
+/// cards none of them is told the value, as none may know the order.
+#[test]
+fn a_public_pick_is_told_to_all_and_an_ordering_draw_to_none() {
+    let mut g = Box::new(St::EMPTY);
+    for (purpose, told) in [(Purpose::Pick, true), (Purpose::Order, false)] {
+        let ev = Event::chance(0, purpose, 3, 2, SourceFlag::Tape);
+        let h = Happened {
+            ev,
+            objs: [None, None],
+            left: 0,
+        };
+        for who in (0..N as u8).chain([PUBLIC]) {
+            let (mut defs, nums, mut o) = (Defs::default(), Numbers::new(3, 0), Out::new());
+            let mut f = For {
+                g: &mut g,
+                seat: who,
+                defs: &mut defs,
+                nums: &nums,
+            };
+            assert!(write_event(&mut o, &mut f, &h));
+            let line = o.finish();
+            assert!(line.contains("\"bound\":3"), "{line}");
+            assert_eq!(line.contains("\"value\":2"), told, "{purpose:?} to {who}: {line}");
+        }
+    }
 }

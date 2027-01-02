@@ -15,6 +15,8 @@ group! {
     /// A card an effect chose to manifest or cloak is a plain face-down creature, which its mana cost
     /// does not turn up (wrong, CR 701.40b, 701.58b).
     ChosenManifestIsPlain,
+    /// A shuffled face-down pile comes back in the order of its old places (wrong, CR 701.24a, 708.6).
+    PileIsNotShuffled,
     /// A card an effect chose to cloak is manifested and has no ward (wrong, CR 701.58a).
     ChosenCloakIsManifest,
     /// A number of cards to manifest is ignored: one card is taken (wrong,
@@ -164,6 +166,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::ManifestByTheCaster, &["701.40a"], &[EXILER]),
     (M::ManifestFromOwnLibrary, &["701.40a"], &["a-real-creature-manifests-the-top-card-of-the-damaged-players-library", "a-real-creature-manifests-in-each-opponents-upkeep-from-that-players-library"]),
     (
+        M::PileIsNotShuffled,
+        &["701.24a", "708.6"],
+        &["a-real-trick-shuffles-its-pile-so-the-seen-creature-arrives-last", "a-real-monk-token-in-the-pile-does-not-come-back", "a-real-shuffled-pile-then-cloak"],
+    ),
+    (
         M::ChosenManifestIsPlain,
         &["701.40b", "701.58b"],
         &["a-real-altar-manifests-a-card-of-the-hand-that-turns-up-for-its-cost", "a-real-cover-cloaks-two-of-the-five-cards-looked-at", "a-real-muster-manifests-the-creature-cards-of-a-graveyard-unseen"],
@@ -310,6 +317,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ManifestByTheCaster, "gx-compile::routine::keyword_act"),
     (M::ManifestFromOwnLibrary, "gx-compile::routine::keyword_act"),
     (M::ChosenManifestIsPlain, "gx-compile::routine::library"),
+    (M::PileIsNotShuffled, "gx-compile::routine::mill_this_way"),
     (M::ChosenCloakIsManifest, "gx-front::lower::keyword_act"),
     (M::ManifestCountIgnored, "gx-compile::routine::keyword_act"),
     (M::ManifestCollectLastOnly, "gx-compile::routine::keyword_act"),
@@ -349,6 +357,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::ManifestByTheCaster => "manifest-by-the-caster",
         M::ManifestFromOwnLibrary => "manifest-from-own-library",
         M::ChosenManifestIsPlain => "chosen-manifest-is-plain",
+        M::PileIsNotShuffled => "pile-is-not-shuffled",
         M::ChosenCloakIsManifest => "cloaked-cards-are-manifested",
         M::ManifestCountIgnored => "manifest-count-ignored",
         M::ManifestCollectLastOnly => "manifest-collect-last-only",

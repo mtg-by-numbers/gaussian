@@ -54,6 +54,10 @@ pub(super) struct Left {
 /// What a body's "this way" reads need while it compiles ([`record_this_way`], [`count_this_way`]).
 #[derive(Default)]
 pub(super) struct ThisWay {
+    /// The keys ([`ThisWay::key`]) of the moves that exiled a pile that was then shuffled (CR 701.24a).
+    pub(super) piles: Vec<usize>,
+    /// The next [`super::mill_this_way`] loop visits its set in a random order.
+    pub(super) random: bool,
     /// Bit `k` set: a `Moved*` read in the body reads effect `k`'s move.
     reads: u8,
     /// Bit `k` set: a `Change::CopyOf(ObjRef::Moved(k), _)` reads effect `k`'s single found card.

@@ -466,6 +466,9 @@ fn put_set_battlefield(
             };
             t.this_way.note_became(i, held);
         }
+        // CR 701.24a, 708.6: the cards of a shuffled pile arrive in a random order.
+        t.this_way.random = t.this_way.piles.contains(&usize::from(k));
+        c.unordered = c.unordered.saturating_sub(u8::from(t.this_way.random));
         super::mill_this_way::each_moved_ops(k, f, !t.batched, c, t, |o, lines| {
             if let Some(r) = pin {
                 lines.push(format!("LOAD r{r}, {o}"));
@@ -479,6 +482,9 @@ fn put_set_battlefield(
                 lines.push(format!("LOAD r{i}, {o}"));
             }
         })?;
+        if core::mem::take(&mut t.this_way.random) {
+            return Err("compile:shuffled pile".into());
+        }
         c.regs = c.regs.max(t.next);
         t.next = mark;
         return Ok(());

@@ -435,6 +435,9 @@ pub enum Purpose {
     Seating = 4,
     /// A reroll of a die (CR 706.8b).
     Reroll = 5,
+    /// A random choice that orders hidden cards: a shuffled pile, or cards put under a library in a random order.
+    /// No seat is told its value (CR 401.4, 701.24a).
+    Order = 6,
 }
 
 impl Purpose {
@@ -447,6 +450,7 @@ impl Purpose {
             3 => Some(Self::Planar),
             4 => Some(Self::Seating),
             5 => Some(Self::Reroll),
+            6 => Some(Self::Order),
             _ => None,
         }
     }

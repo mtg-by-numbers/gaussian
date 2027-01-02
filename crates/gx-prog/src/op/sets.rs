@@ -64,6 +64,7 @@ enum SetKind {
     Reflex,
     ImpulseExile,
     CountDistinct,
+    ForEachIn,
 }
 
 /// Lookup table built from [`ROWS`] with an exhaustive wildcard-free match on [`Opcode`], plus
@@ -75,7 +76,8 @@ const SET_KIND: [SetKind; 256] = {
     let mut rest: &[OpInfo] = &ROWS;
     while let [row, tail @ ..] = rest {
         let kind = match row.code {
-            O::ForEachIn | O::CountSet | O::InSet | O::KeywordsOf => K::ReadB,
+            O::ForEachIn => K::ForEachIn,
+            O::CountSet | O::InSet | O::KeywordsOf => K::ReadB,
             O::FightEach => K::ReadAB,
             O::Hideaway | O::LookArrange | O::DieExile | O::ReturnEndStep => K::ReadA,
             O::SetOp => K::SetOp,
@@ -299,6 +301,10 @@ fn delay_reads(b: Arg, c: Arg) -> u8 {
     }
 }
 
+/// In `FOR_EACH_IN`'s set operand: each round takes one member at random out of the set (CR 701.24a), so the
+/// loop closes with `JUMP` to its head and not with `NEXT`.
+pub const RANDOM_ORDER: u16 = 0x8000;
+
 /// Which set registers (`s0..s5`) `ins` may read and write.
 ///
 /// Conservative toward reading when an op's mode depends on a runtime scalar register
@@ -314,6 +320,13 @@ pub fn set_regs(ins: &Instr) -> SetAccess {
         K::None => SetAccess::NONE,
         K::ReadA => r(imm_bit(a)),
         K::ReadB => r(imm_bit(b)),
+        K::ForEachIn => match imm(b) {
+            Some(s) if s & RANDOM_ORDER != 0 => {
+                let m = bit(s & !RANDOM_ORDER);
+                rw(m, m)
+            }
+            _ => r(imm_bit(b)),
+        },
         K::ReadAB => r(imm_bit(a) | imm_bit(b)),
         K::WriteA => w(imm_bit(a)),
         K::ReadWriteA => rw(imm_bit(a), imm_bit(a)),

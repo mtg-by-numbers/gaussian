@@ -244,6 +244,11 @@ pub fn check_routine(ops: &[Op], adds: usize, words: &[u32]) -> Result<(), Refus
 
 /// Assembles `text` onto `c` and validates the resulting routine.
 pub(super) fn finish(mut c: super::Compiled, text: &str) -> Result<super::Compiled, Refusal> {
+    // CR 701.24a: a shuffled pile that nothing put in a random order would keep the order of its old places
+    // wherever a later instruction takes it from, so the word is used or the card refused.
+    if c.unordered != 0 {
+        return Err("compile:shuffled pile".into());
+    }
     c.ops = super::assemble_text(text)?;
     check_routine(&c.ops, c.adds.len(), &c.words)?;
     Ok(c)

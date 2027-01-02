@@ -704,7 +704,10 @@ fn operands(o: &mut Out, f: &mut For<'_>, k: K, h: &Happened) {
         K::PushAbility => push_ability_operands(o, f, ev, a.as_ref(), b.as_ref(), h.left),
         K::Chance => {
             o.int("bound", i64::from(ev.a));
-            o.int("value", i64::from(ev.b));
+            // CR 401.4, 701.24a: the value of a draw that orders hidden cards would tell their order.
+            if ev.cause != gx_state::event::Purpose::Order as u8 {
+                o.int("value", i64::from(ev.b));
+            }
             o.int("cause", i64::from(ev.cause));
         }
         K::LinkSet => {

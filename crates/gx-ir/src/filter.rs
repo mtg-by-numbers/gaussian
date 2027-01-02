@@ -863,6 +863,8 @@ pub enum KeywordFamily {
     /// Morph (CR 702.37a), megamorph included (CR 702.37b); disguise
     /// (CR 702.168) is a keyword of its own and does not count.
     Morph,
+    /// Disguise (CR 702.168a): the face has the keyword; morph does not count.
+    Disguise,
     /// Suspend (CR 702.62a): the face has the keyword.
     Suspend,
     // fam-state-condition

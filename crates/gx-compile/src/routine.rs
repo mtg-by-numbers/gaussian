@@ -211,6 +211,8 @@ pub struct Compiled {
     pub targets: u8,
     /// Scalar registers it uses: targets, then loop and value registers.
     pub regs: u8,
+    /// Shuffled piles it exiles that nothing has yet put in a random order (CR 701.24a): 0 in a routine that compiles.
+    pub(super) unordered: u8,
     /// It reads the resolving batch trigger's event group (`ObjSet::EventGroup`).
     pub reads_group: bool,
     /// It reads the triggering event's player (`PlayerRef::EventSubject`,
