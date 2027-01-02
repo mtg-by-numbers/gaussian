@@ -37,7 +37,7 @@
 
 use super::filter::{number, player_set};
 use super::tokens::SYNTHETIC_BINDING;
-use super::{Refusal, args, kind, null, shape};
+use super::{Refusal, args, field, kind, null, shape};
 use crate::json::Value;
 use commander::{command_casts, shares_commander_type};
 use gx_ir::effect::{Body, Counter, Effect, Mana};
@@ -54,10 +54,6 @@ mod only;
 mod persist;
 
 pub use could::{CouldGuard, could_scope};
-
-pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// The five colours in W U B R G order.
 const FIVE: [Mana; 5] = [Mana::W, Mana::U, Mana::B, Mana::R, Mana::G];

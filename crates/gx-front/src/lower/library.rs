@@ -53,16 +53,12 @@ pub(crate) mod until;
 pub(crate) mod zones;
 
 use super::filter::{filter, number, player_ref, player_set, refuse, set as object_set};
-use super::{Refusal, args, empty, kind, null, shape};
+use super::{Refusal, args, empty, field, kind, null, shape};
 use crate::json::Value;
 use gx_ir::effect::{AttachHost, Counter, Destination, Effect};
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::library::{Chosen, Dest, FaceDown, Library, Turned};
 use gx_ir::value::Value as Amount;
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// Whether `a`'s destination is the battlefield.
 fn battlefield(a: &Value) -> bool {

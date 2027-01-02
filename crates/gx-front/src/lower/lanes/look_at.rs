@@ -14,7 +14,7 @@
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::filter::{number, player_ref, set};
-use crate::lower::{args, kind};
+use crate::lower::{args, field, kind};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, Zone};
 use gx_ir::players::ForEach;
@@ -28,10 +28,6 @@ pub const HOOKS: Hooks = Hooks {
     effect: Some(effect),
     ..Hooks::NONE
 };
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// The one player whose `zone` the plain card set `v` is (any card, no other filter).
 fn zone_of(v: &Value, zone: &str) -> Option<PlayerRef> {

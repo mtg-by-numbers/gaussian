@@ -16,7 +16,7 @@
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::filter::{obj_ref, player_ref};
-use crate::lower::{args, kind, shape};
+use crate::lower::{args, field as at, kind, shape};
 use gx_ir::effect::{Effect, KeywordAct};
 use gx_ir::filter::{ObjRef, PlayerRef};
 
@@ -25,11 +25,6 @@ pub const HOOKS: Hooks = Hooks {
     effect: Some(effect),
     ..Hooks::NONE
 };
-
-/// The member `k` of `v`, null when absent.
-fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// The `MustAttack` change of the one `PlayerRule` in `a`, when `a` is this shape.
 fn must_attack(a: &Value) -> Option<&Value> {

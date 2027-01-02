@@ -34,7 +34,7 @@
 
 use super::ability::{announcement, cost};
 use super::gift::{base, program};
-use super::{Refusal, args, kind, mech, null, shape};
+use super::{Refusal, args, field, kind, mech, null, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
@@ -45,10 +45,6 @@ use gx_ir::effect::{
 };
 use gx_ir::flow::Cond;
 use gx_ir::value::Value as Num;
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// The abilities a printed `CostBranch` `a` lowers to, or `None` when `a`
 /// (through its presentation wrapper) is not a `CostBranch` with keyword

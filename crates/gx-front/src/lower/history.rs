@@ -39,7 +39,7 @@ use std::borrow::Cow;
 
 use super::filter::{comparison, filter, number as amount, player_set};
 use super::lanes::Answer;
-use super::{Refusal, args, kind, shape};
+use super::{Refusal, args, field as at, kind, shape};
 use crate::json::Value;
 use gx_ir::arith::{Expr, History, Together, Turns, WatchEdge};
 use gx_ir::effect::Effect;
@@ -49,11 +49,6 @@ use gx_ir::value::{Cmp, Value as Num};
 
 const YOU: PlayerSet = PlayerSet::One(PlayerRef::You);
 const OPPONENTS: PlayerSet = PlayerSet::Opponents(PlayerRef::You);
-
-/// The member `k` of object `v`, null when absent.
-pub(super) fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// Whether member `k` of `v` is the string `want`, else the refusal `why`.
 pub(super) fn is(v: &Value, k: &str, want: &str, why: &str) -> Result<(), Refusal> {

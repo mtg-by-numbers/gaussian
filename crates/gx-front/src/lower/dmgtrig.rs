@@ -18,7 +18,7 @@
 
 use super::filter::{filter, player_set};
 use super::flow::condition;
-use super::{Refusal, args, kind, shape};
+use super::{Refusal, args, field, kind, shape};
 use crate::json::Value;
 use core::cell::Cell;
 use gx_ir::ability::{PlayerDeed, TriggerEvent};
@@ -607,9 +607,4 @@ fn recipients(r: &Value) -> Result<Recipients, Refusal> {
     }
     // A chosen target or the like names an object of the effect, not of the event.
     Err(shape("damage refers to event"))
-}
-
-/// The member `k` of `v`, or null.
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
 }

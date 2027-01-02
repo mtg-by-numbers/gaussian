@@ -18,8 +18,7 @@
 
 use super::filter::and;
 use super::lanes::m1_thisway::with;
-use super::mana::field;
-use super::{Refusal, args, kind, null, shape};
+use super::{Refusal, args, field, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Effect, GrantPrice, KEPT, Pick, Share};

@@ -18,13 +18,9 @@
 use crate::json::Value;
 use crate::lower::ability::instructions;
 use crate::lower::lanes::m1_thisway::with;
-use crate::lower::{Refusal, args, counter, filter, kind, shape};
+use crate::lower::{Refusal, args, counter, field as at, filter, kind, shape};
 use gx_ir::effect::Effect;
 use gx_ir::enter::EntersWhen;
-
-fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// The states of the arrival of destination `d` when each is a `When`.
 fn states(d: &Value) -> Option<Vec<&Value>> {

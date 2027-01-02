@@ -64,8 +64,7 @@ pub mod turn;
 pub(super) use ban::activated;
 
 use super::filter::{filter, player_set};
-use super::mana::field;
-use super::{Refusal, args, kind, shape};
+use super::{Refusal, args, field, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::change::Change;

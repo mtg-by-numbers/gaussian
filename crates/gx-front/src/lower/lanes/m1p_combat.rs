@@ -31,7 +31,7 @@ use super::Hooks;
 use crate::json::Value;
 use crate::lower::filter::{filter, player_set};
 use crate::lower::lanes::Answer;
-use crate::lower::{Refusal, args, kind};
+use crate::lower::{Refusal, args, field as at, kind};
 use gx_ir::ability::{TriggerEvent, WholeAttack};
 use gx_ir::effect::{AddedPart, Effect};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Relation};
@@ -44,11 +44,6 @@ pub const HOOKS: Hooks = Hooks {
     trigger_event: Some(trigger_event),
     ..Hooks::NONE
 };
-
-/// The member `k` of object `v`, null when absent.
-fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 fn batch_min(count: &Value) -> Option<u8> {
     if count.is_null() {

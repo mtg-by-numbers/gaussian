@@ -22,7 +22,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::filter::{filter, player_set};
-use super::{Refusal, args, kind, shape};
+use super::{Refusal, args, field, kind, shape};
 use crate::json::Value;
 use core::cell::Cell;
 use gx_ir::ability::{Alone, TriggerEvent};
@@ -362,9 +362,4 @@ fn attacks_other(
         Filter::AttackingPlayer(Relation::Opponent)
     };
     Ok(TriggerEvent::Attacks(Filter::AllOf(vec![attackers, at])))
-}
-
-/// The member `k` of `v`, or null.
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
 }

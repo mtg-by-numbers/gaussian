@@ -13,18 +13,13 @@
 //!
 //! Design: [10-combat.md](../../../../docs/hld/10-combat.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{args, kind};
+use super::{args, field, kind};
 use crate::json::Value;
 use gx_ir::arith::Expr;
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::players::Seats;
 use gx_ir::value::{Cmp, Value as Num};
-
-/// The member `k` of `v`, or null.
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// Whether `p`, a player set, is exactly "the players whose life equals the
 /// greatest life among all players": `Matching` with binding 0 whose

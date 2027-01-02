@@ -25,6 +25,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
+use crate::lower::field;
 use super::super::ability::{ability, object_target};
 use super::super::effects::spell_change;
 use super::super::{Refusal, args, empty, filter, flow, kind, modal, null, shape};
@@ -41,10 +42,6 @@ pub const HOOKS: Hooks = Hooks::NONE;
 
 /// The first result number the parser gives an instruction nothing reads.
 pub(in crate::lower) const UNREAD: i64 = u32::MAX as i64 - 0xFFFF;
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 fn is(v: &Value, k: &str, want: &str) -> bool {
     v.get(k).and_then(Value::str) == Some(want)

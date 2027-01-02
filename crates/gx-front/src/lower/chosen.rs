@@ -24,7 +24,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
 
-use super::{Refusal, args, kind};
+use super::{Refusal, args, field as at, kind};
 use crate::json::Value;
 use gx_ir::effect::{Effect, MAX_LISTS};
 use gx_ir::filter::PlayerRef;
@@ -63,10 +63,6 @@ pub const PARITY: [&str; 2] = ["Odd", "Even"];
 
 /// A result number at or above this is not read by a later instruction.
 const UNUSED: u64 = 0x8000_0000;
-
-fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// Whether `v` is absent, `null`, `false` or the empty array.
 fn empty(v: &Value) -> bool {

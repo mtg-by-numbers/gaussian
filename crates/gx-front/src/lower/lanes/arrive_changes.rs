@@ -25,17 +25,13 @@ use crate::lower::results::mover;
 use super::pick_set::{KEPT_SET, KEPT_WHERE};
 use crate::json::Value;
 use crate::lower::results;
-use crate::lower::{Refusal, args, kind, null, shape};
+use crate::lower::{Refusal, args, field as at, kind, null, shape};
 use gx_ir::effect::{ChooseCards, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef};
 use gx_ir::library::Library;
 
 /// This lane's hooks: none, the chain is asked for by name.
 pub const HOOKS: Hooks = Hooks::NONE;
-
-fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// An `Effect` instruction's `(result, operation kind, operation arguments)`.
 fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {

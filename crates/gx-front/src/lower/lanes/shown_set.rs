@@ -48,7 +48,7 @@ use crate::json::Value;
 use crate::lower::results;
 use crate::lower::filter::{filter, number, player_ref, player_set, set as lower_set};
 use crate::lower::library::{look, look_read};
-use crate::lower::{Refusal, args, kind, null, shape};
+use crate::lower::{Refusal, args, field, kind, null, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{Filter, ObjSet, Zone};
@@ -84,11 +84,6 @@ const LOOK_AT: &str = "ShownLookAt";
 const DIRECT: &str = "ShownDirect";
 /// The lane-private operation of a whole-hand reveal (CR 701.20a).
 const HAND: &str = "ShownHand";
-
-/// A member of `v`, or null.
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// A node of kind `k`.
 fn node(k: &str, a: Value) -> Value {

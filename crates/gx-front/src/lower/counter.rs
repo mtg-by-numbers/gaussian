@@ -50,7 +50,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::filter::{comparison as comparison_of, number, set};
-use super::{Refusal, args, filter, kind as node_kind, null, shape};
+use super::{Refusal, args, field, filter, kind as node_kind, null, shape};
 use crate::json::Value;
 use crate::toggle;
 use gx_ir::arith::Expr;
@@ -65,10 +65,6 @@ mod put;
 pub(in crate::lower) use cost::part as cost_part;
 pub(in crate::lower) use picked::missing;
 pub(in crate::lower) use put::placed;
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// The effect an operation of kind `kind` with arguments `a` lowers to, or
 /// `None` for today's arm and refusal (`super::ability::effect` asks for every op).
