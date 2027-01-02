@@ -877,6 +877,20 @@ pub(super) fn each_in(
     let seat = seat.filter(|_| !crate::toggle::on("loop-offers-every-players-cards"));
     let o = t.reg()?;
     let yes = if flt.is_some() { Some(t.reg()?) } else { None };
+    // CR 701.24a: a shuffled pile is taken one member at random at a time out of a copy of its set.
+    // Wrong compile (scenario mutant): the pile comes back in the order of the old places.
+    let random =
+        core::mem::take(&mut t.this_way.random) && !crate::toggle::on("pile-is-not-shuffled");
+    let pile = if random {
+        if !wrap {
+            return Err("compile:shuffled pile".into());
+        }
+        let s = super::sacrifice::free_set(t, "shuffled pile")?;
+        t.lines.push(format!("SET_OP s{s}, s{reg}, #1"));
+        Some(s)
+    } else {
+        None
+    };
     if wrap {
         t.lines.push("BATCH_OPEN".into());
     }
@@ -903,13 +917,23 @@ pub(super) fn each_in(
     };
     op(&format!("r{o}"), &mut t.lines);
     let next = t.pc();
-    t.lines.push(format!("NEXT #{head}"));
+    // The random head takes what it loads out of the set, so it is its own next.
+    t.lines.push(match pile {
+        Some(_) => format!("JUMP #{head}"),
+        None => format!("NEXT #{head}"),
+    });
     let end = t.pc();
     if wrap {
         t.lines.push("BATCH_CLOSE".into());
     }
     if let Some(l) = t.lines.get_mut(head) {
-        *l = format!("FOR_EACH_IN r{o}, s{reg}, #{end}");
+        *l = match pile {
+            Some(s) => format!(
+                "FOR_EACH_IN r{o}, #{}, #{end}",
+                gx_prog::op::RANDOM_ORDER | u16::from(s)
+            ),
+            None => format!("FOR_EACH_IN r{o}, s{reg}, #{end}"),
+        };
     }
     if let Some((at, yes)) = skip
         && let Some(l) = t.lines.get_mut(at)

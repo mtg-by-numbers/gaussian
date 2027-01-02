@@ -28,7 +28,7 @@
 use super::m1_thisway::{EFFECT, Swap, body_map_with, index, lowered_copy, with};
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::{Refusal, args, kind, results, shape};
+use crate::lower::{Refusal, any_node, args, kind, results, shape};
 use gx_ir::ability::Ability;
 use gx_ir::filter::{Filter, ObjSet};
 
@@ -125,14 +125,9 @@ fn has_created_of_manifest(v: &Value) -> bool {
 }
 
 fn mentions_created(v: &Value, r: i64) -> bool {
-    if kind(v) == Some("Created") && args(v).int() == Some(r) {
-        return true;
-    }
-    match v {
-        Value::Obj(m) => m.iter().any(|(_, x)| mentions_created(x, r)),
-        Value::Arr(xs) => xs.iter().any(|x| mentions_created(x, r)),
-        _ => false,
-    }
+    any_node(v, &|v| {
+        kind(v) == Some("Created") && args(v).int() == Some(r)
+    })
 }
 
 fn transition(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
@@ -269,15 +264,12 @@ fn ability(a: &Value) -> Answer<Ability> {
 
 /// Fast check: whether `v` contains any `CreateContinuousEffect` over `One(Result { After, 0 })`.
 fn has_one_pair(v: &Value) -> bool {
-    match v {
-        Value::Obj(m) => {
-            (kind(v) == Some("CreateContinuousEffect")
-                && args(v).get("affected").is_some_and(|x| reads_after(x, None)))
-                || m.iter().any(|(_, x)| has_one_pair(x))
-        }
-        Value::Arr(xs) => xs.iter().any(has_one_pair),
-        _ => false,
-    }
+    any_node(v, &|v| {
+        kind(v) == Some("CreateContinuousEffect")
+            && args(v)
+                .get("affected")
+                .is_some_and(|x| reads_after(x, None))
+    })
 }
 
 /// Rewrites any `(Move(One -> Battlefield), entering CCE)` pair in `ins` and in nested `If` arms.

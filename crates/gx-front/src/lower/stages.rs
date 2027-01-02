@@ -28,7 +28,7 @@
 //!
 //! Design: [06-layers.md](../../../../docs/hld/06-layers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Refusal, args, field, kind, null, shape};
+use super::{Refusal, args, field, kind, null, presented, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, ActCond, Limits, Repl};
 use gx_ir::cda::{Cda, CdaChange};
@@ -42,10 +42,7 @@ use gx_ir::value::{Cmp, Value as Num};
 /// The statics a `CounterStages` ability `a` (through any presentation
 /// wrapper) lowers to; `None` when `a` is another ability.
 pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
+    let a = presented(a);
     (kind(a) == Some("CounterStages")).then(|| stages(args(a)))
 }
 
@@ -184,10 +181,7 @@ fn band(
 /// one is offered only while it holds as it is begun (CR 602.5b); one already
 /// on the stack is not undone by counters lost later (CR 113.7a).
 fn member(one: &Value, gate: &StaticCond, held: &Filter) -> Result<Ability, Refusal> {
-    let mut inner = one;
-    while kind(inner) == Some("WithPresentation") {
-        inner = field(args(inner), "ability");
-    }
+    let inner = presented(one);
     match super::ability::ability(one)? {
         Ability::Keyword(k) => Ok(Ability::Static(StaticAbility {
             scope: Scope::This,

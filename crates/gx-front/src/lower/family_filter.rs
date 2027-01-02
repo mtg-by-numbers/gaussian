@@ -25,6 +25,7 @@ pub(super) fn filter(name: &str) -> Result<Filter, Refusal> {
         "Flashback" => fact(KeywordFamily::Flashback),
         "Unearth" => fact(KeywordFamily::Unearth),
         "Morph" => fact(KeywordFamily::Morph),
+        "Disguise" => fact(KeywordFamily::Disguise),
         "Suspend" => fact(KeywordFamily::Suspend),
         "Kicker" => fact(KeywordFamily::Kicker),
         "Warp" => fact(KeywordFamily::Warp),

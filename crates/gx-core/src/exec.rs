@@ -646,6 +646,10 @@ impl<'w> Exec<'w> {
                     self.next_each(g, d, routine, &h, head, pc)?
                 }
             }
+            // CR 701.24a: a member of a shuffled pile, drawn (`sets::random`).
+            Opcode::ForEachIn if Self::imm(ins.args[1]) & gx_prog::op::RANDOM_ORDER != 0 => {
+                self.take_at_random::<J, L, G, C>(g, d, log, chance, ins, pc)?
+            }
             Opcode::ForEachIn
             | Opcode::Next
             | Opcode::CountSet

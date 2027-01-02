@@ -1,0 +1,135 @@
+# The same instant three times. The second mode with no creature chosen makes no pile and draws nothing. With both
+# modes, the creature the first turned face up is offered to the second (CR 608.2c): three come back cloaked in one
+# move, and none has an ability face down (CR 701.58a). After one is turned face up for its disguise cost (CR 708.8),
+# a pile of it alone draws nothing.
+scenario a-real-empty-pile-then-both-modes-then-a-pile-of-one
+cites 701.24a 701.58a 708.8
+source cr-rule 701.24a
+seats 4
+format commander
+tag faces cast modal oracle multiplayer
+def "Stand-in Spell" oracle 4f7e4aff-ef68-44fe-a0dc-b9ab0ecd7146
+def "Stand-in Alpha" oracle 07d830a7-f0a2-4d46-9a53-101dca681603
+def "Stand-in Beta" oracle 37f2ec12-d703-40cd-a155-053ae2e4ddcc
+
+[setup]
+card p1 hand "Stand-in Spell" as @s1
+card p1 hand "Stand-in Spell" as @s2
+card p1 hand "Stand-in Spell" as @s3
+card p1 battlefield "Stand-in Alpha" as @a
+card p1 battlefield "Stand-in Beta" as @b
+card p1 battlefield "Stand-in Alpha" as @fd face-down
+hide @fd
+card p2 battlefield "Stand-in Alpha" as @theirs
+mana p1 {R}{R}{R}{R}{R}{R}{B}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+tape pick 3 0
+tape pick 2 1
+
+[actions]
+p1 cast @s1 mode 1 mode done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+not-offered choose @fd
+not-offered choose @theirs
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+zone @s1 graveyard
+face-up @a
+face-up @b
+face-down @fd
+count p1 exile 0
+life p1 40
+
+[actions]
+p1 cast @s2 mode 0 mode 1 target @fd
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+face-up @fd
+offered choose @a
+offered choose @b
+offered choose @fd
+not-offered choose @theirs
+
+[actions]
+p1 choose @a
+p1 choose @b
+p1 choose @fd
+
+[expect]
+tape-empty
+zone @s2 graveyard
+zone @a battlefield
+zone @b battlefield
+zone @fd battlefield
+face-down @a
+face-down @b
+face-down @fd
+stats @a 2 2
+stats @b 2 2
+stats @fd 2 2
+has-keyword @a ward
+has-keyword @b ward
+has-keyword @fd ward
+same-move-batch @a @b
+same-move-batch @b @fd
+known-to @a p1
+hidden-from @a p2
+hidden-from @b p3
+hidden-from @fd p4
+life p1 40
+count p1 exile 0
+playable @a up
+
+[actions]
+p1 play @a up
+
+[expect]
+face-up @a
+stats @a 4 2
+life p1 40
+
+[actions]
+p1 cast @s3 mode 1 mode done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+not-offered choose @b
+not-offered choose @fd
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @s3 graveyard
+zone @a battlefield
+face-down @a
+stats @a 2 2
+life p1 40
+count p1 exile 0

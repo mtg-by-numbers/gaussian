@@ -31,6 +31,7 @@ fn mapped_families_lower_and_read_every_field() {
         ("Flashback", Filter::HasFamily(KeywordFamily::Flashback)),
         ("Unearth", Filter::HasFamily(KeywordFamily::Unearth)),
         ("Morph", Filter::HasFamily(KeywordFamily::Morph)),
+        ("Disguise", Filter::HasFamily(KeywordFamily::Disguise)),
         ("Suspend", Filter::HasFamily(KeywordFamily::Suspend)),
         ("Kicker", Filter::HasFamily(KeywordFamily::Kicker)),
         ("Warp", Filter::HasFamily(KeywordFamily::Warp)),
@@ -81,7 +82,7 @@ fn a_negated_family_lowers() {
 /// A family with no bit and no fact keeps its refusal, named.
 #[test]
 fn other_families_refuse_by_name() {
-    for name in ["Disguise", "Foretell", "Madness"] {
+    for name in ["Foretell", "Madness"] {
         let err = filter(&json(&family(name))).expect_err("refused");
         assert_eq!(err, format!("KeywordFamily::{name}"));
     }

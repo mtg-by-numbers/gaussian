@@ -9,7 +9,7 @@
 //! Design: [11-copy-faces.md](../../../../docs/hld/11-copy-faces.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::filter::set;
-use super::{Refusal, empty, field, is_false, null, shape};
+use super::{Refusal, any_node, empty, field, is_false, null, shape};
 use crate::json::Value;
 use gx_ir::effect::Effect;
 use gx_ir::filter::Filter;
@@ -54,26 +54,14 @@ pub fn meld(a: &Value) -> Result<Effect, Refusal> {
 
 /// Whether `v` holds an `Operation::Meld`, the instruction that melds a pair (CR 701.42a).
 pub fn instructs(v: &Value) -> bool {
-    match v {
-        Value::Arr(xs) => xs.iter().any(instructs),
-        Value::Obj(kv) => {
-            v.get("kind").and_then(Value::str) == Some("Meld")
-                || kv.iter().any(|(_, x)| instructs(x))
-        }
-        _ => false,
-    }
+    any_node(v, &|v| v.get("kind").and_then(Value::str) == Some("Meld"))
 }
 
 /// Whether `v` holds an `ObjectFilter::Name` of a name other than `partner`'s
 /// (any, when there is no partner).
 pub fn foreign_name(v: &Value, partner: Option<&str>) -> bool {
-    match v {
-        Value::Arr(xs) => xs.iter().any(|x| foreign_name(x, partner)),
-        Value::Obj(kv) => {
-            (v.get("kind").and_then(Value::str) == Some("Name")
-                && v.get("args").and_then(Value::str) != partner)
-                || kv.iter().any(|(_, x)| foreign_name(x, partner))
-        }
-        _ => false,
-    }
+    any_node(v, &|v| {
+        v.get("kind").and_then(Value::str) == Some("Name")
+            && v.get("args").and_then(Value::str) != partner
+    })
 }

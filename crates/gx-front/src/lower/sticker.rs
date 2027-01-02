@@ -8,7 +8,7 @@
 //! Design: [15-everything-in.md](../../../../docs/hld/15-everything-in.md), the Stickers row.
 
 use super::statics::check_keys;
-use super::{Refusal, args, kind, replace_nodes, shape};
+use super::{Refusal, any_node, args, kind, replace_nodes, shape};
 use crate::census::Schema;
 use crate::json::Value;
 use crate::ogram::FaceRec;
@@ -350,14 +350,9 @@ pub(super) fn named(v: &Value, r: i64) -> Value {
 /// Whether `v` reads the vowels of the sticker that result `r` put, also as what the trigger that waits for the put
 /// takes along (`lanes::m1_t12`).
 fn reads(v: &Value, r: i64) -> bool {
-    match v {
-        Value::Obj(m) => {
-            matches!(kind(v), Some(VOWELS | "Performed")) && args(v).int() == Some(r)
-                || m.iter().any(|(_, x)| reads(x, r))
-        }
-        Value::Arr(xs) => xs.iter().any(|x| reads(x, r)),
-        _ => false,
-    }
+    any_node(v, &|v| {
+        matches!(kind(v), Some(VOWELS | "Performed")) && args(v).int() == Some(r)
+    })
 }
 
 /// The put of a sticker at `ins[at]` whose vowels a later instruction reads: they are counted as it is put.

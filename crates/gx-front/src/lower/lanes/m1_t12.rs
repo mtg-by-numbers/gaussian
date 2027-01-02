@@ -34,7 +34,7 @@ use crate::json::Value;
 use crate::lower::ability::{announcement, body};
 use crate::lower::modal::{shift, shift_ann};
 use crate::lower::results;
-use crate::lower::{Refusal, args, kind, node, replace_nodes, shape};
+use crate::lower::{Refusal, any_node, args, kind, node, replace_nodes, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Body, Carries, Effect, TargetCount, TargetRead};
 use gx_ir::flow::Cond;
@@ -487,14 +487,9 @@ fn numbered(a: &Value) -> Result<Effect, Refusal> {
 
 /// Whether `v` holds a `ReflexiveTrigger` operation with no index.
 fn refers(v: &Value) -> bool {
-    match v {
-        Value::Obj(m) => {
-            (kind(v) == Some("ReflexiveTrigger") && args(v).get(AFTER).is_none())
-                || m.iter().any(|(_, x)| refers(x))
-        }
-        Value::Arr(xs) => xs.iter().any(refers),
-        _ => false,
-    }
+    any_node(v, &|v| {
+        kind(v) == Some("ReflexiveTrigger") && args(v).get(AFTER).is_none()
+    })
 }
 
 /// [`marked_list`] of a list no effect comes before.
@@ -627,19 +622,14 @@ fn enters(ins: &[Value], j: usize, r: i64) -> bool {
 
 /// Whether `v` reads a number of the object result `r` moved, as it is after it.
 fn numbers(v: &Value, r: i64) -> bool {
-    match v {
-        Value::Obj(m) => {
-            let of = args(v).get("object").unwrap_or(&Value::Null);
-            let it = kind(v) == Some("ObjectProperty")
-                && kind(of) == Some("Result")
-                && of.get(EFFECT).is_none()
-                && args(of).get("phase").and_then(Value::str) == Some("After")
-                && args(of).get("result").and_then(Value::int) == Some(r);
-            it || m.iter().any(|(_, x)| numbers(x, r))
-        }
-        Value::Arr(xs) => xs.iter().any(|x| numbers(x, r)),
-        _ => false,
-    }
+    any_node(v, &|v| {
+        let of = args(v).get("object").unwrap_or(&Value::Null);
+        kind(v) == Some("ObjectProperty")
+            && kind(of) == Some("Result")
+            && of.get(EFFECT).is_none()
+            && args(of).get("phase").and_then(Value::str) == Some("After")
+            && args(of).get("result").and_then(Value::int) == Some(r)
+    })
 }
 
 /// The trigger `op` with each read of the objects result `r` moved or made, as they are after it, a read
@@ -794,12 +784,7 @@ pub(in crate::lower) fn chose(ins: &[Value], at: usize) -> bool {
 
 /// Whether `v` holds `Selected(c)`.
 fn reads_selected(v: &Value, c: i64) -> bool {
-    (kind(v) == Some("Selected") && args(v).int() == Some(c))
-        || match v {
-            Value::Obj(m) => m.iter().any(|(_, x)| reads_selected(x, c)),
-            Value::Arr(xs) => xs.iter().any(|x| reads_selected(x, c)),
-            _ => false,
-        }
+    any_node(v, &|v| kind(v) == Some("Selected") && args(v).int() == Some(c))
 }
 
 /// Whether the instruction before `j` whose `result` is `r` is a payment.

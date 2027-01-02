@@ -30,7 +30,7 @@
 
 use super::dmgtrig::by_hit;
 use super::replace_then::{Much, much};
-use super::{Refusal, args, field, filter, kind};
+use super::{Refusal, args, field, filter, kind, presented};
 use crate::json::Value;
 use gx_ir::ability::{Ability, Another, CounterRider, DamageClass, Deed, Repl};
 use gx_ir::change::Change;
@@ -246,10 +246,7 @@ fn came(of: &Value) -> (Value, Came) {
 /// already lowers `a` as a single registration, or when any alternative refuses
 /// (keeping today's `Ability::Replacement` refusal).
 pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
-    let mut inner = a;
-    while kind(inner) == Some("WithPresentation") {
-        inner = args(inner).get("ability")?;
-    }
+    let inner = presented(a);
     if kind(inner) != Some("Replacement") || super::lanes::ability(a).is_some() {
         return None;
     }

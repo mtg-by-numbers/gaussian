@@ -49,7 +49,7 @@ use crate::lower::lanes::m1_thisway::with;
 use crate::lower::lanes::pick_set::{KEPT_SET, KEPT_WHERE};
 use crate::lower::library::look_read::exiled_as;
 use crate::lower::statics::check_keys;
-use crate::lower::{Refusal, args, kind, null, replace_nodes, shape};
+use crate::lower::{Refusal, any_node, args, kind, null, replace_nodes, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Effect, GrantCount, GrantPrice, GrantUntil, PlayGrant, PlayTerms};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Relation};
@@ -226,19 +226,16 @@ fn wants(a: &Value, p: &Value) -> bool {
 /// Whether `v` exiles cards a player looked at face down (CR 406.3): each permission to play them,
 /// however plain, is of this module, since no older mark names the cards of a look.
 fn hides(v: &Value) -> bool {
-    let own = kind(v) == Some("Move")
-        && args(v)
-            .get("destination")
-            .is_some_and(|d| exiled_as(d, "FaceDown"))
-        && args(v).get("objects").is_some_and(|o| {
-            let looked = args(o).get("objects").and_then(kind) == Some("Observed");
-            kind(o) == Some("Selected") || kind(o) == Some("InZone") && looked
-        });
-    own || match v {
-        Value::Obj(m) => m.iter().any(|(_, x)| hides(x)),
-        Value::Arr(xs) => xs.iter().any(hides),
-        _ => false,
-    }
+    any_node(v, &|v| {
+        kind(v) == Some("Move")
+            && args(v)
+                .get("destination")
+                .is_some_and(|d| exiled_as(d, "FaceDown"))
+            && args(v).get("objects").is_some_and(|o| {
+                let looked = args(o).get("objects").and_then(kind) == Some("Observed");
+                kind(o) == Some("Selected") || kind(o) == Some("InZone") && looked
+            })
+    })
 }
 
 /// The changes of the effect `a` but the leave to look at the cards its permission names, when it
@@ -265,20 +262,17 @@ fn without_look(a: &Value) -> Option<Value> {
 /// Whether an effect of `v` still says both that a player may look at cards and that they may play
 /// them: the leave to look is another player's than the one who looked, and is not lowered.
 fn shows_others(v: &Value) -> bool {
-    let own = kind(v) == Some("CreateContinuousEffect")
-        && args(v)
-            .get("changes")
-            .and_then(Value::arr)
-            .is_some_and(|c| {
-                c.iter()
-                    .filter_map(|x| only(args(x)))
-                    .any(|(k, _)| k == "Visibility")
-            });
-    own || match v {
-        Value::Obj(m) => m.iter().any(|(_, x)| shows_others(x)),
-        Value::Arr(xs) => xs.iter().any(shows_others),
-        _ => false,
-    }
+    any_node(v, &|v| {
+        kind(v) == Some("CreateContinuousEffect")
+            && args(v)
+                .get("changes")
+                .and_then(Value::arr)
+                .is_some_and(|c| {
+                    c.iter()
+                        .filter_map(|x| only(args(x)))
+                        .any(|(k, _)| k == "Visibility")
+                })
+    })
 }
 
 /// `v` with each effect of cards exiled face down after a look without its leave to look.
@@ -336,15 +330,12 @@ fn several(a: &Value) -> bool {
 /// Whether an effect of `v` lets a player play cards and more lands in one ([`several`]): no other reader takes
 /// the two together.
 fn land_beside(v: &Value) -> bool {
-    let is = |c: &Value| only(args(c)).is_some_and(|(k, _)| k == "AdditionalLandPlays");
-    let own = kind(v) == Some("CreateContinuousEffect")
-        && several(args(v))
-        && (args(v).get("changes").and_then(Value::arr)).is_some_and(|c| c.iter().any(is));
-    own || match v {
-        Value::Obj(m) => m.iter().any(|(_, x)| land_beside(x)),
-        Value::Arr(xs) => xs.iter().any(land_beside),
-        _ => false,
-    }
+    any_node(v, &|v| {
+        let is = |c: &Value| only(args(c)).is_some_and(|(k, _)| k == "AdditionalLandPlays");
+        kind(v) == Some("CreateContinuousEffect")
+            && several(args(v))
+            && (args(v).get("changes").and_then(Value::arr)).is_some_and(|c| c.iter().any(is))
+    })
 }
 
 /// The effects of the instruction `i`: one for each change of [`several`] (CR 611.2a), when it
@@ -375,25 +366,22 @@ fn each_apart(v: &Value) -> Value {
 /// Whether some permission in `v`, a part of the ability `all`, is one this module takes; `hides`:
 /// whatever it says.
 fn any(v: &Value, all: &Value, hides: bool) -> bool {
-    let own = kind(v) == Some("CreateContinuousEffect")
-        && permission(args(v)).is_some_and(|p| {
-            let d = args(v).get("duration");
-            let d = d.and_then(|d| d.str().or_else(|| only(d).map(|(d, _)| d)));
-            let lasts = matches!(
-                d,
-                Some("EndOfTurn" | "UntilEndOfNextTurn" | "WhileExiled" | "WhileAnyExiled")
-            );
-            let cards = p.get("cards").filter(|c| c.get(AS_IT_IS).is_none());
-            cards.and_then(cards_of).map_or_else(
-                || cards.is_some_and(|c| among_exiled(c) || bound_card(c)) && wants(args(v), p),
-                |r| hides || wants(args(v), p) || lasts && from_elsewhere(all, r),
-            )
-        });
-    own || match v {
-        Value::Obj(m) => m.iter().any(|(_, x)| any(x, all, hides)),
-        Value::Arr(xs) => xs.iter().any(|x| any(x, all, hides)),
-        _ => false,
-    }
+    any_node(v, &|v| {
+        kind(v) == Some("CreateContinuousEffect")
+            && permission(args(v)).is_some_and(|p| {
+                let d = args(v).get("duration");
+                let d = d.and_then(|d| d.str().or_else(|| only(d).map(|(d, _)| d)));
+                let lasts = matches!(
+                    d,
+                    Some("EndOfTurn" | "UntilEndOfNextTurn" | "WhileExiled" | "WhileAnyExiled")
+                );
+                let cards = p.get("cards").filter(|c| c.get(AS_IT_IS).is_none());
+                cards.and_then(cards_of).map_or_else(
+                    || cards.is_some_and(|c| among_exiled(c) || bound_card(c)) && wants(args(v), p),
+                    |r| hides || wants(args(v), p) || lasts && from_elsewhere(all, r),
+                )
+            })
+    })
 }
 
 /// The move whose cards a permission's `cards` are: as [`moved`], or the cards in exile among them.
@@ -484,11 +472,7 @@ pub(in crate::lower) fn credited(since: fields::Mark, v: &Value, copy: &Value) {
 /// wrong play (CR 115.1).
 fn graveyard_of_nobody(a: &Value) -> bool {
     fn owned(v: &Value) -> bool {
-        match v {
-            Value::Obj(m) => kind(v) == Some("InZone") || m.iter().any(|(_, x)| owned(x)),
-            Value::Arr(xs) => xs.iter().any(owned),
-            _ => false,
-        }
+        any_node(v, &|v| kind(v) == Some("InZone"))
     }
     let targets = args(a).get("announcement").and_then(|n| n.get("targets"));
     targets.and_then(Value::arr).unwrap_or(&[]).iter().any(|t| {

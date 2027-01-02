@@ -27,7 +27,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Refusal, args, kind};
+use super::{Refusal, args, kind, presented};
 use crate::json::Value;
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::effect::{Body, Destination, Effect, Mana, Players, Target, TargetKind};
@@ -60,10 +60,7 @@ pub fn state(v: &Value) -> Option<Result<Filter, Refusal>> {
 /// wrapper) lowers to, or `None` when `a` is not a `DeckRule`: a partner
 /// keyword (CR 702.124a), or "can be your commander" (CR 903.3a).
 pub fn deck_rule(a: &Value) -> Option<Result<Ability, Refusal>> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
+    let a = presented(a);
     if kind(a) != Some("DeckRule") {
         return None;
     }

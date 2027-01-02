@@ -32,7 +32,7 @@
 
 use super::filter::{number, set};
 use super::lanes::m1_thisway::with;
-use super::{Refusal, args, kind, shape};
+use super::{Refusal, any_node, args, kind, shape};
 use crate::json::Value;
 use gx_ir::arith::Expr;
 use gx_ir::change::{Amount, Change};
@@ -70,15 +70,10 @@ fn amount(v: &Value) -> Result<Amount, Refusal> {
 /// `ObjectProperty` whose object is the affected object. `ObjectSet::Affected`
 /// and `PlayerRef::Affected` share the name and are not this reference.
 fn mentions_affected(v: &Value) -> bool {
-    let object = args(v).get("object").unwrap_or(&Value::Null);
-    if kind(v) == Some("ObjectProperty") && kind(object) == Some("Affected") {
-        return true;
-    }
-    match v {
-        Value::Arr(items) => items.iter().any(mentions_affected),
-        Value::Obj(entries) => entries.iter().any(|(_, x)| mentions_affected(x)),
-        _ => false,
-    }
+    any_node(v, &|v| {
+        let object = args(v).get("object").unwrap_or(&Value::Null);
+        kind(v) == Some("ObjectProperty") && kind(object) == Some("Affected")
+    })
 }
 
 /// How many times its `property` the affected object has once a pump by `v` is added: 1 for a

@@ -1281,3 +1281,112 @@ tapped @w
         "seat-copy-skips-hidden-links",
     );
 }
+
+/// p1 cloaks a creature all have seen and the top two cards of the library, out of a shuffled pile; `$TAPE` draws.
+const PILE: &str = "scenario shuffled-pile
+cites 701.24a
+source cr-rule 701.24a
+seats 4
+format commander
+tag token oracle
+def \"Curtain Trick\" oracle bac0fcee-9c1a-46b7-86c8-ffbfcc1e96de
+def \"Ash Bear\" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def \"Hidden Drake\" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def \"Snap Back\" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+
+[setup]
+card p1 hand \"Curtain Trick\" as @s
+mana p1 {2}{U}{U}{G}{C}
+card p1 battlefield \"Ash Bear\" as @g
+card p1 library \"Hidden Drake\" as @a
+card p1 library \"Snap Back\" as @b
+card p1 library \"Filler Card\" x 6
+card p2 library \"Filler Card\" x 6
+card p3 library \"Filler Card\" x 6
+card p4 library \"Filler Card\" x 6
+turn p1 main1
+priority p1
+$TAPE
+[actions]
+p1 cast @s target @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+";
+
+/// The cards of the battlefield, as the store holds them, in the order of the zone.
+fn arrived(engine: &mut run::CoreEngine) -> Vec<u16> {
+    let read = engine.inspect(|r, _| {
+        let zone = gx_state::zone::battlefield(r.n);
+        let header = gx_state::zone::header_of(r.index, zone).and_then(|h| r.zones.get(h));
+        let header = header.expect("a battlefield");
+        let (from, len) = (usize::from(header.start), usize::from(header.len));
+        r.order[from..from + len]
+            .iter()
+            .map(|&s| r.slots[usize::from(s)].card)
+            .collect()
+    });
+    read.expect("a game")
+}
+
+/// The order in which the pile of [`PILE`] arrives, its draws from `tape` or, without them, from `engine`.
+fn pile_order(mut engine: run::CoreEngine, tape: &str) -> Vec<u16> {
+    use gx_scenario::run::Engine;
+    let sc = dsl::parse(&PILE.replace("$TAPE", tape)).expect("parses");
+    engine.setup(&sc).map_err(|r| format!("{r:?}")).expect("sets up");
+    for step in &sc.steps {
+        if let Step::Act(act) = &step.item {
+            engine.apply(act).map_err(|r| format!("{r:?}")).expect("plays");
+        }
+    }
+    arrived(&mut engine)
+}
+
+/// CR 701.24a, 708.6 (#8145): the cards of a shuffled face-down pile arrive in the order drawn, not in that of their
+/// old places: each of the six draws gives another order, no seat that may not look at them can tell one from
+/// another, and the controller, who may (708.5), can.
+#[test]
+fn a_shuffled_pile_arrives_in_the_drawn_order_and_only_its_controller_can_tell() {
+    if gx_front::ogram::default_dir().is_none() {
+        println!("shuffled pile: SKIP: {}", gx_front::ogram::ABSENT);
+        return;
+    }
+    let tapes: Vec<String> = [(0, 0), (0, 1), (1, 0), (1, 1), (2, 0), (2, 1)]
+        .iter()
+        .map(|(a, b)| format!("tape pick 3 {a}\ntape pick 2 {b}\n"))
+        .collect();
+    let mut orders: Vec<Vec<u16>> = (tapes.iter())
+        .map(|t| pile_order(run::CoreEngine::new(), t))
+        .collect();
+    orders.sort_unstable();
+    orders.dedup();
+    assert_eq!(orders.len(), 6, "every order of the three is reached: {orders:?}");
+    let blobs = |t: &str| {
+        twin::seats(&dsl::parse(&PILE.replace("$TAPE", t)).expect("parses")).expect("plays")
+    };
+    let one = blobs(&tapes[0]);
+    for tape in &tapes[1..] {
+        let other = blobs(tape);
+        assert!(one[0] != other[0], "{tape}: p1 may look at them");
+        for seat in 1..4 {
+            assert!(one[seat] == other[seat], "{tape}: p{} can tell", seat + 1);
+        }
+    }
+}
+
+/// CR 701.24a (#8145): without scripted draws the order comes from the game's own chance: it varies with the seed,
+/// and one seed gives it again.
+#[test]
+fn a_shuffled_pile_takes_its_order_from_the_seed() {
+    if gx_front::ogram::default_dir().is_none() {
+        println!("shuffled pile: SKIP: {}", gx_front::ogram::ABSENT);
+        return;
+    }
+    let of = |seed| pile_order(run::CoreEngine::with_rng_fallback(seed), "");
+    let mut all: Vec<Vec<u16>> = (0..64).map(of).collect();
+    assert!((0..8).all(|seed| of(seed) == all[seed as usize]), "one seed, one order");
+    all.sort_unstable();
+    all.dedup();
+    assert_eq!(all.len(), 6, "every order of the three comes up");
+}

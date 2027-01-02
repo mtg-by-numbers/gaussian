@@ -126,7 +126,7 @@ store header's `batch_next` counter.
 | `UndoRec.region` | slot 0, seat 1, header 2, order 3, lki 4 (target 0 a row at `64 x row`, 1 free words, 2 spill entries at `16 x id`, 3 the `refs` byte of a row at `64 x row + 11`), pools 5, control 6 (target 1 turn plan, 2 frame bytes), ce 7, pending 8, combat 9, history 10, keep 11, full 12 (a `Full` journal mark follows), keep data 13 (a kept shuffle's order), facts 14 (a slot's facts word, or with `target` bit 15 a seat's facts record) |
 | `ZoneMove.c` | destination zone in the low byte, position in the high 16 bits: 0 the top, k with k objects above it, `0xFFFF` the bottom; the from-zone is the slot's zone |
 | `Chance` source (`flags`) | `Rng` 0, `Tape` 1, `Search` 2 |
-| `Chance` purpose (`cause`) | coin 0, die 1, pick 2, planar 3, seating 4, reroll 5 (CR 706.8b) |
+| `Chance` purpose (`cause`) | coin 0, die 1, pick 2, planar 3, seating 4, reroll 5 (CR 706.8b), order 6 (a pick that orders hidden cards, CR 401.4, 701.24a) |
 
 <details>
 <summary>Full numbers: data, 7 rows</summary>
@@ -223,7 +223,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 54 | effect | `TriggerPut` | a the new stack object (put; it takes the row's LKI references, D17; 0 releases them), c pending record, cause put or drop | `PENDING`, `LKI`, `STACK`, `DESIGNATION` | 603.3; drop is 800.4d and 725.1a (ending the turn removes pending triggers) |
 | 55 | effect | `LinkSet` | a source, c linked-ability record | `LINK` | 607 |
 | 56 | effect | `LinkClear` | c linked-ability record | `LINK` | 607 |
-| 57 | random | `Chance` | a bound, b value (0 to bound - 1; die natural result = value + 1), cause purpose: coin, die, pick, planar, seating, reroll, c marks: bit 23 the result was changed (to the value in bits 0 to 15), bit 22 superseded by a reroll, bit 21 the coin was not called (CR 705.2), flags source | `RNG` | flip a coin (705), roll a die (706), random choice; `CoinFlipped`, `DieRolled`, `DieRerolled`, `RandomChosen` |
+| 57 | random | `Chance` | a bound, b value (0 to bound - 1; die natural result = value + 1), cause purpose: coin, die, pick, planar, seating, reroll, order, c marks: bit 23 the result was changed (to the value in bits 0 to 15), bit 22 superseded by a reroll, bit 21 the coin was not called (CR 705.2), flags source | `RNG` | flip a coin (705), roll a die (706), random choice; `CoinFlipped`, `DieRolled`, `DieRerolled`, `RandomChosen` |
 | 58 | game | `SeatLeaves` | b seat mask, cause reason | `SEAT_STATUS`, `SEAT_MARKS`, `COMBAT` | concede (104.3a), 800.4a; `PlayerLeft`; `COMBAT`: the left rows of its attacks and of attacks on it go |
 | 59 | game | `GameOver` | b seat mask of winners | `SEAT_STATUS`, `GAME`, `KNOWN` | 104.2; `KNOWN`: every face-down permanent and spell and every foretold card is revealed (708.9, 702.143f) |
 | 60 | game | `Restart` | none | `GAME` | restart (728) |

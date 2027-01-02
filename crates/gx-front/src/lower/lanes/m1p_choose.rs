@@ -30,7 +30,7 @@ use crate::json::Value;
 use crate::lower::ability::{destination, trigger_has_lead};
 use crate::lower::results;
 use crate::lower::filter::set;
-use crate::lower::{Refusal, args, effect_op, empty, field, kind, null, obj, shape};
+use crate::lower::{Refusal, any_node, args, effect_op, empty, field, kind, null, obj, shape};
 use gx_ir::ability::Ability;
 use gx_ir::discard::Discard;
 use gx_ir::effect::Effect;
@@ -98,17 +98,6 @@ fn is_untapped(f: &Value) -> bool {
     match kind(f) {
         Some("Not") => kind(args(f)) == Some("Tapped"),
         Some("AllOf") => args(f).arr().is_some_and(|xs| xs.iter().any(is_untapped)),
-        _ => false,
-    }
-}
-
-fn any_node(v: &Value, pred: &dyn Fn(&Value) -> bool) -> bool {
-    if pred(v) {
-        return true;
-    }
-    match v {
-        Value::Obj(m) => m.iter().any(|(_, x)| any_node(x, pred)),
-        Value::Arr(xs) => xs.iter().any(|x| any_node(x, pred)),
         _ => false,
     }
 }
