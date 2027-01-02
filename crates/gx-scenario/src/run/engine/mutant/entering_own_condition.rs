@@ -136,7 +136,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "stand-in-fa43077b-gets-a-type-others-give-creatures-before-a-grant-for-that-type",
             "stand-in-813c19f5-gets-a-type-others-give-creatures-before-a-grant-for-that-type",
-            "stand-in-813c19f5-is-an-artifact-by-what-others-make-of-creatures-and-enters-tapped",
             "stand-in-4fdbbec2-is-no-creature-and-so-no-artifact-by-what-others-make-of-creatures",
         ],
     ),

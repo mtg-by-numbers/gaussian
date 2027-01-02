@@ -400,7 +400,14 @@ fn leads_of(left: &Value, t: &Value, (most, who): (&Value, &Value)) -> Result<Co
     if !same_measure(&by, &measure_named(field(most, "number"))?) {
         return Err(refused());
     }
-    Ok(Cond::Leads(super::super::filter::player_ref(who)?, by))
+    let who = super::super::filter::player_ref(who)?;
+    // The player whose number it is must be the one the others are told from.
+    if let Some(own) = args(left).get("player")
+        && super::super::filter::player_ref(own)? != who
+    {
+        return Err(refused());
+    }
+    Ok(Cond::Leads(who, by))
 }
 
 /// Whether two measures count the same objects, whatever order their filters are written in. What is
