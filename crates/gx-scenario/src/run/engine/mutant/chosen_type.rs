@@ -50,6 +50,7 @@ const TARGETS: &[&str] = &[
     "a-real-creature-has-its-target-player-choose-the-name-of-the-card-they-reveal",
 ];
 const PARITY: &[&str] = &[
+    "a-god-cannot-attack-with-an-odd-number-of-counters-07e15387",
     "a-real-spell-exiles-each-creature-of-the-odd-or-even-mana-value-chosen",
     "a-real-ability-destroys-each-other-creature-of-the-even-mana-value-chosen",
     "a-real-ability-that-destroys-creatures-of-odd-mana-value-spares-its-own-source",
