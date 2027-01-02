@@ -294,6 +294,7 @@ fn total(ins: &[Value]) -> Option<Result<Vec<Effect>, Refusal>> {
     {
         return None;
     }
+    let own = super::swap(x, &word, &node("One", node("Bound", me.clone())));
     let turn = obj(vec![
         ("binding", me),
         (
@@ -313,7 +314,7 @@ fn total(ins: &[Value]) -> Option<Result<Vec<Effect>, Refusal>> {
         for (old, new) in before.iter().zip(&list) {
             credit(since, old, new, None);
         }
-        for read in [&once, x] {
+        for read in [&once, &own, x] {
             credit(since, x, read, None);
         }
     }
