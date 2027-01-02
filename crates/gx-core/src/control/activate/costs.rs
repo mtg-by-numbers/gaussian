@@ -190,7 +190,7 @@ pub(in crate::control) fn adds<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     if p.takes == Takes::Group {
         // Each is one of so many.
         1
-    } else if p.among() {
+    } else if p.uncounts() {
         among::there(cx, si, n)
     } else if p.gives() {
         evidence::value(cx, si)

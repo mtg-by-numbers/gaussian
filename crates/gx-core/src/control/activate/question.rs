@@ -249,7 +249,7 @@ fn others<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let there = |s: u16| slots.get(usize::from(s)).is_some_and(|s| s.zone == yard);
             a.add_mixed(k, t, a.bits(there))
         }
-        _ if l.part().joint() => {
+        _ if l.part().joint() || l.part().uncounts() => {
             cx.pull(gx_view::derive::ViewId::Chars)?;
             let fits = costs::fit_set(cx, l, who);
             a.add_sum(cx, (who.0, who.1, l), &fits)

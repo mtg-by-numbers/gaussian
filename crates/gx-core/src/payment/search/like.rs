@@ -133,8 +133,11 @@ impl Like {
             || !sets.iter().all(|&s| both(s))
             || !play.own.iter().all(|p| both(p.set))
             || !play.near.is_none_or(|n| both(n.now) && both(n.tapped))
-            || !(play.sum)
-                .is_none_or(|p| both(p.set) && at(&p.of, x) == at(&p.of, y) && p.alike(x, y))
+            || !(play.sum).is_none_or(|p| {
+                both(p.set)
+                    && (at(&p.of, x), at(&p.cell, x) == 0) == (at(&p.of, y), at(&p.cell, y) == 0)
+                    && p.alike(x, y)
+            })
         {
             return false;
         }
@@ -242,6 +245,12 @@ impl Wanted {
         }
         if let Some(p) = play.sum {
             out.takes(p.goes, p.set);
+            let cells = p.cell.iter().filter_map(|&c| usize::from(c).checked_sub(1));
+            for c in cells {
+                if let Some(n) = out.cells.get_mut(c) {
+                    *n = n.saturating_add(1);
+                }
+            }
         }
         out.here |= play.near.map_or(0, |n| n.now | n.tapped);
         out.tap |= bits(help).fold(0, |s, i| s | bit(at(&seat.row, i).obj));

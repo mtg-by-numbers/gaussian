@@ -631,15 +631,16 @@ impl Built {
         }
     }
 
-    /// The cell that counts the counters of `kind` on object `obj`, if the rows spend some; `None` where the
-    /// rows spend them as another kind ([`ANY_COUNTER`]).
+    /// The cell of the counters on object `obj` that a part which takes those of `kind` could take, if the rows spend
+    /// some; `None` where there are two such cells, or the rows spend them as another kind ([`ANY_COUNTER`]).
     pub fn counters(&self, obj: u8, kind: u8) -> Option<Option<usize>> {
         let mut at = None;
         let limits = self.limits.iter().take(self.t.cells.into()).enumerate();
         for (i, k) in limits.filter_map(|(i, l)| Some((i, parts::kind_of(l, obj)?))) {
-            if k == kind {
+            let takes = k == kind || kind == ANY_COUNTER;
+            if takes && at.is_none() {
                 at = Some(i);
-            } else if [k, kind].contains(&ANY_COUNTER) {
+            } else if takes || k == ANY_COUNTER {
                 return None;
             }
         }

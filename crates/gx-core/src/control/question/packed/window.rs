@@ -103,6 +103,8 @@ pub fn stands_down() -> bool {
         "cost-group-of-the-graveyard-is-of-now",
         "cast-from-elsewhere-unasked",
         "counter-cost-asked-apart",
+        "counter-part-not-asked",
+        "counters-sum-read-once",
         "pool-with-the-mana-pays-all",
         "card-given-up-pays-as-the-source",
         "cost-measures-sizes-of-now",

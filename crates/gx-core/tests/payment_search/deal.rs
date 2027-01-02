@@ -656,6 +656,7 @@ impl Table {
                 need: 1 + u16::from(d.below(5)),
                 of: [(); OBJS].map(|()| d.below(4)),
                 with: [Set::MAX; OBJS],
+                cell: [0; OBJS],
             });
         } else if d.often(8) {
             // So many that go together, as cards with different names do.
@@ -674,6 +675,7 @@ impl Table {
                 need: 2 + u16::from(d.below(2)),
                 of: [1; OBJS],
                 with,
+                cell: [0; OBJS],
             });
         }
         if d.often(6) {

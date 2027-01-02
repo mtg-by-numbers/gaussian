@@ -1881,7 +1881,7 @@ records are compared with.
 #### Packed rows
 
 `gx_core::payment` holds what a seat's mana abilities cost and add as flat records, and what one
-step does to them: `payment::table::Seat` (824 bytes, one row of 10 bytes for each way to use an
+step does to them: `payment::table::Seat` (832 bytes, one row of 10 bytes for each way to use an
 ability) and `payment::table::State` (124 bytes, the position).
 `control::activate::rows::build` makes both from the board, and is where the rules are:
 
@@ -2051,6 +2051,13 @@ older answer stands. CR 601.2b, 601.2c, 601.2f, 601.2h, 107.4e, 107.4f.
   that could do the same there. A part that shows a card or puts counters on a creature asks only that so many are
   still there (`Play::near`; CR 701.4a, 701.68a). For a part that untaps them, one that is untapped counts once
   a step taps it: a creature is tapped for mana and untapped for the cost (CR 601.2g, 602.2b). A question has room for one part of each of the two kinds.
+- **A part that takes counters.** So many from among permanents, or off one of them, are a part by total (`Play::sum`) whose
+  objects stay free for anything else (`Sum::spares`). What a mana ability spends of them is never read ahead: the part
+  names the cell of each object (`Sum::cell`), and every end test adds what is left there in the position (`Sum::met`;
+  CR 118.3, 601.2h). A row that removes +1/+1 or -1/-1 counters is open, so the board is read again after it. With too
+  few there and no mana ability that puts some, no step is tried (`Own::NEVER`). Two cells of one object that could
+  both pay leave the question open (`Left::Counters`). Which parts have the list ask the search at all is told by the
+  parts table (`Part::vies`), not by a list of kinds (CR 602.2b).
 - **A part whose objects go together.** "Discard three cards with different names", "exile two cards from a single
   graveyard" is a part of its own kind (`Takes::Group` in `crates/gx-prog/src/part.rs`), with the relation that every two of its objects
   stand in (`flag::TOGETHER`; CR 201.2a, 201.2b, 404.2). One function says it of two objects

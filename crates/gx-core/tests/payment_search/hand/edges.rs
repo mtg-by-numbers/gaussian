@@ -927,6 +927,7 @@ fn a_part_by_power_leaves_what_the_mana_needs() {
             need,
             of: std::array::from_fn(|x| [3, 2, 1].get(x).copied().unwrap_or(0)),
             with: [Set::MAX; OBJS],
+            cell: [0; OBJS],
         };
         let play = Play {
             sum: Some(&sum),
@@ -986,6 +987,7 @@ fn a_part_by_mana_value_leaves_what_the_mana_needs() {
             need,
             of: std::array::from_fn(|x| [0, 3, 2, 1].get(x).copied().unwrap_or(0)),
             with: [Set::MAX; OBJS],
+            cell: [0; OBJS],
         };
         let play = Play {
             sum: Some(&sum),
