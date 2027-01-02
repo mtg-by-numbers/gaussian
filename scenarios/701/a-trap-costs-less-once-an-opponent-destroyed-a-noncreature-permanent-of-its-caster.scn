@@ -1,0 +1,230 @@
+# A real {4}{G}{G} instant (Oracle id f3953f48-01c0-4647-9e4a-d70708d01e33) may be cast for {G} in place of its mana
+# cost if a noncreature permanent its caster controlled was destroyed this turn by a spell or ability an opponent
+# controlled (CR 118.9). None of these does: the caster's own spell destroys it; it is indestructible (CR 702.12b), exiled,
+# sacrificed (CR 701.8b) or regenerated (CR 701.19a); it is a land that is a creature as it is destroyed; another player
+# controls it, whoever owns it. One that the caster controls does, whoever owns it. The next turn it is over.
+scenario a-trap-costs-less-once-an-opponent-destroyed-a-noncreature-permanent-of-its-caster
+cites 701.8b
+source cr-rule 701.8b
+seats 4
+format commander
+tag cast cost destroy oracle multiplayer
+def "Card A" oracle f3953f48-01c0-4647-9e4a-d70708d01e33
+def "Forest Stand-in" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Shatter A" oracle 0ff78353-a26e-4b5a-948d-1c3b41d2dd1f
+def "Shatter B" oracle 1b73639b-2b07-4e82-b990-ca7721074e43
+def "Banish" oracle 3029df1d-d02a-4fed-8ab4-000a2096f823
+def "Edict" oracle f5c77355-96dc-46af-a7de-f547a1368ff1
+def "Relic" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+def "Gem" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Works" oracle 5963e0ef-e0bc-4611-ad4f-813a4c0eacfb
+def "Welder" oracle 09373283-a5c1-4d8e-ad25-19cd55b1e869
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 hand "Card A" as @spell2
+card p1 hand "Shatter A" as @own
+card p1 battlefield "Forest Stand-in" as @land
+card p1 battlefield "Relic" as @relic
+card p1 battlefield "Welder" as @welder
+card p1 battlefield "Works" as @works
+card p1 battlefield "Gem" as @g1 tapped
+card p1 battlefield "Gem" as @g2 tapped
+card p1 battlefield "Gem" as @g3 tapped
+card p1 battlefield "Gem" as @g4 tapped
+card p1 battlefield "Gem" as @g6 tapped controller p3
+card p2 battlefield "Gem" as @g7 tapped
+card p3 battlefield "Gem" as @g5 tapped controller p1
+card p2 hand "Shatter A" as @s1
+card p2 hand "Shatter A" as @s2
+card p2 hand "Shatter A" as @s3
+card p2 hand "Shatter A" as @s4
+card p2 hand "Shatter A" as @s5
+card p2 hand "Shatter B" as @s6
+card p2 hand "Banish" as @exile
+card p2 hand "Edict" as @edict
+mana p1 {G}{W}{C}
+mana p2 {5}{G}{G}{G}{G}{G}{G}{W}{W}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @s1 target @relic
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-castable @spell
+
+[actions]
+p1 cast @own target @g1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g1 graveyard
+not-castable @spell
+
+[actions]
+p1 pass
+
+[actions]
+p2 cast @exile target @g2
+p2 choose done
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @relic battlefield
+not-castable @spell
+
+[actions]
+p1 pass
+
+[actions]
+p2 cast @edict target p1
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g2 exile
+not-castable @spell
+
+[actions]
+p1 pass
+p1 choose @g3
+
+[actions]
+p2 cast @s6 target @g4
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g3 graveyard
+not-castable @spell
+
+[actions]
+p1 activate @welder ability 0 target @g4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[actions]
+p2 cast @s3 target @g7
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g4 battlefield
+not-castable @spell
+
+[actions]
+p1 activate @works ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[actions]
+p2 cast @s2 target @works
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g7 graveyard
+power @works 2
+not-castable @spell
+
+[actions]
+p1 pass
+
+[actions]
+p2 cast @s4 target @g6
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @works graveyard
+not-castable @spell
+
+[actions]
+p1 pass
+
+[actions]
+p2 cast @s5 target @g5
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g6 graveyard
+not-castable @spell
+
+[actions]
+p1 pass
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g5 graveyard
+castable @spell
+count p1 battlefield 4
+
+[actions]
+p1 cast @spell
+p1 activate @land
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @land
+count p1 battlefield 8
+
+[actions]
+p1 op UNTAP @land
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable @spell2
+
+[actions]
+p1 pass
+p2 pass-to p3 main1
+p3 pass
+p4 pass
+
+[expect]
+untapped @land
+not-castable @spell2

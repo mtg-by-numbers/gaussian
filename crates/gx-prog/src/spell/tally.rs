@@ -414,6 +414,10 @@ pub mod edge {
     /// a per-seat bitmask of defending seats (`1 << def`), never set for a battle or a creature put
     /// onto the battlefield attacking; the filter is any.
     pub const ATTACKED_DEFENDERS: u8 = 38;
+    /// A permanent destroyed (CR 701.8a) by a spell or ability that an opponent of its controller controls as it
+    /// is destroyed: counted for the player who controlled the permanent, as it last was there (CR 608.2h),
+    /// wherever it went.
+    pub const DESTROYED_BY_OPPONENT: u8 = 39;
     /// The edge a watch of `e` crosses, whatever its row holds of it.
     pub const fn crossed(e: u8) -> u8 {
         if matches!(e, CAST_VALUES | CAST_GREATEST | CAST_TYPES) {

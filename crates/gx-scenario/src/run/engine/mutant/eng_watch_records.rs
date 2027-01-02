@@ -67,6 +67,8 @@ group! {
     WardOfPowerCostsNothing,
     /// Every land a watch counts was played from a hand (CR 305.4).
     LandPlayedZoneIsHand,
+    /// A permanent its own controller's spell or ability destroyed counts as an opponent's doing (CR 701.8a).
+    DestroyedByAnyone,
     /// "This combat" reads any combat of the turn (CR 506.1).
     ThisCombatIsThisTurn,
     /// Who blocked and who was blocked are taken for each other (CR 509.1g).
@@ -101,6 +103,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
 pub const POINTS: &[(M, &str)] = &[
     (M::EnergyLostCountsOnce, "energy-lost-counts-once"),
     (M::LandPlayedZoneIsHand, "land-played-zone-is-hand"),
+    (M::DestroyedByAnyone, "destroyed-by-anyone"),
     (M::ThisCombatIsThisTurn, "this-combat-is-this-turn"),
     (M::EnlistedThisCombatIsAnyAttacker, "enlisted-this-combat-is-any-attacker"),
     (M::EnlistedThisCombatUnread, "enlisted-this-combat-unread"),
@@ -205,6 +208,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::LandPlayedZoneIsHand,
         &["305.4"],
         &["a-real-creature-deals-damage-if-a-land-or-spell-was-played-from-elsewhere-than-the-hand"],
+    ),
+    (
+        M::DestroyedByAnyone,
+        &["701.8b"],
+        &[
+            "a-trap-costs-less-once-an-opponent-destroyed-a-noncreature-permanent-of-its-caster",
+            "a-trap-costs-less-once-the-ability-of-an-opponents-sacrificed-creature-destroyed-an-artifact",
+        ],
     ),
     (
         M::EnergyLostCountsOnce,
@@ -417,6 +428,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::EnergyLostCountsOnce, "gx-core::act::tally::acts"),
     (M::LandPlayedZoneIsHand, "gx-core::act::tally::moved"),
+    (M::DestroyedByAnyone, "gx-core::act::tally::moved"),
     (M::ThisCombatIsThisTurn, "gx-core::control::combat::history"),
     (M::EnlistedThisCombatIsAnyAttacker, "gx-core::control::combat::history"),
     (M::EnlistedThisCombatUnread, "gx-core::control::combat::history"),

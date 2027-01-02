@@ -285,6 +285,34 @@ fn a_zone_change_history_lowers_only_its_two_shapes() {
     }
 }
 
+/// CR 701.8a, 109.5: "a noncreature permanent under your control was destroyed by a spell or ability an opponent
+/// controlled" is a watch of the player's own; any other cause, player or event refuses.
+#[test]
+fn a_destruction_by_an_opponent_lowers_to_the_controllers_watch() {
+    let base = r#"{"args":{"event":{"Caused":{"cause":{"args":{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"},"kind":"ControlledBy"},"event":{"Object":{"event":"Destroyed","objects":{"args":[{"args":{"args":"Creature","kind":"CardType"},"kind":"Not"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}],"kind":"AllOf"}}}}},"measure":"Occurrences","window":"ThisTurn"},"kind":"EventHistory"}"#;
+    let lower = |s: &str| {
+        let v = json::parse(s.as_bytes()).expect("parses");
+        lower::filter::number(&v)
+    };
+    let want = Expr::Watched {
+        edge: WatchEdge::DestroyedByOpponent,
+        filter: Box::new(Filter::Not(Box::new(Filter::Type(CardType::Creature)))),
+    };
+    assert_eq!(lower(base), Ok(Num::Expr(Box::new(want))));
+    let opponents = r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#;
+    let you = r#"{"args":{"kind":"AbilityController"},"kind":"One"}"#;
+    for (from, to) in [
+        (opponents, you),
+        (opponents, r#"{"kind":"All"}"#),
+        (you, r#"{"kind":"All"}"#),
+        (you, opponents),
+        ("Destroyed", "Countered"),
+    ] {
+        assert!(base.contains(from), "{from}");
+        assert!(lower(&base.replacen(from, to, 1)).is_err(), "{to} refuses");
+    }
+}
+
 /// CR 700.4: "a creature died under your control this turn" is the
 /// controller's own controlled-death tally, not every seat's owner tally; a
 /// creature they own counts in the owner's (CR 404.1), and the filter's other

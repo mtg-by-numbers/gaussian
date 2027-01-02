@@ -560,6 +560,9 @@ pub enum WatchEdge {
     /// The points of combat damage dealt to any player (CR 510.2, 702.76a): counted for the player who
     /// controlled the source as it dealt that damage (or last did, CR 608.2h). The filter is asked of the source then.
     CombatDealtByPlayer,
+    /// A permanent destroyed (CR 701.8a) by a spell or ability an opponent of its controller controlled: counted
+    /// for that controller, as it last existed on the battlefield (CR 608.2h), wherever it went.
+    DestroyedByOpponent,
 }
 
 /// What the spells a player cast this turn come to (CR 601.2i), each as it became cast.
