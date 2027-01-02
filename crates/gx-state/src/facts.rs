@@ -7,9 +7,10 @@
 //! the next free bits of the word's reserve and the next id after the last
 //! entry of [`id`]; a new per-seat fact takes reserve bytes of the seat record.
 //! `Designate` / `Undesignate` write the designations of both
-//! (`event/emit/facts.rs`); the one exception is [`MARK_SRC`], the
-//! trigger-record sweep's engine hint, which the trigger-record fold writes
-//! (08 "Lifetimes") and which owns no designation id.
+//! (`event/emit/facts.rs`); the exceptions are [`NO_ID`]'s, which own no
+//! designation id: [`CAST_BY_OTHER`], written as the permanent enters, and
+//! [`MARK_SRC`], the trigger-record sweep's engine hint, which the
+//! trigger-record fold writes (08 "Lifetimes").
 
 use crate::store::d01_store_identity_zones::SeatFacts;
 
@@ -459,10 +460,13 @@ pub const HELD_WHILE_OUT: Field = field(46, 1, false);
 /// Made by the card's own embalm ability (CR 702.128a): a token the ability's
 /// own copy made, read as it enters and not copiable.
 pub const EMBALMED: Field = field(47, 1, false);
+/// The fields with no designation id: emit writes them itself, as a move is made.
+pub const NO_ID: &[Field] = &[CAST_BY_OTHER, MARK_SRC];
+
 /// The bits no fact has yet, by container. A new fact takes its bits from here, in the same change:
-/// [`OBJECT`], [`MARK_SRC`] and this list hold each bit of the word once. Given, with no writer yet
+/// [`OBJECT`], [`NO_ID`] and this list hold each bit of the word once. Given, with no writer yet
 /// and 0 for "not used" (`01-slot-facts.toml`): 15 to a spell cost option, 47 to the next stored designation.
-pub const FREE: &[Field] = &[field(15, 1, true), field(23, 1, true)];
+pub const FREE: &[Field] = &[field(15, 1, true)];
 
 /// Designation ids this registry owns, appended after `PROTECTOR = 11`
 /// (`event::designation` re-exports them). A new fact takes the id after the largest

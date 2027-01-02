@@ -108,11 +108,11 @@ fn untiled(fields: &[Field]) -> Option<u32> {
     (seen != u64::MAX).then(|| seen.trailing_ones())
 }
 
-/// Every bit of the word has one owner: a designation, the sweep's hint or the list of free bits. A fact that takes a free bit leaves that list.
+/// Every bit of the word has one owner: a designation, a field with no id or the list of free bits. A fact that takes a free bit leaves that list.
 #[test]
 fn every_bit_of_the_word_is_given_once_or_free() {
     let mut all: Vec<Field> = OBJECT.iter().map(|e| e.field).collect();
-    all.push(facts::MARK_SRC);
+    all.extend(facts::NO_ID);
     all.extend(facts::FREE);
     assert_eq!(untiled(&all), None);
     for f in &all {
@@ -126,6 +126,42 @@ fn every_bit_of_the_word_is_given_once_or_free() {
     assert_eq!(untiled(&twice), Some(46));
     all.retain(|f| *f != held);
     assert_eq!(untiled(&all), Some(46));
+}
+
+/// A `Field` constant that no list of the registry names would pass the test above while its bit stood as free. Each is
+/// named by `OBJECT` or `NO_ID`, or is a view: a container of [`CONTAINERS`] or the byte of the turn's history.
+#[test]
+fn every_field_constant_stands_in_a_list_of_the_registry() {
+    let source = include_str!("../src/facts.rs");
+    let list = |name: &str| {
+        let from = source.find(&["pub const ", name, ": "].concat()).expect(name);
+        let to = source[from..].find("];").expect("the list's end");
+        &source[from..from + to]
+    };
+    let listed = [list("OBJECT"), list("NO_ID")].concat();
+    let listed: Vec<&str> = listed
+        .split(|c: char| c != '_' && !c.is_ascii_alphanumeric())
+        .collect();
+    let views = [
+        "ALT",
+        "ZONE",
+        "OPT",
+        "SPENT",
+        "SPENT_RESERVE",
+        "REF_SEAT",
+        "ECHO_SEAT",
+        "DESIG",
+        "RESERVE",
+        "TURN_HISTORY",
+    ];
+    assert_eq!(views.len(), CONTAINERS.len() + 1);
+    let missing: Vec<&str> = source
+        .lines()
+        .filter_map(|l| l.strip_prefix("pub const ")?.split_once(": Field ="))
+        .map(|(name, _)| name)
+        .filter(|n| !views.contains(n) && !listed.contains(n))
+        .collect();
+    assert_eq!(missing, Vec::<&str>::new());
 }
 
 const _: () =

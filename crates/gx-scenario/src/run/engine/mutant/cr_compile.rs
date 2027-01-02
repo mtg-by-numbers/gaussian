@@ -433,6 +433,8 @@ impl super::Mutation {
             Self::OwnFlash(m) => super::own_flash::toggle(m),
             Self::AsResolves(m) => super::as_resolves::toggle(m),
             Self::DrawWhole(m) => super::draw_whole::toggle(m),
+            Self::EngJumpStart(m) => super::eng_jump_start::toggle(m),
+            Self::Attach(m) => super::attach::toggle(m),
             _ => None,
         }
     }

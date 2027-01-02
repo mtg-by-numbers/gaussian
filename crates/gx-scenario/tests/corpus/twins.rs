@@ -1224,3 +1224,60 @@ fn a_token_shuffled_away_leaves_a_free_slot_that_tells_of_no_card() {
         }
     }
 }
+
+/// CR 400.2, 400.7: the sixth class, a link's 16-bit tag: what crewed a Vehicle, noted on each creature
+/// as the tag of the Vehicle, which is then shuffled away. The Vehicle starts in the hand, so the twins give it
+/// different slots. A program notes what crewed only if a card of it asks, as the unused third def does.
+#[test]
+fn a_link_tag_of_a_shuffled_card_hides_its_slot_and_plays_on() {
+    let crew_scn = r#"scenario crewer-shuffled-away
+cites 400.2
+source cr-rule 400.2
+seats 4
+format commander
+def "Old Crewed Barge" oracle 544c9ad2-86f9-483e-a53c-f64c8602c393
+def "Crew Hand" oracle 05425f2f-7228-4bf5-8fe1-6fe99107e8e0
+def "Stand-in Beaver" oracle 2a4b42b3-6a95-41e1-9741-b35723d8da73
+
+[setup]
+card p1 hand "Old Crewed Barge" as @hull
+card p1 battlefield "Crew Hand" as @w
+tape shuffle p1 9 8 7 6 5 4 3 2 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @hull battlefield
+p1 activate @hull
+p1 choose @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op MOVE @hull library
+p1 op SHUFFLE p1
+
+[expect]
+zone @hull library
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @w
+"#;
+    check_hidden_ref_class(
+        "link_tag",
+        crew_scn,
+        "\n[expect]\nzone @hull library",
+        9,
+        "seat-copy-skips-hidden-links",
+    );
+}

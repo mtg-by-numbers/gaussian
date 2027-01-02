@@ -549,6 +549,9 @@ abilities, keyword shorthands, linked abilities): a hand-written def never runs
   panics ("engine points are compiled out") rather than pass when it runs in a release build. The groups
   so far: `eng_faces` (the face question of a cast made by a resolving effect) and `eng_backfill` (the commander return that is not recorded, CR 903.9a, and the hone count forced to one, CR 122.1j). A static check (`tools/static/mutant_points.py`, in the gate's static group) requires every `on(..)` site to have its `POINTS` row and a literal name, and a release-binary scan after the bench regression step requires that no point name survives in the measured `gx-bench` binary; `gx-ledger` refuses a point that is compiled out.
 
+Every switch of either kind that a crate reads is named by a wrong engine or by a
+test (`gx-state`'s `wrong_switches`): one that nothing turns on proves nothing.
+
 Template for a compile-time rule: one scenario on a real card by Oracle id, and
 one compile toggle (a one-line wrong branch in `gx-front` or `gx-compile` behind
 `toggle::on("name")`) as a `SCOPED` mutant row of a `cr_compile*` group (variant,
