@@ -3,6 +3,7 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -36,6 +37,36 @@ class Rows(unittest.TestCase):
 
     def test_rows_unique(self):
         self.assertEqual(len(run.ROWS), len(set(run.ROWS)))
+
+
+class MeasuredProfile(unittest.TestCase):
+    def cargo(self):
+        with open(os.path.join(run.ROOT, "Cargo.toml"), "rb") as f:
+            return tomllib.load(f)["profile"]
+
+    def test_it_is_release_with_another_link_time_pass_and_nothing_else(self):
+        # mutant_points checks this program for the shipped one: debug assertions must stay as in release.
+        self.assertEqual(self.cargo()[run.PROFILE], {"inherits": "release", "lto": "thin", "codegen-units": 16})
+        self.assertNotIn("debug-assertions", self.cargo()["release"])
+
+    def test_every_build_and_path_names_it(self):
+        self.assertEqual(run.BUILD[run.BUILD.index("--profile") + 1], run.PROFILE)
+        self.assertNotIn("--release", run.BUILD)
+        self.assertEqual(run.BIN, os.path.join(run.ROOT, "target", run.PROFILE, "gx-bench"))
+        with open(os.path.join(run.ROOT, "tools", "gate.sh"), encoding="utf-8") as f:
+            self.assertIn(f"--release-binary target/{run.PROFILE}/gx-bench", f.read())
+
+    def test_the_build_text_says_how_it_was_built(self):
+        self.assertEqual(run.build_profile(),
+                         "measured profile (thin link-time optimisation, 16 codegen units)")
+        self.assertEqual(run.build_profile("release"),
+                         "release profile (fat link-time optimisation, 1 codegen unit)")
+
+    def test_release_baselines_stay_on_the_history(self):
+        for build in (run.build_profile(), run.build_profile("release")):
+            self.assertTrue(run.optimised(build), build)
+        self.assertFalse(run.optimised("cargo's default release settings"))
+        self.assertFalse(run.optimised(None))
 
 
 if __name__ == "__main__":

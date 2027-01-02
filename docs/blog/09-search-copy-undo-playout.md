@@ -511,7 +511,7 @@ The search is 99.5% of gaussian's game at this budget; the game itself is the re
 | automatic payment | decisions per cast | 65 of 1,053 posed decisions are mana windows | 65 fewer posed decisions per game; a D = 8 sim by mark +0.7% |
 | decision elision | search points, not rules work | dirac: 170 posed, 833 elided per game | the searched-move count; gaussian would need its own one-option count (its common decisions with two or more actions: 170) |
 | maintained legal lists | the legal list per decision | `legal` 713 with stub cards; legal option generation 27,394 of a D = 8 sim | the `cast_cand` and `mana_potential` views are reserved, unbuilt |
-| incremental derived state | apply and rollback | `derive_dirty1` 1,018 against `derive_full` 150,082 | `transition` 14,756 to 5,282, `search_mark` 39,493 to 15,723 over the release-profile baselines (#283 on) |
+| incremental derived state | apply and rollback | `derive_dirty1` 1,018 against `derive_full` 150,082 | `transition` 14,756 to 5,282, `search_mark` 39,493 to 15,723 over the optimised-build baselines (#283 on) |
 | zero allocation | allocator and collector time | 0, 0.036 and 7.24 per real decision | gorge: 236 allocations per action tried |
 | determinism | checkable distributed work | Callgrind repeats agree exactly; blob plus actions replays | a worker's result is verified by re-running its actions |
 

@@ -333,7 +333,7 @@ def main():
             print("scale: skipped (no valgrind)")
             return 0
         if not a.no_build:
-            subprocess.run(["cargo", "build", "--release", "-q", "-p", "gx-bench"], cwd=ROOT, check=True)
+            subprocess.run(R.BUILD, cwd=ROOT, check=True)
         digest = R.pin_binary()
         engines = a.engine.split(",")
         if "dirac" in engines and not (a.dirac_bin and a.dirac_dir and a.gorge):

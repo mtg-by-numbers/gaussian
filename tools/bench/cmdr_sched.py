@@ -140,7 +140,7 @@ def run(args):
         print(f"cmdr_sched: no *.ids.tsv list in {args.lists}. Nothing was checked.", file=sys.stderr)
         return 2
     if not os.path.exists(args.bin):
-        print(f"cmdr_sched: no binary at {args.bin}: cargo build --release -p gx-bench --bin gx-bench", file=sys.stderr)
+        print(f"cmdr_sched: no binary at {args.bin}: {' '.join(R.BUILD)} --bin gx-bench", file=sys.stderr)
         return 2
     todo = [("mix", P.MIX)] + [(os.path.basename(p)[: -len(".ids.tsv")], [p]) for p in paths]
     with ThreadPoolExecutor(max_workers=min(6, R.workers(len(todo)))) as ex:
@@ -181,7 +181,7 @@ def run(args):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--lists")
-    ap.add_argument("--bin", default=os.path.join(R.ROOT, "target", "release", "gx-bench"))
+    ap.add_argument("--bin", default=R.BIN)
     ap.add_argument("--out", required=True)
     ap.add_argument("--commit", help="what BIN was built from; else this checkout's commit")
     ap.add_argument("--against")

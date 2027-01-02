@@ -41,7 +41,7 @@ divides the difference by the difference in units, so process start and setup ca
 | re-render the pages | `python3 tools/bench/page.py` (every generated page, chart and manifest row) |
 | build the site | `python3 tools/site/build.py .spike/site` (one HTML page per markdown file under `docs/`) |
 | print a saved run | `python3 tools/bench/run.py --show FILE.json [--compare OLD.json]` |
-| one bench by hand | `cargo run --release -p gx-bench --bin gx-bench -- transition 5000 4` |
+| one bench by hand | `cargo run --profile measured -p gx-bench --bin gx-bench -- transition 5000 4` |
 | everything, at one commit (owner-approved) | `python3 tools/bench/refresh.py`: a clean `crates/` and a fresh release build, the perf and Callgrind suite runs, the new baseline through `regress.py --refresh` (it keeps `decisions_per_turn`, the `gate` object and each row's `tolerance_pct`, and prints the before/after table of the gated rows), gaussian's half of the search sim and the scaling sweep (the reference engines' halves kept), the analytics row, the roadmap's speed measure, every page and the manifest; it fails if two files name different commits or builds, or if the binary measured is not the one it built |
 | the search sim's JSON | `python3 tools/bench/search_sim.py gx --out DIR` (gaussian's raw outputs), then `search_sim.py assemble --gx DIR --gaussian-only` (keeps dirac's rows); with the reference engine's raw outputs, `--dirac DIR --xref DIR` re-assembles both (the docstring lists every input) |
 | article 09's numbers | `python3 tools/bench/article_charts.py` (the articles' `<!-- gen:... -->` blocks and figures) |
@@ -141,7 +141,7 @@ in 30-minute jobs (the one exception to the 10-minute rule); no pull request is 
 run stops merging until a re-run on a newer main passes. A hand run of the full gate measures the gated
 rows too (`gh workflow run gate --ref main -f bench=true`).
 
-`bench-regress` measures every gated row under Callgrind (`Ir` only) on the release profile and fails when a
+`bench-regress` measures every gated row under Callgrind (`Ir` only) on the measured profile and fails when a
 row is more than its tolerance over the committed baseline (mode `{mode}`, tolerance {tolerance}% on
 every row; the gated rows are the baseline's `gate.rows` and `tools/bench/gate-rows.json`: {rows}).
 It is one-sided: a row that got cheaper passes with no baseline edit.

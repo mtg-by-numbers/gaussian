@@ -323,7 +323,7 @@ lists every published number with its source.
 ![The regression gate: regress.py, owner approval, baseline refresh](img/14-alloc-regress.svg)
 
 The gate's `bench` group, `bench-regress`, runs once a day on main, in the pins workflow, and not
-in the pull request set. It builds `gx-bench` on the release profile and counts every gated row under Callgrind
+in the pull request set. It builds `gx-bench` on the measured profile (Cargo.toml: `release` with thin link-time optimisation and 16 codegen units) and counts every gated row under Callgrind
 (`Ir` only, no cache simulation), one run per count (counts are exact), dealt over the `bench`
 shards; it passes without measuring when the diff touches no path the bench builds
 (`tools/bench/paths.py`). A row
