@@ -7,6 +7,7 @@ gx_alloc::install!();
 
 use gx_compile::layout::types;
 use gx_compile::statics::cond as compile_cond;
+use gx_prog::cond_tree::{Node, Tree};
 use gx_state::event::{Event, emit};
 use gx_state::journal::NoJournal;
 use gx_state::scratch::n4::Scratch;
@@ -15,6 +16,7 @@ use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Static, layer, static_cond, zone_bit};
 use gx_view::chars;
 use gx_view::derive::{Buffer, Source};
+use std::sync::LazyLock;
 
 const SRC_CARD: u16 = 1;
 const ONE_STATIC: [Static; 1] = [Static {
@@ -83,6 +85,20 @@ impl Program for OneGate {
         } else {
             (0, 0)
         }
+    }
+
+    /// The tree of a `COMPOUND` code: one leaf that can be asked as a permanent enters, and holds nowhere here.
+    fn static_cond_tree(&self, _card: u16, _face: u8, _i: u8) -> Option<static_cond::Compound<'_>> {
+        static TREE: LazyLock<Tree> = LazyLock::new(|| Tree::new(&[Node::Leaf(0)]).expect("one leaf"));
+        const LEAVES: [static_cond::Leaf; 1] = [static_cond::Leaf {
+            code: static_cond::CONTROLS_AT_LEAST,
+            arg: (types::ARTIFACT, 1),
+            filter: None,
+        }];
+        (self.code == static_cond::COMPOUND).then(|| static_cond::Compound {
+            tree: &TREE,
+            leaves: &LEAVES,
+        })
     }
 
     fn tally_reads(&self) -> u64 {
