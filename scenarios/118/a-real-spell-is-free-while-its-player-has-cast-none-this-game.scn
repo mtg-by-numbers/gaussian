@@ -1,0 +1,59 @@
+# d00ade82-caab-43c6-9756-6e9e6edfc519 may be cast for nothing while its player has cast no spell in the game (CR 118.9).
+# p2 has cast one, which is not p1's: p1 may. With that spell cast, the next one costs its mana in the same turn, and in
+# a later turn too, in which p1 has cast none.
+scenario a-real-spell-is-free-while-its-player-has-cast-none-this-game
+cites 118.9 608.2h
+source cr-rule 118.9
+seats 4
+format duel
+tag cast alternative cost history oracle multiplayer
+def "Stand-in Tale" oracle d00ade82-caab-43c6-9756-6e9e6edfc519
+
+[setup]
+card p1 hand "Stand-in Tale" as @s
+card p1 hand "Stand-in Tale" as @r
+card p2 hand "Stand-in Tale" as @q
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+tape pick 5 0
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+tape pick 5 0
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @q
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @q graveyard
+offered cast @s
+
+[actions]
+p1 cast @s
+
+[expect]
+zone @s stack
+not-offered cast @r
+
+[actions]
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s graveyard
+decision p1 priority
+not-offered cast @r

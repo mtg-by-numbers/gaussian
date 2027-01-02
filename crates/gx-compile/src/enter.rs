@@ -29,7 +29,7 @@ use crate::filter::{Refusal, Site, Subtypes, type_bit};
 use crate::routine::{set_filter, trigger_cond};
 use gx_ir::arith::DistinctProp;
 use gx_ir::effect::{Body, Counter, Effect};
-use gx_ir::enter::{Choose, CopyTest, Entry};
+use gx_ir::enter::{Choose, CopyTest, Entry, When};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::Value;
@@ -120,8 +120,10 @@ pub struct Rows {
     pub copy_then: Option<crate::statics::Op>,
     /// What its devour sacrifices when that isn't creatures ([`gx_prog::enter::Entry::devours`]; CR 702.82c).
     pub devours: Option<Cond>,
-    /// The counters put on it as it is turned face up (CR 708.11), as an entry of their own.
-    pub turned_up: Option<Box<Rows>>,
+    /// The event these rows are about: [`When::Enters`] but for those of [`Self::turned`].
+    pub when: When,
+    /// What happens as it is turned face up (CR 708.11) or transforms (CR 701.27i), as an entry of its own.
+    pub turned: Option<Box<Rows>>,
     /// The counters it enters with only as a copy, at most two, in the entry's own counter cells: kind,
     /// amount, whether that is X, and the test ([`gx_prog::enter::Entry::copy_counter`]).
     pub copy_with: Vec<(u8, u8, bool, Option<Cond>)>,
@@ -156,7 +158,7 @@ impl Rows {
             &self.copy,
             &self.copy_test,
         ];
-        let up = self.turned_up.iter().flat_map(|r| &r.counted);
+        let up = self.turned.iter().flat_map(|r| &r.counted);
         one.into_iter()
             .flatten()
             .chain(self.tapped_if.iter().flatten())
@@ -182,11 +184,12 @@ impl Rows {
             .filter(|c| c.kind == cond::COUNT && counts::parts(c.cmp).0 == counts::TALLY)
     }
 
-    /// What happens as the permanent is turned face up (CR 708.11; `Program::turn_entry`).
+    /// What happens as the permanent is turned face up (CR 708.11) or transforms (CR 701.27i;
+    /// `Program::turn_entry`).
     pub fn turned(&self) -> gx_prog::enter::Entry {
-        match &self.turned_up {
+        match &self.turned {
             Some(r) => gx_prog::enter::Entry {
-                up: true,
+                up: r.when != When::Transforms,
                 ..r.entry()
             },
             None => gx_prog::enter::Entry::NONE,
@@ -472,12 +475,41 @@ fn becomes_row(
         .iter()
         .map(|opt| crate::routine::m1p::copytok::compile_except(opt, st))
         .collect::<Result<_, _>>()?;
-    rows.becomes = compiled.clone();
+    rows.becomes = compiled;
     rows.becomes_coin = bc.coin;
-    if bc.turned_up {
-        let up = rows.turned_up.get_or_insert_default();
-        up.becomes = compiled;
-        up.becomes_coin = bc.coin;
+    Ok(())
+}
+
+/// Compiles the entry `e` of a permanent that is there, turned face up or transformed (CR 708.11, 701.27i),
+/// into the entry of its own that `rows` has for that, one event for a face.
+fn turned_row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
+    let when = match e.when {
+        When::Transforms => When::Transforms,
+        _ => When::TurnedUp,
+    };
+    let of_turn = Entry {
+        when: e.when,
+        choose: e.choose,
+        counters: e.counters.clone(),
+        becomes_choice: e.becomes_choice.clone(),
+        ..Entry::default()
+    };
+    if *e != of_turn || rows.turned.as_ref().is_some_and(|r| r.when != when) {
+        return Err("engine:change as it is turned".into());
+    }
+    if when == When::Transforms && crate::toggle::on("transform-choice-dropped") {
+        return Ok(());
+    }
+    let to = rows.turned.get_or_insert_default();
+    to.when = when;
+    if let Some(c) = e.choose {
+        choice(c, e, st, to)?;
+    }
+    if let Some(bc) = &e.becomes_choice {
+        becomes_row(bc, st, to)?;
+    }
+    for (k, n) in &e.counters {
+        turned_counters(to, *k, n, st)?;
     }
     Ok(())
 }
@@ -497,6 +529,22 @@ pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
 /// [`row`], with the face's replacement filter rows, which an entry grant may name
 /// (`Grant::row`, CR 614.1c).
 pub fn row_with_filters(
+    e: &Entry,
+    st: &Subtypes,
+    rows: &mut Rows,
+    filters: &mut Vec<gx_prog::filter::Filter>,
+) -> Result<(), Refusal> {
+    if e.when != When::Enters {
+        turned_row(e, st, rows)?;
+    }
+    match e.when {
+        When::Enters | When::EntersOrTurnedUp => entering_row(e, st, rows, filters),
+        When::TurnedUp | When::Transforms => counted_by_choice(rows),
+    }
+}
+
+/// Compiles what `e` says as the permanent enters into `rows`.
+fn entering_row(
     e: &Entry,
     st: &Subtypes,
     rows: &mut Rows,
@@ -546,9 +594,6 @@ pub fn row_with_filters(
         rows.gives = bits.trailing_zeros() as u8 + 1;
         rows.gives_if = clause_if;
     }
-    for (k, n) in &e.turned_up {
-        turned_up(rows.turned_up.get_or_insert_default(), *k, n, st)?;
-    }
     for g in &e.grants {
         let g = compile_grant(g, st, filters, &mut rows.watches)?;
         rows.grant(g)?;
@@ -578,7 +623,7 @@ fn counted_by_choice(rows: &Rows) -> Result<(), Refusal> {
         .into_iter()
         .flatten()
         .any(|c| matches!(kept_kind(c), kind::TYPE | kind::PLAYER));
-    let turned = rows.turned_up.as_ref().is_some_and(|r| chosen(&r.counted));
+    let turned = rows.turned.as_ref().is_some_and(|r| chosen(&r.counted));
     if chosen(&rows.counted) && !asked || chosen(&rows.counted_too) || turned {
         return Err("engine:enter counted filter".into());
     }
@@ -615,7 +660,7 @@ fn devours(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
 
 /// The `n` counters of kind `k` put on it as it is turned face up (CR 708.11). It is on the battlefield then, so a
 /// count of permanents has to say "other", which is what the engine counts.
-fn turned_up(rows: &mut Rows, k: Counter, n: &Value, st: &Subtypes) -> Result<(), Refusal> {
+fn turned_counters(rows: &mut Rows, k: Counter, n: &Value, st: &Subtypes) -> Result<(), Refusal> {
     let others = |s: &ObjSet| {
         let on_board = matches!(s, ObjSet::Zone { zone, .. } if *zone == Zone::Battlefield);
         on_board && set_filter(s).is_ok_and(|(_, but)| but == [ObjRef::Source])

@@ -1,0 +1,60 @@
+# Four seats. The exiled creature is a commander whose owner leaves it in exile (CR 903.9a): it
+# comes back as an opponent of the exiling player becomes the monarch.
+scenario an-exiled-commander-left-in-exile-comes-back-with-the-crown
+cites 610.3 610.3c
+source cr-rule 610.3
+seats 4
+format commander
+tag exile delayed oracle multiplayer
+def "Stand-in Jailer" oracle 180eda7c-fca2-403b-85cd-8ffebaf9f408
+def "Stand-in Chief" oracle 557ce9d4-8fe3-4ffc-8e56-b9b73d58d41b
+
+[setup]
+card p1 hand "Stand-in Jailer" as @jailer
+commander p2 "Stand-in Chief" battlefield as @chief
+mana p1 {2}{W}{W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @jailer
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 choose target @chief
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+monarch p1
+zone @chief exile
+
+[actions]
+p1 op DESIGNATE p3 monarch 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+monarch p3
+zone @chief battlefield
+controller @chief p2

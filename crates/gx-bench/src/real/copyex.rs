@@ -320,7 +320,7 @@ pub fn link(rows: &mut [Row], backs: &mut [Row], names: &mut Names) -> Result<Co
     Ok(t)
 }
 
-/// Links copiable entry-choice templates (`Rows::becomes` and `turned_up`; CR 614.1c, 708.11).
+/// Links copiable entry-choice templates (`Rows::becomes` and those of `turned`; CR 614.1c, 708.11).
 fn link_becomes(
     enter: &mut gx_compile::enter::Rows,
     t: &mut CopyExcepts,
@@ -331,7 +331,7 @@ fn link_becomes(
             *slot = t.id(seen, ex)?;
         }
     }
-    if let Some(up) = enter.turned_up.as_deref_mut() {
+    if let Some(up) = enter.turned.as_deref_mut() {
         link_becomes(up, t, seen)?;
     }
     Ok(())

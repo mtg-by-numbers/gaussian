@@ -243,14 +243,14 @@ fn number_of(prog: &dyn Program, (card, face): (u16, u8), rec: &Casting) -> Opti
     extra.number
 }
 
-/// Whether face `face` of `card` has an optional cost with a number beside it, which is read as the spell
-/// becomes cast (CR 601.2i), and that cost's record.
+/// The record of face `face` of `card` whose number is read as the spell becomes cast (CR 601.2i), if it has one:
+/// an optional cost's, or one that is there for the note alone.
 pub(super) fn noted(prog: &dyn Program, card_face: (u16, u8)) -> Option<&Casting> {
     if prog.side_flags() & side::flag(side::CAST_EXTRA) == 0 {
         return None;
     }
     let mut records = prog.casting(card_face.0, card_face.1).iter();
-    records.find(|r| r.is_kick() && number_of(prog, card_face, r).is_some())
+    records.find(|r| r.noted() && number_of(prog, card_face, r).is_some())
 }
 
 /// [`holds`] with the card on the stack, where an alternative cost is chosen (CR 118.9, 601.2a, 601.2b).

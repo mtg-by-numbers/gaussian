@@ -14,7 +14,7 @@ use super::table::{
 };
 
 /// The rows of a seat, its position and a play: [`super::search::Ask`] with nothing borrowed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Board {
     /// The rows.
     pub seat: Seat,

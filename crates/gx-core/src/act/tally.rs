@@ -719,6 +719,39 @@ fn watch_hits_of(
     }
 }
 
+/// The object of the row `ev` as it is now that the batch is written, the edge it crossed and the seat
+/// it counts for; `None` for one that counts for none.
+fn crossed<G: EmitStore>(
+    g: &mut G,
+    d: &G::Derived,
+    ev: &Event,
+) -> Option<(gx_state::store::d06_layers::ChEntry, u8, u8)>
+where
+    G::Derived: Buffer,
+{
+    let si = usize::from(ObjRef::from_u32(ev.a).slot);
+    let mut e = chars::get(&d.view(), si)?;
+    let by = e.controller();
+    // A declaration of attackers is read as its first one, with the power of all (CR 508.1).
+    if ev.kind == K::LinkSet as u8 {
+        e.power = attacked::total_power(g, d, ev.a)?;
+        return Some((e, edge::ATTACK_POWER, by));
+    }
+    let bf = zone::battlefield(g.regions().n);
+    let slot = g.regions().slots.get(si)?;
+    // An entry, or a card put into a graveyard (or a death the engine point reads late).
+    let entering = unpack_dest(ev.c()).0 == bf;
+    if entering && slot.zone != bf {
+        return None;
+    }
+    Some(match (entering, reads_the_death_late()) {
+        (true, _) => (e, edge::ENTERED, by),
+        (false, true) => (e, edge::DIED, by),
+        // CR 404.1: a card in a graveyard is its owner's, not a controller's.
+        (false, false) => (e, edge::PUT_INTO_GRAVEYARD, slot.owner()),
+    })
+}
+
 /// Per seat and watch, the objects that came to the battlefield or a graveyard in `rows` and pass
 /// the watch, read now that the batch is written.
 fn arrivals<G: EmitStore + Source>(
@@ -738,7 +771,6 @@ where
         return Ok(came);
     }
     pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-    let bf = zone::battlefield(g.regions().n);
     for (i, ev) in rows.iter().enumerate().take(MAX_ROWS) {
         if pre.enter.get(i / 64).is_none_or(|w| w & 1 << (i % 64) == 0) {
             continue;
@@ -747,39 +779,16 @@ where
             acts::counters(g, d, pcx.prog, ev, &mut came);
             continue;
         }
-        let si = usize::from(ObjRef::from_u32(ev.a).slot);
-        let slot = g.regions().slots.get(si);
-        // An entry, or a card put into a graveyard (or a death the engine point reads late).
-        let entering = unpack_dest(ev.c()).0 == bf;
-        let late = reads_the_death_late();
-        if slot.is_none_or(|s| entering && s.zone != bf) {
-            continue;
-        }
-        let Some(e) = chars::get(&d.view(), si) else {
+        let Some((e, what, ctl)) = crossed(g, d, ev) else {
             continue;
         };
-        // CR 404.1: a card in a graveyard is its owner's, not a controller's.
-        let ctl = if entering || late {
-            e.controller()
-        } else {
-            slot.map_or(0, gx_state::store::d01_store_identity_zones::Slot::owner)
-        };
-        watch_hits(
-            pcx.prog,
-            watches,
-            match (entering, late) {
-                (true, _) => edge::ENTERED,
-                (false, true) => edge::DIED,
-                (false, false) => edge::PUT_INTO_GRAVEYARD,
-            },
-            (&e, ev.a, slot),
-            ctl,
-            |w| {
-                if let Some(c) = came.get_mut(usize::from(ctl)).and_then(|r| r.get_mut(w)) {
-                    *c = c.saturating_add(1);
-                }
-            },
-        );
+        let entering = what == edge::ENTERED;
+        let slot = (g.regions().slots).get(usize::from(ObjRef::from_u32(ev.a).slot));
+        watch_hits(pcx.prog, watches, what, (&e, ev.a, slot), ctl, |w| {
+            if let Some(c) = came.get_mut(usize::from(ctl)).and_then(|r| r.get_mut(w)) {
+                *c = c.saturating_add(1);
+            }
+        });
         if let Some(t) = entries.as_mut().filter(|_| entering) {
             watch_hits(
                 pcx.prog,
@@ -913,9 +922,10 @@ where
                     | K::StepBegin
                     | K::TurnBegin
                     | K::TurnFaceUp
+                    | K::Designate
             )
         ) {
-            acts::watch(pcx.prog, (i, ev), pre);
+            acts::watch(pcx.prog, (i, ev), g.regions().n as u8, pre);
             continue;
         }
         if k == Some(K::CastCommitted) {

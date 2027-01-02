@@ -23,6 +23,8 @@ group! {
     PlotCostLessFromALibrary,
     /// A change for every activated ability is for plotting a card too (wrong, CR 116.2k, 601.2f).
     PlottingCostsAsAnAbility,
+    /// Unlocking a door costs what activating an ability does (wrong, CR 116.2m, 601.2f).
+    UnlockingCostsAsAnAbility,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -36,6 +38,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AbilityCostCutSparesX, "ability-cost-cut-spares-x"),
     (M::PlotCostLessFromALibrary, "plot-cost-less-from-a-library"),
     (M::PlottingCostsAsAnAbility, "plotting-costs-as-an-ability"),
+    (M::UnlockingCostsAsAnAbility, "unlocking-costs-as-an-ability"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -50,6 +53,10 @@ const GLASS: &str = "a-real-spirit-asks-one-mana-for-the-loyalty-abilities-of-op
 const TALL: &str = "a-real-giant-takes-three-off-the-x-of-a-power-up";
 const LIBRARY: &str = "a-real-bear-takes-two-off-a-plot-from-the-hand-and-none-from-the-library";
 const PLOTTED: &str = "a-real-field-asks-nothing-more-of-a-card-that-is-plotted";
+const DOORS: &str = "a-real-glimmer-takes-one-off-each-door-its-player-unlocks";
+const GENERIC: &str = "a-real-glimmer-takes-generic-mana-alone-off-the-doors-of-its-player";
+const TWO: &str = "two-real-glimmers-take-two-off-a-door";
+const OPENED: &str = "a-real-field-asks-nothing-more-of-a-door-that-is-unlocked";
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
@@ -63,6 +70,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::AbilityCostCutSparesX, &["601.2f"], &[TALL]),
     (M::PlotCostLessFromALibrary, &["601.2f"], &[LIBRARY]),
     (M::PlottingCostsAsAnAbility, &["601.2f"], &[PLOTTED]),
+    (M::UnlockingCostsAsAnAbility, &["601.2f"], &[DOORS, GENERIC, TWO, OPENED]),
 ];
 
 /// The module each engine point breaks.
@@ -76,4 +84,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AbilityCostCutSparesX, "gx-core::control::activate::costs::reduce"),
     (M::PlotCostLessFromALibrary, "gx-core::control::special::plot"),
     (M::PlottingCostsAsAnAbility, "gx-core::control::cast::costmods::abilities"),
+    (M::UnlockingCostsAsAnAbility, "gx-core::control::activate::costs::reduce"),
 ];

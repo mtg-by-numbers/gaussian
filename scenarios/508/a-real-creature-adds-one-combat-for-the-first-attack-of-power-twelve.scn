@@ -1,0 +1,93 @@
+# Four seats. p1 controls a real creature of power 8 beside four mountains and two creatures of power 2. The three
+# attack p2 and p3 with a total power of twelve: one trigger untaps them, and another combat phase follows this one.
+# The same three attack once more there. That is not the first such attack of the turn: nothing triggers, and the main
+# phase follows.
+scenario a-real-creature-adds-one-combat-for-the-first-attack-of-power-twelve
+cites 508.3d
+source cr-rule 508.3d
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Worm" oracle 81c2913f-42b7-4cfa-adc0-b3416fbe2ec6
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Card Worm" as @w
+card p1 battlefield "Card Bear" as @a
+card p1 battlefield "Card Bear" as @b
+card p1 battlefield "Red Peak" x 4
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @w p2
+p1 attack @a p2
+p1 attack @b p3
+
+[expect]
+stack 1
+power @w 8
+tapped @w
+tapped @b
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+untapped @w
+untapped @a
+untapped @b
+
+[actions]
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+life p2 30
+life p3 38
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @w p2
+p1 attack @a p2
+p1 attack @b p3
+
+[expect]
+stack 0
+tapped @w
+
+[actions]
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main2
+life p2 20
+life p3 36

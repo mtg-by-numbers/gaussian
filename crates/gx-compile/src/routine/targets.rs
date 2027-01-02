@@ -15,8 +15,8 @@ mod reads;
 use crate::filter::Refusal;
 use branch::{branches, exclusive_lists, exclusive_modes, for_each_object, for_each_player};
 use gx_ir::arith::Expr::{
-    self, Devoured, ManaSpentColours, ManaSpentFrom, ManaSpentMaxColour, OpponentsAttacked, Speed,
-    StartingLife,
+    self, CommanderCastsOf, Devoured, ManaSpentColours, ManaSpentFrom, ManaSpentMaxColour,
+    ModesChosen, OpponentsAttacked, Speed, StartingLife,
 };
 use gx_ir::effect::{Body, Carries, Counter, Effect, LifeFor, Recipient};
 use gx_ir::filter::Filter::{
@@ -925,7 +925,7 @@ fn parts(v: &Value, seen: &mut Seen) {
             Expr::CountersOn(k, o) => counters_on(*k, *o, seen),
             Expr::ManaSpent(o, _) | ManaSpentFrom(o, _) | Devoured(o) => obj_info(*o, seen),
             ManaSpentColours(o) | ManaSpentMaxColour(o) | Expr::CrewedBy(o) => obj_info(*o, seen),
-            Expr::CommanderCastsOf(o) | Expr::NameStickers(_, o) => obj_info(*o, seen),
+            CommanderCastsOf(o) | Expr::NameStickers(_, o) | ModesChosen(o) => obj_info(*o, seen),
             Expr::Of(p, o) => characteristic(*p, *o, seen),
         },
     }

@@ -17,6 +17,8 @@ group! {
     /// Once a player has been attacked this turn, a later combat phase adds
     /// nothing (CR 500.4, 500.8).
     LaterCombatForgotten,
+    /// The power of one attacker stands for the total power of an attack (wrong, CR 508.1).
+    AttackPowerOfOne,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -33,6 +35,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::LaterCombatForgotten,
         "opponents-attacked-forgets-later-combat",
     ),
+    (M::AttackPowerOfOne, "attack-power-of-one-attacker"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -56,6 +59,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["508.6"],
         &["a-second-combat-at-a-third-opponent-makes-three"],
     ),
+    (
+        M::AttackPowerOfOne,
+        &["508.3d"],
+        &["a-real-creature-adds-one-combat-for-the-first-attack-of-power-twelve"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -63,4 +71,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OpponentsPerCreature, "gx-core::act::tally"),
     (M::WalkerCountsAsPlayer, "gx-core::act::tally"),
     (M::LaterCombatForgotten, "gx-core::act::tally"),
+    (M::AttackPowerOfOne, "gx-core::act::tally"),
 ];

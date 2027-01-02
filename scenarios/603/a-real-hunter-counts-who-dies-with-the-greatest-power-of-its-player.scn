@@ -1,0 +1,112 @@
+# 3e2bfa3a-ae83-453a-8e3f-ca6205a9af12 triggers as a creature of an opponent dies that had the greatest power of its
+# player's, each player's own alone, as the creatures last stood on the battlefield (CR 603.10a). p2's 2/2 makes their
+# others larger: as it dies the 3/4 was larger, though it is 2/3 after that. p3's two 2/2 tie and die at once, so each
+# counts, and the 1/1 that dies with them doesn't. One of them is p4's card. p1's own creature is no opponent's. Then
+# all die at once, the source with them: p4's 3/3 and p2's 2/3 count, p4's 2/3 is the smaller of two and doesn't.
+scenario a-real-hunter-counts-who-dies-with-the-greatest-power-of-its-player
+cites 603.10a
+source cr-rule 603.10a
+seats 4
+format duel
+tag trigger dies power last known information oracle multiplayer
+def "Stand-in Hunter" oracle 3e2bfa3a-ae83-453a-8e3f-ca6205a9af12
+def "Stand-in Chief" oracle 6e2c2423-d854-4478-99e6-64f29851f026
+def "Stand-in Elf" oracle da587161-da7e-48ae-8af6-7f02ee71afd8
+def "Stand-in Sprout" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Flames" oracle e4bcd4ea-e7cd-4471-8f3b-18bb51d3d70c
+
+[setup]
+card p1 battlefield "Stand-in Hunter" as @k
+card p1 battlefield "Stand-in Bear" as @own
+card p1 hand "Stand-in Bolt" as @x
+card p1 hand "Stand-in Flames" as @w
+card p2 battlefield "Stand-in Chief" as @chief
+card p2 battlefield "Stand-in Elf" as @elf
+card p3 battlefield "Stand-in Bear" as @a
+card p4 battlefield "Stand-in Bear" as @b controller p3
+card p3 battlefield "Stand-in Sprout" as @c
+card p4 battlefield "Stand-in Bear" as @d
+card p4 battlefield "Stand-in Giant" as @giant
+card p4 battlefield "Stand-in Elf" as @less
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+mana p1 {R}{R}{1}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x target @chief
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @chief graveyard
+power @elf 2
+stack 0
+events TriggerPend 0
+
+[actions]
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+zone @b graveyard
+zone @c graveyard
+zone @d graveyard
+zone @own graveyard
+zone @elf battlefield
+events TriggerPend 2
+
+[actions]
+p1 choose ordered-ordinals 1 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+power @k 6
+toughness @k 5
+count p1 hand 2
+
+[actions]
+p1 op DESTROY @giant @less @elf @k
+
+[expect]
+zone @giant graveyard
+zone @less graveyard
+zone @elf graveyard
+zone @k graveyard
+events TriggerPend 4
+
+[actions]
+p1 choose ordered-ordinals 1 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @k graveyard
+count p1 hand 4

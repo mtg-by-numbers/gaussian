@@ -32,7 +32,7 @@ fn a_stored_value_is_read_by_its_question() {
 #[test]
 fn a_reader_asks_for_the_kinds_it_compares() {
     let named = one(kind::TYPE) | one(kind::COLOUR) | one(kind::PLAYER) | one(kind::NAME);
-    assert_eq!(FILTER, named | one(kind::CARD_TYPE) | one(kind::PARITY));
+    assert_eq!(FILTER, named | one(kind::CARD_TYPE) | one(kind::PARITY) | one(kind::OBJECT));
     for k in 1..=ROWS.len() as u8 {
         assert_eq!(row(k).unwrap().on_stack, ON_STACK & one(k) != 0);
     }

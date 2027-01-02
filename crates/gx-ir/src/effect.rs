@@ -271,13 +271,13 @@ pub enum Effect {
         tapped: bool,
     },
     // M1S-11 (seam M1-IR2)
-    /// `objects` return to the battlefield under their owners' control when
-    /// `until` leaves the battlefield (CR 610.3a).
+    /// `objects` return to the battlefield under their owners' control right after the
+    /// event `until` (CR 610.3), as one effect and with no ability on the stack.
     ReturnAfter {
         /// The objects that return: the ones an earlier instruction moved.
         objects: ObjSet,
-        /// The object whose leaving the battlefield returns them.
-        until: ObjRef,
+        /// The event that returns them, as a triggered ability would state it.
+        until: Box<crate::ability::TriggerEvent>,
     },
     /// The player proliferates (CR 701.34a): they choose any number of
     /// permanents and players with counters, then give each chosen one another

@@ -1482,6 +1482,37 @@ fn cmp_code(op: gx_ir::value::Cmp) -> u8 {
     }
 }
 
+/// The row of "the creature that leaves had the greatest power among those of a set" (CR 603.10a, 208.1):
+/// [`cond::HIGHEST_OF`] of the event's one object. It is tested before the move is written, and not again, so each
+/// object stands as it last was on the battlefield.
+pub(super) fn greatest_moved(
+    k: &Cond,
+    on: Option<gx_prog::spell::On>,
+    st: &Subtypes,
+) -> Result<Option<gx_prog::spell::Cond>, Refusal> {
+    if let Cond::OnEvent(test) = k
+        && let Cond::Compare(Value::Expr(own), gx_ir::value::Cmp::Eq, Value::Expr(all)) = &**test
+        && let Expr::Sum(p, ObjSet::EventGroup) = &**own
+        && let Expr::Most(q, among) = &**all
+        && let ObjSet::Zone {
+            zone,
+            players: None,
+            filter: f,
+        } = among
+        && (p, *zone) == (q, gx_ir::filter::Zone::Battlefield)
+        && on.is_some_and(gx_prog::spell::On::moves_subject)
+    {
+        let fills = gx_prog::filter::needs::EVENT_PLAYER;
+        return Ok(Some(gx_prog::spell::Cond {
+            kind: cond::HIGHEST_OF,
+            filter: filter::compile_with(f, Site::Other, st, fills)?,
+            value: i16::from(code(*p)) | cond::OF_SUBJECT,
+            ..gx_prog::spell::Cond::NONE
+        }));
+    }
+    Ok(None)
+}
+
 /// The trigger row's condition for `k` (CR 603.4), tested when the event
 /// occurs: [`cond::OPP_MORE_LIFE`], [`cond::OPP_MORE_COUNT`] or
 /// [`cond::HIGHEST_OF`] (its `value` the property's `GET` code).

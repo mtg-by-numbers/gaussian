@@ -13,7 +13,7 @@ use gx_compile::filter::Subtypes;
 use gx_compile::routine::compile;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value;
 
@@ -56,7 +56,7 @@ fn routine_effects_refuse() {
     stub(
         refusal(Effect::ReturnAfter {
             objects: ObjSet::Moved(0),
-            until: ObjRef::Source,
+            until: Box::new(gx_ir::ability::TriggerEvent::source_leaves()),
         }),
         // CR 610.3a: a return with no exile before it that it reads.
         "compile:return after",

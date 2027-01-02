@@ -143,6 +143,7 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
                 TriggerEvent::ZoneChange { .. }
                     | TriggerEvent::Discarded { .. }
                     | TriggerEvent::Mills { .. }
+                    | TriggerEvent::BecomesUntapped(_)
             ) =>
         {
             MOVED

@@ -1,0 +1,64 @@
+# Four seats. A cast trigger of a modal spell chooses up to as many modes as its player chose for the spell, here two
+# of four (CR 700.2, 603.3c): after one, the others and none are still offered, and the second ends the choice. The
+# trigger resolves before the spell.
+scenario a-real-cast-trigger-chooses-as-many-modes-as-its-spell
+cites 700.2
+source cr-rule 700.2
+seats 4
+format commander
+tag trigger modes oracle multiplayer
+def "Stand-in Herald" oracle 1cfe6e3a-f8c9-4105-ad03-0faf1fcc4626
+def "Stand-in Command" oracle 1943cbb0-2b12-4450-90af-060b8c8627c3
+
+[setup]
+card p1 battlefield "Stand-in Herald" as @h
+card p1 hand "Stand-in Command" as @s
+mana p1 {R}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s mode 0 mode 1
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+offered mode 2
+offered mode done
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+offered mode 0
+not-offered mode 1
+offered mode 2
+offered mode done
+
+[actions]
+p1 choose 2
+
+[expect]
+decision p1 priority
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+power @h 4
+toughness @h 4
+has-keyword @h trample
+tokens p1 1
+count p1 exile 0
+life p2 40

@@ -7,7 +7,7 @@
 //!
 //! | State | Row |
 //! |---|---|
-//! | counters on the source | [`cond::SOURCE`] with that filter |
+//! | counters on the source, as many as a filter's threshold holds | [`cond::SOURCE`] with that filter |
 //! | a count of objects against a number, with no "if" beside it | [`cond::COUNT`], the row an intervening "if" over that count makes ([`routine::trigger_cond_on`]) |
 //! | any other | [`cond::TESTED`]: the ops the routine holds for the state and then for the ability's own intervening "if" ([`body`]) |
 //!
@@ -22,10 +22,12 @@
 use std::borrow::Cow;
 
 use gx_ir::ability::TriggerEvent;
+use gx_ir::arith::Expr;
 use gx_ir::effect::{Body, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet, Relation};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::{Cmp, Value};
+use gx_prog::filter::atom::MAX_COUNTER_THRESHOLD;
 use gx_prog::spell::{Cond, On, cond};
 
 use crate::filter::{self, Refusal, Site, Subtypes};
@@ -104,9 +106,21 @@ fn count(set: &ObjSet, op: Cmp, n: i32, st: &Subtypes) -> Result<Cond, Refusal> 
     routine::trigger_cond_on(&body, On::State, st)
 }
 
+/// The state `k` of more counters on the source than a filter's threshold holds (CR 122.1), as the
+/// comparison the routine's ops make.
+fn many(k: &C) -> Option<C> {
+    let C::Is(ObjRef::Source, Filter::Counters { kind, cmp, value }) = k else {
+        return None;
+    };
+    let there = Value::Expr(Box::new(Expr::CountersOn(Some(*kind), ObjRef::Source)));
+    matches!(value, Value::Fixed(n) if *n > i32::from(MAX_COUNTER_THRESHOLD))
+        .then(|| C::Compare(there, *cmp, value.clone()))
+}
+
 /// The row kind that asks the state `k`, or `None` when the routine's ops do.
 fn plain(k: &C, st: &Subtypes) -> Result<Option<Cond>, Refusal> {
     Ok(match k {
+        k if many(k).is_some() => None,
         C::Is(ObjRef::Source, f @ Filter::Counters { .. }) => Some(Cond {
             kind: cond::SOURCE,
             filter: filter::compile_with(f, Site::Other, st, filter::fills::STATE)?,
@@ -146,9 +160,9 @@ pub(super) fn body<'a>(
     if plain(k, st)?.is_some() && !has_if(b) {
         return Ok(Cow::Borrowed(b));
     }
+    let k = many(k).map_or_else(|| k.clone(), Box::new);
     let mut b = b.clone();
-    b.effects
-        .insert(0, Effect::Intervening(C::OnEvent(k.clone())));
+    b.effects.insert(0, Effect::Intervening(C::OnEvent(k)));
     Ok(Cow::Owned(b))
 }
 

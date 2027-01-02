@@ -446,6 +446,9 @@ pub mod quality {
     /// Its mana value is odd or even as chosen (CR 202.3, zero is even):
     /// [`FilterCx::chosen_parity`](super::super::FilterCx::chosen_parity).
     pub const PARITY: u8 = 1;
+    /// It is the chosen object (CR 400.7, 607.2d):
+    /// [`FilterCx::chosen_object`](super::super::FilterCx::chosen_object).
+    pub const OBJECT: u8 = 2;
 }
 
 /// The value of a [`CHOSEN_TYPE`] atom that asks for a land type (CR 205.3i): having every creature
@@ -1058,8 +1061,10 @@ pub mod family {
         pub const ISLANDWALK: u8 = 8;
         /// Disguise (CR 702.168a): the face's keyword.
         pub const DISGUISE: u8 = 9;
+        /// Modal (CR 700.2): the spell text of the face offers modes.
+        pub const MODAL: u8 = 10;
         /// How many there are.
-        pub const COUNT: u8 = 10;
+        pub const COUNT: u8 = 11;
         // A face's words fill one u16, and no number reaches the bit that marks one.
         const _: () = assert!(COUNT <= 16 && (COUNT as u16) < super::WORD);
     }

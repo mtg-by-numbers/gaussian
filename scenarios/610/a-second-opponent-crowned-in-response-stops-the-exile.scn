@@ -1,0 +1,41 @@
+# Four seats. p2 became the monarch before the ability triggered and p3 does while it is on the
+# stack: one such event since is enough (CR 610.3b), whatever happened before.
+scenario a-second-opponent-crowned-in-response-stops-the-exile
+cites 610.3b
+source cr-rule 610.3b
+seats 4
+format commander
+tag exile delayed oracle multiplayer
+def "Stand-in Jailer" oracle 180eda7c-fca2-403b-85cd-8ffebaf9f408
+def "Stand-in Pup" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 hand "Stand-in Jailer" as @jailer
+card p2 battlefield "Stand-in Pup" as @pup
+mana p1 {2}{W}{W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESIGNATE p2 monarch 1
+p1 cast @jailer
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 choose target @pup
+p1 op DESIGNATE p3 monarch 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+monarch p3
+zone @pup battlefield
+controller @pup p2

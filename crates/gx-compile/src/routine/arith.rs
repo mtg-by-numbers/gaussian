@@ -305,7 +305,8 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::CommanderCastsOf(o) => prop_of(*o, prop::CMDR_CASTS.into(), c, t),
         // CR 603.4, 601.2i: the most any one player cast last turn (the header byte).
         // CR 702.51c: only an entry's counter amount reads it (`crate::enter`).
-        Expr::ConvokeCount(_) => Err("engine:convoke count outside an entry".into()),
+        // CR 700.2: a spell that left the stack keeps no record of its modes (`value::count_prefix` reads them).
+        Expr::ConvokeCount(_) | Expr::ModesChosen(_) => Err("engine:count of a cast".into()),
         Expr::RollDie(sides) => super::dice::roll(*sides, t),
         Expr::PickNumber(lo, hi) => super::choose_type::number(*lo, *hi, t),
         Expr::ChosenNumber | Expr::ChosenColour => super::choose_type::chosen(x, t),
@@ -356,7 +357,12 @@ fn devoured(o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Ref
 }
 
 /// `GET` of the property word `code` of the source, a target or the event's object.
-fn prop_of(o: ObjRef, code: u16, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+pub(super) fn prop_of(
+    o: ObjRef,
+    code: u16,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
     match o {
         ObjRef::Source => {
             let d = t.reg()?;

@@ -424,6 +424,11 @@ fn seat_left_ok<G: EmitStore + ?Sized>(
     if t.seat == seat::HOST_PLAYER {
         return ev.b != 0 && super::host::enchanted(g, e.source, (who, ctl));
     }
+    // CR 607.2d: "when the chosen player loses the game", a player who has left by now.
+    if t.seat == seat::CHOSEN_PLAYER {
+        let chosen = crate::chosen::kept(g, 0, e.source, gx_prog::chosen::kind::PLAYER);
+        return ev.b != 0 && chosen == Some(u16::from(who));
+    }
     ev.b != 0 && seat_ok(t.seat, who, ctl)
 }
 

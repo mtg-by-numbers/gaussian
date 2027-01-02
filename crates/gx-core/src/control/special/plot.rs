@@ -32,11 +32,9 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone;
-use gx_view::derive::{Buffer, ViewId};
 
 use super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::{Afford, affordable, land};
-use crate::control::activate::costs::reduce::price;
 use crate::control::cast::origin::top_permit;
 use crate::control::step::id::{MAIN1, MAIN2};
 
@@ -144,27 +142,24 @@ pub(in crate::control) fn cost_ability<
     let si = gx_state::store::resolve(cx.g.regions().slots, src)?;
     let card = cx.g.regions().slots.get(usize::from(si))?.card;
     let ab = ability_of(cx.env.derive.prog, card, key == COST_KEY_GIVEN_PLOT)?;
-    priced(cx, si, ab).ok()
+    from_hand(cx, si, ab).ok()
 }
 
 /// `ab`, the cost of plotting the card in `slot`, with what other objects change in it: read for a card in a hand
 /// alone, as the changes of it say (CR 601.2f, 702.170a).
-fn priced<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn from_hand<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
     ab: Ability<'p>,
 ) -> Result<Ability<'p>, StepError> {
-    let prog = cx.env.derive.prog;
     let s = cx.g.regions().slots.get(usize::from(slot));
     let (owner, zone) = s.map_or((0, 0), |s| (s.owner(), s.zone));
     // Engine point (CR 601.2f): wrong, a card plotted from a library costs less too.
     let anywhere = gx_state::mutant::on("plot-cost-less-from-a-library");
-    if !prog.has_cost_mods() || zone != zone::hand(usize::from(owner)) && !anywhere {
+    if zone != zone::hand(usize::from(owner)) && !anywhere {
         return Ok(ab);
     }
-    cx.pull(ViewId::Chars)?;
-    let v = cx.d.view();
-    Ok(price(cx.g, &v, prog, (owner, slot), ab))
+    super::priced(cx, (owner, slot), ab)
 }
 
 /// Whether `seat` may plot the card in `slot` now and can pay its plot cost
@@ -206,7 +201,7 @@ pub(super) fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         return Ok(false);
     };
     let key = key_of(given);
-    let cost = priced(cx, slot, super::ability_for(cost, key, legs, false))?.cost;
+    let cost = from_hand(cx, slot, super::ability_for(cost, key, legs, false))?.cost;
     affordable(cx, (seat, key), (slot, cost, legs), pot)
 }
 

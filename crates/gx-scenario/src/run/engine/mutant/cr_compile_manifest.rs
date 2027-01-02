@@ -72,6 +72,16 @@ group! {
     /// A card exiled from a hand until its source leaves returns to the battlefield
     /// instead of its owner's hand (wrong, CR 610.3).
     UntilPickedReturnsBattlefield,
+    /// "Until an opponent becomes the monarch" is lowered as "until this
+    /// leaves the battlefield", so the card returns when the source leaves
+    /// instead of when the crown changes (wrong, CR 610.3, 726.1).
+    UntilMonarchAsSource,
+    /// The exile until an opponent becomes the monarch does not happen when one did earlier in
+    /// the turn, before the ability triggered (wrong, CR 610.3b).
+    UntilMonarchAnyTime,
+    /// The ability's own controller becoming the monarch ends that exile too
+    /// (wrong, CR 610.3, 726.1).
+    UntilMonarchAnySeat,
     /// A "until the end of your next turn" cast permission on an exiled card
     /// expires at the end of the current turn instead (wrong, CR 611.2a).
     MayPlayUntilThisTurn,
@@ -264,6 +274,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["610.3"],
         &["a-real-exiled-hand-card-returns-to-hand-and-creature-to-battlefield"],
     ),
+    (
+        M::UntilMonarchAsSource,
+        &["610.3", "726.1"],
+        &["the-exiling-card-leaving-does-not-end-the-monarch-exile"],
+    ),
+    (
+        M::UntilMonarchAnyTime,
+        &["610.3"],
+        &["an-opponent-who-was-already-the-monarch-does-not-stop-the-exile"],
+    ),
+    (
+        M::UntilMonarchAnySeat,
+        &["610.3c", "726.1"],
+        &["the-controllers-own-crown-does-not-end-the-exile"],
+    ),
     (M::MayPlayUntilThisTurn, &["406.1"], &[EXILE_NEXT]),
     (
         M::ReturnedObjectIsTheOldOne,
@@ -359,6 +384,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PickBesideTargetAsksWithNothing, "gx-compile::routine::flow::may"),
     (M::DirectRevealShowsSource, "gx-compile::routine::drawn_lines"),
     (M::UntilPickedReturnsBattlefield, "gx-compile::routine::until"),
+    (M::UntilMonarchAsSource, "gx-compile::routine::until"),
+    (M::UntilMonarchAnyTime, "gx-compile::routine::until"),
+    (M::UntilMonarchAnySeat, "gx-compile::layout::granted"),
     (M::MayPlayUntilThisTurn, "gx-compile::routine::cast_permit"),
     (M::ReturnedObjectIsTheOldOne, "gx-compile::routine::regs"),
     (M::HeldReturnedIsTheSource, "gx-compile::routine::delayed_trigger"),
@@ -401,6 +429,9 @@ pub const fn toggle(m: M) -> &'static str {
         M::PickBesideTargetAsksWithNothing => "pick-beside-target-asks-with-nothing",
         M::DirectRevealShowsSource => "direct-reveal-shows-source",
         M::UntilPickedReturnsBattlefield => "until-picked-returns-battlefield",
+        M::UntilMonarchAsSource => "until-monarch-as-source",
+        M::UntilMonarchAnyTime => "until-monarch-any-time",
+        M::UntilMonarchAnySeat => "until-monarch-any-seat",
         M::MayPlayUntilThisTurn => "may-play-until-this-turn",
         M::ReturnedObjectIsTheOldOne => "returned-object-is-the-old-one",
         M::HeldReturnedIsTheSource => "held-returned-is-the-source",

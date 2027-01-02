@@ -86,6 +86,14 @@ group! {
     /// All that the condition of a mana ability looks at is left for the rules code, whose steps run out (CR 605.3b).
     /// Engine point `steps-that-an-open-row-sees-are-open` in `gx-core::control::question::packed`.
     OpenRowOpensAll,
+    /// The payment search makes a mana ability again, and searches again what is there after it, where it knows that
+    /// neither leads anywhere: its steps run out (CR 605.3b). Engine point `real-board-searched-twice` in
+    /// `gx-core::payment::search`.
+    RealBoardSearchedTwice,
+    /// The payment search goes on after the source of the ability that is paid for was given up for mana, though its
+    /// `{T}` is still to be paid: its steps run out (CR 602.2b). Engine point `search-goes-on-without-the-source` in
+    /// `gx-core::control::question::packed`.
+    SearchGoesOnWithoutTheSource,
     /// Of two creatures without abilities it is all the same which is given up, whatever a mana ability asks of
     /// their power (CR 605.3a). Engine point `open-row-sees-no-difference` in `gx-core::control::question::packed`.
     OpenRowSeesNoDifference,
@@ -129,6 +137,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TeamworkCountsPowerOfNow, "teamwork-counts-power-of-now"),
     (M::BegunInAnyOrder, "mana-abilities-begun-in-any-order"),
     (M::OpenRowOpensAll, "steps-that-an-open-row-sees-are-open"),
+    (M::RealBoardSearchedTwice, "real-board-searched-twice"),
+    (M::SearchGoesOnWithoutTheSource, "search-goes-on-without-the-source"),
     (M::OpenRowSeesNoDifference, "open-row-sees-no-difference"),
     (M::CostGroupOfNow, "cost-group-of-the-graveyard-is-of-now"),
     (M::AlternativeCostOfNow, "alternative-cost-takes-what-is-there"),
@@ -203,6 +213,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::OpenRowOpensAll,
         &["605.3b"],
         &["an-ability-is-not-offered-where-no-order-of-sacrifices-brings-the-total-power-of-a-mana-ability"],
+    ),
+    (
+        M::RealBoardSearchedTwice,
+        &["605.3b"],
+        &["a-target-is-not-offered-where-no-order-of-three-sacrifices-pays-for-the-spell"],
+    ),
+    (
+        M::SearchGoesOnWithoutTheSource,
+        &["602.2b"],
+        &["an-x-is-not-offered-where-only-giving-up-the-source-of-the-ability-would-go-on"],
     ),
     (
         M::OpenRowSeesNoDifference,
@@ -424,6 +444,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TeamworkCountsPowerOfNow, "gx-core::control::cast::required_cost"),
     (M::BegunInAnyOrder, "gx-core::payment::step"),
     (M::OpenRowOpensAll, "gx-core::control::question"),
+    (M::RealBoardSearchedTwice, "gx-core::payment::search"),
+    (M::SearchGoesOnWithoutTheSource, "gx-core::control::question"),
     (M::OpenRowSeesNoDifference, "gx-core::control::question"),
     (M::CostGroupOfNow, "gx-core::control::question"),
     (M::KickSacrificeUnchecked, "gx-core::control::cast::kick"),

@@ -1,0 +1,46 @@
+# The chosen creature and then its source phase out and in again. Neither left the battlefield, and the
+# source still hears the creature it chose leave (CR 702.26d, 607.2d).
+scenario a-real-kept-choice-outlasts-the-phasing-of-both
+cites 607.2d
+source cr-rule 607.2d
+seats 4
+format commander
+tag oracle multiplayer
+def "Stand-in Source" oracle 8f52fc65-a914-421a-9426-21eb520d55d5
+def "Stand-in Ox" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+[setup]
+card p2 battlefield "Stand-in Ox" as @a
+card p1 hand "Stand-in Source" as @src
+mana p1 {B}{B}{B}{B}{B}
+turn p1 main1
+priority p1
+[actions]
+p1 cast @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 choose
+[actions]
+p1 choose @a
+p1 op PHASE_OUT @a
+p1 op PHASE_IN @a
+p1 op PHASE_OUT @src
+p1 op PHASE_IN @src
+p1 pass
+[expect]
+count p1 stack 0
+front-face-up @src
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 op DESTROY @a
+p1 pass
+[expect]
+count p1 stack 1

@@ -9,12 +9,6 @@ use gx_ir::filter::{ObjRef, ObjSet};
 use gx_ir::secret::Secret;
 use gx_ir::tokens::EnterState;
 
-/// CR 610.3a: the returning objects and the object whose leaving returns them.
-pub(super) fn return_after(objects: &ObjSet, until: ObjRef, seen: &mut Seen) {
-    obj_set(objects, seen);
-    obj_ref(until, seen);
-}
-
 /// Dispatches seam and M1P effects out of `targets::effects`.
 pub(super) fn other(e: &Effect, seen: &mut Seen) {
     match e {
@@ -266,7 +260,7 @@ fn planned(e: &Effect, seen: &mut Seen) {
         // CR 615.1: the sources whose damage the shield prevents.
         Effect::CreateShield(x) => filter(&x.sources, seen),
         // CR 610.3a (M1S-11, seam M1-IR2).
-        Effect::ReturnAfter { objects, until } => return_after(objects, *until, seen),
+        Effect::ReturnAfter { objects, .. } => obj_set(objects, seen),
         Effect::BecomeMonarch(p)
         | Effect::TakeInitiative(p)
         | Effect::Venture(p)

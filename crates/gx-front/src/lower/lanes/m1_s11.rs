@@ -3,7 +3,8 @@
 //!
 //! | Parser kind | IR | CR |
 //! |---|---|---|
-//! | `ReturnAfter { objects: Transition(After, r), duration: WhileOnBattlefield(Source) }` | `Effect::ReturnAfter { objects: Moved(i), until: Source }` | 610.3 |
+//! | `ReturnAfter { objects: Transition(After, r), duration: WhileOnBattlefield(Source) }` | `Effect::ReturnAfter { objects: Moved(i), until: Leaves(Source) }` | 610.3 |
+//! | the same of a duration `UntilEvent(e)` | `until` is `e`, as the reader of trigger events has it | 610.3, 603.2 |
 //!
 //! The release states the exile as a `Move` to exile with result `r`, then a
 //! `ReturnAfter` naming that move's moved objects. `m1_thisway` resolves the
@@ -16,9 +17,11 @@
 use super::super::filter::set;
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::{kind, shape};
+use crate::lower::ability::event::trigger_event;
+use crate::lower::{Refusal, kind, shape};
+use gx_ir::ability::TriggerEvent;
 use gx_ir::effect::Effect;
-use gx_ir::filter::{ObjRef, ObjSet};
+use gx_ir::filter::ObjSet;
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
@@ -27,29 +30,25 @@ pub const HOOKS: Hooks = Hooks {
     ..Hooks::NONE
 };
 
-/// Whether `d` is `WhileOnBattlefield(Source)`: "until this leaves the
-/// battlefield" (CR 610.3).
-fn while_source(d: &Value) -> bool {
-    d.get("WhileOnBattlefield")
-        .is_some_and(|w| kind(w) == Some("Source"))
+/// The event that ends the duration `d` (CR 610.3): the source leaves the battlefield, or one
+/// the release states as it states the event of a triggered ability.
+fn until(d: &Value) -> Result<TriggerEvent, Refusal> {
+    if let Some(e) = d.get("UntilEvent") {
+        return trigger_event(e);
+    }
+    let source = d.get("WhileOnBattlefield").and_then(kind) == Some("Source");
+    source
+        .then(TriggerEvent::source_leaves)
+        .ok_or_else(|| shape("return after"))
 }
 
-/// `ReturnAfter` until the source leaves the battlefield, of the objects an
-/// earlier exile moved; `None` for every other operation.
+/// `ReturnAfter` the event of its duration, of the objects an earlier exile moved; `None` for every other operation.
 fn effect(k: &str, a: &Value) -> Answer<Effect> {
-    if k != "ReturnAfter" {
-        return None;
-    }
-    if !while_source(a.get("duration").unwrap_or(&Value::Null)) {
-        return Some(Err(shape("return after")));
-    }
-    Some(match set(a.get("objects").unwrap_or(&Value::Null)) {
-        Ok(objects @ ObjSet::Moved(_)) => Ok(Effect::ReturnAfter {
-            objects,
-            until: ObjRef::Source,
-        }),
-        Ok(_) => Err(shape("return after")),
-        Err(e) => Err(e),
+    (k == "ReturnAfter").then(|| {
+        let until = Box::new(until(a.get("duration").unwrap_or(&Value::Null))?);
+        match set(a.get("objects").unwrap_or(&Value::Null))? {
+            objects @ ObjSet::Moved(_) => Ok(Effect::ReturnAfter { objects, until }),
+            _ => Err(shape("return after")),
+        }
     })
 }
-

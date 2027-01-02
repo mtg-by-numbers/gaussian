@@ -1,0 +1,57 @@
+# With no creature an opponent controls as the source enters, no choice is asked and the set the
+# effect fixes has no creature it shrinks; a creature that enters later is not in that set
+# (CR 611.2c, 607.2d).
+scenario a-real-no-chosen-creature-asks-nothing-and-the-set-is-locked
+cites 611.2c 607.2d
+source cr-rule 611.2c
+seats 4
+format commander
+tag oracle multiplayer
+def "Stand-in Source" oracle 8f52fc65-a914-421a-9426-21eb520d55d5
+def "Stand-in Ox" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+[setup]
+card p1 hand "Stand-in Source" as @src
+card p1 hand "Stand-in Ox" as @ox
+card p1 hand "Stand-in Ox" as @ox2
+card p1 battlefield "Stand-in Ox" as @old
+card p2 hand "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {B}{B}{B}{B}{B}
+turn p1 main1
+priority p1
+[actions]
+p1 cast @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @src battlefield
+power @src 4
+power @old 1
+decision p1 priority main1
+[actions]
+p1 op MOVE @ox battlefield
+p1 op MOVE @ox2 battlefield
+p1 op MOVE @bear battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @old battlefield
+zone @ox battlefield
+zone @ox2 battlefield
+zone @bear battlefield
+power @old 1
+power @ox 3
+power @ox2 3
+power @bear 2

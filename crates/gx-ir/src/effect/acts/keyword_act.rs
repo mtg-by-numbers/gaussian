@@ -244,6 +244,8 @@ pub enum KeptChoice {
     Word(u8),
     /// The card name the instruction before chose.
     Name,
+    /// The object that the last pick chose (`Effect::ChoosePermanent`).
+    Object,
 }
 
 /// The three face-down actions of [`KeywordAct::Manifest`].

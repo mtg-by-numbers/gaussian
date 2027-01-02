@@ -960,6 +960,10 @@ impl Exec<'_> {
                 crate::trigger::beside(g, self.stack_obj, p)
             }
             prop::DEALT => Some(self.dealt(g, v, arg)),
+            prop::MODES_CHOSEN => {
+                let (prog, o) = (self.work.derive.prog, ObjRef::from_u32(v));
+                crate::control::cast::modes::chooser::chosen_by_controller(g, prog, o)
+            }
             // CR 508.5; arg != 0 keeps a defending player who left the game for LKI reads (CR 800.4i).
             prop::DEFENDING => {
                 let s = if arg != 0 {

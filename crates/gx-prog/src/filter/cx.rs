@@ -19,6 +19,7 @@ impl FilterCx {
         chosen_colour: NO_CHOSEN_COLOUR,
         chosen_card_type: NO_CHOSEN_QUALITY,
         chosen_parity: NO_CHOSEN_QUALITY,
+        chosen_object: None,
         chosen_player: NO_CHOSEN_PLAYER,
         chosen_name: 0,
         protector: NO_PROTECTOR,

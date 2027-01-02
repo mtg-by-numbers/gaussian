@@ -12,7 +12,7 @@ use crate::lower::result_set::kept;
 use crate::lower::{Refusal, args, field, filter, keys, kind};
 use gx_ir::discard::Discard;
 use gx_ir::effect::{ChooseCards, Destination, Effect};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
 
@@ -445,7 +445,7 @@ fn matched_look_exile_until(
             })),
             Effect::ReturnAfter {
                 objects: ObjSet::Moved(moved_at),
-                until: ObjRef::Source,
+                until: Box::new(gx_ir::ability::TriggerEvent::source_leaves()),
             },
         ])
     })();
@@ -594,7 +594,7 @@ fn lower_action(
         let moved_at = u8::try_from(base + 1).map_err(|_| "shape:until hand index".to_owned())?;
         out.push(Effect::ReturnAfter {
             objects: ObjSet::Moved(moved_at),
-            until: ObjRef::Source,
+            until: Box::new(gx_ir::ability::TriggerEvent::source_leaves()),
         });
     }
     Ok(out)

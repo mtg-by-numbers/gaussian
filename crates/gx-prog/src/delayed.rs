@@ -43,10 +43,13 @@ pub const DEALT_TO: u16 = 2;
 /// With [`PROGRAM`]: `Delayed.source` becomes the single live object held in the [`HELD`] set register
 /// (e.g. a haunting card moved into exile, CR 702.55c); an empty set makes no delayed trigger.
 pub const SOURCE_HELD: u16 = 4;
+/// With [`PROGRAM`]: the row is no ability: right after its event the engine runs its ops once for each
+/// object the record holds, with no stack object ("until" an event, CR 610.3).
+pub const ONE_SHOT: u16 = 8;
 
 /// Whether the filter operand `f` is a compiled card's ([`PROGRAM`], with any of its bits).
 pub const fn is_program(f: u16) -> bool {
-    f & !(THIS_COMBAT | DEALT_TO | SOURCE_HELD) == PROGRAM
+    f & !(THIS_COMBAT | DEALT_TO | SOURCE_HELD | ONE_SHOT) == PROGRAM
 }
 
 /// The `Delayed.expires` of a record that ends with the combat phase (CR 511.3); any other is the number of

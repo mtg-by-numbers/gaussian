@@ -375,7 +375,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (M::SharedTypeCountsTheTypes, &["205.2a"], &["a-real-saga-gives-life-when-every-card-exiled-with-it-is-a-creature"]),
-    (M::ThisGameLeavesThisTurnOut, &["608.2h"], &["a-real-spacecraft-takes-one-extra-turn-a-game"]),
+    (
+        M::ThisGameLeavesThisTurnOut,
+        &["608.2h"],
+        &[
+            "a-real-spacecraft-takes-one-extra-turn-a-game",
+            "a-real-spell-is-free-while-its-player-has-cast-none-this-game",
+        ],
+    ),
     (M::ThisGameForgetsOlderTurns, &["608.2h"], &["a-real-spacecraft-remembers-an-extra-turn-of-many-turns-ago"]),
     (M::GroupIfAsksForOne, &["608.2h"], &["a-real-trigger-draws-for-creatures-that-were-not-cast"]),
     (M::GroupIfAsksTheFirst, &["608.2h"], &["a-real-trigger-counts-one-of-the-group-from-a-graveyard"]),

@@ -41,6 +41,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-chosen-player-who-left-has-nothing-to-count-and-hears-nothing",
             "a-chosen-player-who-left-is-nobody",
             "a-copy-has-no-chosen-player-to-name",
+            "a-real-chosen-creature-and-chosen-seat-follow-the-source",
+            "a-real-chosen-seat-concedes-in-four-player-and-controller-wins",
             "a-static-shrinks-its-source-by-the-chosen-players-hand",
             "a-token-copy-chooses-its-own-player-and-a-later-copy-has-none",
             "combat-damage-to-one-player-is-dealt-to-the-chosen-player-too",

@@ -1,0 +1,71 @@
+# Four seats. In p1's untap step a real artifact, two lands and a creature untap together; a creature with a stun counter
+# loses that counter and stays tapped, and a land that was untapped already is not untapped. That is four: one trigger,
+# which waits for the upkeep (CR 502.4). One of the four is destroyed while the trigger waits, and it still counts.
+# Then p1 doubles the counters: eight. p2's tapped land is not p1's to untap.
+scenario a-real-artifact-counts-what-its-controller-untaps-in-their-untap-step
+cites 502.4
+source cr-rule 502.4
+seats 4
+format commander
+tag trigger untap counters oracle multiplayer
+def "Day Stone" oracle 1f250443-8d5e-46c9-920e-8e9373780e32
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tall Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Day Stone" as @s tapped
+card p1 battlefield "Tall Wood" as @l1 tapped
+card p1 battlefield "Tall Wood" as @l2 tapped
+card p1 battlefield "Tall Wood" as @l3
+card p1 battlefield "Ash Bear" as @bear tapped
+card p1 battlefield "Ash Bear" as @held counter stun 1 tapped
+card p2 battlefield "Tall Wood" as @theirs tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 priority upkeep
+stack 1
+events TriggerPend 1
+untapped @s
+untapped @l1
+untapped @bear
+tapped @held
+counter @held stun 0
+tapped @theirs
+counter @s time 0
+
+[actions]
+p1 op DESTROY @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+counter @s time 4
+
+[actions]
+p1 activate @l1
+p1 activate @l2
+p1 activate @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+tapped @s
+counter @s time 8

@@ -329,6 +329,8 @@ pub enum ChosenQuality {
     LandType,
     /// A mana value that is odd or even as chosen (CR 202.3).
     Parity,
+    /// It is the chosen object itself, for as long as it is that object (CR 400.7, 607.2d).
+    Object,
 }
 
 /// A fact of an object in this turn ([`Filter::ThisTurn`]).
@@ -910,6 +912,8 @@ pub enum KeywordFamily {
     Rampage,
     /// Islandwalk (CR 702.14a), and no other landwalk.
     Islandwalk,
+    /// A modal spell (CR 700.2): the face's own text offers modes.
+    Modal,
     /// Hexproof, or hexproof from a quality (CR 702.11d).
     AnyHexproof,
     /// Mutate (CR 702.140a): the card has the keyword.

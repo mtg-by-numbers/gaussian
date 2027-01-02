@@ -1,0 +1,43 @@
+# CR 601.2f, 118.7a: with {W} p1 unlocks a door for {1}{W}. One for {U} still costs {U}: no blue mana comes off. Once the glimmer of p1 is
+# gone, the one of p2 takes nothing off.
+scenario a-real-glimmer-takes-generic-mana-alone-off-the-doors-of-its-player
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag costs room oracle multiplayer
+def "Keen Glimmer" oracle 4abb227a-534e-4300-9009-065a10f10e8a
+def "Pale Ward" oracle 68bb76af-f933-430a-a66a-fe4a7d6be4e0
+def "Dim Baths" oracle b9ac4856-5cdb-479f-b0f5-7fa0b232a5ff
+
+[setup]
+card p1 battlefield "Keen Glimmer" as @g
+card p2 battlefield "Keen Glimmer" as @g2
+card p1 battlefield "Pale Ward" as @s
+card p1 battlefield "Dim Baths" as @b
+mana p1 {W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+playable @s unlock-left
+not-playable @s unlock-right
+not-playable @b unlock-left
+
+[actions]
+p1 op MOVE @g graveyard
+
+[expect]
+not-playable @s unlock-left
+
+[actions]
+p1 op MOVE @g battlefield
+p1 play @s unlock-left
+
+[expect]
+pool p1 0
+not-playable @s unlock-left

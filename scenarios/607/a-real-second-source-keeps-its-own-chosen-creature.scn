@@ -1,0 +1,84 @@
+# Two sources on the battlefield keep their own chosen creatures: the chosen creature of one
+# leaving transforms only that source (CR 607.2d).
+scenario a-real-second-source-keeps-its-own-chosen-creature
+cites 607.2d 701.27i
+source cr-rule 607.2d
+seats 4
+format commander
+tag oracle multiplayer
+def "Stand-in Source" oracle 8f52fc65-a914-421a-9426-21eb520d55d5
+def "Stand-in Ox" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+[setup]
+card p2 battlefield "Stand-in Ox" as @b1
+card p1 battlefield "Stand-in Ox" as @o1
+card p1 hand "Stand-in Source" as @s1
+card p2 hand "Stand-in Source" as @s2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {B}{B}{B}{B}{B}
+turn p1 main1
+priority p1
+[actions]
+p1 cast @s1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b1
+[expect]
+zone @s1 battlefield
+power @o1 1
+power @b1 3
+[actions]
+p1 pass
+p2 op MOVE @s2 battlefield
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+decision p2 choose
+[actions]
+p2 choose @o1
+[expect]
+zone @s2 battlefield
+power @o1 1
+power @b1 1
+[actions]
+p1 op DESTROY @b1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @b1 graveyard
+decision p1 choose
+[actions]
+p1 choose p2
+[expect]
+back-face-up @s1
+front-face-up @s2
+power @s1 6
+power @s2 4
+[actions]
+p1 op DESTROY @o1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @o1 graveyard
+decision p2 choose
+[actions]
+p2 choose p1
+[expect]
+back-face-up @s1
+back-face-up @s2
+power @s1 6
+power @s2 8

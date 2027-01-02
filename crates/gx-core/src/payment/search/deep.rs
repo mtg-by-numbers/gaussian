@@ -10,6 +10,7 @@
 use gx_state::event::mana;
 
 use super::eased::or_eased;
+use super::known::{self, Known};
 use super::next::{BEGUN, alone, ends};
 use super::unit::{at, bits, mask_of};
 use super::{Answer, Ask, Next, Pos, SEEN, Search, Told, Turn, Why, divide, hard, search, set_up};
@@ -17,7 +18,7 @@ use crate::payment::board::Board;
 use crate::payment::search::plan::{Path, Plan, Use};
 use crate::payment::step::bit;
 use crate::payment::table::{
-    FEES, Made, OWN, Own, PLAIN, Real, Row, Seat, Set, State, Yield, flag,
+    FEES, Made, OWN, Own, PLAIN, Real, Row, Seat, Set, State, Step, Yield, flag,
 };
 
 /// Real steps of a question.
@@ -39,6 +40,8 @@ pub(super) struct Run<'r> {
     begin: Option<Begin>,
     /// The steps that stand: those of the way that was found.
     stand: u8,
+    /// The boards after real steps that do not pay.
+    known: Known,
 }
 
 /// An open step of a way: the position with its cost paid, and the way up to it.
@@ -98,6 +101,7 @@ impl<'r> Run<'r> {
             ways: 0,
             begin: None,
             stand: 0,
+            known: Known::NONE,
         }
     }
 }
@@ -155,6 +159,27 @@ pub(super) fn deep(
     let told = hard(ask, next, on, none, (seen, Some(plan)), Some(&mut *run));
     run.levels += 1;
     told.answer
+}
+
+/// [`deep`] on the board `b` of `ask`, which a real step led to; a no that was found for it before is not looked for
+/// again. What the way to the board left out is for the caller to ask.
+fn once(
+    ask: &Ask,
+    next: Next,
+    b: &Board,
+    (plan, run, seen): (&mut Plan, &mut Run, &mut [u64]),
+) -> Answer {
+    let split = ask.play.split.and_then(|s| s.field);
+    let mark = if forgets() { 0 } else { run.real.mark() };
+    let key = (mark != 0).then(|| known::key(b, &next, split, mark));
+    if key.is_some_and(|k| run.known.has(k)) {
+        return Answer::No;
+    }
+    let answer = deep(ask, next, plan, run, seen);
+    if let (Some(k), Answer::No) = (key, answer) {
+        run.known.put(k);
+    }
+    answer
 }
 
 /// The objects of `to` that have left, one of `could` each: those of `from` that can have an ability begun
@@ -292,6 +317,11 @@ fn later_first() -> bool {
     gx_state::mutant::on("pay-window-step-taken-after-the-lands")
 }
 
+/// Engine point (CR 605.3b, wrong): a step is made again, and a board searched again, that are known to lead nowhere.
+fn forgets() -> bool {
+    gx_state::mutant::on("real-board-searched-twice")
+}
+
 /// Whether two boards are the same, whether their mana is made already or not.
 fn equal(a: &Board, b: &Board) -> bool {
     let bare = |b: &Board| {
@@ -411,8 +441,7 @@ impl Search<'_, '_> {
             // The step may have taken plain sources away, or put others in their place: their mana was
             // to be made before it. Nothing is made before a step that is taken now.
             let now = self.next.first.is_some() && t.depth == 0 && !later_first();
-            // Nor does what is only done to others look at the mana there is.
-            let now = now || far && there.is_some_and(|b| self.same_plain(&way_to, &b));
+            let now = now || there.is_some_and(|b| self.same_plain(&way_to, &b, far));
             if let (Came::Not, Some(_), false) = (&came, &there, now) {
                 match way_to.floats(self.ask) {
                     Some(all) if all.m != way_to.m => {
@@ -436,14 +465,28 @@ impl Search<'_, '_> {
         false
     }
 
-    /// Whether `path` makes no plain mana, all of which is still there on the board `to`, and nothing looks at
-    /// what is tapped.
-    fn same_plain(&self, path: &Plan, to: &Board) -> bool {
-        let left = to.plain.get(..usize::from(to.plains)).unwrap_or(&[]);
-        path.uses().iter().all(|u| u.from == 0)
-            && left == self.ask.play.plain
-            && to.state.spent == self.ask.state.spent
-            && self.seat.tap_open | to.seat.tap_open == 0
+    /// Whether the last step, which `path` led to and after which `to` was there, comes to the same with all plain
+    /// mana made before it: there is none to make, or `path` makes none, all of it is still there on `to`, and
+    /// neither the step nor anything else looks at it. `far`: the step does more to others alone ([`Row::far`]).
+    fn same_plain(&self, path: &Plan, to: &Board, far: bool) -> bool {
+        let Some(run) = self.run.as_ref().filter(|_| !forgets()) else {
+            return false;
+        };
+        let Step {
+            sources: [had, has],
+            fixed,
+        } = run.real.last();
+        let mine = self.ask.play.plain.iter().take(had);
+        let there = to.plain.iter().take(has.min(to.plains.into()));
+        mine.len() == 0
+            || (far || fixed)
+                && path
+                    .uses()
+                    .iter()
+                    .all(|u| u.from == 0 || usize::from(u.from) > had)
+                && mine.eq(there)
+                && to.state.spent == self.ask.state.spent
+                && self.seat.tap_open | to.seat.tap_open == 0
     }
 
     /// Makes the way `path` to an open step and the step in its `way`-th way, and searches on from
@@ -522,7 +565,7 @@ impl Search<'_, '_> {
             last,
             gone,
         };
-        match deep(&ask, next, out, run, self.seen) {
+        match once(&ask, next, &to, (out, run, self.seen)) {
             Answer::Yes => {
                 run.stand += 1;
                 self.beyond = true;

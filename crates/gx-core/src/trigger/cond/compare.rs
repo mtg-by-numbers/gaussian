@@ -346,16 +346,21 @@ fn property(v: &View<'_>, si: usize, p: i16) -> Option<i32> {
 }
 
 /// Whether `ctl` controls an object passing `c`'s filter whose property
-/// (`c.value`) equals the greatest among all objects passing it.
+/// (`c.value`) equals the greatest among all objects passing it. With [`cond::OF_SUBJECT`] whether the object that
+/// `ev` moves is one of those with the greatest: the move is not written yet, so all stand as they last were (CR 603.10a).
 fn highest<G: EmitStore + ?Sized>(
     g: &mut G,
     v: &View<'_>,
     prog: &dyn Program,
     c: &Cond,
     cx: &FilterCx,
-    ctl: u8,
+    (ctl, ev): (u8, Option<&Event>),
 ) -> bool {
     let (mut best, mut mine) = (None::<i32>, None::<i32>);
+    let subject =
+        (c.value & cond::OF_SUBJECT != 0).then(|| ev.map_or(0, super::super::event_object));
+    // Engine point (CR 603.10a): wrong, whichever object moves, one of them had the greatest.
+    let any = gx_state::mutant::on("greatest-moved-is-any");
     let r = g.regions();
     let named = c.filter.only_zone(zone_bit::BATTLEFIELD);
     for (si, s) in r.slots.iter().enumerate() {
@@ -375,11 +380,11 @@ fn highest<G: EmitStore + ?Sized>(
         if !pf::test(&c.filter, &cand, cx) {
             continue;
         }
-        let Some(n) = property(v, si, c.value) else {
+        let Some(n) = property(v, si, c.value & !cond::OF_SUBJECT) else {
             return false;
         };
         best = best.max(Some(n));
-        if e.controller() == ctl {
+        if subject.map_or(e.controller() == ctl, |moved| moved == o || any) {
             mine = mine.max(Some(n));
         }
     }
@@ -413,7 +418,7 @@ pub(super) fn holds<G: EmitStore + ?Sized>(
         cond::OPP_MORE_COUNT => {
             against_opponents(g, (v, prog), Measure::Count(&c.filter), (c, cx, ctl))
         }
-        cond::HIGHEST_OF => highest(g, v, prog, c, cx, ctl),
+        cond::HIGHEST_OF => highest(g, v, prog, c, cx, (ctl, ev)),
         cond::OPP_COUNT => opponent_count(g, v, prog, c, cx, ctl),
         cond::DEFENDER_MOST_LIFE => defender_most_life(g, cx.source),
         cond::DEFENDER_COUNT => defender_count(g, v, prog, c, cx),

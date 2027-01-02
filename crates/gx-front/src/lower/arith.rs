@@ -31,6 +31,7 @@
 //! | `TimesResolvedThisTurn`, or `Game` of `ResolutionsThisTurn` | `Expr::TimesResolved` (this ability's resolutions this turn, now included) | 603.7h |
 //! | `TimesActivatedThisTurn` | `Expr::TimesActivated` (this ability's activations this turn) | 602.2, 602.5b |
 //! | `ConvokeCount` of `Source` | `Expr::ConvokeCount` (an entry's counter amount) | 702.51c |
+//! | `ModesChosen` of `EventSubject` | `Expr::ModesChosen` | 700.2, 700.2d |
 //! | `ManaSpent` of `Source`, `EventSubject` or `Target` (`Count`, `DistinctColors`, `MaximumPerColor`) | `Expr::ManaSpent`, `ManaSpentColours`, `ManaSpentMaxColour` | 601.2h, 207.2c, 105.4 |
 //! | `CountDistinct` of `Powers`, `BasicLandTypes`, `CardTypes`, `PermanentTypes` or `Colors` over a set | `Expr::Distinct` | 208.1, 305.6, 205.2a, 110.4, 105.2 |
 //! | `CountCounters` of one kind, or of every kind (`null`), on one object | `Expr::CountersOn` | 122.1, 608.2h |
@@ -173,7 +174,7 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
         "ChosenNumber" => Ok(Expr::ChosenNumber),             // CR 607.2d, 608.2d
         "StartingLife" => Ok(Expr::StartingLife(player_ref(args(v)).ok()?)),
         "ObjectProperty" => Ok(object_property(args(v))?),
-        "CastX" | "EventActivationX" => Ok(event_x(v)?),
+        "CastX" | "EventActivationX" | "ModesChosen" => Ok(event_x(v)?),
         "ManaSpent" => Ok(mana_spent(args(v))?),
         "ManaSpentFrom" => mana_from(args(v).get("object"), args(v).get("sources")),
         "CountCounters" => counters(args(v)),
@@ -557,10 +558,14 @@ pub(super) fn own_property(v: &Value) -> Option<Prop> {
     .then(|| property(a))?
 }
 
-/// The X of the event: of the ability the event's card was cycled with (CR 107.3a, 702.29c), or [`cast_x`].
+/// The X of the event: of the ability the event's card was cycled with (CR 107.3a, 702.29c), or [`cast_x`]; or
+/// how many modes were chosen for the spell a cast trigger is about (CR 700.2, 700.2d).
 fn event_x(v: &Value) -> Option<Expr> {
     match kind(v) {
         Some("EventActivationX") => super::evsubj::in_discard_body().then_some(Expr::CastSpellX),
+        Some("ModesChosen") => (kind(args(v)) == Some("EventSubject")
+            && super::evsubj::in_cast_body())
+        .then_some(Expr::ModesChosen(ObjRef::EventSubject)),
         _ => cast_x(args(v)),
     }
 }

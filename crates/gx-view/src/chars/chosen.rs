@@ -18,7 +18,7 @@ use crate::derive::Facts;
 use crate::repl_index::unearth::{has_live_links, live_links};
 use gx_prog::chosen::{self as table, Kinds, kind};
 use gx_prog::spell::MADE_UNLINKED;
-use gx_state::event::emit::ce_scope;
+use gx_state::event::emit::{ce_scope, link_tag};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
@@ -26,6 +26,13 @@ use gx_state::store::d06_layers::CeRecord;
 use gx_state::zone;
 
 pub use gx_prog::chosen::Marks;
+
+// A kept object is named as `gx-state` names one in a link row.
+const _: () = {
+    use gx_prog::chosen::tag;
+    let [a, b] = [0x1234_0567, 0xFFFF_FFFF];
+    assert!(tag(a) == link_tag(a) && tag(b) == link_tag(b));
+};
 
 /// Link rows [`size_index`] has read (a test counts them).
 #[cfg(test)]
@@ -231,6 +238,7 @@ pub fn set_cx(cx: &mut gx_prog::filter::FilterCx, m: Marks) {
     };
     cx.chosen_card_type = quality(kind::CARD_TYPE);
     cx.chosen_parity = quality(kind::PARITY);
+    cx.chosen_object = m.get(kind::OBJECT);
     // Engine points (CR 607.2d): wrong, the chosen card type is unread, or odd is even.
     if gx_state::mutant::on("chosen-card-type-unread") {
         cx.chosen_card_type = gx_prog::filter::NO_CHOSEN_QUALITY;

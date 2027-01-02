@@ -25,6 +25,7 @@ use crate::chars::pairs::Cells;
 use crate::chars::printed_face;
 use crate::derive::Facts;
 use crate::repl_index::unearth::{has_live_links, live_links};
+use gx_prog::chosen::{kind, link as chosen_link};
 use gx_prog::enter::{CRAFTED_WITH_LINK, CREATED_WITH_LINK};
 use gx_prog::spell::{LINK_ORIGIN, MADE_UNLINKED};
 use gx_prog::subtype_kinds::ty::{CREATURE, KINDRED};
@@ -90,16 +91,23 @@ pub fn origin_row((links, free): (&[LinkedAbilityRecord], &[u32]), obj: u32, id:
         .map_or(0, |r| 1 << 16 | u32::from(r.value))
 }
 
-/// Whether a row of `link` ties an object to the ability that exiled or created it (CR 607.2a, 607.2c).
+/// The link of the object that the owner of the row chose and keeps (CR 607.2d): its value is the tag.
+const CHOSEN_OBJECT: u16 = chosen_link(kind::OBJECT);
+
+/// Whether a row of `link` ties an object to the ability that exiled, created or chose it (CR 607.2a, 607.2c,
+/// 607.2d).
 pub fn is_tie(link: u16) -> bool {
-    link <= 0x00FF || link == CREATED_WITH_LINK
+    // Engine point (CR 400.7): wrong, the row stays for a later object of the same tag.
+    let chosen = || link == CHOSEN_OBJECT && !mutant::on("chosen-object-stays-chosen");
+    link <= 0x00FF || link == CREATED_WITH_LINK || chosen()
 }
 
-/// The object in `slot` while it is where a row of `link` has it, in exile or, a token, on the battlefield, and
+/// The object in `slot` while it is where a row of `link` has it, in exile or, a token or a chosen object, on
+/// the battlefield, and
 /// the low four bits of its incarnation are `low`.
 fn in_place((slots, _, _, n): Cells<'_>, link: u16, slot: u16, low: u16) -> Option<ObjRef> {
     let s = slots.get(usize::from(slot))?;
-    let place = if link == CREATED_WITH_LINK {
+    let place = if link == CREATED_WITH_LINK || link == CHOSEN_OBJECT {
         zone::battlefield(n)
     } else {
         zone::exile(n)
@@ -111,14 +119,17 @@ fn in_place((slots, _, _, n): Cells<'_>, link: u16, slot: u16, low: u16) -> Opti
 }
 
 /// The owner of `rec` while that very object is in exile, or the token it is of on the battlefield
-/// (`LINK`'s orientation).
+/// (`LINK`'s orientation). A row of a chosen object is its source's and has no such one.
 pub fn owner_in_place(cells: Cells<'_>, rec: &LinkedAbilityRecord) -> Option<ObjRef> {
+    if rec.link == CHOSEN_OBJECT {
+        return None;
+    }
     let o = ObjRef::from_u32(rec.owner);
     in_place(cells, rec.link, o.slot, o.incarnation & 0x000F).filter(|&s| s == o)
 }
 
-/// The object in exile whose tag `rec` holds (`HIDEAWAY`'s orientation). A row of a token has no such one.
-pub fn tagged_in_exile(cells: Cells<'_>, rec: &LinkedAbilityRecord) -> Option<ObjRef> {
+/// The object in exile whose tag `rec` holds (`HIDEAWAY`'s orientation), or the chosen one on the battlefield. A row of a token has no such one.
+pub fn tagged_in_place(cells: Cells<'_>, rec: &LinkedAbilityRecord) -> Option<ObjRef> {
     (rec.link != CREATED_WITH_LINK)
         .then(|| in_place(cells, rec.link, rec.value & 0x0FFF, rec.value >> 12))
         .flatten()
@@ -131,7 +142,7 @@ pub fn card_of(cells: Cells<'_>, by: Asker, rec: &LinkedAbilityRecord) -> Option
         return None;
     }
     let card = if rec.owner == by.source && rec.link != CREATED_WITH_LINK {
-        tagged_in_exile(cells, rec)?
+        tagged_in_place(cells, rec)?
     } else {
         // An exiler's tag is 0 for the first slot at every sixteenth zone change.
         let own = tag(by.source);

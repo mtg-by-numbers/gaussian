@@ -34,7 +34,7 @@ use super::super::super::{Ctx, GameStore, StepError};
 use crate::control::cast::costmods::abilities::{self, Asked};
 use crate::control::player_rules;
 use crate::control::trigger::count::read_count_of;
-use crate::marks::routine::COST_KEY_PLOT;
+use crate::marks::routine::{COST_KEY_DOOR, COST_KEY_PLOT};
 
 /// Whether something may change the mana cost of `ab`, so that its total is not `ab.cost` (CR 601.2f).
 /// The scan is the whole cost for most abilities, which have no cost parts.
@@ -52,8 +52,15 @@ pub(in super::super) fn sort_of(prog: &dyn Program, ab: &Ability<'_>) -> u8 {
     let loyalty = |l: &Leg| l.part().does == gx_prog::part::Does::Loyalty;
     let sort = match ab.costs.iter().any(loyalty) {
         true => ability_sort::LOYALTY,
-        // Plotting is no ability: the key of its cost says it (CR 116.2k).
+        // Plotting and unlocking are no abilities: the key of the cost says it (CR 116.2k, 116.2m).
         false if ab.effect.routine == COST_KEY_PLOT => ability_sort::PLOT,
+        false if (COST_KEY_DOOR.0..=COST_KEY_DOOR.1).contains(&ab.effect.routine) => {
+            // Engine point (CR 116.2m): wrong, to unlock a door is to activate an ability.
+            match gx_state::mutant::on("unlocking-costs-as-an-ability") {
+                true => 0,
+                false => ability_sort::UNLOCK,
+            }
+        }
         false => prog.ability_sort(ab.effect.routine),
     };
     if ab.mana {

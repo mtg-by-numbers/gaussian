@@ -94,7 +94,7 @@ pub(super) struct Log {
     pub out: [u32; SLOT_WORDS],
     /// The kinds of plain mana of the table in force that are sources; those after them are
     /// [`Self::rest`].
-    base: u8,
+    pub base: u8,
 }
 
 impl core::fmt::Debug for Log {

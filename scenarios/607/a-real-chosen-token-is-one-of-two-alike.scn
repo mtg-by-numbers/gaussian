@@ -1,0 +1,60 @@
+# The chosen creature is a token that is a copy of a card beside it: the card is not the chosen one, and
+# the token is, until it ceases to exist (CR 400.7, 607.2d).
+scenario a-real-chosen-token-is-one-of-two-alike
+cites 607.2d 701.27i
+source cr-rule 607.2d
+seats 4
+format commander
+tag oracle multiplayer
+def "Stand-in Source" oracle 8f52fc65-a914-421a-9426-21eb520d55d5
+def "Stand-in Ox" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+[setup]
+card p2 battlefield "Stand-in Ox" as @a
+card p1 hand "Stand-in Source" as @src
+mana p1 {B}{B}{B}{B}{B}
+turn p1 main1
+priority p1
+[actions]
+p1 op CREATE_TOKEN_COPY @a p2
+[expect]
+token @t "3/3"
+[actions]
+p1 cast @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 choose
+[actions]
+p1 choose @t
+[expect]
+power @t 3
+power @a 1
+[actions]
+p1 op DESTROY @a
+p1 pass
+[expect]
+zone @a graveyard
+count p1 stack 0
+front-face-up @src
+[actions]
+p2 op DESTROY @t
+p2 pass
+[expect]
+count p1 stack 1
+[actions]
+p3 pass
+p4 pass
+p1 pass
+[expect]
+decision p1 choose
+[actions]
+p1 choose p3
+[expect]
+back-face-up @src
+chosen-player @src p3

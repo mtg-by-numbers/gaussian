@@ -34,6 +34,7 @@ mod divide;
 mod eased;
 mod end;
 mod fit;
+mod known;
 mod like;
 mod next;
 mod plan;

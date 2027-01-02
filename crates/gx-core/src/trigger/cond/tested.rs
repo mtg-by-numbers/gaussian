@@ -148,6 +148,18 @@ impl Run<'_, '_> {
                 let yes = super::obj_matches((&mut *g, self.v, self.prog), of, true);
                 self.set(a, Some(u32::from(yes)));
             }
+            Opcode::CountCounters => {
+                let here =
+                    gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(self.source));
+                let kind = imm(c)? as u8;
+                let n = here.map(|si| crate::exec::counters::counters_on(g, usize::from(si), kind));
+                // Engine point (CR 122.1): wrong, a count is read as one byte.
+                let n = match gx_state::mutant::on("tested-counters-are-a-byte") {
+                    true => n.map(|n| n & 0xFF),
+                    false => n,
+                };
+                self.set(a, n);
+            }
             Opcode::ForEachObj => {
                 self.find(g, b)?;
                 let first = self.member(g, 0);
@@ -310,6 +322,7 @@ fn unchosen(f: &Filter, cx: &FilterCx) -> bool {
         && cx.chosen_player == NO_CHOSEN_PLAYER
         && cx.chosen_card_type == NO_CHOSEN_QUALITY
         && cx.chosen_parity == NO_CHOSEN_QUALITY
+        && cx.chosen_object.is_none()
 }
 
 /// An immediate operand.

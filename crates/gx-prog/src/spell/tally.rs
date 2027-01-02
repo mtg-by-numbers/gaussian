@@ -306,6 +306,8 @@ pub mod edge {
                 | EXTRA_TURN_BEGAN
                 | VISITED
                 | ATTACKED_DEFENDERS
+                | ATTACK_POWER
+                | OPPONENT_CROWNED
         )
     }
 
@@ -418,6 +420,13 @@ pub mod edge {
     /// is destroyed: counted for the player who controlled the permanent, as it last was there (CR 608.2h),
     /// wherever it went.
     pub const DESTROYED_BY_OPPONENT: u8 = 39;
+    /// A declaration of attackers (CR 508.1), one for each that passes, counted for the attacking player: the filter is
+    /// asked of the declaration as a whole, whose power is the total power of the declared attackers.
+    pub const ATTACK_POWER: u8 = 48;
+    /// A time an opponent of the player became the monarch (CR 102.2, 726.3); the filter is any. A triggered
+    /// ability of the source's own entering whose routine reads it has as `ctx.x` what the count was as it
+    /// triggered (CR 610.3b).
+    pub const OPPONENT_CROWNED: u8 = 49;
     /// The edge a watch of `e` crosses, whatever its row holds of it.
     pub const fn crossed(e: u8) -> u8 {
         if matches!(e, CAST_VALUES | CAST_GREATEST | CAST_TYPES) {

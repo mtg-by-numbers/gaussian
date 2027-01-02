@@ -483,6 +483,9 @@ impl Casting {
     pub const MIRACLE: u16 = 3;
     /// The `subtype` of a record with no flag that is More Than Meets the Eye (CR 702.162a).
     pub const CONVERTED: u16 = 4;
+    /// The `subtype` of a record with no flag that offers nothing: the condition beside it (`Program::cast_extra`)
+    /// is asked as the spell becomes cast and kept as [`kick::NOTED`] (CR 601.2i).
+    pub const NOTE: u16 = 5;
     /// The `subtype` of a [`flag::YARD_COST`] record that is mayhem (CR 702.187b).
     pub const MAYHEM: u16 = 1;
     /// The `subtype` of a [`flag::YARD_COST`] record that is disturb (CR 702.146a).
@@ -747,6 +750,12 @@ impl Casting {
     /// Whether this record is either a kicker or multikicker cost (CR 702.33).
     pub const fn is_kick(&self) -> bool {
         self.flags & (flag::KICK | flag::MULTI) != 0 && !self.choice()
+    }
+
+    /// Whether the number beside this record is noted as the spell becomes cast (CR 601.2i): an optional cost's, or
+    /// that of a record which says nothing else ([`Self::NOTE`]).
+    pub const fn noted(&self) -> bool {
+        self.is_kick() || (self.flags == 0 && self.subtype == Self::NOTE)
     }
 
     /// Whether this record is an entwine optional additional cost (CR 702.42a).

@@ -411,6 +411,9 @@ pub enum Expr {
     /// The times the card this object is has been cast from the command zone
     /// this game, read from its slot's commander marker (CR 903.8, 601.2i).
     CommanderCastsOf(ObjRef),
+    /// How many modes the controller of the object, a spell on the stack, chose for it (CR 700.2, 700.2d): one
+    /// chosen twice counts twice, one that another player chose does not count (CR 700.2e).
+    ModesChosen(ObjRef),
 }
 
 /// What [`Expr::AtTurnStart`] records for each seat as the turn begins.
@@ -557,12 +560,16 @@ pub enum WatchEdge {
     /// A permanent a player turned face up (CR 116.2b): by the special action, or by a spell or an ability, of which
     /// its controller follows the instructions (CR 608.2c). Whose permanent it is isn't asked, and the filter is any.
     TurnedUp,
+    /// A time an opponent of the player became the monarch, which they weren't (CR 726.3); the filter is any.
+    OpponentCrowned,
     /// The points of combat damage dealt to any player (CR 510.2, 702.76a): counted for the player who
     /// controlled the source as it dealt that damage (or last did, CR 608.2h). The filter is asked of the source then.
     CombatDealtByPlayer,
     /// A permanent destroyed (CR 701.8a) by a spell or ability an opponent of its controller controlled: counted
     /// for that controller, as it last existed on the battlefield (CR 608.2h), wherever it went.
     DestroyedByOpponent,
+    /// A declaration of attackers (CR 508.1). The filter asks the total power of the creatures declared, as its power.
+    AttackPower,
 }
 
 /// What the spells a player cast this turn come to (CR 601.2i), each as it became cast.

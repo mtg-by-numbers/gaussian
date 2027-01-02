@@ -1,0 +1,30 @@
+# Four seats. An opponent chooses the mode of the spell (CR 700.2e), so its caster chose none, and the cast trigger may
+# choose none: it leaves the stack at once (CR 603.3c).
+scenario a-real-cast-trigger-counts-no-mode-that-an-opponent-chose
+cites 700.2e
+source cr-rule 700.2e
+seats 4
+format commander
+tag trigger modes oracle multiplayer
+def "Stand-in Herald" oracle 1cfe6e3a-f8c9-4105-ad03-0faf1fcc4626
+def "Stand-in Lore" oracle 67f68a0f-bd3d-47ba-ad99-95c1a2acd170
+
+[setup]
+card p1 battlefield "Stand-in Herald" as @h
+card p1 hand "Stand-in Lore" as @s
+mana p1 {4}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 choose 2
+p3 choose 0
+
+[expect]
+decision p1 priority
+stack 1

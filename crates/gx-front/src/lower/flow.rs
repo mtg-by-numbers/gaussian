@@ -333,8 +333,7 @@ pub fn filtered(ev: &Value) -> Option<Result<(Cow<'_, Value>, Effect), Refusal>>
     if let Some((cause, event)) = super::discard::caused(ev) {
         return Some(caused(cause, Cow::Owned(event)));
     }
-    if let Some(event) = unplayed(ev) {
-        let test = Cond::Caused(CausedBy::AnythingButPlay, None);
+    if let Some((event, test)) = player_batch(ev) {
         return Some(Ok((
             Cow::Owned(event),
             Effect::Intervening(Cond::OnEvent(Box::new(test))),
@@ -343,8 +342,8 @@ pub fn filtered(ev: &Value) -> Option<Result<(Cow<'_, Value>, Effect), Refusal>>
     if let Some(x) = ev.get("ExploresCard") {
         return Some(explores_card(x));
     }
-    if let Some(a) = ev.get("AttacksAsGroup") {
-        return Some(super::history::attacks_as_group(a));
+    if let Some((a, first)) = group_attack(ev) {
+        return Some(super::history::attacks_as_group(a, first));
     }
     if let Some(w) = ev.get("WhileActivating") {
         return Some(while_crafting(w));
@@ -358,15 +357,25 @@ pub fn filtered(ev: &Value) -> Option<Result<(Cow<'_, Value>, Effect), Refusal>>
         let active = Cond::OnEvent(Box::new(Cond::ActivePlayerIs(PlayerRef::EventSubject)));
         return Some(Ok((Cow::Owned(cast), Effect::Intervening(active))));
     }
-    let read = || condition(field(f, "condition"));
-    Some(
-        super::dmgtrig::event_condition(field(f, "event"), read).map(|c| {
-            (
-                Cow::Borrowed(field(f, "event")),
-                Effect::Intervening(Cond::OnEvent(Box::new(c))),
-            )
-        }),
-    )
+    let event = field(f, "event");
+    let test = || condition(field(f, "condition"));
+    // CR 603.2, 603.10a: of a move the test names what moves, and its controller, as the body does.
+    let read = || match event.get("ZoneChange") {
+        Some(_) => super::evsubj::body(&super::ability::event::trigger_event(event)?, test),
+        None => test(),
+    };
+    Some(super::dmgtrig::event_condition(event, read).map(|c| {
+        (
+            Cow::Borrowed(event),
+            Effect::Intervening(Cond::OnEvent(Box::new(c))),
+        )
+    }))
+}
+
+/// The attack as a group that `ev` is, and whether only the first such attack of a turn is heard (CR 603.2).
+pub(super) fn group_attack(ev: &Value) -> Option<(&Value, bool)> {
+    let first = ev.get("FirstEachTurn");
+    Some((first.unwrap_or(ev).get("AttacksAsGroup")?, first.is_some()))
 }
 
 /// An opponent casting a spell on their own turn (CR 601.2, 603.2): the grammar spells it
@@ -442,29 +451,49 @@ fn explores_card(x: &Value) -> Result<(Cow<'_, Value>, Effect), Refusal> {
     Ok((Cow::Owned(event), asked))
 }
 
-/// The event of a trigger on the lands that a player gets by anything but a land play (CR 305.4, 603.2c): the entry
-/// of such permanents as one event, whatever makes it. `None` for any other event.
-pub(super) fn unplayed(ev: &Value) -> Option<Value> {
+/// The event of a trigger on what happens to a player's permanents as one event, and its test: the entry of such lands by
+/// anything but a land play, whatever makes it (CR 305.4, 603.2c), or the untap of yours in your own untap step, where the
+/// turn-based action alone untaps (CR 502.3, 502.4). `None` for any other event.
+pub(super) fn player_batch(ev: &Value) -> Option<(Value, Cond)> {
     let p = ev.get("Player")?;
-    (p.get("event")?.str()? == "EntersUnplayed").then_some(())?;
     let str = |s: &str| Value::Str(s.into());
     let obj =
         |v: Vec<(&str, Value)>| Value::Obj(v.into_iter().map(|(k, v)| (k.into(), v)).collect());
     let node = |k: &str, v: Value| obj(vec![("kind", str(k)), ("args", v)]);
     let theirs = node("ControlledBy", p.get("players")?.clone());
     let objects = node("AllOf", Value::Arr(vec![p.get("objects")?.clone(), theirs]));
-    let enters = obj(vec![
-        ("from", Value::Null),
-        ("objects", objects),
-        ("to", str("Battlefield")),
-    ]);
+    let (event, test) = match p.get("event")?.str()? {
+        "EntersUnplayed" => {
+            let enters = vec![
+                ("from", Value::Null),
+                ("objects", objects),
+                ("to", str("Battlefield")),
+            ];
+            let test = Cond::Caused(CausedBy::AnythingButPlay, None);
+            (obj(vec![("ZoneChange", obj(enters))]), test)
+        }
+        "UntapsDuringUntapStep"
+            if super::filter::player_set(p.get("players")?)
+                == Ok(PlayerSet::One(PlayerRef::You)) =>
+        {
+            let untaps = vec![("event", str("BecomesUntapped")), ("objects", objects)];
+            let step = Cond::DuringStep(Step::Untap);
+            // Wrong lowering (scenario mutant): another player's untap step is heard too.
+            let test = match toggle::on("untap-step-of-any-player") {
+                true => step,
+                false => Cond::All(vec![step, Cond::ActivePlayerIs(PlayerRef::You)]),
+            };
+            (obj(vec![("Object", obj(untaps))]), test)
+        }
+        _ => return None,
+    };
     let batch = vec![
         ("count", Value::Null),
-        ("event", obj(vec![("ZoneChange", enters)])),
+        ("event", event),
         ("including", Value::Null),
         ("per", str("Whole")),
     ];
-    Some(obj(vec![("Batch", obj(batch))]))
+    Some((obj(vec![("Batch", obj(batch))]), test))
 }
 
 /// Who controls the spell or ability `cause`, and what else it must be (CR 603.2, 608.2).

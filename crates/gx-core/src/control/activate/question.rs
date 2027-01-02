@@ -159,11 +159,9 @@ pub(super) fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     {
         a.add_own(Take { from: 0, ..me })?;
     }
-    let gives_up = costs::removes_self(ab);
-    // CR 118.3: counters are put on it or removed once the mana is paid, so nothing gives it up before.
-    if !ab.tap && !gives_up && costs::needs_self(ab) {
+    if needs_in_place(ab) {
         // Engine point (wrong): it is gone once that is paid, so conditions and counts that read it end.
-        if gx_state::mutant::on("counter-cost-source-leaves") {
+        if !ab.tap && gx_state::mutant::on("counter-cost-source-leaves") {
             a.add_own(Take {
                 how: How::Leave,
                 ..me
@@ -204,6 +202,12 @@ pub(super) fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         }
     }
     Ok(())
+}
+
+/// Whether the cost of `ab` taps its source, puts counters on it or removes some, and leaves it where it is: that is
+/// done once the mana is paid, so nothing gives the source up before (CR 118.3).
+fn needs_in_place(ab: &Ability<'_>) -> bool {
+    !costs::removes_self(ab) && (ab.tap || costs::needs_self(ab))
 }
 
 /// The source of a cost in `slot`, as the bit of `a`'s objects.

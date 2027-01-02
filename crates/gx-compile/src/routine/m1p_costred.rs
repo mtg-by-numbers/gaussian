@@ -49,7 +49,7 @@ pub(crate) fn conditional_row(
     // table fact, and an attachment read refuses by `unfilled`'s name.
     let site = crate::filter::Site::SpellTarget;
     alt.filter = crate::filter::compile_with(f, site, st, gx_prog::filter::needs::ATTACHED)?;
-    if let Some(fact) = crate::filter::sites::unfilled(&alt.filter) {
+    if let Some(fact) = crate::filter::sites::unfilled(&alt.filter, false) {
         return Err(format!("engine:target reduction of {fact}"));
     }
     if rows.records.len() >= prog::MAX_PER_FACE {
@@ -135,8 +135,12 @@ pub(crate) const COUNT: &str = "engine:cast cost count";
 /// "you", so a controller, keyword, colour, attacking, legendary or negated
 /// clause rides in the filter. A set that is not the battlefield, or whose
 /// filter holds no clause at all, refuses; so does one that reads a fact the
-/// count does not fill ([`unfilled`](crate::filter::sites::unfilled)), by that fact's name.
-pub(crate) fn filtered(set: &ObjSet, st: &Subtypes) -> Result<gx_prog::filter::Filter, Refusal> {
+/// count does not fill ([`unfilled`](crate::filter::sites::unfilled)), by that fact's name. `counters`: this count fills those on the object.
+pub(crate) fn filtered(
+    set: &ObjSet,
+    st: &Subtypes,
+    counters: bool,
+) -> Result<gx_prog::filter::Filter, Refusal> {
     let ObjSet::Zone {
         zone: Zone::Battlefield,
         players: None,
@@ -150,7 +154,7 @@ pub(crate) fn filtered(set: &ObjSet, st: &Subtypes) -> Result<gx_prog::filter::F
     if f.is_any() {
         return Err(COUNT.into());
     }
-    match crate::filter::sites::unfilled(&f) {
+    match crate::filter::sites::unfilled(&f, counters) {
         Some(fact) => Err(format!("engine:count reduction of {fact}")),
         None => Ok(f),
     }
@@ -228,7 +232,7 @@ fn reduce_by_expr(
         }
         // CR 601.2f, 118.7a: sum of power of battlefield permanents passing a filter.
         Expr::Sum(Prop::Power, set) => {
-            let f = filtered(set, st).map_err(|err| match err.as_str() {
+            let f = filtered(set, st, false).map_err(|err| match err.as_str() {
                 COUNT => "engine:count reduction".to_owned(),
                 _ => err,
             })?;

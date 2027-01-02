@@ -64,6 +64,7 @@ pub(crate) const fn word(f: KeywordFamily) -> Option<u8> {
         KeywordFamily::Rampage => w::RAMPAGE,
         KeywordFamily::Islandwalk => w::ISLANDWALK,
         KeywordFamily::Disguise => w::DISGUISE,
+        KeywordFamily::Modal => w::MODAL,
         _ => return None,
     })
 }
@@ -82,6 +83,12 @@ pub(crate) fn words(abilities: &[Ability]) -> u16 {
             Casting::AltKeyword(AltCost::Freerunning) => word(KeywordFamily::Freerunning),
             _ => None,
         },
+        // CR 700.2. Wrong compile (scenario mutant): any spell with a text is modal.
+        Ability::Spell(b)
+            if crate::layout::parts::in_modes(b) || crate::toggle::on("any-spell-is-modal") =>
+        {
+            word(KeywordFamily::Modal)
+        }
         _ => None,
     };
     abilities.iter().filter_map(of).fold(0, |m, w| m | 1 << w)

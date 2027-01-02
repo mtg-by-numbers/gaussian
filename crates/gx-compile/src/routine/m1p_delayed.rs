@@ -44,7 +44,7 @@ const END_STEP: u16 = 10 + 1;
 pub const HELD: u16 = 1 << 15;
 /// `PUT_ONTO_BATTLEFIELD` flag for entering under the owner's control
 /// (`gx-core::exec::put_flag::OWNER`, CR 110.2a).
-const PUT_OWNER: u8 = 32;
+pub(crate) const PUT_OWNER: u8 = 32;
 /// The delayed record's key: a `StepBegin` of the end step (kind in bits 0 to
 /// 6, the qualifier in bits 8 to 11), once (bit 7, CR 603.7b).
 pub const KEY: u16 = STEP_BEGIN | 1 << 7 | END_STEP << 8;

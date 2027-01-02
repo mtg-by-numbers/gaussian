@@ -8,11 +8,13 @@
 //! |---|---|
 //! | the optional cost of showing a card, `AsCast(Revealed(f))` and `AsCast(Controlled(set))` of you | `Casting::OptionalOr(cost, you control one of the set)` |
 //! | `AnyOf` of the two, as a condition or as what the source matches | `Cond::Kicked` |
+//! | the source is the first spell you cast this game (`NthCast`), on a face without an additional cost | `Casting::Noted(you have cast none)` and `Cond::KickedWith(1)` |
 //!
 //! One of the two alone, two such pairs that differ, another player or a card shown that the cost doesn't name
 //! stay refused by their kind.
 
 use crate::json::Value;
+use crate::lower::history::first_of_game;
 use crate::lower::lanes::paid_cast;
 use crate::lower::{args, field, kind};
 use gx_ir::filter::{Filter, ObjSet, Relation, Zone};
@@ -41,14 +43,14 @@ fn pair<'v>(v: &'v Value) -> Option<(&'v Value, &'v Value)> {
     two(a, b).or_else(|| two(b, a))
 }
 
-/// The first pair anywhere in `v`.
-fn find(v: &Value) -> Option<&Value> {
-    if pair(v).is_some() {
-        return Some(v);
+/// The first value anywhere in `v` of which `is` says something.
+fn find<T>(v: &Value, is: fn(&Value) -> Option<T>) -> Option<(&Value, T)> {
+    if let Some(x) = is(v) {
+        return Some((v, x));
     }
     match v {
-        Value::Arr(xs) => xs.iter().find_map(find),
-        Value::Obj(m) => m.iter().find_map(|(_, x)| find(x)),
+        Value::Arr(xs) => xs.iter().find_map(|x| find(x, is)),
+        Value::Obj(m) => m.iter().find_map(|(_, x)| find(x, is)),
         _ => None,
     }
 }
@@ -73,11 +75,16 @@ fn control(set: &Value) -> Option<Cond> {
 }
 
 /// The pair that the face of the abilities `abs` asks for and what its second half says, if the additional cost
-/// `added` of the face is an optional one, to show the card that the pair names.
-pub(in crate::lower) fn asked(abs: &[Value], added: &Value) -> Option<(Value, Cond)> {
+/// `added` of the face is an optional one, to show the card that the pair names. Of a face without such a cost, that
+/// its spell is the first of the game.
+pub(in crate::lower) fn asked(abs: &[Value], added: Option<&Value>) -> Option<(Value, Cond)> {
+    let Some(added) = added else {
+        let (v, k) = abs.iter().find_map(|a| find(a, first_of_game))?;
+        return Some((v.clone(), k));
+    };
     let part = crate::lower::casting::optional_part(added)?;
     let named = field(part.get("Reveal")?, "filter");
-    let v = abs.iter().find_map(find)?;
+    let (v, ()) = abs.iter().find_map(|a| find(a, |v| pair(v).map(|_| ())))?;
     let (shown, set) = pair(v)?;
     Some((v.clone(), control(set).filter(|_| shown == named)?))
 }
@@ -87,8 +94,20 @@ pub(in crate::lower) fn noted() -> Option<Cond> {
     paid_cast::noted(|_, k| k.clone())
 }
 
-/// The condition that the pair `v` is on the face that asks for it: the kinds and the set are those noted.
+/// The condition that the pair `v` is on the face that asks for it: the kinds and the set are those noted. Of the
+/// first spell of the game the note alone.
 pub(in crate::lower) fn cond(v: &Value) -> Option<Cond> {
+    if first_of_game(v).is_some() {
+        // Scoped wrong lowering (CR 601.2i): the spells are counted as it resolves, itself among them.
+        if crate::toggle::on("first-of-the-game-counted-as-it-resolves") {
+            return first_of_game(v).map(|k| match k {
+                Cond::Compare(n, op, _) => Cond::Compare(n, op, Num::Fixed(1)),
+                k => k,
+            });
+        }
+        let noted = paid_cast::noted(|own, _| own == v) == Some(true);
+        return noted.then_some(Cond::KickedWith(1));
+    }
     let own = pair(v)?;
     let same = paid_cast::noted(|p, _| pair(p) == Some(own)) == Some(true);
     // Scoped wrong lowering (CR 601.2i): only the cost is asked about.

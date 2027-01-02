@@ -1,0 +1,76 @@
+# Four seats. One mode chosen three times for the spell counts three times (CR 700.2d), so the cast trigger may have
+# all three of its modes, each once.
+scenario a-real-cast-trigger-counts-a-mode-chosen-three-times-thrice
+cites 700.2d
+source cr-rule 700.2d
+seats 4
+format commander
+tag trigger modes oracle multiplayer
+def "Stand-in Herald" oracle 1cfe6e3a-f8c9-4105-ad03-0faf1fcc4626
+def "Stand-in Confluence" oracle 3c22e031-4804-4c31-bd3c-c3f29d456b34
+
+[setup]
+card p1 battlefield "Stand-in Herald" as @h
+card p1 hand "Stand-in Confluence" as @s
+mana p1 {2}{R}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 choose 3
+p1 choose 4
+p1 choose 5
+
+[expect]
+decision p1 choose
+offered mode done
+
+[actions]
+p1 choose 0
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 2
+
+[expect]
+decision p1 choose
+offered mode 1
+not-offered mode 0
+not-offered mode 2
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 priority
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+power @h 4
+tokens p1 1
+count p1 exile 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 34
+life p3 34
+life p1 40

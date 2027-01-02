@@ -215,7 +215,7 @@ fn copiable_entry_becomes_choices_lower() {
         other => panic!("not an entry: {other:?}"),
     };
     let bc = e.becomes_choice.expect("becomes choice");
-    assert!(!bc.turned_up && !bc.coin && bc.options.len() == 2);
+    assert!(e.when == gx_ir::enter::When::Enters && !bc.coin && bc.options.len() == 2);
     assert_eq!(bc.options[0].set_pt, Some((4, 4)));
     assert_eq!(bc.options[1].set_pt, Some((2, 3)));
     assert_eq!(bc.options[1].add_keywords, [Keyword::Flying]);
@@ -228,7 +228,7 @@ fn copiable_entry_becomes_choices_lower() {
         other => panic!("not a turn-up entry: {other:?}"),
     };
     let bc2 = e2.becomes_choice.expect("turn-up becomes");
-    assert!(bc2.turned_up && !bc2.coin);
+    assert!(e2.when == gx_ir::enter::When::EntersOrTurnedUp && !bc2.coin);
     assert_eq!(bc2.options[0].set_pt, Some((6, 1)));
     assert_eq!(bc2.options[1].set_pt, Some((1, 6)));
 }

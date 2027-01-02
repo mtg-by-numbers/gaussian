@@ -156,7 +156,7 @@ const READS: &[(&str, &[&str])] = &[
     // An exile of one arm that lasts until the source leaves (CR 610.3a).
     (
         "0f35cf85-6783-4d69-b5e6-a81f7c1f21e7",
-        &["Move(One(Target(0)), Exile), ReturnAfter { objects: Moved(0), until: Source }"],
+        &["Move(One(Target(0)), Exile), ReturnAfter { objects: Moved(0), until: Leaves(SameObject(Source)) }"],
     ),
     // The total power of permanents sacrificed, each as it last was (CR 608.2h).
     ("37f6bbb8-2136-4f03-966c-85d72180e71f", &["n: Expr(Sum(Power, Moved(0)))"]),

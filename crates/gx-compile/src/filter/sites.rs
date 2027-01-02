@@ -112,8 +112,9 @@ pub const UNGUARDED: u16 = needs::EVENT_GROUP | needs::PROTECTOR;
 /// power, toughness, mana value, subtypes, commander mark and this-turn
 /// history, with the caster as "you" and no source. "Another" holds for every
 /// permanent, as the spell is not one (CR 601.2a). The list names what is
-/// filled, so an atom added later refuses until the count fills it.
-pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
+/// filled, so an atom added later refuses until the count fills it. `counters`: the walk counts those on the object
+/// too, as that of another object's reduction does (`gx-core::control::cast::costmods::typed`, CR 122.1).
+pub fn unfilled(f: &gx_prog::filter::Filter, counters: bool) -> Option<&'static str> {
     use gx_prog::filter::{atom, cmp};
     f.atoms.iter().take(f.atoms_n.into()).find_map(|a| {
         if a.cmp & cmp::OPND_MASK != 0 {
@@ -133,6 +134,7 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
             | atom::DEALT_DAMAGE_THIS_TURN
             | atom::ACTIVATED_THIS_TURN => return None,
             atom::FACT if a.value == atom::fact::ENTERED => return None,
+            atom::COUNTERS if counters => return None,
             atom::COUNTERS => "counters",
             atom::WORN => "attachment state",
             atom::ATTACHED | atom::ATTACHED_TO_SOURCE | atom::ATTACHED_TO_TARGET => "an attachment",

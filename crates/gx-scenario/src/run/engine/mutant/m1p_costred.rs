@@ -113,6 +113,9 @@ group! {
     /// Ally you control") counts every permanent (CR 601.2f, 118.7a). Engine
     /// point `filtered-cost-count-ignores-filter`.
     FilteredCostCountIgnoresFilter,
+    /// Such a reduction finds no counter on any permanent ("for each land you control with a flood
+    /// counter on it"; CR 122.1, 601.2f). Engine point `cost-counted-counters-unread`.
+    CostCountedCountersUnread,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -164,6 +167,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::FilteredCostCountIgnoresFilter,
         "filtered-cost-count-ignores-filter",
     ),
+    (M::CostCountedCountersUnread, "cost-counted-counters-unread"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -379,6 +383,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2f"],
         &["a-real-static-reduction-counts-the-allies-you-control"],
     ),
+    (
+        M::CostCountedCountersUnread,
+        &["601.2f"],
+        &[
+            "a-real-sea-takes-blue-and-then-generic-mana-off-the-first-sorcery",
+            "a-real-sea-takes-generic-mana-off-a-first-sorcery-without-blue",
+            "a-real-guardian-counts-creatures-with-counters-for-itself-and-for-others",
+        ],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -442,6 +455,7 @@ pub const HOMES: &[(M, &str)] = &[
         M::FilteredCostCountIgnoresFilter,
         "gx-core::control::cast::costmods",
     ),
+    (M::CostCountedCountersUnread, "gx-core::control::cast::costmods"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

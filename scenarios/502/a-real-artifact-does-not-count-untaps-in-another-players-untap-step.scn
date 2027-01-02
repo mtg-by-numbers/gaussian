@@ -1,0 +1,49 @@
+# Four seats. A real creature (the second card) untaps all that p1 controls in each other player's untap step. A real
+# artifact of p1 hears only the untaps of p1's own untap step (CR 502.3): in p2's it untaps with p1's lands, and nothing
+# triggers; p3's land stays tapped. Before that p1 taps it for its ability, which finds no counters to double.
+scenario a-real-artifact-does-not-count-untaps-in-another-players-untap-step
+cites 502.3
+source cr-rule 502.3
+seats 4
+format commander
+tag trigger untap counters oracle multiplayer
+def "Day Stone" oracle 1f250443-8d5e-46c9-920e-8e9373780e32
+def "Stand-in Waker" oracle 463865bc-087e-477b-9e86-84e77f1ad931
+def "Tall Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Waker" as @w
+card p1 battlefield "Day Stone" as @s
+card p1 battlefield "Tall Wood" as @l1
+card p1 battlefield "Tall Wood" as @l2
+card p3 battlefield "Tall Wood" as @theirs tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 activate @l1
+p1 activate @l2
+p1 activate @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @s
+counter @s time 0
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+untapped @s
+untapped @l1
+tapped @theirs
+stack 0
+counter @s time 0
+events TriggerPend 0

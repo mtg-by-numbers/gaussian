@@ -80,7 +80,7 @@ fn enters_tapped_lowers() {
             neither_becomes: None,
             gives: None,
             either: None,
-            turned_up: vec![],
+            when: gx_ir::enter::When::Enters,
             devours: None,
             look_at_hand: false,
             with: None,

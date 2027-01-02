@@ -14,7 +14,7 @@ use gx_state::event::mana;
 use super::slow;
 
 /// A question that owns its parts.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Table {
     pub seat: Seat,
     pub state: State,

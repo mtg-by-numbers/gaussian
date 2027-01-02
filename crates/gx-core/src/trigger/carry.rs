@@ -51,7 +51,7 @@ fn amount<G: EmitStore + ?Sized>(g: &mut G, e: &TrigEntry, at: &Seen<'_>, back: 
 }
 
 /// The number the pending trigger of entry `e` carries: instant/sorcery casts before the spell
-/// (`+ 1`), what was [`attached`], else [`amount`].
+/// (`+ 1`), what was [`attached`], the count of [`crowned_before`], else [`amount`].
 pub(super) fn number<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     (g, d, prog): (&mut G, &D, &dyn Program),
     e: &TrigEntry,
@@ -65,7 +65,28 @@ pub(super) fn number<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     {
         return n;
     }
-    attached((g, d, prog), e, at, (ctl, back)).unwrap_or_else(|| amount(g, e, at, back))
+    attached((g, d, prog), e, at, (ctl, back))
+        .or_else(|| own_move(e, at).then(|| crowned_before(g, prog, e, ctl))?)
+        .unwrap_or_else(|| amount(g, e, at, back))
+}
+
+/// How often an opponent of `ctl` became the monarch this turn before the own move of entry `e`'s source, for
+/// a row that asks whether one has since (CR 610.3b); `None` for any other.
+fn crowned_before<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    e: &TrigEntry,
+    ctl: u8,
+) -> Option<u16> {
+    use gx_prog::op::{Arg, Instr, Opcode};
+    use gx_prog::spell::tally::{WATCH_FROM, edge::OPPONENT_CROWNED};
+    let k = (prog.history_watches().iter()).position(|w| w.edge == OPPONENT_CROWNED)?;
+    let id = WATCH_FROM + k as u16;
+    let row = prog.trigger_by_routine(e.ability & !ABILITY_RECORD)?;
+    let asks = |i: Instr| i.op == Opcode::GetTally && i.args[2] == Arg::Imm(id);
+    let mut ops = row.effect.ops.iter().filter_map(|o| Instr::decode(*o).ok());
+    let n = g.regions().history.get(usize::from(ctl))?;
+    n.get(usize::from(id)).copied().filter(|_| ops.any(asks))
 }
 
 /// For an `On::Cast` row with [`gx_prog::spell::this::INSTANT_SORCERY_BEFORE`], returns

@@ -114,7 +114,7 @@ fn a_may_exile_until_the_source_leaves_guards_and_links_the_target() {
             Effect::Move(ObjSet::One(ObjRef::Target(0)), Destination::Exile),
             Effect::ReturnAfter {
                 objects: ObjSet::Moved(0),
-                until: ObjRef::Source,
+                until: Box::new(gx_ir::ability::TriggerEvent::source_leaves()),
             },
         ])],
         ..Default::default()
@@ -132,7 +132,7 @@ fn exile_until_the_source_leaves_guards_and_holds_the_picks() {
         Effect::Move(chosen(u8::MAX), Destination::Exile),
         Effect::ReturnAfter {
             objects: ObjSet::Moved(0),
-            until: ObjRef::Source,
+            until: Box::new(gx_ir::ability::TriggerEvent::source_leaves()),
         },
     ]);
     same(
@@ -157,7 +157,7 @@ fn a_set_of_a_graveyard_exiled_until_the_source_leaves_refuses() {
             Effect::Move(set, Destination::Exile),
             Effect::ReturnAfter {
                 objects: ObjSet::Moved(0),
-                until: ObjRef::Source,
+                until: Box::new(gx_ir::ability::TriggerEvent::source_leaves()),
             },
         ]);
         routine::compile(&b, &Subtypes::default()).map(|_| ())
@@ -271,7 +271,7 @@ fn a_reflexive_exile_until_the_source_leaves_follows_a_counter() {
         targets: vec![target],
         effects: vec![
             Effect::Move(ObjSet::One(ObjRef::Target(0)), Destination::Exile),
-            Effect::ReturnAfter { objects: ObjSet::Moved(0), until: ObjRef::Source },
+            Effect::ReturnAfter { objects: ObjSet::Moved(0), until: Box::new(gx_ir::ability::TriggerEvent::source_leaves()) },
         ],
         ..Default::default()
     };
@@ -303,7 +303,7 @@ fn an_event_group_exile_until_the_source_leaves_returns_each_object() {
     let b = body(vec![
         Effect::Intervening(Cond::All(Vec::new())),
         Effect::Move(ObjSet::EventGroup, Destination::Exile),
-        Effect::ReturnAfter { objects: ObjSet::Moved(1), until: ObjRef::Source },
+        Effect::ReturnAfter { objects: ObjSet::Moved(1), until: Box::new(gx_ir::ability::TriggerEvent::source_leaves()) },
     ]);
     let got = routine::compile(&b, &Subtypes::default()).expect("compiles");
     let text = format!("{:?}", got.ops);

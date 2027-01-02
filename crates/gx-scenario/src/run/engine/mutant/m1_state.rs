@@ -49,6 +49,10 @@ group! {
     /// A count of permanents of the chosen colour is none, not undefined, when no colour was
     /// chosen: "you control no permanents of that colour" holds (wrong, CR 607.5a).
     UndefinedChoiceCounted,
+    /// A state of a thousand counters reads their number as one byte, and is never heard (wrong, CR 603.8, 122.1).
+    CountersReadAsAByte,
+    /// "During your untap step" hears what you untap in any player's untap step (wrong, CR 502.3).
+    UntapStepOfAnyPlayer,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -69,6 +73,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::KeptTargetHeardAgain, "kept-target-heard-again"),
     (M::UndefinedChoiceCounted, "undefined-choice-counts-none"),
     (M::TradedTargetHeardAgain, "traded-target-heard-again"),
+    (M::CountersReadAsAByte, "tested-counters-are-a-byte"),
 ];
 
 /// The `gx_compile::toggle` name of the wrong compile (`cr_compile`'s
@@ -77,6 +82,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::StateCountKeepsSource => Some("state-count-keeps-source"),
         M::StateAskedAgain => Some("state-asked-again"),
+        M::UntapStepOfAnyPlayer => Some("untap-step-of-any-player"),
         M::StateRepends
         | M::MovesGoneSource
         | M::PutsCountersOnGoneSource
@@ -86,7 +92,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::ChangedTargetHeardByChooser
         | M::KeptTargetHeardAgain
         | M::TradedTargetHeardAgain
-        | M::UndefinedChoiceCounted => None,
+        | M::UndefinedChoiceCounted
+        | M::CountersReadAsAByte => None,
     }
 }
 
@@ -163,6 +170,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["607.5a"],
         &["a-real-permanent-that-chose-no-colour-is-not-sacrificed"],
     ),
+    (
+        M::CountersReadAsAByte,
+        &["603.8"],
+        &["a-real-artifact-of-a-thousand-counters-is-sacrificed-and-each-opponent-loses-a-thousand"],
+    ),
+    (
+        M::UntapStepOfAnyPlayer,
+        &["502.3"],
+        &["a-real-artifact-does-not-count-untaps-in-another-players-untap-step"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -174,6 +191,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::StateCountKeepsSource, "gx-compile::layout::statetrig"),
     (M::StateAskedAgain, "gx-compile::layout::statetrig"),
     (M::UndefinedChoiceCounted, "gx-core::trigger::cond::tested"),
+    (M::CountersReadAsAByte, "gx-core::trigger::cond::tested"),
+    (M::UntapStepOfAnyPlayer, "gx-front::lower::flow"),
     (M::WardGoneNoAsk, "gx-core::exec::pay::pay_step"),
     (
         M::CostAnotherComparesThePlace,

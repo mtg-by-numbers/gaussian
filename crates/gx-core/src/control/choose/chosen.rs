@@ -94,8 +94,8 @@ fn offers(prog: &dyn Program, ask: Question) -> impl Iterator<Item = u16> + '_ {
         Question::Subtype(of) => (1..type_end(prog), of),
         Question::BasicLand(_) => (1..type_end(prog), ty::LAND),
         Question::Listed(_) => (1..type_end(prog), ty::CREATURE | ty::KINDRED),
-        // A name has a rule of its own (`choose::name`).
-        Question::Name => (0..0, 0),
+        // A name has a rule of its own (`choose::name`), and an object is a pick of the resolving ability.
+        Question::Name | Question::Object => (0..0, 0),
         Question::Colour
         | Question::Option(_)
         | Question::Seat
@@ -154,7 +154,8 @@ pub(crate) const fn frame_kind(ask: Question) -> u8 {
         Question::Colour => kind::COLOUR,
         Question::Option(_) | Question::Number | Question::CardType(_) => kind::WORD,
         Question::Seat => kind::PLAYER,
-        Question::Name => kind::NAME,
+        // No frame asks for an object: it is never the first of its frame's questions ([`asked`]).
+        Question::Name | Question::Object => kind::NAME,
     }
 }
 

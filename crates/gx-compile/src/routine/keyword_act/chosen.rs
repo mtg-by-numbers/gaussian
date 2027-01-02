@@ -87,6 +87,12 @@ pub(super) fn keep(k: KeptChoice, c: &mut Compiled, t: &mut Text<'_>) -> Result<
             let r = super::super::choose_type::name_reg(t).ok_or("engine:no name to keep")?;
             (kind::NAME, format!("r{r}"))
         }
+        // Wrong compile (CR 607.2d): the source forgets what it chose.
+        KeptChoice::Object if crate::toggle::on("chosen-object-unkept") => return Ok(()),
+        KeptChoice::Object => {
+            let r = *t.picked.last().ok_or("engine:no object to keep")?;
+            (kind::OBJECT, format!("r{r}"))
+        }
     };
     let id = u16::from(DESIGNATE_KEEP_CHOICE) | u16::from(kind) << 8;
     t.lines.push(format!("DESIGNATE ctx.self, #{id}, {value}"));

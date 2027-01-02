@@ -271,6 +271,10 @@ pub enum Casting {
     /// [`Kicked`](crate::flow::Cond::Kicked) then says that the cost was paid or that the condition
     /// held. A copy wasn't cast, so of the two it has the cost alone (CR 707.10).
     OptionalOr(Box<crate::cost::Cost>, Box<crate::flow::Cond>),
+    /// CR 601.2i, 608.2h: a condition whose answer is noted once, as the spell becomes cast, on a face
+    /// without an optional cost: [`KickedWith(1)`](crate::flow::Cond::KickedWith) then says that it held.
+    /// A copy wasn't cast, so it has no such note (CR 707.10).
+    Noted(Box<crate::flow::Cond>),
     /// CR 702.162a: More Than Meets the Eye — may cast this card converted (back face up) from any
     /// zone from which it may be played, by paying this mana cost rather than its mana cost.
     MoreThanMeetsTheEye(Box<crate::cost::Cost>),

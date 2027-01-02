@@ -419,6 +419,7 @@ impl super::Mutation {
     const fn act_toggle(self) -> Option<&'static str> {
         match self {
             Self::ActsHeard(m) => super::acts_heard::toggle(m),
+            Self::KeptObject(m) => super::kept_object::toggle(m),
             Self::MayImpossible(m) => super::may_impossible::toggle(m),
             Self::EngOnceEachTurn(m) => super::eng_once_each_turn::toggle(m),
             Self::PlaysHeard(m) => super::plays_heard::toggle(m),

@@ -221,15 +221,14 @@ fn flags_of(m: &CostMod, command: bool, other: bool) -> u16 {
 fn counted_of(m: &CostMod, st: &Subtypes) -> Result<gx_prog::filter::Filter, Refusal> {
     use crate::routine::m1p::costred::{COUNT, filtered};
     match &m.scale {
-        Scale::PerCounted(set) if !m.increase && m.who == Who::You => {
-            filtered(set, st).map_err(|e| {
+        Scale::PerCounted(set) if !m.increase && m.who == Who::You => filtered(set, st, true)
+            .map_err(|e| {
                 if e == COUNT {
                     "engine:count reduction".to_owned()
                 } else {
                     e
                 }
-            })
-        }
+            }),
         Scale::PerCounted(_) => Err("engine:cost modifier count increase".into()),
         _ => Ok(gx_prog::filter::Filter::ANY),
     }

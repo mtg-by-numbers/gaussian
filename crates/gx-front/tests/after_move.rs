@@ -337,7 +337,7 @@ fn an_exile_and_its_return_inside_one_may_lower() {
     };
     let l = r.expect("the optional exile until this leaves lowers");
     let s = shown(&l);
-    assert!(s.contains("May([Move(One(Target(0)), Exile), ReturnAfter { objects: Moved(0), until: Source }])"), "{s}");
+    assert!(s.contains("May([Move(One(Target(0)), Exile), ReturnAfter { objects: Moved(0), until: Leaves(SameObject(Source)) }])"), "{s}");
 }
 
 /// A return naming a result no exile of its body made keeps the refusal.
@@ -363,7 +363,7 @@ fn an_exile_and_its_return_inside_a_reflexive_trigger_lower() {
     };
     let l = r.expect("the reflexive exile until this leaves lowers");
     let s = shown(&l);
-    assert!(s.contains("ReturnAfter { objects: Moved(0), until: Source }"), "{s}");
+    assert!(s.contains("ReturnAfter { objects: Moved(0), until: Leaves(SameObject(Source)) }"), "{s}");
 }
 
 /// A return naming a result no exile of the reflexive body made keeps the refusal.
@@ -414,7 +414,7 @@ fn an_exile_under_an_intervening_if_and_its_return_lower() {
     };
     let l = r.expect("the exile and its return lower under the intervening if");
     let s = shown(&l);
-    assert!(s.contains("ReturnAfter { objects: Moved(1), until: Source }"), "{s}");
+    assert!(s.contains("ReturnAfter { objects: Moved(1), until: Leaves(SameObject(Source)) }"), "{s}");
 }
 
 /// A return naming a result no exile of the body made keeps the refusal.

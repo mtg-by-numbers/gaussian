@@ -33,8 +33,8 @@ use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value as Num;
 
-/// The mechanic names this module lowers.
-pub const NAMES: [&str; 4] = ["Dash", "Blitz", "Warp", "Sneak"];
+/// The mechanic names this module lowers (`WarpX`: a warp cost with `{X}`, CR 107.3b).
+pub const NAMES: [&str; 5] = ["Dash", "Blitz", "Warp", "WarpX", "Sneak"];
 
 /// The abilities a printed dash or blitz ability `a` lowers to, or `None`
 /// when `a` is neither. A cost the alternative-cost family refuses, or an
@@ -68,7 +68,7 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
         return refused();
     };
     let blitz = name == "Blitz";
-    let warp = name == "Warp";
+    let warp = matches!(name, "Warp" | "WarpX");
     Some(crate::lower::casting::alternative(cost).map(|c| {
         let mut out = vec![Ability::Casting(Box::new(c))];
         let (rider, dropped) = if blitz {
